@@ -1,0 +1,53 @@
+name: Pull request
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.diff.outputs.linux }}
+      mac: ${{ steps.diff.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        shell: bash
+        run: |
+          python3 .github/scripts/test_scope.py
+          git -c core.whitespace=cr-at-eol diff --check HEAD^1 HEAD
+          git diff --no-renames --name-only -z HEAD^1 HEAD | python3 .github/scripts/scope.py >> "$GITHUB_OUTPUT"
+  linux:
+    needs: scope
+    if: needs.scope.outputs.linux == 'true'
+    uses: ./.github/workflows/linux-build.yml
+  mac:
+    needs: scope
+    if: needs.scope.outputs.mac == 'true'
+    uses: ./.github/workflows/macos.yml
+  gate:
+    name: FreeSCP required
+    needs: [scope, linux, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          LINUX: ${{ needs.scope.outputs.linux }}:${{ needs.linux.result }}
+          MAC: ${{ needs.scope.outputs.mac }}:${{ needs.mac.result }}
+        run: |
+          test "$SCOPE" = success
+          for job in "$LINUX" "$MAC"; do
+            case "$job" in
+              true:success|false:skipped) ;;
+              *) echo "Unexpected check result $job"; exit 1 ;;
+            esac
+          done

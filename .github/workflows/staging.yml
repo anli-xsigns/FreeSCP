@@ -1,0 +1,53 @@
+name: Desktop staging
+run-name: RC-${{ github.run_id }} at ${{ github.sha }}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: freescp-desktop-staging
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$GITHUB_REF" = refs/heads/main
+  linux:
+    needs: candidate
+    uses: ./.github/workflows/linux-build.yml
+  mac:
+    needs: candidate
+    uses: ./.github/workflows/macos.yml
+  staging:
+    needs: [linux, mac]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: FreeSCP-*
+      - name: Identify smoke-tested desktop packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in FreeSCP-Linux-{x86_64,aarch64}.AppImage FreeSCP-macOS-unsigned.tar; do
+            find . -type f -name "$file" -size +0c > paths
+            test "$(wc -l < paths)" -eq 1
+            sha256sum "$(cat paths)" >> SHA256SUMS
+          done
+          sha256sum --check SHA256SUMS
+          {
+            echo "## RC-$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            echo "Commit $GITHUB_SHA · $(date -u +%FT%TZ)"
+            echo "Linux and unsigned macOS packages tested on runners. Device acceptance and live approval pending."
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } | tee candidate.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RC-${{ github.run_id }}.${{ github.run_attempt }}
+          path: |
+            SHA256SUMS
+            candidate.md
+          if-no-files-found: error
