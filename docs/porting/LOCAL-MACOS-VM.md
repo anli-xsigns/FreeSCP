@@ -103,3 +103,25 @@ credentials. Keep external PRs on GitHub-hosted CI.
 
 References are GitHub's [check runs API](https://docs.github.com/en/rest/checks/runs)
 and [required check semantics](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
+## Local verification on 2026-12-24 UTC
+
+Controller 9ae91eb59c23f8a3cd0023865aaf5c3450086c51 built the reviewed
+[pilot commit](https://github.com/anli-xsigns/FreeSCP/commit/1c0a810c0b2ce0ac0561af0585ff49944d4034e2)
+with Tart 2.43.0, Sequoia 15.7.7 (24G720), Apple Clang 17 and CMake 4.5.1.
+The guest had 6 CPUs and 8 GiB of RAM. Local input and output digests were:
+
+| SHA-256 | File |
+|---|---|
+| `998a93f754786c9c44948a853250286338de8778120c48d5b8d1cd9690a73f30` | Git source archive |
+| `1b5ec504435c51b057bf488dd671381e8ec4f8aff15de217475ca921ca3b7f89` | Offline Qt and OpenSSL archive |
+| `b64dfff6294a3b951aaa72d3c0bd9f00df2b8558d7a0743b9d83a00d9c76e7f1` | Local FreeSCP-macOS-unsigned.tar |
+
+Both clones passed the fresh marker, host path, share and network tests. IPv4 had only
+loopback routes and the virtual Ethernet interface was down. The package passed five
+native CTest cases, four Intel tests under Rosetta and launch and harness checks on
+both architectures. Both deployment targets were 12.0. The host independently
+matched the guest package digest. Real disposable clones were removed after normal
+completion, guest exit 17, SIGTERM and a command timeout. Six simulated driver tests
+also passed. These results apply to the local package only. No GitHub check or
+release was issued by the controller.
