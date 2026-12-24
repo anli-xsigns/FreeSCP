@@ -91,3 +91,12 @@ target_link_libraries(test_uilogic PRIVATE uilogic)
 set_target_properties(test_uilogic PROPERTIES AUTOMOC OFF)
 add_test(NAME uilogic COMMAND test_uilogic)
 target_link_libraries(winscp-qt PRIVATE uilogic)
+
+# Optional widget integration tests use an isolated profile and a loopback FTP fixture.
+option(FREESCP_PANEL_TESTS "Build the Qt path navigation test" OFF)
+if(FREESCP_PANEL_TESTS)
+  find_package(Qt6 REQUIRED COMPONENTS Test)
+  add_executable(test_paths tests/path_test.cpp icons.cpp)
+  target_link_options(test_paths PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+  target_link_libraries(test_paths PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+endif()
