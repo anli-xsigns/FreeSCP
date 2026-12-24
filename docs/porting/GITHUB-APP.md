@@ -1,0 +1,116 @@
+# FreeSCP VM verification
+
+The private FreeSCP VM anli-xsigns App (6382434) is installed only on
+anli-xsigns/FreeSCP. It reads contents, metadata and PRs and writes checks.
+It has no webhook, repository write permission or runner. A per-user LaunchAgent polls outbound over HTTPS. Keep the App key in ~/.config/freescp-checks/app.pem (0600 in a
+0700 directory) on the trusted Mac. Never put it in a checkout, Actions secret,
+artifact, log or guest. The registration helper is only for initial provisioning.
+For key rotation install a new key locally, test it and revoke the prior key.
+
+## Automatic PR checks
+
+Install from an independently reviewed checkout on the trusted Mac, using its
+full commit ID. Stop the previous installation before upgrading. Keep the VM
+home private and outside the checkout. Use the existing offline inputs from
+[the VM setup](LOCAL-MACOS-VM.md).
+
+```sh
+python3 -IB .github/freescp/install.py "$REVIEWED_SHA" --vm "$VM_HOME"
+launchctl print "gui/$(id -u)/de.xsigns.freescp.verify"
+state="$HOME/.config/freescp-checks/agent"
+ls -l "$state/heartbeat"
+tail "$state/agent.log"
+```
+
+The installer copies five pinned files into a private Git repository. It fetches
+merge refs without checking them out. Merging a PR cannot update the installed
+code. The agent runs at login and every 30 seconds while logged in and awake.
+Passes are serialized. On wake the next pass reconciles open non-draft PRs
+against main, including updates. A matching successful App proof skips work.
+
+Ordinary owner PRs from this repository can change Markdown under docs or at
+the root and regular C-family sources in selected native directories. Automatic
+trust assumes the owner is the only writer. The agent checks collaborator
+permissions and the PR author and repository IDs. Audit deploy keys and other
+write integrations separately. PR authorship alone cannot identify the pusher.
+External macOS work stays on hosted CI. The agent waits for the hosted check
+for ordinary external changes. Never run external code in the local guest.
+Tests, build inputs, workflows, unexpected paths and file modes require review.
+
+For a sensitive internal PR, independently check the diff and both parents of
+the GitHub test merge. The log gives the key (number-base-head) and the prefix
+(pr:number:base:merge:mode). After review, use the exact values below. New
+commits or a changed merge invalidate this grant. For exceptional external PRs
+review hosted results and use manual verification.
+
+```sh
+printf '%s\n' "$prefix" > "$state/approve-$key"
+```
+
+Each revision gets at most three build attempts, with minimum retry delays
+of 60 and 120 seconds from the preceding start. The next pass cleans up
+interrupted automatic clones using recorded VM names. Leave 30 GiB free.
+Inspect check-ID logs and the private agent log after failures. The heartbeat
+records a completed poll, not build success. After fixing a persistent error,
+move only the matching attempts-key-merge file aside to reset its budget.
+Preserve staging evidence when archiving old output.
+
+To stop or upgrade, wait until idle, then run
+
+```sh
+plist="$HOME/Library/LaunchAgents/de.xsigns.freescp.verify.plist"
+launchctl bootout "gui/$(id -u)" "$plist"
+mv "$plist" "$state/disabled-$(date +%s).plist"
+```
+
+Keep the old installation for rollback. To restore it, move the saved plist
+back and run `launchctl bootstrap "gui/$(id -u)" "$plist"`. Manual checks
+remain available while stopped. No release or auto-merge is started by the agent.
+
+## Verify a PR manually
+
+Review the exact base and head, including workflows, build scripts and tests.
+Use the trusted controller from an independently reviewed checkout. Never run
+a PR's copy of the controller. The local operator is part of the trust boundary.
+Use the reviewed VM driver in the same Git repository (a linked worktree works).
+The controller pins driver, guest and offline dependency hashes. New tools or
+dependencies require review before changing those hashes. Keep the local Tart
+installation and cache private. No privileged agent listens for PR events.
+
+From the directory containing the worktrees, with VM_HOME set to the dedicated
+directory containing tart.app, home and inputs/deps.tar.gz, run
+
+```sh
+python3 -IB "$TRUSTED/.github/freescp/controller.py" --vm "$VM_HOME" \
+  --driver "$TOOLS/native/scripts" --pr "$PR" --base "$BASE" --head "$HEAD"
+```
+
+Both revisions must be full reviewed commit IDs. GitHub supplies the synthetic
+merge commit. The controller checks both parents and rechecks the live refs
+before reporting. It publishes FreeSCP verification on the PR head with the
+base, merge SHA, PR number and result digest. Documentation and Linux-only
+changes skip the VM. External changes requiring
+macOS use hosted CI. Review the hosted workflow and its actual jobs first.
+Only approved internal owner changes may use a local guest.
+A second fresh guest rechecks the package from a VM build. This cannot detect
+deliberately dishonest application tests. Never approve untrusted source.
+
+Keep both checks strict, including for admins. FreeSCP required is bound to
+GitHub Actions (15368), FreeSCP verification to the private App (6382434).
+The Actions VM job waits up to one hour for evidence. If the Mac is offline
+longer, the agent still reconciles the PR when back online. Retry expired
+Actions jobs after the App succeeds. The App has no Actions write permission. Missing evidence blocks merge. To retire the App,
+first restore and verify mandatory hosted macOS checks, then remove the App
+requirement, uninstall the App and revoke its credentials.
+
+## Prepare desktop staging
+
+Run the controller with the same VM and driver arguments and only --base
+set to the reviewed current main SHA. Copy the resulting numeric check ID
+into package_check when dispatching staging.yml on main. The workflow
+checks the App, check name, commit and digest before starting Linux builds.
+The macOS tar stays in VM_HOME/check-ID/build. Save it in the candidate
+directory as FreeSCP-macOS-unsigned/FreeSCP-macOS-unsigned.tar alongside
+the downloaded Linux artifacts. Run shasum -a 256 -c on the RC manifest
+from this directory. Keep all three verified files through acceptance.
+No device deployment or release is authorized by this process.
