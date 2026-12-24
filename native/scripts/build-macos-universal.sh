@@ -21,6 +21,11 @@ MACOS_MIN="$MACOS_MIN" "$NATIVE/scripts/deps-macos.sh"
 QT_PREFIX="$(ls -d "$DEPS"/qt/*/macos | sort | tail -1)"
 
 GEN=(); command -v ninja >/dev/null && GEN=(-G Ninja)
+# Qt 6.8 still requests AGL on SDKs that ship only OpenGL.
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+if [ ! -d "$SDK/System/Library/Frameworks/AGL.framework" ]; then
+  GEN+=("-DWrapOpenGL_AGL:STRING=OpenGL::GL")
+fi
 cmake -B "$BUILD" -S "$NATIVE" ${GEN[@]+"${GEN[@]}"} \
   -DCMAKE_BUILD_TYPE=Release \
   "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
