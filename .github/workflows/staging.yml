@@ -1,0 +1,73 @@
+name: Desktop staging
+run-name: RC-${{ github.run_id }} at ${{ github.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      package_check:
+        description: Successful FreeSCP staging package check ID on current main
+        required: true
+        type: string
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: freescp-desktop-staging
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.proof.outputs.mac }}
+    steps:
+      - run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_CHECK: ${{ inputs.package_check }}
+        run: |
+          digest=$(python3 -I .github/freescp/proof.py)
+          echo "mac=$digest" >> "$GITHUB_OUTPUT"
+  linux:
+    needs: candidate
+    uses: ./.github/workflows/linux-build.yml
+  staging:
+    needs: [candidate, linux]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: FreeSCP-*
+      - name: Identify smoke-tested desktop packages
+        env:
+          MAC: ${{ needs.candidate.outputs.mac }}
+          CHECK: ${{ inputs.package_check }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in FreeSCP-Linux-{x86_64,aarch64}.AppImage; do
+            find . -type f -name "$file" -size +0c > paths
+            test "$(wc -l < paths)" -eq 1
+            sha256sum "$(cat paths)" >> SHA256SUMS
+          done
+          sha256sum --check SHA256SUMS
+          [[ "$MAC" =~ ^[0-9a-f]{64}$ ]]
+          echo "$MAC  ./FreeSCP-macOS-unsigned/FreeSCP-macOS-unsigned.tar" >> SHA256SUMS
+          {
+            echo "## RC-$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            echo "Commit $GITHUB_SHA · $(date -u +%FT%TZ)"
+            echo "Linux packages tested on GitHub. Unsigned macOS package retained locally, VM check $CHECK. Device acceptance and live approval pending."
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } | tee candidate.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RC-${{ github.run_id }}.${{ github.run_attempt }}
+          path: |
+            SHA256SUMS
+            candidate.md
+          if-no-files-found: error
