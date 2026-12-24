@@ -93,7 +93,7 @@ public:
     if (engine::syncCanStreamVerification()) {
       QCryptographicHash hash(QCryptographicHash::Sha256);
       streamForVerification(path, [&](const char *data, std::size_t size) {
-        hash.addData(QByteArrayView(data, static_cast<qsizetype>(size)));
+        hash.addData(QByteArray::fromRawData(data, static_cast<qsizetype>(size)));
       });
       return QString::fromLatin1(hash.result().toHex());
     }
