@@ -38,7 +38,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.mac == 'true' && github.event.pull_request.head.repo.id == 1507551131 && github.event.pull_request.user.id == 8227996
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 63
     steps:
       - uses: actions/checkout@v4
         with:

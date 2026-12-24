@@ -50,16 +50,17 @@ def main():
         pr = json.load(event)["pull_request"]
     head = pr["head"]["sha"]
     prefix = f'pr:{pr["number"]}:{pr["base"]["sha"]}:{sha}:vm'
-    for _ in range(60):
+    deadline = time.monotonic() + 3600
+    while time.monotonic() < deadline:
         result = get(f"/commits/{head}/check-runs?app_id={app}&check_name=FreeSCP%20verification&filter=latest")
         checks = [c for c in result["check_runs"] if c["app"]["id"] == app and c["name"] == NAME]
         if checks:
             latest = max(checks, key=lambda c: c["id"])
-            if (latest.get("external_id") or "").startswith(prefix + ":") and latest["status"] == "completed":
+            if (latest.get("external_id") or "").startswith(prefix + ":") and latest["conclusion"] == "success":
                 print(verify(latest, app, NAME, head, prefix))
                 return
-        time.sleep(10)
-    raise TimeoutError("Missing VM attestation. Run the controller and retry failed checks.")
+        time.sleep(20)
+    raise TimeoutError("Missing VM attestation. Check the Mac agent and retry the failed job.")
 
 
 if __name__ == "__main__":
