@@ -101,54 +101,7 @@ inline int panelTimeWidth()
   return QFontMetrics(QApplication::font()).horizontalAdvance(sample) + 16;     // + the cell's margins
 }
 
-// The caption above the list: shows the path; a click turns it into an edit box.
-class PathCaption : public QStackedWidget
-{
-public:
-  std::function<void(const QString &)> onNavigate;
-  std::function<void()> onClicked;
-
-  explicit PathCaption(QWidget * parent = nullptr) : QStackedWidget(parent)
-  {
-    FLabel = new QLabel; FLabel->setTextFormat(Qt::PlainText);
-    FLabel->setToolTip("Click to type a path (Ctrl+O opens the Open Directory dialog)");
-    FLabel->setCursor(Qt::IBeamCursor);
-    FLabel->installEventFilter(this);
-    FEdit = new QLineEdit; FEdit->setFrame(false);
-    FEdit->installEventFilter(this);
-    addWidget(FLabel); addWidget(FEdit);
-    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    QObject::connect(FEdit, &QLineEdit::returnPressed, [this] {
-      const QString p = FEdit->text().trimmed();
-      setCurrentWidget(FLabel);
-      if (!p.isEmpty() && onNavigate) onNavigate(p);
-    });
-    setActive(false);
-  }
-  void setPath(const QString & path) { FPath = path; FLabel->setText(path); if (currentWidget() == FLabel) FEdit->setText(path); }
-  void setActive(bool a)
-  {
-    FLabel->setStyleSheet(QString("QLabel { padding:2px 5px; color:%1; background:%2; }")
-                            .arg(a ? "palette(highlighted-text)" : "palette(window-text)", a ? "palette(highlight)" : "palette(mid)"));
-  }
-  void startEdit() { FEdit->setText(FPath); setCurrentWidget(FEdit); FEdit->setFocus(); FEdit->selectAll(); }
-  bool editing() const { return currentWidget() == FEdit; }
-  QSize sizeHint() const override { return QSize(100, FLabel->sizeHint().height()); }
-  QSize minimumSizeHint() const override { return QSize(20, FLabel->sizeHint().height()); }
-
-protected:
-  bool eventFilter(QObject * obj, QEvent * ev) override
-  {
-    if (obj == FLabel && ev->type() == QEvent::MouseButtonRelease) { if (onClicked) onClicked(); startEdit(); return true; }
-    if (obj == FEdit && ev->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Escape)
-    { setCurrentWidget(FLabel); return true; }
-    if (obj == FEdit && ev->type() == QEvent::FocusOut) setCurrentWidget(FLabel);
-    return false;
-  }
-
-private:
-  QLabel * FLabel; QLineEdit * FEdit; QString FPath;
-};
+#include "pathcaption.h"
 
 class FilePanel : public QWidget
 {
@@ -287,6 +240,7 @@ public:
     // --- path caption ---
     FCaption = new PathCaption;
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
+    FCaption->onError = [this](const QString & message) { if (onListError) onListError(message); };
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
@@ -479,33 +433,22 @@ public:
   {
     if (FRemote && gTransferRunning.load()) return;   // engine busy with a transfer batch
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
-    if (!FNav)   // record history (truncate any forward entries)
+    std::string listError;
+    std::vector<engine::DirEntry> entries = FRemote ? engine::listRemoteDir(s8(path), &listError) : engine::listLocalDir(s8(path));
+    if (!FRemote && (!QFileInfo(path).isDir() || !QDir(path).isReadable())) listError = s8(QString("Directory \"%1\" does not exist or cannot be read.").arg(path));
+    if (!listError.empty())
+    {
+      // Restore the session CWD without changing the visible list or history.
+      if (FRemote && !FPath.isEmpty() && FPath != path) engine::listRemoteDir(s8(FPath));
+      if (onListError) onListError(u8(listError));
+      if (!FPath.isEmpty()) return;
+    }
+    if (listError.empty() && !FNav && path != FPath)   // record history (truncate any forward entries)
     {
       while (FHistory.size() > FHistIdx + 1) FHistory.removeLast();
       if (FHistory.isEmpty() || FHistory.last() != path) { FHistory.append(path); FHistIdx = FHistory.size() - 1; }
     }
-    std::string listError;
-    std::vector<engine::DirEntry> entries = FRemote ? engine::listRemoteDir(s8(path), &listError) : engine::listLocalDir(s8(path));
-    if (!FRemote && !QFileInfo(path).isDir()) listError = s8(QString("Directory \"%1\" does not exist or cannot be read.").arg(path));
-    if (!listError.empty())
-    {
-      // WinSCP reports the error and stays where it was; it never shows an unreadable directory as
-      // an empty one. Go back to the directory the panel was showing (the session may already have
-      // changed into the unreadable one).
-      QString prev = FPath;
-      if (!FHistory.isEmpty() && FHistory.last() == path && !FNav)
-      { FHistory.removeLast(); FHistIdx = FHistory.size() - 1; }
-      if (!prev.isEmpty() && prev != path)
-      {
-        std::string again;
-        std::vector<engine::DirEntry> back = FRemote ? engine::listRemoteDir(s8(prev), &again) : engine::listLocalDir(s8(prev));
-        if (again.empty()) entries = back; else { entries.clear(); }
-      }
-      else if (FRemote) entries.clear();
-      if (onListError) onListError(u8(listError));
-      if (prev.isEmpty()) FPath = path;      // first listing of the session failed: nothing to go back to
-    }
-    else FPath = path;
+    FPath = path;
     FCaption->setPath(FPath);
     if (FPath != FListedPath) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
     FListedPath = FPath;

@@ -199,3 +199,12 @@ if(APPLE)
   target_sources(test_site_rename PRIVATE sessionauth.mm)
   set_target_properties(test_site_rename PROPERTIES OBJCXX_STANDARD 17)
 endif()
+
+# Optional widget integration tests use an isolated profile and a loopback FTP fixture.
+option(FREESCP_PANEL_TESTS "Build the Qt path navigation test" OFF)
+if(FREESCP_PANEL_TESTS)
+  find_package(Qt6 REQUIRED COMPONENTS Test)
+  add_executable(test_paths tests/path_test.cpp icons.cpp)
+  target_link_options(test_paths PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+  target_link_libraries(test_paths PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+endif()
