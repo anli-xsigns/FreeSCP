@@ -11,9 +11,11 @@
 #include "Configuration.h"
 #include "SessionData.h"
 #include "Terminal.h"
+#include <winscp/SyncRetry.h>
 #include "CopyParam.h"
 #include "Interface.h"
 #include "RemoteFiles.h"
+#include "FileSystems.h"
 #include "Exceptions.h"
 #include "TextsCore.h"        // TUNNEL_INSTRUCTION2 (recognizing prompts asked by the tunnel)
 #include "Cryptography.h"     // AES256EncyptWithMAC & co. (master password)
@@ -176,6 +178,7 @@ void DropActiveSession() {
 
 bool g_engineInited = false;
 std::function<bool(const engine::TransferProgress &)> g_progressCb;
+thread_local engine::ScpRetry * activeRetry = nullptr;
 std::function<bool()> g_opCancel;   // polled from the progress event of a running size calculation
 // Set by OnQueryUser / OnShowExtendedException so an operation can report the engine's message.
 // Per thread: the engine calls back on the thread running the operation, and parallel transfers
@@ -986,6 +989,8 @@ ConnectResult connect(const ConnectOptions & o)
       [](TFileOperationProgressType & P)
       {
         if (g_opCancel && g_opCancel()) P.SetCancel(csCancel);
+        if (activeRetry && P.TransferSize > 0 && P.TransferredSize == 0 && !P.AsciiTransfer)
+          activeRetry->started(P.Side == osRemote, ToU8(P.FullFileName), P.TransferSize);
         if (g_progressCb)
         {
           TransferProgress tp;
@@ -1252,7 +1257,7 @@ void debugDropConnection()
 }
 std::string remoteCurrentDir() { ENGINE_LOCK; return remoteConnected() ? ToU8(g_terminal->CurrentDirectory) : std::string(); }
 
-std::vector<DirEntry> listRemoteDir(const std::string & utf8Path, std::string * error)
+std::vector<DirEntry> listRemoteDir(const std::string & utf8Path, std::string * error, bool detached)
 {
   ENGINE_LOCK;
   std::vector<DirEntry> result;
@@ -1261,13 +1266,19 @@ std::vector<DirEntry> listRemoteDir(const std::string & utf8Path, std::string * 
   g_lastTransferError.clear();
   try
   {
-    if (!utf8Path.empty() && (FromU8(utf8Path) != g_terminal->CurrentDirectory))
+    std::unique_ptr<TRemoteFileList> listing;
+    if (detached)
+    {
+      listing.reset(g_terminal->CustomReadDirectoryListing(FromU8(utf8Path), false));
+      if (!listing) { if (error) *error = "Cannot read remote directory"; return {}; }
+    }
+    else if (!utf8Path.empty() && (FromU8(utf8Path) != g_terminal->CurrentDirectory))
     {
       g_terminal->ChangeDirectory(FromU8(utf8Path));
       g_terminal->ReadCurrentDirectory();
     }
-    g_terminal->ReadDirectory(false);
-    TRemoteFileList * Files = g_terminal->Files;
+    if (!detached) g_terminal->ReadDirectory(false);
+    TRemoteFileList * Files = detached ? listing.get() : g_terminal->Files;
     if (Files != nullptr)
       for (int i = 0; i < Files->Count; i++)
       {
@@ -1977,10 +1988,14 @@ SessionInformation sessionInformation()
 }
 
 //=== directory synchronization =============================================
-namespace { TSynchronizeChecklist * g_checklist = nullptr; }
+namespace {
+TSynchronizeChecklist * g_checklist = nullptr;
+std::string syncMask;
+}
 
 std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std::string & remoteDir,
-                                         int mode, bool del, std::string * error, bool subdirs)
+                                         int mode, bool del, std::string * error, bool subdirs,
+                                         const std::string & exclusions, ScpRetry * retry)
 {
   ENGINE_LOCK;
   std::vector<SyncItem> out;
@@ -1997,6 +2012,19 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
     if (del && mode != 2) params |= TTerminal::spDelete;
     g_lastTransferError.clear();
     TCopyParamType cp; FillCopyParam(cp);
+    if (!exclusions.empty()) {
+      syncMask = ToU8(cp.IncludeFileMask.Masks);
+      syncMask += syncMask.find('|') == std::string::npos ? " | " : "; ";
+      syncMask += exclusions;
+      cp.IncludeFileMask.Masks = FromU8(syncMask);
+    }
+    struct ResetRetry { ~ResetRetry() { winscp::retryDirection = {}; } } resetRetry;
+    if (g_terminal->FSProtocol == cfsSCP && retry && retry->pending()) {
+      winscp::retryDirection = [retry](const UnicodeString & local, const UnicodeString & remote,
+                                        long long localSize, long long remoteSize) {
+        return retry->direction(ToU8(local), ToU8(remote), localSize, remoteSize);
+      };
+    }
     g_checklist = g_terminal->SynchronizeCollect(FromU8(localDir), FromU8(remoteDir), m, &cp, params, nullptr, nullptr);
     if (g_checklist != nullptr)
       for (int i = 0; i < g_checklist->Count; i++)
@@ -2006,14 +2034,20 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
         // (e.g. files that exist only on the target when "delete" is off): unchecked items.
         // SynchronizeApply skips them, so they are not changes to show.
         if (!it->Checked) continue;
+        // A recursive deletion bypasses transfer masks and could remove protected descendants.
+        if (!exclusions.empty() && it->IsDirectory &&
+            (it->Action == TSynchronizeChecklist::saDeleteLocal || it->Action == TSynchronizeChecklist::saDeleteRemote)) {
+          g_checklist->Update(it, false, it->Action);
+          continue;
+        }
         SyncItem si;
         switch (it->Action)
         {
-          case TSynchronizeChecklist::saUploadNew: case TSynchronizeChecklist::saUploadUpdate: si.action = "Upload"; break;
-          case TSynchronizeChecklist::saDownloadNew: case TSynchronizeChecklist::saDownloadUpdate: si.action = "Download"; break;
-          case TSynchronizeChecklist::saDeleteRemote: si.action = "Delete remote"; break;
-          case TSynchronizeChecklist::saDeleteLocal: si.action = "Delete local"; break;
-          default: si.action = "?"; break;
+          case TSynchronizeChecklist::saUploadNew: case TSynchronizeChecklist::saUploadUpdate: si.action = directorySync::Action::CopyRight; break;
+          case TSynchronizeChecklist::saDownloadNew: case TSynchronizeChecklist::saDownloadUpdate: si.action = directorySync::Action::CopyLeft; break;
+          case TSynchronizeChecklist::saDeleteRemote: si.action = directorySync::Action::DeleteRight; break;
+          case TSynchronizeChecklist::saDeleteLocal: si.action = directorySync::Action::DeleteLeft; break;
+          default: si.action = directorySync::Action::Unknown; break;
         }
         // The name with its directory below the synchronized one ("sub/deep/x.txt"): a checklist of a
         // tree otherwise lists same-named files of different directories alike.
@@ -2028,6 +2062,9 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
           si.name = rel.empty() ? ToU8(it->GetFileName()) : rel + "/" + ToU8(it->GetFileName());
         }
         si.isDir = it->IsDirectory;
+        if (it->Action == TSynchronizeChecklist::saUploadNew ||
+            (it->Action == TSynchronizeChecklist::saDownloadNew && it->RemoteFile && !it->RemoteFile->IsSymLink))
+          si.newFileIndex = i;
         si.size = it->IsDirectory ? 0 : it->GetSize();
         out.push_back(si);
       }
@@ -2039,14 +2076,117 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
   return out;
 }
 
-bool synchronizeApply(std::string * error)
+// SCP needs an entry with its parent directory attached to resolve FullFileName.
+static std::unique_ptr<TRemoteFile> historyEntry(const UnicodeString & full)
+{
+  const auto parent = UnixExcludeTrailingBackslash(UnixExtractFilePath(full));
+  std::unique_ptr<TRemoteFileList> listing(g_terminal->CustomReadDirectoryListing(parent, false));
+  auto * file = listing ? listing->FindFile(UnixExtractFileName(full)) : nullptr;
+  return std::unique_ptr<TRemoteFile>(file ? file->Duplicate(true) : nullptr);
+}
+
+// A directory is a single checklist item. Verify its children by their full paths.
+bool syncReadRemoteFile(const std::string & path, const std::string & tempDir, std::string & error,
+                        const directorySync::VerificationSink & sink)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || !g_checklist) return false;
+  const bool scp = g_terminal->FSProtocol == cfsSCP;
+  if (sink && !scp && g_terminal->FSProtocol != cfsSFTP) return false;
+  try {
+    const auto full = FromU8(path);
+    auto file = historyEntry(full);
+    if (!file || file->IsDirectory || file->IsSymLink) return false;
+    std::unique_ptr<TStrings> files(new TStringList());
+    files->AddObject(full, file.get());
+    TCopyParamType cp;
+    FillPlainCopyParam(cp);
+    g_lastTransferError.clear();
+    // Validate against the current listing, independently of the earlier preview.
+    directorySync::VerificationStream stream(file->Size, sink);
+    const directorySync::VerificationSink consume = std::ref(stream);
+    const winscp::ScpVerification verification{&cp, consume};
+    struct Restore {
+      const winscp::ScpVerification *previous = winscp::scpVerification;
+      ~Restore() { winscp::scpVerification = previous; }
+    } restore;
+    if (sink && scp) winscp::scpVerification = &verification;
+    if (sink && !scp) {
+      cp.OnTransferOut = [&](TObject *, const unsigned char *data, std::size_t size) {
+        consume(reinterpret_cast<const char *>(data), size);
+      };
+    }
+    bool ok = g_terminal->CopyToLocal(files.get(), IncludeTrailingBackslash(FromU8(tempDir)), &cp, cpNoConfirmation, nullptr);
+    error = g_lastTransferError;
+    if (sink && !stream.complete()) {
+      if (error.empty()) error = "Incomplete or invalid verification stream";
+      return false;
+    }
+    return ok && error.empty();
+  } catch (Exception & e) { error = ExceptionToU8(e); }
+  catch (...) { error = "Could not verify remote file"; }
+  return false;
+}
+
+bool syncCanStreamVerification()
+{
+  ENGINE_LOCK;
+  return remoteConnected() && (g_terminal->FSProtocol == cfsSCP || g_terminal->FSProtocol == cfsSFTP);
+}
+
+bool syncCanRemoveFolders()
+{
+  ENGINE_LOCK;
+  return remoteConnected() && (g_terminal->FSProtocol == cfsSCP || g_terminal->FSProtocol == cfsSFTP);
+}
+
+bool syncRemoveEntry(const std::string & path, bool directory, std::string & error)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || path.empty() || path.front() != '/' || path == "/" ||
+      path.find_first_of("\r\n") != std::string::npos) return false;
+  try {
+    g_lastTransferError.clear();
+    const auto full = FromU8(path);
+    auto file = historyEntry(full);
+    if (!file || file->IsSymLink || file->IsDirectory != directory) return false;
+    if (g_terminal->FSProtocol == cfsSCP) {
+      // The normal SCP deletion command is recursive. Never use it on a subtree.
+      const UnicodeString cmd = UnicodeString(directory ? L"rmdir \"" : L"rm \"") + DelimitStr(full) + UnicodeString(L"\"");
+      g_terminal->AnyCommand(cmd, nullptr);
+    } else if (g_terminal->FSProtocol == cfsSFTP) {
+      int flags = dfNoRecursive | dfForceDelete;
+      g_terminal->DeleteFile(full, file.get(), &flags);
+    } else return false;
+    return FinishOp(&error);
+  } catch (Exception & e) { error = ExceptionToU8(e); }
+  catch (...) { error = "Could not remove entry"; }
+  return false;
+}
+
+bool syncMarkDeletion(int index, bool remote)
+{
+  ENGINE_LOCK;
+  if (!g_checklist || index < 0 || index >= g_checklist->Count) return false;
+  const auto * it = g_checklist->Item[index];
+  if (it->Action != (remote ? TSynchronizeChecklist::saDownloadNew : TSynchronizeChecklist::saUploadNew))
+    return false;
+  if (it->IsDirectory) g_checklist->Update(it, false, it->Action); // handled entry-by-entry after sync
+  else g_checklist->Update(it, true, remote ? TSynchronizeChecklist::saDeleteRemote : TSynchronizeChecklist::saDeleteLocal);
+  return true;
+}
+
+bool synchronizeApply(std::string * error, ScpRetry * retry)
 {
   ENGINE_LOCK;
   if (g_checklist == nullptr) { if (error) *error = "nothing to synchronize"; return false; }
   try
   {
     TCopyParamType cp; FillCopyParam(cp);
+    if (!syncMask.empty()) cp.IncludeFileMask.Masks = FromU8(syncMask);
     g_lastTransferError.clear();
+    struct ResetActive { ~ResetActive() { activeRetry = nullptr; } } resetActive;
+    if (g_terminal->FSProtocol == cfsSCP && retry) activeRetry = retry;
     g_terminal->SynchronizeApply(g_checklist, &cp, TTerminal::spNoConfirmation | TTerminal::spSubDirs,
                                  nullptr, nullptr, nullptr, nullptr, nullptr);
     // a file that could not be transferred is reported through the error query (and skipped), not thrown
@@ -2057,7 +2197,7 @@ bool synchronizeApply(std::string * error)
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
-void synchronizeRelease() { delete g_checklist; g_checklist = nullptr; }
+void synchronizeRelease() { delete g_checklist; g_checklist = nullptr; syncMask.clear(); }
 
 //=== find files / directory sizes ===========================================
 bool remoteFind(const std::string & dir, const std::string & mask,

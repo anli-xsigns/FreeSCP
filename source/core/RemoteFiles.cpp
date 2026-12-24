@@ -1228,6 +1228,9 @@ void __fastcall TRemoteFile::SetListingStr(UnicodeString value)
     {
       bool FullTime = false;
       bool DayMonthFormat = false;
+#ifndef _WIN32
+      UnicodeString ListingZone;
+#endif
       Word Day, Month, Year, Hour, Min, Sec, P;
 
       GETCOL;
@@ -1272,9 +1275,11 @@ void __fastcall TRemoteFile::SetListingStr(UnicodeString value)
             Sec = 0;
           }
           FModificationFmt = mfFull;
-          // skip TZ (TODO)
           // do not trim leading space of filename
           GETNCOL;
+#ifndef _WIN32
+          ListingZone = Col;
+#endif
         }
         else
         {
@@ -1372,6 +1377,9 @@ void __fastcall TRemoteFile::SetListingStr(UnicodeString value)
              (FModificationFmt == mfFull))
         {
           DebugAssert(Terminal != NULL);
+#ifndef _WIN32
+          if (!LocalizeListingTime(FModification, ListingZone))
+#endif
           FModification = AdjustDateTimeFromUnix(FModification,
             Terminal->SessionData->DSTMode);
         }

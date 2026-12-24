@@ -1,0 +1,150 @@
+"""Disposable loopback servers for sync_e2e. Never use a saved user connection."""
+from contextlib import asynccontextmanager
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+
+
+def unavailable(reason):
+    print(reason, flush=True)
+    sys.exit(1 if os.getenv("FREESCP_REQUIRE_SYNC_SERVERS") == "1" else 77)
+
+
+def docker(*args, data=None):
+    return subprocess.check_output(["docker", *args], input=data, timeout=90).decode().strip()
+
+
+class Backend:
+    port = 0
+    password = ""
+
+    def __init__(self, root):
+        self.root = root
+        self.operations = []
+
+    @property
+    def right(self):
+        return self.root / "right"
+
+    def before(self):
+        self.operations.clear()
+
+    def after(self):
+        pass
+
+    def remote_attributes(self):
+        return None
+
+
+class Scp(Backend):
+    """Copy fixtures across the container boundary without mounting the host."""
+    def __init__(self, root, container):
+        super().__init__(root)
+        self.container = container
+        self.password = secrets.token_hex(16)
+        self.port = int(docker("port", container, "22/tcp").split(":")[-1])
+        self.step = 0
+
+    def before(self):
+        super().before()
+        # Preserve remote changes across restarts unless the scenario edited the fixture.
+        if self.step and self.previous == (self.root, metadata(self.right)):
+            return
+        self.step += 1
+        docker("exec", self.container, "mv", "/home/test", f"/tmp/old-{self.step}")
+        docker("cp", str(self.right), self.container + ":/home/test")
+        docker("exec", self.container, "chown", "-R", "test:test", "/home/test")
+
+    def after(self):
+        shutil.rmtree(self.right)
+        docker("cp", self.container + ":/home/test", str(self.right))
+        self.previous = self.root, metadata(self.right)
+
+    def remote_attributes(self):
+        # ctime changes even when SCP preserves the original modification time.
+        return sorted(docker("exec", self.container, "find", "/home/test", "-type", "f",
+                             "-exec", "stat", "-c", "%n %i %y %z", "{}", ";").splitlines())
+
+
+def metadata(root):
+    return {p.relative_to(root): (p.stat().st_mtime_ns, p.stat().st_size, p.stat().st_ctime_ns)
+            for p in root.rglob("*")}
+
+
+@asynccontextmanager
+async def scp_server(root):
+    if not shutil.which("docker") or subprocess.call(
+            ["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20):
+        unavailable("SCP requires a running Docker daemon")
+    cid = docker("run", "--rm", "-d", "-p", "127.0.0.1::22", "alpine:3.23", "sleep", "300")
+    try:
+        server = Scp(root, cid)
+        docker("exec", cid, "apk", "add", "--no-cache", "openssh-server", "openssh-client-common", "coreutils")
+        docker("exec", cid, "adduser", "-D", "test")
+        docker("exec", "-i", cid, "chpasswd", data=("test:" + server.password + "\n").encode())
+        docker("exec", cid, "ssh-keygen", "-A")
+        # Empty configuration: no SFTP subsystem or fallback.
+        docker("exec", cid, "/usr/sbin/sshd", "-f", "/dev/null", "-o", "AllowUsers=test",
+               "-o", "DisableForwarding=yes", "-o", "PasswordAuthentication=yes")
+        yield server
+    finally:
+        docker("stop", "-t", "1", cid)
+
+
+@asynccontextmanager
+async def sftp_server(root):
+    try:
+        import asyncssh
+    except ImportError as exc:
+        unavailable(f"SFTP requires AsyncSSH in {sys.executable}: {exc}")
+
+    server = Backend(root)
+    server.password = secrets.token_hex(16)
+
+    class Auth(asyncssh.SSHServer):
+        def password_auth_supported(self):
+            return True
+
+        def validate_password(self, username, password):
+            return username == "test" and password == server.password
+
+    class Audit(asyncssh.SFTPServer):
+        def open(self, path, flags, attrs):
+            server.operations.append(("open", path))
+            return super().open(path, flags, attrs)
+
+        def read(self, handle, offset, size):
+            data = super().read(handle, offset, size)
+            server.operations.append(("download", len(data)))
+            return data
+
+        def write(self, handle, offset, data):
+            server.operations.append(("upload", len(data)))
+            return super().write(handle, offset, data)
+
+        def remove(self, path):
+            server.operations.append(("remove", path))
+            return super().remove(path)
+
+        def rmdir(self, path):
+            server.operations.append(("rmdir", path))
+            return super().rmdir(path)
+
+    async with await asyncssh.listen(
+            "127.0.0.1", 0, server_factory=Auth,
+            server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
+            sftp_factory=lambda channel: Audit(channel, chroot=str(server.right))) as listener:
+        server.port = listener.get_port()
+        yield server
+
+
+@asynccontextmanager
+async def backend(protocol, root):
+    if protocol == "local":
+        yield Backend(root)
+    else:
+        factory = {"scp": scp_server, "sftp": sftp_server}[protocol]
+        async with factory(root) as server:
+            yield server

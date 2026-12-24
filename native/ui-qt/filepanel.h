@@ -740,20 +740,36 @@ protected:
     {
       static const char * kFmt = "application/x-winscp-files";
       if (ev->type() == QEvent::MouseButtonPress)
-      { auto * me = static_cast<QMouseEvent *>(ev); if (me->button() == Qt::LeftButton) FDragStart = me->pos(); }
+      {
+        auto * me = static_cast<QMouseEvent *>(ev);
+        if (me->button() == Qt::LeftButton)
+        {
+          FDragStart = me->pos();
+          const auto index = FView->indexAt(FDragStart);
+          // Snapshot before QTableView handles the press and changes the selection.
+          FDragItems.clear();
+          if (index.isValid() && me->modifiers() == Qt::NoModifier &&
+              FView->selectionModel()->isSelected(index))
+            FDragItems = selectedItems();
+        }
+      }
+      else if (ev->type() == QEvent::MouseButtonRelease && !s_dragSource) FDragItems.clear();
       else if (ev->type() == QEvent::MouseMove)
       {
         auto * me = static_cast<QMouseEvent *>(ev);
         if ((me->buttons() & Qt::LeftButton) &&
             (me->pos() - FDragStart).manhattanLength() >= QApplication::startDragDistance() &&
-            !selectedItems().isEmpty())
+            FView->indexAt(FDragStart).isValid())
         {
+          if (FDragItems.isEmpty()) FDragItems = selectedItems();
+          if (FDragItems.isEmpty()) return false;
+          selectNames(FDragItems);
           s_dragSource = this;
           auto * mime = new QMimeData; mime->setData(kFmt, "1");   // inter-panel marker
           // Also expose the files as URLs so they can be dropped on Finder/Nautilus (drag OUT).
           // Local: real paths (free). Remote: download the selected files to a temp dir first.
           QList<QUrl> urls;
-          QStringList selFiles = selectedFiles();   // files only (dirs not exported this way)
+          QStringList selFiles = FRemote ? selectedFiles() : FDragItems;
           if (!FRemote) {
             for (const QString & f : selFiles) urls << QUrl::fromLocalFile(FPath + "/" + f);
           } else if (!selFiles.isEmpty() && !gTransferRunning.load()) {
@@ -770,6 +786,8 @@ protected:
           auto * drag = new QDrag(this); drag->setMimeData(mime);
           drag->exec(Qt::CopyAction);
           s_dragSource = nullptr;
+          FDragItems.clear();
+          drag->deleteLater();
           return true;
         }
       }
@@ -777,15 +795,15 @@ protected:
       {
         auto * de = static_cast<QDragMoveEvent *>(ev);
         bool internal = de->mimeData()->hasFormat(kFmt) && s_dragSource && s_dragSource != this;
-        bool external = de->mimeData()->hasUrls();   // files from Finder/Nautilus
+        bool external = !s_dragSource && de->mimeData()->hasUrls();
         if (internal || external) { de->acceptProposedAction(); return true; }
       }
       else if (ev->type() == QEvent::Drop)
       {
         auto * de = static_cast<QDropEvent *>(ev);
         if (de->mimeData()->hasFormat(kFmt) && s_dragSource && s_dragSource != this)
-        { FilePanel * src = s_dragSource; if (onDropFiles) onDropFiles(src, src->selectedItems()); de->acceptProposedAction(); return true; }
-        if (de->mimeData()->hasUrls())   // external (Finder) -> import the local files into this panel
+        { FilePanel * src = s_dragSource; if (onDropFiles) onDropFiles(src, src->FDragItems); de->acceptProposedAction(); return true; }
+        if (!s_dragSource && de->mimeData()->hasUrls())   // external (Finder) -> import the local files into this panel
         {
           QStringList paths;
           for (const QUrl & u : de->mimeData()->urls()) if (u.isLocalFile()) paths << u.toLocalFile();
@@ -913,6 +931,7 @@ private:
   int FDirs = 0, FFiles = 0, FHiddenCount = 0, FFilteredCount = 0;
   int FSortCol = 0; bool FSortAsc = true;
   QPoint FDragStart;
+  QStringList FDragItems;
   QStringList FHistory, FRecent;
   int FHistIdx = -1;
   std::vector<Column> FColumns;

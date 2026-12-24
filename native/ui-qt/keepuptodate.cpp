@@ -6,6 +6,7 @@
 // difference is synchronized through the engine's own Synchronize (local -> remote), restricted to
 // the directories that changed (keeplogic.h), on a worker thread so Stop stays responsive.
 //---------------------------------------------------------------------------
+#include "synclabels.h"
 #include "keepuptodate.h"
 
 #include <QCheckBox>
@@ -278,7 +279,7 @@ private:
           std::string applyErr;
           const bool ok = engine::synchronizeApply(&applyErr);
           for (const engine::SyncItem & it : items)
-            result->lines << QString("%1  %2%3%4").arg(u8(it.action), where, u8(it.name), it.isDir ? "/" : "");
+            result->lines << QString("%1  %2%3%4").arg(QString::fromUtf8(actionLabel(it.action, false)), where, u8(it.name), it.isDir ? "/" : "");
           if (ok) result->done += static_cast<int>(items.size());
           else { result->lines << "Error: " + u8(applyErr).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); }
         }

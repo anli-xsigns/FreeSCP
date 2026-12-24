@@ -10,6 +10,7 @@
 #include "keychain.h"
 
 #include <QtGlobal>
+#include <QSettings>
 #include "uicommon.h"
 
 #ifdef Q_OS_MACOS
@@ -95,7 +96,8 @@ CFMutableDictionaryRef query(const keychain::Item & item, bool forAdd, QString *
   CFDictionarySetValue(q, kSecAttrAccount, acct);
   CFRelease(service); CFRelease(acct);
   QString file;
-  if (backend(&file) == Backend::File)
+  const Backend currentBackend = backend(&file);
+  if (currentBackend == Backend::File)
   {
     SecKeychainRef kc = openFile(file, error);
     if (kc == nullptr) { *failed = true; return q; }
@@ -129,6 +131,34 @@ void setShown(CFMutableDictionaryRef d, const keychain::Item & item)
 namespace keychain {
 
 bool available() { return backend(nullptr) != Backend::None; }
+bool biometricAvailable() {
+#ifdef Q_OS_MACOS
+  return available();
+#else
+  return false;
+#endif
+}
+bool biometricWanted() { return biometricAvailable() && QSettings().value("security/touchId", false).toBool(); }
+
+static bool authorized = false;
+static bool authenticating = false;
+void lockSession() { authorized = false; }
+bool sessionLocked() { return biometricWanted() && !authorized; }
+bool authorize(QString *error, bool force)
+{
+  if (authorized || (!force && !biometricWanted())) return true;
+#ifdef Q_OS_MACOS
+  if (authenticating) return false;
+  authenticating = true;
+  authorized = authenticate(error);
+  authenticating = false;
+  if (uiScripted()) fprintf(stderr, "[touch-id] biometric authorization=%d\n", int(authorized));
+  return authorized;
+#else
+  Q_UNUSED(error);
+  return false;
+#endif
+}
 
 QString describe()
 {
@@ -146,20 +176,31 @@ Result read(const Item & item, QByteArray & secret, QString * error)
   secret.clear();
 #ifdef Q_OS_MACOS
   if (!available()) { if (error) *error = "No keychain is in use."; return Result::Failed; }
-  bool failed = false;
-  CFMutableDictionaryRef q = query(item, false, error, &failed);
-  if (failed) { CFRelease(q); return Result::Failed; }
-  CFDictionarySetValue(q, kSecReturnData, kCFBooleanTrue);
-  CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
-  CFTypeRef data = nullptr;
-  const OSStatus st = SecItemCopyMatching(q, &data);
-  CFRelease(q);
-  if (st == errSecItemNotFound) return Result::NotFound;
-  if (st != errSecSuccess || data == nullptr) { if (error) *error = statusText(st); return Result::Failed; }
-  CFDataRef d = static_cast<CFDataRef>(data);
-  secret = QByteArray(reinterpret_cast<const char *>(CFDataGetBytePtr(d)), static_cast<int>(CFDataGetLength(d)));
-  CFRelease(data);
-  return Result::Found;
+  if (!authorize(error)) return Result::Failed;
+  auto readFrom = [&]() -> Result {
+    bool failed = false;
+    CFMutableDictionaryRef q = query(item, false, error, &failed);
+    if (failed) { CFRelease(q); return Result::Failed; }
+    CFDictionarySetValue(q, kSecReturnData, kCFBooleanTrue);
+    CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
+    CFTypeRef data = nullptr;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    Boolean allowed = false;
+    const bool quiet = biometricWanted() && SecKeychainGetUserInteractionAllowed(&allowed) == errSecSuccess && allowed;
+    if (quiet) SecKeychainSetUserInteractionAllowed(false);
+    const OSStatus st = SecItemCopyMatching(q, &data);
+    if (quiet) SecKeychainSetUserInteractionAllowed(true);
+#pragma clang diagnostic pop
+    CFRelease(q);
+    if (st == errSecItemNotFound) return Result::NotFound;
+    if (st != errSecSuccess || data == nullptr) { if (error) *error = statusText(st); return Result::Failed; }
+    CFDataRef d = static_cast<CFDataRef>(data);
+    secret = QByteArray(reinterpret_cast<const char *>(CFDataGetBytePtr(d)), static_cast<int>(CFDataGetLength(d)));
+    CFRelease(data);
+    return Result::Found;
+  };
+  return readFrom();
 #else
   Q_UNUSED(item);
   if (error) *error = "No keychain is in use.";
@@ -170,23 +211,39 @@ Result read(const Item & item, QByteArray & secret, QString * error)
 bool write(const Item & item, const QByteArray & secret, QString * error)
 {
 #ifdef Q_OS_MACOS
+  if (!authorize(error)) return false;
   if (!available()) { if (error) *error = "No keychain is in use."; return false; }
   bool failed = false;
   CFDataRef data = CFDataCreate(kCFAllocatorDefault, reinterpret_cast<const UInt8 *>(secret.constData()), secret.size());
-  // replace what is there
+  // Update an existing item in place. Deleting and recreating it changes the Keychain item's
+  // owner/access-list metadata and macOS rejects that with errSecInvalidOwnerEdit (-25244),
+  // especially for items that already have an access-control object. Access control is therefore
+  // applied when a new item is created; an existing item keeps its current access policy.
   CFMutableDictionaryRef match = query(item, false, error, &failed);
-  OSStatus st = errSecItemNotFound;
-  if (!failed)
+  if (failed)
   {
-    CFMutableDictionaryRef change = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    CFDictionarySetValue(change, kSecValueData, data);
-    setShown(change, item);
-    st = SecItemUpdate(match, change);
-    CFRelease(change);
+    CFRelease(match); CFRelease(data); return false;
   }
+  CFMutableDictionaryRef values = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+                                                              &kCFTypeDictionaryKeyCallBacks,
+                                                              &kCFTypeDictionaryValueCallBacks);
+  CFDictionarySetValue(values, kSecValueData, data);
+  const OSStatus updated = SecItemUpdate(match, values);
+  CFRelease(values);
   CFRelease(match);
-  if (failed) { CFRelease(data); return false; }
-  if (st == errSecItemNotFound)
+  if (updated == errSecSuccess)
+  {
+    CFRelease(data);
+    return true;
+  }
+  if (updated != errSecItemNotFound)
+  {
+    CFRelease(data);
+    if (error) *error = statusText(updated);
+    return false;
+  }
+
+  OSStatus st = errSecItemNotFound;
   {
     CFMutableDictionaryRef add = query(item, true, error, &failed);
     if (!failed)

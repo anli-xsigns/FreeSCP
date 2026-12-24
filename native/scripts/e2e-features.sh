@@ -502,7 +502,7 @@ fi
 #==============================================================================================
 if want sync; then
   changes() { grep -aE "^  (Upload|Download|Delete)" "$OUT" | sed 's/^  //' | sort | tr '\n' ';'; }
-  for e in "sftp|$SSH|/config/e2e-sy|$DATA/sshhome/e2e-sy" "ftp|$FTP|/home/winscp/e2e-sy|$DATA/ftphome/e2e-sy"; do
+  for e in "sftp|$SSH|/config/e2e-sy|$DATA/sshhome/e2e-sy" "scp|$SSH proto=scp|/config/e2e-sy|$DATA/sshhome/e2e-sy" "ftp|$FTP|/home/winscp/e2e-sy|$DATA/ftphome/e2e-sy"; do
     IFS='|' read -r name opts R H <<< "$e"
     echo "== sync ($name)"
     L="$W/sy-$name"; rm -rf "$L" "$H"; mkdir -p "$L/sub" "$H/sub"; chmod -R 777 "$H"
@@ -1407,6 +1407,8 @@ if want keychain; then
   kg WINSCP_UITEST="savesite|kc1 renamed|127.0.0.1:2223:winscp:changed-pw"
   chk "saving it again: the password changed in its item, the cleared proxy / tunnel passwords' items deleted" \
       "kitem 'kc1 renamed' && ! kitem 'kc1 renamed' \"$SVCP\" && ! kitem 'kc1 renamed' \"$SVCT\" && [ \"\$(kcount)\" = 1 ]"
+  kg WINSCP_UITEST="siteinfo|kc1 renamed"
+  chk "a fresh process reads the replacement password" "has 'pass=<changed-pw> proxypass=<> tunnelpass=<>'"
   kg WINSCP_UITEST="deletesite|kc1 renamed"
   chk "deleting a site deletes its items" "[ \"\$(kcount)\" = 0 ] && [ -z \"\$(kval 'kc1 renamed' host)\" ]"
 
@@ -1433,6 +1435,9 @@ if want keychain; then
   chk "no keychain to read (another computer, a copied settings file): no password, no crash" "[ \$RC -eq 0 ] && has 'site. old ok=1' && has 'pass=<>' && has 'available=0'"
 
   security lock-keychain "$KC"
+  kg WINSCP_LOGIN_SELECT_SITE=old WINSCP_LOGIN_SAVE_AS=old WINSCP_UITEST="login"
+  chk "startup, selection and unchanged save need no credential access" \
+      "[ \$RC -eq 0 ] && has 'uitest. login' && ! has '\[keychain\]' && [ \"\$(kval old)\" = keychain: ] && [ \"\$(kval old tunnelPass)\" = keychain: ]"
   kg WINSCP_UITEST="siteinfo|old;savesite|old|127.0.0.1:2223:winscp:;siteinfo|old;renamesite|old|old2;keychain|off;savesite|new|127.0.0.1:2223:winscp:new-pw"
   security unlock-keychain -p e2e-kc "$KC"
   chk "a locked keychain (never a dialog in a test): no password, and no plain text anywhere" \

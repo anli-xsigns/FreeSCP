@@ -3,6 +3,11 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **source/core/RemoteFiles.cpp** — the native build reads the numeric time zone
+  from SCP `ls --full-time` listings. The compatibility layer converts the
+  timestamp to local time before comparison. Listings without a numeric offset
+  follow the existing time adjustment path.
+
 - **source/putty/defs.h** — `HAVE_AES_NI` guarded by `_WIN32` AND x86: only the upstream Windows x86
   build uses hardware AES-NI; the native port (macOS arm64 + Linux x86) uses software AES. (Was
   unconditional `1` under WINSCP; the native AES-NI build garbles decryption — see the Linux section.)
@@ -249,3 +254,15 @@ section. The two new `source/` touches (plus the defs.h `_WIN32` tightening abov
   over HTTP) does not have: with any CertificateStorage set - e.g. from an imported WinSCP.ini -
   such a connection crashed. Found when the first version of the fallback above was put in
   `GetCertificateStorageExpanded`. Upstream has the same latent crash.
+
+- **source/core/Terminal.cpp** — on POSIX, `SynchronizedFileCheckModified` consults the
+  thread-local hook in `winscp/SyncRetry.h` before deciding which side is newer.
+  The Qt bridge installs it during SCP comparison when the folder pair has an
+  interrupted binary transfer. A matching source path and size with a shorter
+  destination selects the original source, even if the partial copy is newer.
+  The selected sync direction and file masks still apply.
+
+- **source/core/ScpFileSystem.cpp** — on POSIX, a scoped hook in
+  `winscp/SyncRetry.h` routes SCP retry verification blocks to a comparison
+  callback for the matching copy parameters. The usual file lifecycle leaves
+  an empty temporary file. Normal downloads retain the stream writer.

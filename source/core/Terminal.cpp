@@ -3,6 +3,9 @@
 #pragma hdrstop
 
 #include "Terminal.h"
+#ifdef WINSCP_PLATFORM_POSIX
+#include <winscp/SyncRetry.h>
+#endif
 
 #include "PuttyTools.h"
 #include "FileBuffer.h"
@@ -6546,6 +6549,14 @@ void TTerminal::SynchronizedFileCheckModified(
   {
     TimeCompare = 0;
   }
+#ifdef WINSCP_PLATFORM_POSIX
+  if (winscp::retryDirection && RightFile && !RightFile->IsSymLink)
+  {
+    const int Retry = winscp::retryDirection(FullLeftFileName, FullRightFileName,
+      ChecklistItem->Info1.Size, ChecklistItem->Info2.Size);
+    if (Retry != 0) TimeCompare = Retry;
+  }
+#endif
   if (TimeCompare < 0)
   {
     if ((FLAGCLEAR(Data->Params, spTimestamp) && FLAGCLEAR(Data->Params, spMirror)) ||
