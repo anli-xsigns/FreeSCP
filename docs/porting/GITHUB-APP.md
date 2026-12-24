@@ -114,3 +114,74 @@ directory as FreeSCP-macOS-unsigned/FreeSCP-macOS-unsigned.tar alongside
 the downloaded Linux artifacts. Run shasum -a 256 -c on the RC manifest
 from this directory. Keep all three verified files through acceptance.
 No device deployment or release is authorized by this process.
+
+## Personal build after a main merge
+
+The optional per-user LaunchAgent `de.xsigns.freescp.local-build` polls main
+every 61 seconds while the Mac is awake and the user is logged in. It shares
+the PR agent's VM lock. It processes squash merges in order, including merges
+missed while offline. Both App IDs, both successful checks, the PR base and
+head, the synthetic merge parents and the resulting Git tree must match.
+Only ordinary owner changes qualify without review. A matching reviewed
+internal VM grant also authorizes the resulting identical tree. For an
+exceptional merge, review the entire change before writing the full Git tree
+ID to `approve-<full-main-SHA>` in the service directory. This grant cannot
+replace either check or allow a different tree.
+
+The Code checkout must be clean on main, with the exact fork origin. The
+updater never stashes, cleans or resets it. Fast-forward refuses to overwrite
+ignored files. Builds use the pinned controller, VM driver, guest and offline
+dependencies in a separate repository. No checkout build command or application
+test runs on the host. After both guests pass, the Mac signs the bundled plugins,
+frameworks and app with the configured personal identity. It checks the signature,
+leaf certificate and bundle ID before atomically switching the application link.
+The private key stays in Keychain. No staging, release, notarization or upload
+occurs. Code may be ahead of the installed app after a build failure.
+
+### Setup
+
+Install only from a reviewed checkout with the existing PR service configured.
+Start with Code clean at the same known-good main revision as the signed
+baseline. The installer reads FREESCP_SIGN_IDENTITY once from the ignored
+native/build/CMakeCache.txt, copies the baseline and pins its own files to
+the reviewed commit. A later PR cannot automatically replace those files.
+
+```sh
+python3 -IB .github/freescp/install_local.py "$REVIEWED_SHA" \
+  --code "$CODE" --vm "$VM_HOME" --baseline "$SIGNED_APP"
+state="$HOME/.config/freescp-checks/local-build"
+launchctl print "gui/$(id -u)/de.xsigns.freescp.local-build"
+cat "$state/status"
+tail "$state/service.log"
+```
+
+Open `~/Applications/FreeSCP.app` for the latest successful build. The old
+development path and any existing Dock shortcut pointing there stay unchanged.
+When one FreeSCP instance is running, the dialog defaults to deferring the
+restart. Confirm only after saving edits and completing transfers. Closing the
+dialog or waiting leaves the session running. The agent never force-quits.
+macOS notification and key access settings can require local user interaction.
+
+### Recovery and rollback
+
+The agent retries transient errors. After three build attempts, check
+`$VM_HOME/check-main-<SHA>-*/build` and the independent guest log. Fix the
+cause and move the corresponding attempts file aside. A blocked merge holds
+later ones in the queue. Dirty checkouts resume automatically once clean.
+Keep at least 30 GiB free. Versions and logs remain local. Never remove a
+running bundle or the targets of the active and previous links.
+
+Wait for an idle interval before stopping. For rollback, stop the updater,
+quit the active app normally and open the previous verified version.
+
+```sh
+plist="$HOME/Library/LaunchAgents/de.xsigns.freescp.local-build.plist"
+launchctl bootout "gui/$(id -u)" "$plist"
+open "$state/previous.app"
+```
+
+Move the plist outside LaunchAgents to disable login startup permanently.
+For a temporary stop, resume with `launchctl bootstrap "gui/$(id -u)" "$plist"`.
+For a service or certificate upgrade, preserve the stopped service directory,
+plist and managed symlink under backup names, then install again with a
+fresh reviewed baseline. Keep the PR service and branch protection enabled.
