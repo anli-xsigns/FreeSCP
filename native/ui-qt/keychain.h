@@ -21,6 +21,13 @@ namespace keychain {
 
 // Is there a keychain to use?
 bool available();
+// App-level authorization lasts only until lock or process exit.
+bool authenticate(QString *error);
+bool authorize(QString *error, bool force = false);
+void lockSession();
+bool sessionLocked();
+bool biometricAvailable();
+bool biometricWanted();
 // "the macOS Keychain", or the test keychain's file.
 QString describe();
 

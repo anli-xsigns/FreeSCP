@@ -32,6 +32,7 @@ set(CMAKE_AUTORCC ON)
 # Single source of truth for the app version (shown in About + baked into the bundle).
 set(FREESCP_VERSION "0.7.0")
 add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
+  syncdialog.cpp syncadapters.cpp
   icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
 target_compile_definitions(winscp-qt PRIVATE FREESCP_VERSION="${FREESCP_VERSION}")
 if(APPLE)
@@ -58,7 +59,24 @@ target_link_libraries(winscp-qt PRIVATE
   winscpfilezilla                         # Phase 8: FTP backend
   OpenSSL::SSL OpenSSL::Crypto)
 if(APPLE)
-  target_link_libraries(winscp-qt PRIVATE "-framework Security" "-framework CoreFoundation")   # keychain.cpp
+  enable_language(OBJCXX)
+  target_sources(winscp-qt PRIVATE sessionauth.mm)
+  set_source_files_properties(sessionauth.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_target_properties(winscp-qt PROPERTIES OBJCXX_STANDARD 17)
+  target_link_libraries(winscp-qt PRIVATE "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication")
+  set(FREESCP_SIGN_IDENTITY "" CACHE STRING "Optional local macOS code signing identity")
+  if(FREESCP_SIGN_IDENTITY)
+    # Keep the designated application identity stable for the macOS Keychain even for local
+    # development builds. Without this, CMake's linker-generated ad-hoc signature identifies the
+    # executable as `winscp-qt` and macOS asks for the login-keychain password again after rebuilds.
+    add_custom_command(TARGET winscp-qt POST_BUILD
+      COMMAND /usr/bin/codesign --force --deep
+              --sign "${FREESCP_SIGN_IDENTITY}"
+              --identifier org.freescp.app
+              --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/freescp.entitlements"
+              "${CMAKE_CURRENT_BINARY_DIR}/winscp-qt.app"
+      VERBATIM)
+  endif()
 endif()
 
 # Command-line driver for the engine bridge (no Qt): the end-to-end feature tests
@@ -90,4 +108,84 @@ add_executable(test_uilogic tests/logic_test.cpp)
 target_link_libraries(test_uilogic PRIVATE uilogic)
 set_target_properties(test_uilogic PROPERTIES AUTOMOC OFF)
 add_test(NAME uilogic COMMAND test_uilogic)
+add_library(syncplanner STATIC syncplanner.cpp localplanner.cpp)
+add_executable(test_syncplanner tests/syncplanner_test.cpp)
+add_executable(test_localplanner tests/localplanner_test.cpp)
+set_target_properties(syncplanner test_syncplanner test_localplanner PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_localplanner PRIVATE syncplanner)
+add_test(NAME localplanner COMMAND test_localplanner)
+target_link_libraries(test_syncplanner PRIVATE syncplanner)
+add_test(NAME syncplanner COMMAND test_syncplanner)
+add_library(synchistory STATIC synchistory.cpp)
+target_link_libraries(synchistory PUBLIC Qt6::Core)
+add_executable(test_synchistory tests/synchistory_test.cpp)
+target_link_libraries(test_synchistory PRIVATE synchistory)
+add_test(NAME synchistory COMMAND test_synchistory)
+add_library(synccore STATIC syncsession.cpp syncoptions.cpp localsync.cpp historyadapters.cpp)
+target_link_libraries(synccore PUBLIC Qt6::Core syncplanner synchistory)
+add_executable(test_localsync tests/localsync_test.cpp)
+target_link_libraries(test_localsync PRIVATE synccore)
+add_test(NAME localsync COMMAND test_localsync)
+add_library(prefixcomparison STATIC prefixcomparison.cpp)
+add_executable(test_prefixcomparison tests/prefixcomparison_test.cpp)
+set_target_properties(prefixcomparison test_prefixcomparison PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_prefixcomparison PRIVATE prefixcomparison)
+add_test(NAME prefixcomparison COMMAND test_prefixcomparison)
+set_tests_properties(prefixcomparison PROPERTIES LABELS "sync;unit")
+add_library(syncsettings STATIC syncsettings.cpp scpretry.cpp)
+target_link_libraries(syncsettings PUBLIC synccore prefixcomparison)
+add_executable(test_verificationstream tests/verificationstream_test.cpp)
+set_target_properties(test_verificationstream PROPERTIES AUTOMOC OFF)
+add_test(NAME verificationstream COMMAND test_verificationstream)
+set_tests_properties(verificationstream PROPERTIES LABELS "sync;unit")
+add_executable(test_scpretry tests/scpretry_test.cpp)
+target_link_libraries(test_scpretry PRIVATE syncsettings)
+add_test(NAME scpretry COMMAND test_scpretry)
+set_tests_properties(scpretry PROPERTIES LABELS "sync;unit")
+add_executable(test_syncbaseline tests/syncbaseline_test.cpp)
+target_link_libraries(test_syncbaseline PRIVATE syncsettings)
+add_test(NAME syncbaseline COMMAND test_syncbaseline)
+add_executable(test_syncrecovery tests/syncrecovery_test.cpp)
+target_link_libraries(test_syncrecovery PRIVATE syncsettings)
+add_test(NAME syncrecovery COMMAND test_syncrecovery)
+add_library(syncdialogmodel STATIC syncdialogmodel.cpp syncpreviewmodel.cpp)
+target_link_libraries(syncdialogmodel PUBLIC synccore)
+target_link_libraries(winscp-qt PRIVATE syncsettings syncdialogmodel)
+add_executable(test_syncdialogmodel tests/syncdialogmodel_test.cpp)
+target_link_libraries(test_syncdialogmodel PRIVATE syncdialogmodel)
+add_test(NAME syncdialogmodel COMMAND test_syncdialogmodel)
+add_executable(test_syncpreviewmodel tests/syncpreviewmodel_test.cpp)
+target_link_libraries(test_syncpreviewmodel PRIVATE syncdialogmodel)
+add_test(NAME syncpreviewmodel COMMAND test_syncpreviewmodel)
+add_executable(test_syncoptions tests/syncoptions_test.cpp)
+target_link_libraries(test_syncoptions PRIVATE syncsettings)
+add_test(NAME syncoptions COMMAND test_syncoptions)
+add_executable(test_syncsession tests/syncsession_test.cpp)
+target_link_libraries(test_syncsession PRIVATE synccore)
+add_test(NAME syncsession COMMAND test_syncsession)
+set_tests_properties(localsync syncoptions syncsession syncplanner localplanner synchistory syncdialogmodel syncpreviewmodel syncbaseline syncrecovery
+  PROPERTIES LABELS "sync;unit")
 target_link_libraries(winscp-qt PRIVATE uilogic)
+
+# Compile the same UI with a test-only driver. The installed application never
+# contains the code that confirms deletions in the disposable test directories.
+option(FREESCP_SYNC_TESTS "Build offscreen synchronization integration tests" ON)
+if(FREESCP_SYNC_TESTS)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  get_target_property(sync_sources winscp-qt SOURCES)
+  list(REMOVE_ITEM sync_sources "${WINSCP_ICNS}")
+  add_executable(test_sync_ui ${sync_sources})
+  target_compile_definitions(test_sync_ui PRIVATE FREESCP_VERSION="${FREESCP_VERSION}" FREESCP_SYNC_TEST)
+  target_link_libraries(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+  target_link_options(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+  if(APPLE)
+    set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
+  endif()
+  set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  foreach(protocol local scp sftp)
+    add_test(NAME sync_${protocol} COMMAND "${FREESCP_SYNC_PYTHON}" -B
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/sync_e2e.py" $<TARGET_FILE:test_sync_ui> ${protocol})
+    set_tests_properties(sync_${protocol} PROPERTIES LABELS "sync;integration"
+      TIMEOUT 300 SKIP_RETURN_CODE 77)
+  endforeach()
+endif()

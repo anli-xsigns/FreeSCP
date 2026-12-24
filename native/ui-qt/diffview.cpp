@@ -25,6 +25,7 @@
 #include <QSplitter>
 #include <QTextBlock>
 #include <QVBoxLayout>
+#include <exception>
 #include <vector>
 
 namespace {
@@ -268,16 +269,25 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
   auto rebuild = [&] {
     textdiff::Options o;
     o.ignoreTrailingSpace = cbSpace->isChecked(); o.ignoreCase = cbCase->isChecked();
-    const std::vector<textdiff::Row> rows = textdiff::diff(ll, rl, o);
+    std::vector<textdiff::Row> rows;
+    try { rows = textdiff::diff(ll, rl, o); }
+    catch (const std::exception & e)
+    {
+      appMessage(&d, "Compare Files", QString("The files could not be compared safely:\n%1").arg(e.what()));
+      d.reject();
+      return;
+    }
     QStringList ltext, rtext; std::vector<int> lno, rno; std::vector<RowLook> llook, rlook;
     blockStarts.clear();
     bool in = false;
     for (size_t i = 0; i < rows.size(); ++i)
     {
       const textdiff::Row & r = rows[i];
-      ltext << (r.left >= 0 ? decode(ll[(size_t)r.left]) : QString());
-      rtext << (r.right >= 0 ? decode(rl[(size_t)r.right]) : QString());
-      lno.push_back(r.left); rno.push_back(r.right);
+      const bool validLeft = r.left >= 0 && r.left < static_cast<int>(ll.size());
+      const bool validRight = r.right >= 0 && r.right < static_cast<int>(rl.size());
+      ltext << (validLeft ? decode(ll[static_cast<size_t>(r.left)]) : QString());
+      rtext << (validRight ? decode(rl[static_cast<size_t>(r.right)]) : QString());
+      lno.push_back(validLeft ? r.left : -1); rno.push_back(validRight ? r.right : -1);
       switch (r.kind)
       {
         case textdiff::Row::Same:      llook.push_back(LookSame); rlook.push_back(LookSame); break;

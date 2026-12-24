@@ -7,6 +7,7 @@
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
 #include "logindialog.h"
+#include "syncdialog.h"
 #include "uicommon.h"
 #include <QRadioButton>
 #include "icons.h"
@@ -15,27 +16,47 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QApplication>
+#include <QAbstractItemView>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDropEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMap>
+#include <tuple>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
+#include <QUuid>
 #include <QVBoxLayout>
+#include <functional>
 
 namespace {
+
+constexpr int kSiteTypeRole = Qt::UserRole + 1;
+constexpr int kHostRole = Qt::UserRole + 3;
+constexpr int kExpandedRole = Qt::UserRole + 4;
+constexpr int kSiteItem = 1;
+constexpr int kFolderItem = 2;
 
 // Protocol <-> combo index (the index is also what saved sites store as "protocol").
 const engine::Protocol kProtocols[] = { engine::Protocol::Sftp, engine::Protocol::Scp, engine::Protocol::Ftp,
@@ -73,6 +94,106 @@ QWidget * keyRow(QWidget * dlg, QLineEdit * edit)
   });
   return row;
 }
+
+class SitesTree final : public QTreeWidget
+{
+  bool filtering = false;
+
+  QList<QTreeWidgetItem *> matches()
+  {
+    QList<QTreeWidgetItem *> result;
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+      if (!(*it)->isHidden() && (*it)->data(0, kSiteTypeRole).toInt() == kSiteItem)
+        result.append(*it);
+    return result;
+  }
+
+  void reveal(QTreeWidgetItem * item)
+  {
+    for (auto * p = item ? item->parent() : nullptr; p; p = p->parent()) p->setExpanded(true);
+    setCurrentItem(item);
+    if (item) scrollToItem(item);
+  }
+
+public:
+  using QTreeWidget::QTreeWidget;
+  std::function<void()> afterDrop;
+  std::function<void()> login;
+
+  void filterSites(const QString & text)
+  {
+    const QString query = text.trimmed();
+    const bool active = !query.isEmpty();
+    if (!active && !filtering) return;
+    // Hide folders first, then reveal the full path of each match.
+    for (QTreeWidgetItemIterator it(this); *it; ++it) {
+      auto * item = *it;
+      const int type = item->data(0, kSiteTypeRole).toInt();
+      if (type == kFolderItem) {
+        if (!filtering) item->setData(0, kExpandedRole, item->isExpanded());
+        item->setHidden(active);
+        if (!active) item->setExpanded(item->data(0, kExpandedRole).toBool());
+        continue;
+      }
+      const bool match = type == kSiteItem && (item->text(0).contains(query, Qt::CaseInsensitive) ||
+        item->data(0, kHostRole).toString().contains(query, Qt::CaseInsensitive));
+      item->setHidden(active && !match);
+      if (active && match) for (auto * p = item->parent(); p; p = p->parent()) {
+        p->setHidden(false);
+        p->setExpanded(true);
+      }
+    }
+    filtering = active;
+    reveal(active ? matches().value(0) : topLevelItem(0));
+  }
+
+protected:
+  bool eventFilter(QObject * watched, QEvent * event) override
+  {
+    if (event->type() == QEvent::KeyPress && qobject_cast<QLineEdit *>(watched)) {
+      const int key = static_cast<QKeyEvent *>(event)->key();
+      if (key == Qt::Key_Down || key == Qt::Key_Up) {
+        const auto rows = matches();
+        if (!rows.isEmpty()) {
+          reveal(key == Qt::Key_Down ? rows.first() : rows.last());
+          setFocus(Qt::OtherFocusReason);
+        }
+        return true;
+      }
+      if (filtering && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
+        if (currentItem() && currentItem()->data(0, kSiteTypeRole).toInt() == kSiteItem) login();
+        return true;
+      }
+    }
+    return QTreeWidget::eventFilter(watched, event);
+  }
+
+  void keyPressEvent(QKeyEvent * event) override
+  {
+    const int key = event->key();
+    if (filtering && (key == Qt::Key_Up || key == Qt::Key_Down)) {
+      const auto rows = matches();
+      if (!rows.isEmpty()) {
+        const int next = rows.indexOf(currentItem()) + (key == Qt::Key_Down ? 1 : -1);
+        reveal(rows.at(qBound(0, next, int(rows.size()) - 1)));
+      }
+      return;
+    }
+    if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+      auto * item = currentItem();
+      if (item && item->data(0, kSiteTypeRole).toInt() == kSiteItem) login();
+      else if (item && item->data(0, kSiteTypeRole).toInt() == kFolderItem) item->setExpanded(!item->isExpanded());
+      return;
+    }
+    QTreeWidget::keyPressEvent(event);
+  }
+
+  void dropEvent(QDropEvent * event) override
+  {
+    QTreeWidget::dropEvent(event);
+    if (afterDrop) afterDrop();
+  }
+};
 
 // Advanced site settings. Edits the advanced members of `o` in place; returns true on OK.
 bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
@@ -333,13 +454,53 @@ QStringList savedSiteNames()
   return names;
 }
 
-bool loadSite(const QString & name, engine::ConnectOptions & o)
+QStringList savedFolderPaths()
+{
+  return QSettings().value("siteFolders").toStringList();
+}
+
+QString savedSiteFolder(const QString & name)
+{
+  QSettings s;
+  const QString raw = s.value("sites/" + name + "/folder").toString();
+  return raw.isEmpty() ? QString() : QDir::cleanPath(raw).replace('\\', '/');
+}
+
+void setSavedSiteFolder(const QString & name, const QString & folder)
+{
+  QSettings s;
+  if (folder.isEmpty()) s.remove("sites/" + name + "/folder");
+  else s.setValue("sites/" + name + "/folder", QDir::cleanPath(folder));
+  s.sync();
+}
+
+void saveFolderPaths(const QStringList & paths)
+{
+  QSettings s;
+  QStringList unique;
+  for (const QString & path : paths)
+  {
+    const QString clean = QDir::cleanPath(path);
+    if (!clean.isEmpty() && clean != "." && !unique.contains(clean)) unique.append(clean);
+  }
+  unique.sort(Qt::CaseInsensitive);
+  s.setValue("siteFolders", unique);
+  s.sync();
+}
+
+static bool readSite(const QString & name, engine::ConnectOptions & o, bool withPasswords)
 {
   QSettings s;
   if (!s.childGroups().contains("sites")) return false;
   s.beginGroup("sites/" + name);
   if (s.childKeys().isEmpty()) { s.endGroup(); return false; }
   o = engine::ConnectOptions();
+  QString id = s.value("siteId").toString();
+  if (QUuid(id).isNull()) {
+    id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    s.setValue("siteId", id);
+  }
+  o.siteId = s8(id);
   o.protocol = kProtocols[qBound(0, s.value("protocol", 0).toInt(), 4)];
   o.host = s8(s.value("host").toString());
   o.port = s.value("port", 22).toInt();
@@ -347,7 +508,11 @@ bool loadSite(const QString & name, engine::ConnectOptions & o)
   // encrypted values need the master password: asked for once per run; without it the password is
   // simply not filled in (the connection then asks for it, as for a site saved without one)
   QWidget * top = QApplication::activeWindow();
-  o.password = s8(secrets::fromStored(name, "pass", s.value("pass").toString(), top, nullptr));
+  const QString passStored = s.value("pass").toString();
+  const QString proxyPassStored = s.value("proxyPass").toString();
+  const QString tunnelPassStored = s.value("tunnelPass").toString();
+  bool passOk = true, proxyPassOk = true, tunnelPassOk = true;
+  if (withPasswords) o.password = s8(secrets::fromStored(name, "pass", passStored, top, &passOk));
   o.keyFile = s8(s.value("keyFile").toString());
   o.useAgent = s.value("useAgent", true).toBool();
   // Sites saved before 0.3 have no "tls" key (the Encryption choice was not stored): an HTTP-based
@@ -362,13 +527,19 @@ bool loadSite(const QString & name, engine::ConnectOptions & o)
   o.proxyHost = s8(s.value("proxyHost").toString());
   o.proxyPort = s.value("proxyPort", 0).toInt();
   o.proxyUser = s8(s.value("proxyUser").toString());
-  o.proxyPassword = s8(secrets::fromStored(name, "proxyPass", s.value("proxyPass").toString(), top, nullptr));
+  if (withPasswords) o.proxyPassword = s8(secrets::fromStored(name, "proxyPass", proxyPassStored, top, &proxyPassOk));
   o.tunnel = s.value("tunnel", false).toBool();
   o.tunnelHost = s8(s.value("tunnelHost").toString());
   o.tunnelPort = s.value("tunnelPort", 22).toInt();
   o.tunnelUser = s8(s.value("tunnelUser").toString());
-  o.tunnelPassword = s8(secrets::fromStored(name, "tunnelPass", s.value("tunnelPass").toString(), top, nullptr));
+  if (withPasswords) o.tunnelPassword = s8(secrets::fromStored(name, "tunnelPass", tunnelPassStored, top, &tunnelPassOk));
   o.tunnelKeyFile = s8(s.value("tunnelKeyFile").toString());
+  // A cancelled protected-secret prompt is not a valid empty password. Keep the previous form
+  // untouched instead of feeding a half-empty site into the connector.
+  if ((secrets::isProtected(passStored) && !passOk)
+      || (secrets::isProtected(proxyPassStored) && !proxyPassOk)
+      || (secrets::isProtected(tunnelPassStored) && !tunnelPassOk))
+  { s.endGroup(); return false; }
   o.remoteDir = s8(s.value("remoteDir").toString());
   o.localDir = s8(s.value("localDir").toString());
   o.timeout = qBound(5, s.value("timeout", 15).toInt(), 6000);
@@ -380,9 +551,14 @@ bool loadSite(const QString & name, engine::ConnectOptions & o)
   return true;
 }
 
-bool saveSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom)
+bool loadSite(const QString & name, engine::ConnectOptions & o)
 {
-  secrets::askAgain();      // saving is something the user asked for: the prompt may come back
+  return readSite(name, o, true);
+}
+
+static bool writeSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom,
+                      const QStringList & unchanged)
+{
   // With a master password the passwords are stored encrypted, with the keychain in its items -
   // never as plain text because the master password was not given or the keychain refused: then
   // the site is not saved at all.
@@ -396,6 +572,11 @@ bool saveSite(const QString & name, const engine::ConnectOptions & o, const QStr
     // Not unlocked (master password not given / keychain refused): the form was filled without the
     // protected passwords. An empty one means "could not be read", and saving must not wipe it.
     const QString stored = s.value("sites/" + from + "/" + key).toString();
+    if (from == name && unchanged.contains(key))
+    {
+      value = stored;
+      return true;
+    }
     if (!secrets::unlocked() && plain.empty() && secrets::isProtected(stored))
     {
       if (secrets::isInKeychain(stored) && (from != name)) return false;   // cannot move an item it cannot read
@@ -411,8 +592,13 @@ bool saveSite(const QString & name, const engine::ConnectOptions & o, const QStr
       || !store("proxyPass", o.proxyPassword, who(o.proxyUser, o.proxyHost), proxyPass)
       || !store("tunnelPass", o.tunnelPassword, who(o.tunnelUser, o.tunnelHost), tunnelPass))
     return false;
+  const QString folder = savedSiteFolder(from);
+  // Copies get their own identity. Editing an existing profile retains its settings.
+  const QString siteId = s.value("sites/" + name + "/siteId").toString();
   s.remove("sites/" + name);                 // no stale keys from an earlier version of the site
   s.beginGroup("sites/" + name);
+  s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
+  if (!folder.isEmpty()) s.setValue("folder", folder);
   s.setValue("protocol", protocolIndex(o.protocol));
   s.setValue("host", u8(o.host));
   s.setValue("port", o.port);
@@ -447,7 +633,38 @@ bool saveSite(const QString & name, const engine::ConnectOptions & o, const QStr
   if (o.ftpPingInterval != defaults.ftpPingInterval) s.setValue("ftpPingInterval", o.ftpPingInterval);
   s.endGroup();
   s.sync();                                  // persist immediately (survives an abrupt close)
-  return true;
+  return s.status() == QSettings::NoError;
+}
+
+bool saveSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom)
+{
+  return writeSite(name, o, carryFrom, {});
+}
+
+bool rememberSiteLocalDir(const QString & identity, const QString & path)
+{
+  const QString wanted = identity.trimmed();
+  if (wanted.isEmpty() || path.isEmpty()) return false;
+  QSettings s;
+  s.beginGroup("sites");
+  for (const QString & site : s.childGroups())
+  {
+    s.beginGroup(site);
+    const QString user = s.value("user").toString();
+    const QString host = s.value("host").toString();
+    const QString candidate = user.isEmpty() ? host : host.isEmpty() ? user : user + "@" + host;
+    if (candidate.compare(wanted, Qt::CaseSensitive) == 0)
+    {
+      s.setValue("localDir", QDir::cleanPath(path));
+      s.endGroup();
+      s.endGroup();
+      s.sync();
+      return true;
+    }
+    s.endGroup();
+  }
+  s.endGroup();
+  return false;
 }
 
 bool renameSite(const QString & from, const QString & to)
@@ -455,19 +672,233 @@ bool renameSite(const QString & from, const QString & to)
   engine::ConnectOptions o;
   if (!loadSite(from, o)) return false;
   if (!saveSite(to, o, from)) return false;
+  QSettings s;
+  s.setValue("sites/" + to + "/siteId", u8(o.siteId));
+  s.remove("sites/" + from + "/siteId");
   deleteSite(from);
   return true;
+}
+
+// WebSSH exports its connections as a standard OpenSSH ssh_config file. Import only the portable
+// connection fields; secrets and agent state are deliberately not imported from a text file.
+int importOpenSshConfig(QWidget * parent, std::function<void()> reload)
+{
+  const QString path = QFileDialog::getOpenFileName(parent, "Import SSH sessions", QDir::homePath(),
+                                                    "SSH config (*.config *.conf ssh_config);;All files (*)");
+  if (path.isEmpty()) return 0;
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+  { appMessage(parent, "Import SSH sessions", "Could not read the file:\n" + file.errorString()); return 0; }
+
+  struct Block { QString name, host, user, key; int port = 22; bool explicitPort = false; };
+  QList<Block> blocks;
+  Block cur;
+  auto flush = [&] {
+    if (!cur.name.isEmpty() && !cur.name.contains('*') && !cur.name.contains('?') && !cur.name.startsWith('!')
+        && !cur.host.isEmpty() && cur.host != "*") blocks.append(cur);
+    cur = Block();
+  };
+  while (!file.atEnd())
+  {
+    QString line = QString::fromUtf8(file.readLine()).trimmed();
+    if (line.isEmpty() || line.startsWith('#')) continue;
+    const int comment = line.indexOf('#'); if (comment >= 0) line = line.left(comment).trimmed();
+    const int split = line.indexOf(QRegularExpression("\\s"));
+    if (split < 0) continue;
+    const QString key = line.left(split).trimmed().toLower();
+    const QString value = line.mid(split).trimmed();
+    if (key == "host")
+    {
+      flush();
+      cur.name = value.section(QRegularExpression("\\s+"), 0, 0).trimmed();
+      continue;
+    }
+    if (cur.name.isEmpty()) continue;
+    if (key == "hostname") cur.host = value;
+    else if (key == "user") cur.user = value;
+    else if (key == "port") { bool ok = false; int p = value.toInt(&ok); if (ok && p > 0 && p <= 65535) { cur.port = p; cur.explicitPort = true; } }
+    else if (key == "identityfile")
+    {
+      QString k = value; if (k.startsWith("~/")) k = QDir::homePath() + k.mid(1);
+      if (cur.key.isEmpty()) cur.key = QDir::cleanPath(k);
+    }
+  }
+  flush();
+  if (blocks.isEmpty()) { appMessage(parent, "Import SSH sessions", "No concrete Host blocks were found in the file."); return 0; }
+
+  int imported = 0;
+  for (const Block & b : blocks)
+  {
+    QString name = b.name, base = name; int suffix = 2;
+    while (savedSiteNames().contains(name)) name = base + " (" + QString::number(suffix++) + ")";
+    engine::ConnectOptions o; o.protocol = engine::Protocol::Sftp; o.host = s8(b.host); o.port = b.port;
+    o.user = s8(b.user); o.keyFile = s8(b.key); o.useAgent = true;
+    if (saveSite(name, o)) ++imported;
+  }
+  if (reload) reload();
+  appMessage(parent, "Import SSH sessions", QString("Imported %1 of %2 SSH session(s). Passwords were not imported.").arg(imported).arg(blocks.size()));
+  return imported;
+}
+
+static QString uniqueSiteName(QString base)
+{
+  base.replace('/', '_'); // QSettings uses '/' between groups.
+  const auto names = savedSiteNames();
+  QString name = base;
+  for (int suffix = 2; names.contains(name, Qt::CaseInsensitive); ++suffix)
+    name = base + " (" + QString::number(suffix) + ")";
+  return name;
+}
+
+static QString webSshFolder(const QString & group)
+{
+  // WebSSH permits mixed separators in a single subgroup path.
+  static const QRegularExpression separators("[/;,>:|]");
+  QStringList parts;
+  for (const QString & segment : group.split(separators))
+  {
+    QString part = segment.trimmed();
+    if (part.isEmpty() || part == "." || part == "..") continue;
+    parts.append(part.replace('\\', '_'));
+  }
+  return parts.join('/');
+}
+
+// WebSSH's connections export is JSON. Unlike ssh_config it can carry credentials, but only when
+// the user explicitly enabled "Include passwords and private keys" in WebSSH. Passwords are passed
+// through saveSite(), which stores them in the macOS Keychain by default.
+int importWebSshJson(QWidget * parent, std::function<void()> reload)
+{
+  const QString path = QFileDialog::getOpenFileName(parent, "Import WebSSH connections", QDir::homePath(),
+                                                    "WebSSH connections (*.json);;All files (*)");
+  if (path.isEmpty()) return 0;
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly))
+  { appMessage(parent, "Import WebSSH connections", "Could not read the file:\n" + file.errorString()); return 0; }
+  QJsonParseError parseError;
+  const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
+  if (parseError.error != QJsonParseError::NoError || !doc.isObject())
+  {
+    appMessage(parent, "Import WebSSH connections", "The file is not valid WebSSH JSON:\n" + parseError.errorString());
+    return 0;
+  }
+  const QJsonArray list = doc.object().value("connections").toArray();
+  if (list.isEmpty()) { appMessage(parent, "Import WebSSH connections", "The file contains no connections."); return 0; }
+
+  // Index only SSH metadata. A folder move must never read or rewrite credentials.
+  using Endpoint = std::tuple<QString, QString, int>;
+  QMap<Endpoint, QStringList> existing;
+  QSettings settings;
+  for (const QString & name : savedSiteNames())
+  {
+    settings.beginGroup("sites/" + name);
+    const int protocol = settings.value("protocol", 0).toInt();
+    if (protocol == protocolIndex(engine::Protocol::Sftp) || protocol == protocolIndex(engine::Protocol::Scp))
+      existing[{settings.value("host").toString().trimmed().toCaseFolded(),
+                settings.value("user").toString(), settings.value("port", 22).toInt()}].append(name);
+    settings.endGroup();
+  }
+  struct Item {
+    QString name, host, user, password, folder;
+    int port = 22;
+    engine::Protocol protocol = engine::Protocol::Sftp;
+    Endpoint endpoint() const { return {host.toCaseFolded(), user, port}; }
+  };
+  QList<Item> items;
+  bool hasPasswords = false;
+  for (const QJsonValue & value : list)
+  {
+    const QJsonObject o = value.toObject();
+    const QString host = o.value("host").toString().trimmed();
+    if (host.isEmpty()) continue;
+    Item i;
+    i.name = o.value("name").toString().trimmed();
+    if (i.name.isEmpty()) i.name = o.value("id").toString().trimmed();
+    if (i.name.isEmpty()) i.name = host;
+    i.host = host; i.user = o.value("user").toString().trimmed();
+    i.folder = webSshFolder(o.value("group").toString());
+    i.password = o.value("password").toString();
+    i.port = qBound(1, o.value("port").toInt(22), 65535);
+    const QJsonArray roles = o.value("roles").toArray();
+    for (const QJsonValue & role : roles)
+      if (role.toString().compare("SCP", Qt::CaseInsensitive) == 0) i.protocol = engine::Protocol::Scp;
+    if (!i.password.isEmpty() && !existing.contains(i.endpoint())) hasPasswords = true;
+    items.append(i);
+  }
+  if (items.isEmpty()) { appMessage(parent, "Import WebSSH connections", "No usable connections were found."); return 0; }
+  if (hasPasswords && !uiScripted())
+  {
+    const auto answer = QMessageBox::warning(parent, "Import passwords",
+      "This WebSSH file contains passwords. Only passwords for new sites will be stored. "
+      "Existing passwords will remain unchanged. Continue?", QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes) return 0;
+  }
+
+  int created = 0, moved = 0, unchanged = 0, ambiguous = 0, failed = 0;
+  QStringList paths = savedFolderPaths();
+  for (const Item & i : items)
+  {
+    auto & matches = existing[i.endpoint()];
+    QString name;
+    if (matches.isEmpty())
+    {
+      name = uniqueSiteName(i.name);
+      engine::ConnectOptions o; o.protocol = i.protocol; o.host = s8(i.host); o.port = i.port; o.user = s8(i.user);
+      o.password = s8(i.password); o.useAgent = true;
+      if (!saveSite(name, o)) { ++failed; continue; }
+      matches.append(name);
+      ++created;
+    }
+    else
+    {
+      if (matches.size() == 1) name = matches.first();
+      else
+      {
+        const QString label = QString(i.name).replace('/', '_');
+        for (const QString & candidate : matches)
+          if (candidate.compare(label, Qt::CaseInsensitive) == 0)
+          {
+            if (!name.isEmpty()) { name.clear(); break; }
+            name = candidate;
+          }
+        if (name.isEmpty()) { ++ambiguous; continue; }
+      }
+      if (savedSiteFolder(name) == i.folder) { ++unchanged; continue; }
+      ++moved;
+    }
+    setSavedSiteFolder(name, i.folder);
+    if (!i.folder.isEmpty())
+    {
+      QString path;
+      for (const auto & part : i.folder.split('/'))
+      {
+        if (!path.isEmpty()) path += '/';
+        path += part;
+        if (!paths.contains(path)) paths.append(path);
+      }
+    }
+  }
+  saveFolderPaths(paths);
+  if (reload) reload();
+  QString summary = QString("New: %1\nMoved: %2\nUnchanged: %3").arg(created).arg(moved).arg(unchanged);
+  if (ambiguous) summary += QString("\nSkipped (multiple matching sites): %1").arg(ambiguous);
+  if (failed) summary += QString("\nCould not save: %1").arg(failed);
+  appMessage(parent, "Import WebSSH connections", summary);
+  return created + moved;
 }
 
 void deleteSite(const QString & name)
 {
   secrets::forgetSite(name);                 // its keychain items
   QSettings s;
+  const QString id = s.value("sites/" + name + "/siteId").toString();
+  if (!QUuid(id).isNull()) s.remove("sync/sites/" + id);
   s.remove("sites/" + name);
   s.sync();
 }
 
 //--- the dialog ---------------------------------------------------------------
+
 LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset)
 {
   LoginParams p;
@@ -485,26 +916,98 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
 
   // Left: sites tree — "New Site" plus saved sessions (the WinSCP Site Manager experience: pick a
   // saved server instead of retyping).
-  auto * sites = new QTreeWidget;
+  auto * search = new QLineEdit;
+  search->setObjectName("siteSearch");
+  search->setPlaceholderText("Search name or host");
+  search->setClearButtonEnabled(true);
+  auto * sites = new SitesTree;
+  search->installEventFilter(sites);
+  sites->login = [&dlg] { dlg.accept(); };
   sites->setHeaderHidden(true);
-  sites->setRootIsDecorated(false);
+  sites->setRootIsDecorated(true);
+  sites->setIndentation(14);
+  sites->setContextMenuPolicy(Qt::CustomContextMenu);
   sites->setIconSize(QSize(16, 16));
   sites->setMaximumWidth(230);
   sites->setMinimumWidth(190);
+  sites->setDragEnabled(true);
+  sites->setAcceptDrops(true);
+  sites->setDropIndicatorShown(true);
+  sites->setDragDropMode(QAbstractItemView::InternalMove);
   auto * newSite = new QTreeWidgetItem(sites, QStringList("New Site"));
   newSite->setIcon(0, appIcon("newtab"));
-  top->addWidget(sites);
+  newSite->setData(0, kSiteTypeRole, 0);
+  newSite->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+  auto * siteColumn = new QVBoxLayout;
+  siteColumn->addWidget(search);
+  siteColumn->addWidget(sites, 1);
+  top->addLayout(siteColumn);
+  QObject::connect(search, &QLineEdit::textChanged, sites, &SitesTree::filterSites);
+
+  QHash<QString, QTreeWidgetItem *> folders;
+  std::function<QTreeWidgetItem *(const QString &)> ensureFolder = [&](const QString & path) -> QTreeWidgetItem * {
+    const QString clean = QDir::cleanPath(path);
+    if (clean.isEmpty() || clean == ".") return nullptr;
+    if (folders.contains(clean)) return folders.value(clean);
+    const int slash = clean.lastIndexOf('/');
+    const QString parentPath = slash < 0 ? QString() : clean.left(slash);
+    QTreeWidgetItem * parent = parentPath.isEmpty() ? nullptr : ensureFolder(parentPath);
+    auto * item = parent ? new QTreeWidgetItem(parent, QStringList(clean.mid(slash + 1)))
+                         : new QTreeWidgetItem(sites, QStringList(clean));
+    item->setData(0, kSiteTypeRole, kFolderItem);
+    item->setData(0, Qt::UserRole, QString());
+    item->setData(0, Qt::UserRole + 2, clean);
+    item->setIcon(0, appIcon("folder"));
+    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+    folders.insert(clean, item);
+    return item;
+  };
 
   auto reloadSites = [&] {
+    search->clear();
+    QSettings settings;
     while (sites->topLevelItemCount() > 1) delete sites->takeTopLevelItem(1);
+    folders.clear();
+    for (const QString & path : savedFolderPaths()) ensureFolder(path);
     for (const QString & name : savedSiteNames())
     {
-      auto * it = new QTreeWidgetItem(sites, QStringList(name));
+      QTreeWidgetItem * parent = ensureFolder(savedSiteFolder(name));
+      auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
+                         : new QTreeWidgetItem(sites, QStringList(name));
       it->setIcon(0, appIcon("login"));
       it->setData(0, Qt::UserRole, name);
+      it->setData(0, kSiteTypeRole, kSiteItem);
+      it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
+      it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
     }
   };
   reloadSites();
+
+  auto actualFolderPath = [](QTreeWidgetItem * item) {
+    QStringList parts;
+    for (QTreeWidgetItem * p = item ? item->parent() : nullptr; p != nullptr; p = p->parent())
+      if (p->data(0, kSiteTypeRole).toInt() == kFolderItem) parts.prepend(p->text(0));
+    return parts.join('/');
+  };
+  sites->afterDrop = [&] {
+    QStringList paths;
+    std::function<void(QTreeWidgetItem *, const QString &)> persist = [&](QTreeWidgetItem * parent, const QString & parentPath) {
+      for (int i = 0; i < parent->childCount(); ++i)
+      {
+        QTreeWidgetItem * item = parent->child(i);
+        const QString path = parentPath.isEmpty() ? item->text(0) : parentPath + "/" + item->text(0);
+        if (item->data(0, kSiteTypeRole).toInt() == kFolderItem)
+        {
+          paths.append(path);
+          persist(item, path);
+        }
+        else if (item->data(0, kSiteTypeRole).toInt() == kSiteItem)
+          setSavedSiteFolder(item->data(0, Qt::UserRole).toString(), parentPath);
+      }
+    };
+    persist(sites->invisibleRootItem(), QString());
+    saveFolderPaths(paths);
+  };
 
   // Right: Session group.
   auto * session = new QGroupBox("Session");
@@ -625,9 +1128,42 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return o;
   };
 
+  // Selection only loads connection metadata. Keep untouched fields in their
+  // original store, even if the user edits another field while it is locked.
+  QString sourceSite;
+  bool advancedEdited = false;
+  auto unchangedFields = [&] {
+    QStringList keys;
+    if (!sourceSite.isEmpty())
+    {
+      if (!pass->isModified()) keys << "pass";
+      if (!advancedEdited) keys << "proxyPass" << "tunnelPass";
+    }
+    return keys;
+  };
+  auto resolve = [&](engine::ConnectOptions & o, bool advancedOnly) {
+    const QStringList keys = unchangedFields();
+    secrets::askAgain();
+    QSettings settings;
+    auto read = [&](const QString & key, std::string & target) {
+      if (!keys.contains(key)) return true;
+      bool ok = true;
+      const QString stored = settings.value("sites/" + sourceSite + "/" + key).toString();
+      target = s8(secrets::fromStored(sourceSite, key, stored, &dlg, &ok));
+      return ok;
+    };
+    return (advancedOnly || read("pass", o.password))
+        && read("proxyPass", o.proxyPassword) && read("tunnelPass", o.tunnelPassword);
+  };
+  auto saveForm = [&](const QString & name) {
+    auto o = getForm();
+    if (name != sourceSite && !resolve(o, false)) return false;
+    return writeSite(name, o, sourceSite, unchangedFields());
+  };
   QObject::connect(advBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions tmp = getForm();
-    if (showAdvancedDialog(&dlg, tmp)) { adv = tmp; refreshSummary(); }
+    if (resolve(tmp, true) && showAdvancedDialog(&dlg, tmp))
+    { adv = tmp; advancedEdited = true; refreshSummary(); }
   });
 
   {
@@ -638,32 +1174,133 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setCurrentItem(newSite);
 
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *) {
-    if (cur == nullptr) return;
-    QString n = cur->data(0, Qt::UserRole).toString();
+    sourceSite.clear();
+    advancedEdited = false;
     engine::ConnectOptions o;
-    if (n.isEmpty()) setForm(engine::ConnectOptions());          // "New Site": a clean form
-    else if (loadSite(n, o)) setForm(o);
+    if (cur && cur->data(0, kSiteTypeRole).toInt() == kSiteItem)
+    {
+      const QString n = cur->data(0, Qt::UserRole).toString();
+      if (readSite(n, o, false)) sourceSite = n;
+    }
+    setForm(o);
+    const bool saved = !sourceSite.isEmpty() && !QSettings().value("sites/" + sourceSite + "/pass").toString().isEmpty();
+    pass->setPlaceholderText(saved ? "Saved password" : "password (or key passphrase)");
   });
   QObject::connect(sites, &QTreeWidget::itemDoubleClicked, &dlg, [&](QTreeWidgetItem * it, int) {
-    if (it && !it->data(0, Qt::UserRole).toString().isEmpty()) dlg.accept();
+    if (it && it->data(0, kSiteTypeRole).toInt() == kSiteItem) dlg.accept();
   });
 
   // Bottom buttons, as in WinSCP: Manage (the selected site) on the left, Login / Close on the right.
   auto * btnRow = new QHBoxLayout;
   auto * manageBtn = new QPushButton("&Manage");
   auto * manageMenu = new QMenu(manageBtn);
+  auto * actImportWebSsh = manageMenu->addAction("Import &WebSSH JSON…");
+  auto * actImport = manageMenu->addAction("&Import SSH sessions\xE2\x80\xA6");
+  manageMenu->addSeparator();
+  auto * actNewFolder = manageMenu->addAction("New &Folder\xE2\x80\xA6");
+  auto * actDuplicate = manageMenu->addAction("D&uplicate…");
+  auto * actResetHistory = manageMenu->addAction("Reset sync history…");
   auto * actRename = manageMenu->addAction("&Rename\xE2\x80\xA6");
   auto * actDelete = manageMenu->addAction("&Delete");
+  // Mac keyboards send Backspace for the key labelled Delete.
+  actDelete->setShortcuts({Qt::SHIFT | Qt::Key_Delete, Qt::ALT | Qt::Key_Delete,
+                           Qt::SHIFT | Qt::Key_Backspace, Qt::ALT | Qt::Key_Backspace});
+  actDelete->setShortcutContext(Qt::WidgetShortcut);
+  actDelete->setAutoRepeat(false);
+  sites->addAction(actDelete);
   manageBtn->setMenu(manageMenu);
   btnRow->addWidget(manageBtn);
-  auto currentSiteName = [&]() { return sites->currentItem() ? sites->currentItem()->data(0, Qt::UserRole).toString() : QString(); };
-  auto selectSite = [&](const QString & name) {
-    for (int i = 1; i < sites->topLevelItemCount(); ++i)
-      if (sites->topLevelItem(i)->data(0, Qt::UserRole).toString() == name) sites->setCurrentItem(sites->topLevelItem(i));
+  auto currentSiteName = [&]() {
+    QTreeWidgetItem * item = sites->currentItem();
+    return item && item->data(0, kSiteTypeRole).toInt() == kSiteItem
+      ? item->data(0, Qt::UserRole).toString() : QString();
   };
-  QObject::connect(manageMenu, &QMenu::aboutToShow, &dlg, [&] {
+  auto currentFolder = [&]() {
+    QTreeWidgetItem * item = sites->currentItem();
+    if (item == nullptr || item == newSite) return QString();
+    if (item->data(0, kSiteTypeRole).toInt() == kFolderItem)
+      return actualFolderPath(item).isEmpty() ? item->text(0) : actualFolderPath(item) + "/" + item->text(0);
+    return actualFolderPath(item);
+  };
+  auto selectSite = [&](const QString & name) {
+    std::function<bool(QTreeWidgetItem *)> find = [&](QTreeWidgetItem * parent) {
+      for (int i = 0; i < parent->childCount(); ++i)
+      {
+        QTreeWidgetItem * item = parent->child(i);
+        if (item->data(0, kSiteTypeRole).toInt() == kSiteItem
+            && item->data(0, Qt::UserRole).toString() == name)
+        {
+          for (auto * folder = item->parent(); folder; folder = folder->parent())
+            folder->setExpanded(true);
+          sites->setCurrentItem(item);
+          sites->scrollToItem(item);
+          return true;
+        }
+        if (find(item)) return true;
+      }
+      return false;
+    };
+    find(sites->invisibleRootItem());
+  };
+  auto currentSyncKey = [&]() -> QString {
+    const auto name = currentSiteName();
+    if (name.isEmpty()) return {};
+    const auto id = QSettings().value("sites/" + name + "/siteId").toString();
+    return QUuid(id).isNull() ? QString() : "sync/sites/" + id;
+  };
+  QObject::connect(actResetHistory, &QAction::triggered, &dlg, [&] {
+    directorySync::confirmReset(&dlg, currentSyncKey(), QString("all folder pairs of “%1”").arg(currentSiteName()));
+  });
+  auto updateActions = [&] {
+    auto * item = sites->currentItem();
     const bool saved = !currentSiteName().isEmpty();
-    actRename->setEnabled(saved); actDelete->setEnabled(saved);
+    const bool emptyFolder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem && !item->childCount();
+    actRename->setEnabled(saved);
+    actDuplicate->setEnabled(saved);
+    actDelete->setEnabled(saved || emptyFolder);
+  };
+  updateActions();
+  QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
+  QObject::connect(manageMenu, &QMenu::aboutToShow, &dlg, [&] {
+    updateActions();
+    actResetHistory->setEnabled(directorySync::Profile::hasHistory(currentSyncKey()));
+  });
+  QObject::connect(sites, &QWidget::customContextMenuRequested, &dlg, [&](const QPoint & pos) {
+    auto * item = sites->itemAt(pos);
+    if (!item) return;
+    sites->setCurrentItem(item);
+    manageMenu->popup(sites->viewport()->mapToGlobal(pos));
+  });
+  QObject::connect(actImportWebSsh, &QAction::triggered, &dlg, [&] { importWebSshJson(&dlg, reloadSites); });
+  QObject::connect(actImport, &QAction::triggered, &dlg, [&] { importOpenSshConfig(&dlg, reloadSites); });
+  QObject::connect(actNewFolder, &QAction::triggered, &dlg, [&] {
+    bool okIn = false;
+    const QString leaf = QInputDialog::getText(&dlg, "New folder", "Folder name:",
+                                                QLineEdit::Normal, QString(), &okIn).trimmed();
+    if (!okIn || leaf.isEmpty() || leaf == "." || leaf.contains('/')) return;
+    const QString parent = currentFolder();
+    const QString path = parent.isEmpty() ? leaf : parent + "/" + leaf;
+    QStringList folderPaths = savedFolderPaths();
+    if (!folderPaths.contains(path)) { folderPaths.append(path); saveFolderPaths(folderPaths); reloadSites(); }
+  });
+  QObject::connect(actDuplicate, &QAction::triggered, &dlg, [&] {
+    const QString original = currentSiteName();
+    if (original.isEmpty()) return;
+    bool accepted = false;
+    QString name = QInputDialog::getText(&dlg, "Duplicate site", "Name for the copy:",
+      QLineEdit::Normal, uniqueSiteName(original + " (Copy)"), &accepted).trimmed();
+    if (!accepted || name.isEmpty()) return;
+    name.replace('/', '_');
+    if (savedSiteNames().contains(name, Qt::CaseInsensitive))
+    { appMessage(&dlg, "Duplicate site", "A site with this name already exists."); return; }
+    secrets::askAgain();
+    engine::ConnectOptions copy;
+    if (!loadSite(original, copy) || !saveSite(name, copy, original))
+    { appMessage(&dlg, "Duplicate site", "Could not copy the saved site and its credentials."); return; }
+    reloadSites();
+    selectSite(name);
+    host->setFocus();
+    host->selectAll();
   });
   QObject::connect(actRename, &QAction::triggered, &dlg, [&] {
     const QString old = currentSiteName();
@@ -679,27 +1316,47 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(saveBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions o = getForm();
     QString def = sites->currentItem() ? sites->currentItem()->data(0, Qt::UserRole).toString() : QString();
-    const QString loadedFrom = def;          // the saved site the form was filled from, if any
     if (def.isEmpty()) def = u8(o.user) + "@" + u8(o.host);
     bool okIn = false;
     QString name = QInputDialog::getText(&dlg, "Save session", "Site name:", QLineEdit::Normal, def, &okIn).trimmed();
     if (!okIn || name.isEmpty()) return;
     name.replace('/', '_');                  // '/' would nest the QSettings group
-    if (!saveSite(name, o, loadedFrom)) { appMessage(&dlg, "Save session", "The site was not saved: its password could not be stored (master password / keychain)."); return; }
+    if (!saveForm(name)) { appMessage(&dlg, "Save session", "The site could not be saved. Check the password store and settings."); return; }
+    setSavedSiteFolder(name, currentFolder());
     reloadSites();
     selectSite(name);
   });
   QObject::connect(actDelete, &QAction::triggered, &dlg, [&] {
     auto * it = sites->currentItem();
-    if (!it) return;
-    QString n = it->data(0, Qt::UserRole).toString();
-    if (n.isEmpty()) return;
-    deleteSite(n);
+    if (!it || it == newSite || it->childCount()) return;
+    const QString name = currentSiteName();
+    const QString folder = currentFolder();
+    const bool isFolder = it->data(0, kSiteTypeRole).toInt() == kFolderItem;
+    if (!isFolder && name.isEmpty()) return;
+    QMessageBox confirm(QMessageBox::Question, isFolder ? "Delete folder" : "Delete site",
+      isFolder ? QString("Delete the empty folder “%1”?").arg(folder)
+               : QString("Delete the saved site “%1” and its saved passwords?").arg(name),
+      QMessageBox::Cancel, &dlg);
+    confirm.setTextFormat(Qt::PlainText);
+    auto * remove = confirm.addButton("Delete", QMessageBox::DestructiveRole);
+    confirm.setDefaultButton(QMessageBox::Cancel);
+    confirm.exec();
+    if (confirm.clickedButton() != remove) return;
+    if (isFolder)
+    {
+      auto paths = savedFolderPaths();
+      paths.removeAll(folder);
+      saveFolderPaths(paths);
+    }
+    else deleteSite(name);
     reloadSites();
     sites->setCurrentItem(newSite);
   });
   btnRow->addStretch(1);
   auto * loginBtn = new QPushButton("Login"); loginBtn->setDefault(true);
+  QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [=](QTreeWidgetItem * item) {
+    loginBtn->setEnabled(item != nullptr);
+  });
   auto * closeBtn = new QPushButton("Close");
   btnRow->addWidget(loginBtn);
   btnRow->addWidget(closeBtn);
@@ -710,19 +1367,18 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
 
   // Dev/test affordances (scripted runs only): select a saved site, or save the form as one.
   if (!qEnvironmentVariableIsEmpty("WINSCP_LOGIN_SELECT_SITE"))
-    for (int i = 1; i < sites->topLevelItemCount(); ++i)
-      if (sites->topLevelItem(i)->data(0, Qt::UserRole).toString() == qEnvironmentVariable("WINSCP_LOGIN_SELECT_SITE"))
-        sites->setCurrentItem(sites->topLevelItem(i));
+    selectSite(qEnvironmentVariable("WINSCP_LOGIN_SELECT_SITE"));
   if (!qEnvironmentVariableIsEmpty("WINSCP_LOGIN_OPEN_ADVANCED"))
     QTimer::singleShot(50, &dlg, [&] { advBtn->click(); });
 
+  search->setFocus();
   const int rc = execDialog(dlg, "login");
   if (!qEnvironmentVariableIsEmpty("WINSCP_LOGIN_SAVE_AS"))
-  { saveSite(qEnvironmentVariable("WINSCP_LOGIN_SAVE_AS"), getForm()); }
+  { saveForm(qEnvironmentVariable("WINSCP_LOGIN_SAVE_AS")); }
   if (rc != QDialog::Accepted) return p;
 
-  p.ok = true;
   p.o = getForm();
+  p.ok = resolve(p.o, false);
   return p;
 }
 

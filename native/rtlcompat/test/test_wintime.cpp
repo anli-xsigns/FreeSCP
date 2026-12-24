@@ -31,6 +31,23 @@ static SYSTEMTIME ST(int y, int mo, int d, int h, int mi, int s)
 
 int main()
 {
+  {
+    SetZone("Europe/Berlin");
+    auto checkListing = [](int month, int day, int hour, int minute, const wchar_t * zone, int expectedHour) {
+      TDateTime value = EncodeDate(2026, month, day) + EncodeTime(hour, minute, 23, 0);
+      assert(LocalizeListingTime(value, UnicodeString(zone)));
+      assert(value == EncodeDate(2026, month, 10) + EncodeTime(expectedHour, 20, 23, 0));
+    };
+    checkListing(1, 10, 12, 20, L"+0000", 13);
+    checkListing(7, 10, 12, 20, L"+0000", 14);
+    checkListing(7, 10, 14, 20, L"+0200", 14);
+    checkListing(1, 11, 0, 50, L"+0530", 20);
+    checkListing(1, 9, 22, 50, L"-03:30", 3);
+    TDateTime original = EncodeDate(2026, 1, 10);
+    TDateTime value = original;
+    for (auto zone : {L"", L"UTC", L"+1260", L"-2400", L"+xx00"})
+      assert(!LocalizeListingTime(value, UnicodeString(zone)) && value == original);
+  }
   // --- FILETIME is 8 bytes and reads as one __int64 (the engine relies on both) ---
   assert(sizeof(FILETIME) == 8);
   {

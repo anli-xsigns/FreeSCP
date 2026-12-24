@@ -34,6 +34,10 @@ bool keychainWanted();
 // New passwords go to the keychain: wanted, and no master password set.
 bool keychainEnabled();
 QString keychainName();
+// Request macOS User Presence when accessing a protected Keychain item.
+bool touchIdAvailable();
+bool touchIdWanted();
+bool setTouchIdWanted(bool on, QString * error);
 // Turn the keychain on or off (Preferences > Security). Without a master password every stored
 // password is moved (into the keychain / back into the settings as typed). All or nothing.
 bool setUseKeychain(bool on, QString * error);

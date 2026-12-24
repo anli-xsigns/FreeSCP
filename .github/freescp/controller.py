@@ -70,6 +70,23 @@ def git(*args):
     return sp.check_output(["git", "--no-replace-objects", *args], cwd=HERE, text=True, timeout=120).rstrip("\n")
 
 
+def check_tests(log):
+    # CTest versions print different summaries. Require all baseline and sync
+    # unit tests by name, so a skipped/renamed test cannot satisfy a count.
+    expected = set(("rtlcompat format wintime syscerts uilogic localplanner syncplanner "
+                    "synchistory localsync prefixcomparison verificationstream scpretry "
+                    "syncbaseline syncrecovery syncdialogmodel syncpreviewmodel syncoptions "
+                    "syncsession").split())
+    passed = set(re.findall(r"Test\s+#\d+:\s+(\w+)\s+\.+\s+Passed\b", log))
+    require(expected <= passed and re.search(r"^100% tests passed\b", log, re.M),
+            "missing native tests: " + ", ".join(sorted(expected - passed)))
+    for binary in ("rtlcompat/test_rtlcompat", "rtlcompat/test_format", "rtlcompat/test_wintime",
+                   "ui-qt/test_uilogic"):
+        require("PASS x86_64 " + binary in log.splitlines(), "missing Intel test " + binary)
+    for arch in ("arm64", "x86_64"):
+        require("PASS " + arch + " launch and harness" in log.splitlines(), "missing launch test")
+
+
 def package(sha, vm, driver, out):
     script = driver / "macos-vm.py"
     guest_script = driver / "macos-guest.sh"
@@ -82,8 +99,7 @@ def package(sha, vm, driver, out):
             "--sha256", DEPS], check=True, env=env)
     require((build / "success").read_text().strip() == sha and (build / "removed").exists(), "build incomplete")
     log = (build / "build.log").read_text(errors="replace")
-    require("100% tests passed out of 5" in log and log.count("PASS x86_64 ") >= 5
-            and "PASS arm64 launch and harness" in log, "missing tests")
+    check_tests(log)
     runner = runpy.run_path(str(script))
     archive = build / runner["PACKAGE"]
     digest = runner["digest"](archive)

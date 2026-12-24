@@ -1,4 +1,5 @@
 import itertools
+from controller import check_tests
 from pathlib import Path
 import subprocess
 import textwrap
@@ -9,6 +10,19 @@ from proof import APP_ID, NAME, verify
 
 
 class Checks(unittest.TestCase):
+    def test_required_native_tests(self):
+        names = ("rtlcompat format wintime syscerts uilogic localplanner syncplanner "
+                 "synchistory localsync prefixcomparison verificationstream scpretry "
+                 "syncbaseline syncrecovery syncdialogmodel syncpreviewmodel syncoptions syncsession")
+        log = "".join(f"Test #{i}: {name} ...... Passed 0.01 sec\n" for i, name in enumerate(names.split()))
+        log += ("100% tests passed out of 18\nPASS x86_64 rtlcompat/test_rtlcompat\n"
+                "PASS x86_64 rtlcompat/test_format\nPASS x86_64 rtlcompat/test_wintime\n"
+                "PASS x86_64 ui-qt/test_uilogic\nPASS arm64 launch and harness\nPASS x86_64 launch and harness\n")
+        check_tests(log)
+        for missing in ("syncplanner", "wintime", "100%", "PASS x86_64 ui-qt", "PASS arm64"):
+            with self.assertRaises(ValueError):
+                check_tests(log.replace(missing, "missing"))
+
     def test_evidence(self):
         good = dict(app={"id": APP_ID}, name=NAME, head_sha="a"*40, status="completed",
                     conclusion="success", external_id="pr:1:base:merge:vm:" + "f"*64)

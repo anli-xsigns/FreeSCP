@@ -16,6 +16,7 @@
 #include "SysUtils.hpp"
 #include "winscp/SysExtra.h"
 #include <cerrno>
+#include <cmath>
 #include <cstring>
 #include <ctime>
 #include <mutex>
@@ -155,6 +156,27 @@ BOOL __fastcall LocalFileTimeToFileTime(const FILETIME * lft, FILETIME * ft)
   if (ft == nullptr || lft == nullptr) return FALSE;
   *ft = FileTimeOf(TicksOf(*lft) - (long long)GmtOffset(time(nullptr)) * kTicksPerSec);
   return TRUE;
+}
+
+// GNU ls --full-time reports wall time followed by the offset at the file's
+// modification date. Convert through UTC, using the same local zone as stat.
+bool LocalizeListingTime(TDateTime & timestamp, const UnicodeString & zone)
+{
+  const bool colon = zone.Length() == 6 && zone[4] == L':';
+  if ((!colon && zone.Length() != 5) || (zone[1] != L'+' && zone[1] != L'-')) return false;
+  const int m = colon ? 5 : 4;
+  for (int i : {2, 3, m, m + 1})
+    if (zone[i] < L'0' || zone[i] > L'9') return false;
+  const int hours = (zone[2] - L'0') * 10 + (zone[3] - L'0');
+  const int minutes = (zone[m] - L'0') * 10 + (zone[m + 1] - L'0');
+  if (hours > 23 || minutes > 59) return false;
+  const int offset = (zone[1] == L'-' ? -1 : 1) * (60 * hours + minutes);
+  const time_t utc = std::llround((timestamp.Val() - UnixDateDelta) * SecsPerDay) - offset * 60;
+  struct tm local{};
+  if (!localtime_r(&utc, &local)) return false;
+  timestamp = EncodeDate(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) +
+              EncodeTime(local.tm_hour, local.tm_min, local.tm_sec, 0);
+  return true;
 }
 
 // UTC -> local wall time, with the DST state that applies to that moment (zone = the system's).

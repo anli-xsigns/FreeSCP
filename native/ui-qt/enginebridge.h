@@ -13,6 +13,8 @@
 #ifndef WINSCP_UIQT_ENGINEBRIDGE_H
 #define WINSCP_UIQT_ENGINEBRIDGE_H
 
+#include "syncitem.h"
+#include "verificationstream.h"
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -116,6 +118,7 @@ struct ConnectOptions
   int timeout = 15;
   int pingType = 0, pingInterval = 30;
   int ftpPingType = 1, ftpPingInterval = 30;
+  std::string siteId; // stable saved profile identity, independent of the displayed tab label
 };
 
 // An authentication prompt the server (or the tunnel's server) asks during connect:
@@ -224,7 +227,8 @@ void setQueryCallback(const std::function<int(const ServerQuery &)> & cb);
 // List the remote directory (empty path = current/home). Sorted dirs-first; includes "..".
 // On failure (cannot change to / read the directory) returns what could be read - usually nothing -
 // and sets `error` to the engine's message; the session stays in its previous directory.
-std::vector<DirEntry> listRemoteDir(const std::string & utf8Path, std::string * error = nullptr);
+std::vector<DirEntry> listRemoteDir(const std::string & utf8Path, std::string * error = nullptr,
+                                    bool detached = false);
 
 //--- protecting stored passwords with a master password ---
 // WinSCP's own scheme (Cryptography.cpp): AES-256 with a key derived from the master password and a
@@ -422,20 +426,29 @@ void closeParallelConnections();
 bool shutdown(int timeoutMs);
 
 //--- directory synchronization (TSynchronizeChecklist) ---
-struct SyncItem
-{
-  std::string action;   // "Upload" | "Download" | "Delete remote" | "Delete local"
-  std::string name;     // relative file/dir name
-  std::int64_t size = 0;
-  bool isDir = false;
+using SyncItem = directorySync::SyncItem;
+bool syncReadRemoteFile(const std::string & path, const std::string & tempDir, std::string & error,
+                        const directorySync::VerificationSink & sink = {});
+bool syncCanStreamVerification();
+bool syncCanRemoveFolders();
+bool syncRemoveEntry(const std::string & path, bool directory, std::string & error);
+bool syncMarkDeletion(int index, bool remote);
+// SCP writes to the final name. Remember the active source across a hard exit.
+struct ScpRetry {
+  virtual ~ScpRetry() = default;
+  virtual bool pending() const = 0;
+  virtual int direction(const std::string & local, const std::string & remote,
+                        std::int64_t localSize, std::int64_t remoteSize) = 0;
+  virtual void started(bool download, const std::string & path, std::int64_t size) = 0;
 };
 // Compare localDir vs remoteDir. mode: 0 = mirror local->remote, 1 = mirror remote->local, 2 = both.
 // `del` includes deletions of extra files on the target. Returns the change list and keeps an internal
 // checklist for synchronizeApply(). On failure returns empty + sets error.
 // `subdirs` = false compares the two directories' own files only.
 std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std::string & remoteDir,
-                                         int mode, bool del, std::string * error = nullptr, bool subdirs = true);
-bool synchronizeApply(std::string * error = nullptr);    // execute the collected checklist
+                                         int mode, bool del, std::string * error = nullptr, bool subdirs = true,
+                                         const std::string & exclusions = {}, ScpRetry * retry = nullptr);
+bool synchronizeApply(std::string * error = nullptr, ScpRetry * retry = nullptr);    // execute the collected checklist
 void synchronizeRelease();                                // free the checklist
 
 } // namespace engine

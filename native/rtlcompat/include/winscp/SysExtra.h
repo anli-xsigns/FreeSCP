@@ -232,6 +232,7 @@ int   __fastcall SHFileOperation(SHFILEOPSTRUCT *);
 long  __fastcall SHGetFolderPath(HWND, int, HANDLE, DWORD, wchar_t *);
 BOOL  __fastcall GetProductInfo(DWORD, DWORD, DWORD, DWORD, DWORD *);
 DWORD __fastcall GetTimeZoneInformation(TIME_ZONE_INFORMATION *);
+bool LocalizeListingTime(TDateTime & timestamp, const UnicodeString & zone);
 DWORD __fastcall GetModuleFileNameEx(HANDLE, HMODULE, wchar_t *, DWORD);
 BOOL  __fastcall EnumProcessModules(HANDLE, HMODULE *, DWORD, DWORD *);
 BOOL  __fastcall IsWow64Process(HANDLE, BOOL *);
