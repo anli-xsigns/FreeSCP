@@ -68,41 +68,22 @@ local VM inventory. After power loss or SIGKILL, compare vm-name against
 For complete removal retire the dedicated image cache and dependency archive after
 checking there are no other users. No GitHub configuration needs reverting.
 
-## Decision for FSC-001
+## Required checks in the fork
 
-Keep `FreeSCP required` on GitHub Actions with its current app binding. A local tar,
-log, user status, label or comment cannot establish who ran the tests or what was
-tested. A failed or missing required macOS job must still block the merge.
-The local tool is suitable for diagnostics. It cannot attest to its own integrity.
+The standalone command above produces local evidence. For a mandatory result
+use the [trusted GitHub App controller](GITHUB-APP.md) from a reviewed checkout.
+It selects the merge commit itself, verifies its parents, runs this pinned driver
+and sends the resulting tar into another clean guest for independent architecture,
+launch and harness checks. The controller rechecks the PR before publishing.
+The App key stays on the Mac. GitHub Actions verifies the App ID and evidence
+against the current merge. Both checks must pass. External PRs stay on hosted
+runners. The local VM never accepts a job from GitHub.
 
-A future alternative would require a separate trusted controller and a GitHub App
-installed only on anli-xsigns/FreeSCP. Use a manually selected internal PR, an
-independently reviewed immutable test harness, pinned dependency provenance and
-fixed build/test commands. A PR can change its build script, replace test binaries
-or forge output. Keep the verifier separate from the build guest, repeat independent
-package checks in a clean guest, and never grant a guest access to signing or App
-credentials. Keep external PRs on GitHub-hosted CI.
-
-1. Resolve the PR through GitHub. Check repository IDs, main as base, head SHA, base
-   SHA and synthetic merge SHA. Fetch and verify the exact merge tree in a dedicated
-   repository. The current CLI deliberately only selects fetched origin branches.
-2. Bind the evidence to those IDs, the run nonce, toolchain and harness digests, test
-   results and package hash. Re-read the PR before reporting. Discard stale results,
-   including after a base update. Keep failures, missing evidence, cancellations and
-   timeouts blocking. Do not use skipped or neutral as failure states.
-3. Have only the trusted controller create a separate check run via the App with
-   Checks write and read access to the necessary PR metadata and contents. Restrict
-   its source by App ID in branch protection. A workflow modified by a PR must not
-   be able to bypass that independent requirement. Handle documentation-only and
-   hosted-only paths with an independent trusted policy before making it mandatory.
-4. First run in advisory mode. Test forged names and app IDs, replay, fork PRs,
-   stale SHAs, failed tests and service loss. Any future change to the Actions gate
-   needs a reviewed policy and a separate rollout. An additional check alone cannot
-   make a failed Actions gate pass. Roll back to the working hosted gate before
-   removing an independent requirement.
-
-References are GitHub's [check runs API](https://docs.github.com/en/rest/checks/runs)
-and [required check semantics](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+For manual staging the same controller verifies main. The VM package stays on
+the Mac. Follow [the RC verification procedure](STAGING-CHECK.md) to combine
+it with both Linux packages. Removing local VM support requires restoring a
+working hosted macOS gate first. The disposable clone cleanup described above
+does not remove any GitHub requirement.
 
 ## Local verification on 2026-12-24 UTC
 
