@@ -40,13 +40,6 @@ if(APPLE)
   target_compile_options(rtlcompat PUBLIC -fno-strict-aliasing)
 endif()
 
-# UnicodeString exposes char16_t storage through wchar_t references in inline
-# accessors. Optimized x86_64 builds can otherwise misread even the first
-# character. Apply the same aliasing rules to all macOS RTL consumers.
-if(APPLE)
-  target_compile_options(rtlcompat PUBLIC -fno-strict-aliasing)
-endif()
-
 add_executable(test_rtlcompat test/test_rtlcompat.cpp)
 target_link_libraries(test_rtlcompat PRIVATE rtlcompat)
 add_test(NAME rtlcompat COMMAND test_rtlcompat)
