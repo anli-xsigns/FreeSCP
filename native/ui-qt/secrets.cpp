@@ -9,6 +9,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QInputDialog>
+#include <QHash>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -28,6 +29,7 @@ bool gKeychainFailed = false;  // the keychain refused in this run: not tried ag
 bool gKeychainWarned = false;  // ...and the user was told once
 bool gKeychainLost = false;    // a password could not be read in this run (until one is read again):
                                // a form filled now lacks it - saving it must not delete the item
+QHash<QString, QString> gKeychainCache; // one successful User Presence unlock serves this app run
 
 const char * const kVerifierKey = "security/masterVerifier";
 const char * const kUseKeychainKey = "security/useKeychain";
@@ -36,29 +38,45 @@ const QStringList kPasswordKeys = { "pass", "proxyPass", "tunnelPass" };
 
 QString verifier() { return QSettings().value(kVerifierKey).toString(); }
 
+// Older builds used a different service while Touch ID was enabled.
+// Pin that choice once so toggling startup authentication cannot switch
+// a site back to an obsolete copy of its password.
+bool useTouchService() { return QSettings().value("security/legacyTouchService", false).toBool(); }
+
 //--- keychain items ------------------------------------------------------------
 // One item per stored password. The service names the field (and the settings store, when it is
 // not the user's normal one - the tests' stores never share the user's items); the account is the
 // site's name.
-QString keychainService(const QString & key)
+QString keychainService(const QString & key, bool touchId = false)
 {
   QString service = "FreeSCP";
   if (key == "proxyPass") service += " proxy";
   else if (key == "tunnelPass") service += " tunnel";
   const QString org = QCoreApplication::organizationName();
   if (org != "WinSCP-native-port") service += " [" + org + "]";
+  if (touchId) service += " Touch ID";
   return service;
 }
 
-keychain::Item keychainItem(const QString & site, const QString & key, const QString & who)
+keychain::Item keychainItem(const QString & site, const QString & key, const QString & who, bool touchId = false)
 {
   keychain::Item item;
-  item.service = keychainService(key);
+  item.service = keychainService(key, touchId);
   item.account = site;
   const QString what = (key == "proxyPass") ? " - proxy" : (key == "tunnelPass") ? " - SSH tunnel" : "";
   item.label = "FreeSCP: " + site + what + (who.isEmpty() ? QString() : " (" + who + ")");
   item.description = "FreeSCP saved site password";
   return item;
+}
+
+keychain::Item legacyKeychainItem(const QString & site, const QString & key, const QString & who)
+{
+  return keychainItem(site, key, who, false);
+}
+
+QString cacheKey(const QString & site, const QString & key)
+{
+  return site + QChar(0x1f) + key;
 }
 
 // "user@host" of a stored site's field, for the item's label.
@@ -133,7 +151,10 @@ bool recodeAll(Form to, const QString & newMaster, bool haveOld, const QString &
       else
       {
         QByteArray secret; QString err;
-        const keychain::Result r = keychain::read(keychainItem(site, key, c.who), secret, &err);
+        const keychain::Item current = keychainItem(site, key, c.who, useTouchService());
+        keychain::Result r = keychain::read(current, secret, &err);
+        if (r == keychain::Result::NotFound && useTouchService())
+          r = keychain::read(legacyKeychainItem(site, key, c.who), secret, &err);
         if (r == keychain::Result::Failed)
         {
           if (error) *error = QString("The password of the site \"%1\" cannot be read from %2: %3. Nothing was changed.").arg(site, keychain::describe(), err);
@@ -154,7 +175,7 @@ bool recodeAll(Form to, const QString & newMaster, bool haveOld, const QString &
     else if (to == Form::Plain) value = escapePlain(c.plain);
     else
     {
-      const keychain::Item item = keychainItem(c.site, c.key, c.who);
+      const keychain::Item item = keychainItem(c.site, c.key, c.who, useTouchService());
       QString err;
       if (!keychain::write(item, c.plain.toUtf8(), &err))
       {
@@ -175,7 +196,11 @@ bool recodeAll(Form to, const QString & newMaster, bool haveOld, const QString &
   s.sync();
   if (to != Form::Keychain)
     for (const Change & c : changes)
-      if (c.from == Form::Keychain) keychain::remove(keychainItem(c.site, c.key, QString()), nullptr);
+      if (c.from == Form::Keychain)
+      {
+        keychain::remove(keychainItem(c.site, c.key, QString(), useTouchService()), nullptr);
+        keychain::remove(legacyKeychainItem(c.site, c.key, QString()), nullptr);
+      }
   return true;
 }
 
@@ -201,9 +226,11 @@ bool keychainAvailable() { return keychain::available(); }
 bool keychainWanted() { return keychain::available() && QSettings().value(kUseKeychainKey, true).toBool(); }
 bool keychainEnabled() { return keychainWanted() && !masterEnabled(); }
 QString keychainName() { return keychain::describe(); }
-bool unlocked() { return (!masterEnabled() || gHaveMaster) && !gKeychainLost; }
-void lock() { gMaster.clear(); gHaveMaster = false; gDeclined = false; }
-void askAgain() { gDeclined = false; gKeychainFailed = false; }
+bool touchIdAvailable() { return keychain::biometricAvailable(); }
+bool touchIdWanted() { return keychain::biometricWanted(); }
+bool unlocked() { return (!masterEnabled() || gHaveMaster) && !gKeychainLost && !keychain::sessionLocked(); }
+void lock() { gMaster.clear(); gHaveMaster = false; gDeclined = false; gKeychainCache.clear(); keychain::lockSession(); }
+void askAgain() { gDeclined = false; gKeychainFailed = false; gKeychainLost = false; gKeychainWarned = false; }
 bool isProtected(const QString & stored) { return formOf(stored) != Form::Plain; }
 bool isInKeychain(const QString & stored) { return formOf(stored) == Form::Keychain; }
 
@@ -214,21 +241,38 @@ QString stateText()
   return "No master password is set: the saved passwords are stored unprotected, as typed.";
 }
 
-void startup(QWidget * parent)
+QString fromStored(const QString & site, const QString & key, const QString & stored, QWidget * parent, bool * ok);
+
+void startup(QWidget *)
 {
+  if (keychain::available())
+  {
+    QSettings s;
+    if (!s.contains("security/legacyTouchService"))
+      s.setValue("security/legacyTouchService", touchIdWanted());
+    QString error;
+    if (keychainEnabled() && !keychain::authorize(&error))
+    {
+      fprintf(stderr, "[touch-id] %s\n", error.toUtf8().constData());
+      return;
+    }
+  }
   // Passwords saved as typed (an older version, or with the keychain turned off before): into the
   // keychain, once.
-  if (!keychainEnabled() || !anyStoredAs(Form::Plain)) return;
-  QString error;
-  if (recodeAll(Form::Keychain, QString(), false, QString(), false, &error))
-    fprintf(stderr, "[keychain] the saved passwords were moved to %s\n", keychain::describe().toUtf8().constData());
-  else
+  if (keychainEnabled() && anyStoredAs(Form::Plain))
   {
-    fprintf(stderr, "[keychain] the saved passwords stay as they were: %s\n", error.toUtf8().constData());
-    if (!uiScripted())
-      appMessage(parent, "Saved passwords", "The passwords of the saved sites could not be moved to " + keychain::describe()
-                 + ", they are stored as before.\n\n" + error);
+    QString error;
+    if (recodeAll(Form::Keychain, QString(), false, QString(), false, &error))
+      fprintf(stderr, "[keychain] the saved passwords were moved to %s\n", keychain::describe().toUtf8().constData());
+    else
+    {
+      fprintf(stderr, "[keychain] the saved passwords stay as they were: %s\n", error.toUtf8().constData());
+      // Startup must remain usable even when the user cancels the Keychain prompt. The next
+      // explicit connection attempt can ask again through the normal login flow.
+    }
   }
+
+  // Never probe a stored credential just to open the application.
 }
 
 bool unlock(QWidget * parent)
@@ -271,10 +315,23 @@ QString toStored(const QString & site, const QString & key, const QString & plai
   }
   if (keychainWanted())
   {
-    const keychain::Item item = keychainItem(site, key, who);
+    const keychain::Item item = keychainItem(site, key, who, useTouchService());
     QString error;
-    if (plain.isEmpty()) { keychain::remove(item, nullptr); return QString(); }
-    if (keychain::write(item, plain.toUtf8(), &error)) return kKeychainMarker;
+    if (plain.isEmpty())
+    {
+      keychain::remove(item, nullptr);
+      keychain::remove(legacyKeychainItem(site, key, who), nullptr);
+      gKeychainCache.remove(cacheKey(site, key));
+      return QString();
+    }
+    if (keychain::write(item, plain.toUtf8(), &error))
+    {
+      // A site can be edited while its old password is still cached from the list selection.
+      // Replace that value immediately so reopening/selecting the site in this run shows the
+      // password that was just saved rather than the stale one.
+      gKeychainCache.insert(cacheKey(site, key), plain);
+      return kKeychainMarker;
+    }
     // never as plain text because the keychain refused: the site is not saved
     fprintf(stderr, "[keychain] %s\n", error.toUtf8().constData());
     if (!uiScripted())
@@ -290,6 +347,17 @@ QString toStored(const QString & site, const QString & key, const QString & plai
 QString fromStored(const QString & site, const QString & key, const QString & stored, QWidget * parent, bool * ok)
 {
   if (ok) *ok = true;
+  if (!stored.isEmpty() && keychainEnabled() && keychain::sessionLocked())
+  {
+    QString error;
+    if (gKeychainFailed || !keychain::authorize(&error))
+    {
+      gKeychainFailed = true;
+      gKeychainLost = true;
+      if (ok) *ok = false;
+      return QString();
+    }
+  }
   switch (formOf(stored))
   {
     case Form::Plain: return unescapePlain(stored);
@@ -304,11 +372,23 @@ QString fromStored(const QString & site, const QString & key, const QString & st
     case Form::Keychain:
     default:
     {
+      const QString cachedKey = cacheKey(site, key);
+      if (gKeychainCache.contains(cachedKey)) return gKeychainCache.value(cachedKey);
       if (gKeychainFailed || !keychain::available()) { if (ok) *ok = false; return QString(); }
       QByteArray secret; QString error;
-      switch (keychain::read(keychainItem(site, key, QString()), secret, &error))
+      const keychain::Item currentItem = keychainItem(site, key, QString(), useTouchService());
+      keychain::Result result = keychain::read(currentItem, secret, &error);
+      if (result == keychain::Result::NotFound && useTouchService())
+        result = keychain::read(legacyKeychainItem(site, key, QString()), secret, &error);
+      switch (result)
       {
-        case keychain::Result::Found: gKeychainLost = false; return QString::fromUtf8(secret);
+        case keychain::Result::Found:
+        {
+          gKeychainLost = false;
+          const QString value = QString::fromUtf8(secret);
+          gKeychainCache.insert(cachedKey, value);
+          return value;
+        }
         case keychain::Result::NotFound:
           fprintf(stderr, "[keychain] no item for the site \"%s\" (%s): no password\n", site.toUtf8().constData(), key.toUtf8().constData());
           return QString();
@@ -327,7 +407,11 @@ void forgetSite(const QString & site)
   QSettings s;
   for (const QString & key : kPasswordKeys)
     if (isInKeychain(s.value("sites/" + site + "/" + key).toString()))
-      keychain::remove(keychainItem(site, key, QString()), nullptr);
+    {
+      keychain::remove(keychainItem(site, key, QString(), useTouchService()), nullptr);
+      keychain::remove(legacyKeychainItem(site, key, QString()), nullptr);
+      gKeychainCache.remove(cacheKey(site, key));
+    }
 }
 
 bool setMaster(const QString & current, const QString & newPassword, QString * error)
@@ -354,10 +438,29 @@ bool removeMaster(const QString & current, QString * error)
 
 bool setUseKeychain(bool on, QString * error)
 {
+  if (!on && touchIdWanted())
+  {
+    if (error) *error = "Turn off Touch ID before disabling the Keychain.";
+    return false;
+  }
   if (!keychain::available()) { if (error) *error = "No keychain is available."; return false; }
   askAgain();
   if (!masterEnabled() && !recodeAll(on ? Form::Keychain : Form::Plain, QString(), false, QString(), false, error)) return false;
   QSettings s; s.setValue(kUseKeychainKey, on); s.sync();
+  return true;
+}
+
+bool setTouchIdWanted(bool on, QString * error)
+{
+  if (!touchIdAvailable()) { if (error) *error = "Touch ID protection is only available with the macOS Keychain."; return false; }
+  if (!keychain::authorize(error, true)) return false;
+  if (masterEnabled()) { if (error) *error = "Disable the master password first to use Touch ID protection."; return false; }
+  QSettings s;
+  s.setValue("security/touchId", on);
+  s.sync();
+  gKeychainCache.clear();
+  if (!on) keychain::lockSession();
+  askAgain();
   return true;
 }
 

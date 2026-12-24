@@ -14,6 +14,7 @@
 // Commands: see the dispatch table in main().
 // Exit code: 0 = every command succeeded, 1 = connect failed, 2 = a command failed, 3 = usage.
 //---------------------------------------------------------------------------
+#include "../synclabels.h"
 #include "enginebridge.h"
 
 #include <cstdio>
@@ -253,7 +254,7 @@ int main(int argc, char ** argv)
       auto items = engine::synchronizeCollect(arg(a, 1), arg(a, 2), mode, del, &err);
       ok = err.empty();
       std::printf("SYNC %zu change(s)\n", items.size());
-      for (const auto & it : items) std::printf("  %s %s%s\n", it.action.c_str(), it.name.c_str(), it.isDir ? "/" : "");
+      for (const auto & it : items) std::printf("  %s %s%s\n", actionLabel(it.action, false), it.name.c_str(), it.isDir ? "/" : "");
       if (ok && !dry && !items.empty()) ok = engine::synchronizeApply(&err);
       engine::synchronizeRelease();
     }

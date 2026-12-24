@@ -3,6 +3,9 @@
 #pragma hdrstop
 
 #include "ScpFileSystem.h"
+#ifdef WINSCP_PLATFORM_POSIX
+#include <winscp/SyncRetry.h>
+#endif
 
 #include "Terminal.h"
 #include "SecureShell.h"
@@ -2756,7 +2759,12 @@ void __fastcall TSCPFileSystem::SCPSink(const UnicodeString TargetDir,
                   // This is crucial, if it fails during file transfer, it's fatal error
                   FILE_OPERATION_LOOP_BEGIN
                   {
-                    BlockBuf.WriteToStream(FileStream, BlockBuf.Size);
+#ifdef WINSCP_PLATFORM_POSIX
+                    if (winscp::scpVerification && winscp::scpVerification->params == CopyParam)
+                      winscp::scpVerification->consume(reinterpret_cast<const char *>(BlockBuf.Data), BlockBuf.Size);
+                    else
+#endif
+                      BlockBuf.WriteToStream(FileStream, BlockBuf.Size);
                   }
                   FILE_OPERATION_LOOP_END_EX(FMTLOAD(WRITE_ERROR, (DestFileName)), folNone);
 

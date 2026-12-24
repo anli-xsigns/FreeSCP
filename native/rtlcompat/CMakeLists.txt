@@ -31,7 +31,14 @@ target_compile_features(rtlcompat PUBLIC cxx_std_17)
 target_compile_options(rtlcompat PUBLIC -fshort-wchar -fno-builtin-wcslen -fms-extensions
   # Must accompany -fshort-wchar everywhere: stops libc++ sending 2-byte strings to libc's 4-byte
   # wmemchr/wcslen/wmemcmp (see ShortWchar.h). PUBLIC so every dependent TU gets both together.
-  "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/include/winscp/ShortWchar.h")
+  "-include${CMAKE_CURRENT_SOURCE_DIR}/include/winscp/ShortWchar.h")
+
+# UnicodeString exposes char16_t storage through wchar_t references in inline
+# accessors. Optimized x86_64 builds can otherwise misread even the first
+# character. Apply the same aliasing rules to all macOS RTL consumers.
+if(APPLE)
+  target_compile_options(rtlcompat PUBLIC -fno-strict-aliasing)
+endif()
 
 add_executable(test_rtlcompat test/test_rtlcompat.cpp)
 target_link_libraries(test_rtlcompat PRIVATE rtlcompat)
