@@ -108,7 +108,7 @@ set -euo pipefail
 mkdir /tmp/verify && cd /tmp/verify
 tar xf /tmp/package.tar
 app=FreeSCP.app/Contents/MacOS/winscp-qt
-lipo -verify_arch arm64 x86_64 "$app"
+lipo "$app" -verify_arch arm64 x86_64
 for a in arm64 x86_64; do
   arch -"$a" env WINSCP_NO_AUTOLOGIN=1 WINSCP_SHOT="/tmp/$a.png" "$app"
   test -s "/tmp/$a.png"
