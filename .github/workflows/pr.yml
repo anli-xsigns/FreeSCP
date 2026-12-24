@@ -1,0 +1,69 @@
+name: Pull request
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.diff.outputs.linux }}
+      mac: ${{ steps.diff.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        shell: bash
+        run: |
+          python3 .github/scripts/test_scope.py
+          git -c core.whitespace=cr-at-eol diff --check HEAD^1 HEAD
+          git diff --no-renames --name-only -z HEAD^1 HEAD | python3 .github/scripts/scope.py >> "$GITHUB_OUTPUT"
+  linux:
+    needs: scope
+    if: needs.scope.outputs.linux == 'true'
+    uses: ./.github/workflows/linux-build.yml
+  mac:
+    needs: scope
+    if: needs.scope.outputs.mac == 'true' && (github.event.pull_request.head.repo.id != 1507551131 || github.event.pull_request.user.id != 8227996)
+    uses: ./.github/workflows/macos.yml
+  vm:
+    needs: scope
+    if: needs.scope.outputs.mac == 'true' && github.event.pull_request.head.repo.id == 1507551131 && github.event.pull_request.user.id == 8227996
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -I .github/freescp/proof.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+  gate:
+    name: FreeSCP required
+    needs: [scope, linux, mac, vm]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          LINUX: ${{ needs.scope.outputs.linux }}:${{ needs.linux.result }}
+          MAC: ${{ needs.scope.outputs.mac }}:${{ needs.mac.result }}:${{ needs.vm.result }}
+          LOCAL: ${{ github.event.pull_request.head.repo.id == 1507551131 && github.event.pull_request.user.id == 8227996 }}
+        run: |
+          test "$SCOPE" = success
+          case "$LINUX" in
+            true:success|false:skipped) ;;
+            *) exit 1 ;;
+          esac
+          case "$LOCAL:$MAC" in
+            true:true:skipped:success|false:true:success:skipped|true:false:skipped:skipped|false:false:skipped:skipped) ;;
+            *) exit 1 ;;
+          esac
