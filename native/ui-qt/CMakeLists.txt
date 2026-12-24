@@ -189,3 +189,13 @@ if(FREESCP_SYNC_TESTS)
       TIMEOUT 300 SKIP_RETURN_CODE 77)
   endforeach()
 endif()
+
+# Exercise the real Manage menu against a temporary settings profile.
+add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp logindialog.cpp syncdialog.cpp syncadapters.cpp
+  icons.cpp secrets.cpp keychain.cpp)
+target_link_libraries(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+target_link_options(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+if(APPLE)
+  target_sources(test_site_rename PRIVATE sessionauth.mm)
+  set_target_properties(test_site_rename PROPERTIES OBJCXX_STANDARD 17)
+endif()
