@@ -1,4 +1,4 @@
-"""Operator-run controller. Never run from a proposed checkout or accept uploaded logs."""
+"""Trusted local controller. Never run from a proposed checkout or accept uploaded logs."""
 import argparse
 import base64
 import hashlib
@@ -67,7 +67,7 @@ def target(pr, number, head, base):
 
 
 def git(*args):
-    return sp.check_output(["git", "--no-replace-objects", *args], cwd=HERE, text=True).rstrip("\n")
+    return sp.check_output(["git", "--no-replace-objects", *args], cwd=HERE, text=True, timeout=120).rstrip("\n")
 
 
 def package(sha, vm, driver, out):
@@ -133,6 +133,10 @@ def main():
     parser.add_argument("--vm", type=Path, required=True)
     parser.add_argument("--driver", type=Path, required=True)
     args = parser.parse_args()
+    run(args)
+
+
+def run(args, authorize=None, token=None):
     os.umask(0o077)
     number, base, head = args.pr, args.base, args.head
     require((number is None and head is None) or (number and number > 0 and head), "pass PR and head together")
@@ -140,24 +144,30 @@ def main():
     for sha in (base, head):
         require(re.fullmatch("[a-f0-9]{40}", sha), "review full SHAs")
     require(git("remote", "get-url", "origin") == "https://github.com/" + REPO + ".git", "wrong fork")
-    token = authenticate()
+    token = token or authenticate()
 
     def snapshot():
         require(call(token, API + "/git/ref/heads/main")["object"]["sha"] == base, "main advanced")
         if number:
-            return target(call(token, API + f"/pulls/{number}"), number, head, base)
+            pr = call(token, API + f"/pulls/{number}")
+            if authorize:
+                require(not pr["draft"], "draft")
+            return target(pr, number, head, base)
         return base, True
 
     merged, internal = snapshot()
     ref = f"refs/pull/{number}/merge" if number else "refs/heads/main"
     dest = "refs/remotes/origin/freescp-verification/" + merged
-    git("fetch", "--no-tags", "origin", ref + ":" + dest)
+    if dest not in git("for-each-ref", "--format=%(refname)", dest).splitlines():
+        git("fetch", "--no-tags", "origin", ref + ":" + dest)
     require(git("rev-parse", dest) == merged, "merge ref changed")
     if number:
         require(git("show", "-s", "--format=%P", merged) == base + " " + head, "wrong parents")
     mode = "vm"
     if number:
-        paths = git("diff", "--no-renames", "--name-only", "-z", base, merged).split("\0")[:-1]
+        diff = git("diff", "--no-renames", "--raw", "-z", base, merged).split("\0")[:-1]
+        paths = diff[1::2]
+        regular = all(set(row[1:].split()[:2]) <= {"000000", "100644"} for row in diff[::2])
         if paths and all(p.endswith(".md") and ("/" not in p or p.startswith("docs/")) for p in paths):
             mode = "docs"
         elif paths and all((p.endswith(".md") and ("/" not in p or p.startswith("docs/")))
@@ -169,6 +179,8 @@ def main():
             mode = "hosted"
     prefix = f"pr:{number}:{base}:{merged}:{mode}" if number else "main:" + merged
     name = NAME if number else STAGING
+    if authorize and not authorize(prefix, mode, paths if regular else [], internal):
+        return
     print("Checking", prefix, flush=True)
     check = call(token, API + "/check-runs", "POST", {
         "name": name, "head_sha": head, "external_id": prefix + ":pending", "status": "in_progress"})
@@ -177,6 +189,8 @@ def main():
         if mode == "vm":
             out = args.vm.resolve() / ("check-" + str(check["id"]))
             out.mkdir()
+            if authorize:
+                (out / "automatic").touch()
             digest = package(merged, args.vm.resolve(), args.driver.resolve(), out)
         else:
             if mode == "hosted":
