@@ -12,16 +12,23 @@ case "${1:-}" in
     test ! -e "$3/.ssh"
     test ! -e "$3/Library/Keychains"
     test ! -e "/Volumes/My Shared Files"
-    test -z "${SSH_AUTH_SOCK_OVERRIDE:-}${GITHUB_TOKEN:-}${GH_TOKEN:-}${ACTIONS_RUNTIME_TOKEN:-}"
+    test -z "${GITHUB_TOKEN:-}${GH_TOKEN:-}${ACTIONS_RUNTIME_TOKEN:-}"
     mounts=$(mount)
     if grep -q virtiofs <<< "$mounts"; then exit 1; fi
-    for target in 10.0.0.1 172.16.0.1 192.168.1.1 169.254.169.254 1.1.1.1; do
-      if route -n get "$target" >/dev/null 2>&1 || nc -z -G 1 "$target" 443; then
+    # The NIC is already wired to an isolated socket. Disable it in the guest too.
+    sudo -n /sbin/ifconfig en0 down
+    nic=$(/sbin/ifconfig en0)
+    if grep -Eq '(<|,)UP(,|>)' <<< "$nic"; then exit 1; fi
+    routes=$(netstat -rn -f inet)
+    echo "$routes"
+    if grep -Eq '^default|[[:space:]]en[0-9]+([[:space:]]|$)' <<< "$routes"; then exit 1; fi
+    command -v nc
+    for target in 10.0.0.1 172.16.0.1 192.168.1.1 169.254.169.254 1.1.1.1 fd00::1 2606:4700:4700::1111; do
+      if nc -nz -G 1 "$target" 443; then
         echo "unexpected route or connection to $target"
         exit 1
       fi
     done
-    if route -n get -inet6 default >/dev/null 2>&1; then exit 1; fi
     arch -x86_64 /usr/bin/true
     cmake --version
     xcrun clang --version

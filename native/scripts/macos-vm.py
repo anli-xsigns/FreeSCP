@@ -65,10 +65,24 @@ def run_vm(out, action, timeout):
             return tart("exec", name, *cmd, **kwargs)
 
         def send(path, dest, checksum):
+            # Bound each agent exchange. Retry at a known offset so an interrupted
+            # transfer cannot duplicate bytes. Verify the complete file in the guest.
             with path.open("rb") as stream:
-                tart("exec", "-i", name, "/bin/sh", "-ec",
-                     'cat > "$1"; echo "$2  $1" | shasum -a 256 -c -', "receive",
-                     dest, checksum, stdin=stream)
+                offset = 0
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    for attempt in range(3):
+                        try:
+                            tart("exec", "-i", name, "/bin/sh", "-ec",
+                                 'dd of="$1" bs=1048576 seek="$2" 2>/dev/null', "receive",
+                                 dest, str(offset), input=block, stdin=None, limit=30)
+                            break
+                        except (sp.CalledProcessError, sp.TimeoutExpired):
+                            if attempt == 2:
+                                raise
+                            time.sleep(2)
+                    offset += 1
+            guest("/bin/sh", "-ec", 'echo "$2  $1" | shasum -a 256 -c -', "verify",
+                  dest, checksum)
 
         signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
         previous = {s: signal.signal(s, interrupt) for s in signals}
