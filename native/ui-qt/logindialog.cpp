@@ -1254,8 +1254,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto updateActions = [&] {
     auto * item = sites->currentItem();
     const bool saved = !currentSiteName().isEmpty();
-    const bool emptyFolder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem && !item->childCount();
-    actRename->setEnabled(saved);
+    const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
+    const bool emptyFolder = folder && !item->childCount();
+    actRename->setEnabled(saved || folder);
     actDuplicate->setEnabled(saved);
     actDelete->setEnabled(saved || emptyFolder);
   };
@@ -1303,6 +1304,72 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     host->selectAll();
   });
   QObject::connect(actRename, &QAction::triggered, &dlg, [&] {
+    auto * item = sites->currentItem();
+    if (item && item->data(0, kSiteTypeRole).toInt() == kFolderItem)
+    {
+      bool accepted = false;
+      const QString old = item->text(0);
+      const QString input = QInputDialog::getText(&dlg, "Rename folder", "New folder name:",
+                                                  QLineEdit::Normal, old, &accepted);
+      if (!accepted || input == old) return;
+      const QString name = input.trimmed();
+      if (name == old) return;
+      if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\'))
+      {
+        appMessage(&dlg, "Rename folder", "Enter a folder name other than . or .. without slashes.");
+        return;
+      }
+      auto * parent = item->parent() ? item->parent() : sites->invisibleRootItem();
+      for (int i = 0; i < parent->childCount(); ++i)
+      {
+        auto * sibling = parent->child(i);
+        if (sibling != item && sibling != newSite && sibling->text(0) == name)
+        {
+          appMessage(&dlg, "Rename folder", "This name is already in use in this folder.");
+          return;
+        }
+      }
+
+      // Keep selection and search intact. Walk the actual subtree, including
+      // hidden children. Never load or save a site to change its folder.
+      const QString prefix = actualFolderPath(item);
+      const QString dest = prefix.isEmpty() ? name : prefix + "/" + name;
+      const QString from = currentFolder();
+      QStringList paths = savedFolderPaths();
+      paths.removeIf([&](const QString & path) { return path == from || path.startsWith(from + "/"); });
+      QSettings settings;
+      QHash<QString, QTreeWidgetItem *> moved;
+      std::function<void(QTreeWidgetItem *, const QString &)> moveFolder =
+        [&](QTreeWidgetItem * node, const QString & path) {
+          paths.append(path);
+          moved.insert(path, node);
+          for (int i = 0; i < node->childCount(); ++i)
+          {
+            auto * child = node->child(i);
+            if (child->data(0, kSiteTypeRole).toInt() == kFolderItem)
+              moveFolder(child, path + "/" + child->text(0));
+            else if (child->data(0, kSiteTypeRole).toInt() == kSiteItem)
+              settings.setValue("sites/" + child->data(0, Qt::UserRole).toString() + "/folder", path);
+          }
+        };
+      moveFolder(item, dest);
+      paths.sort(Qt::CaseInsensitive);
+      settings.setValue("siteFolders", paths);
+      settings.sync();
+      if (settings.status() != QSettings::NoError)
+      {
+        appMessage(&dlg, "Rename folder", "Could not save the folder structure.");
+        return;
+      }
+      for (auto it = moved.cbegin(); it != moved.cend(); ++it)
+      {
+        folders.remove(from + it.key().mid(dest.size()));
+        folders.insert(it.key(), it.value());
+        it.value()->setData(0, Qt::UserRole + 2, it.key());
+      }
+      item->setText(0, name);
+      return;
+    }
     const QString old = currentSiteName();
     if (old.isEmpty()) return;
     bool okIn = false;
