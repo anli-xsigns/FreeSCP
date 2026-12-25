@@ -121,6 +121,7 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "batchrename.h"
+#include "openrules.h"
 #include <unistd.h>
 #include <QUuid>
 #include <fcntl.h>
@@ -3301,6 +3302,13 @@ int main(int argc, char ** argv)
     if (!watcher->files().contains(localPath)) watcher->addPath(localPath);
     return localPath;
   };
+  std::function<bool(QString)> systemOpen=[](QString path) { return !uiScripted() && QDesktopServices::openUrl(QUrl::fromLocalFile(path)); };
+  std::function<QString(QString)> alternativeApp=[&](QString missing) {
+    if (appMessage(&window,FscText::tr("Application unavailable"),
+        FscText::tr("Cannot open with %1. Choose another application?").arg(missing),
+        QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return QString();
+    return QFileDialog::getOpenFileName(&window,FscText::tr("Choose application"));
+  };
   auto doOpen = [&] {
     if (busy()) return;
     QStringList sel = active->selectedFiles();
@@ -3308,7 +3316,17 @@ int main(int argc, char ** argv)
     QString f = sel.first();
     const QString localPath = fileForOutside(f, "Open");
     if (localPath.isEmpty()) return;
-    QDesktopServices::openUrl(QUrl::fromLocalFile(localPath));
+    const auto program=openRules::program(f);
+    if (program.isEmpty()) {
+      if (!systemOpen(localPath)) return;
+    } else if (!openRules::launch(program,localPath)) {
+      const auto alternative=alternativeApp(program);
+      if (alternative.isEmpty()) return;
+      if (!openRules::launch(alternative,localPath)) {
+        appMessage(&window,FscText::tr("Open"),FscText::tr("Could not start the selected application."));
+        return;
+      }
+    }
     window.statusBar()->showMessage(active->isRemote() ? ("Opened " + f + " (auto-uploads on save)") : ("Opened " + f));
   };
   // F4 with an external editor or the associated application (Preferences > Editors).
@@ -4287,14 +4305,21 @@ int main(int argc, char ** argv)
     agLay->addLayout(agRow); agLay->addWidget(agHint);
     secLay->addSpacing(10); secLay->addWidget(agBox); secLay->addStretch(1);
     tabs->addTab(secTab, FscText::tr("Security"));
+    auto * openSettings=new openRules::Settings(tabs);
+    tabs->addTab(openSettings,FscText::tr("Open with"));
+    QVariantMap openMap;
     { bool okIdx = false; const int forced = qEnvironmentVariable("WINSCP_PREFS_TAB").toInt(&okIdx);   // dev: render a given page
       if (okIdx && forced >= 0 && forced < tabs->count()) tabs->setCurrentIndex(forced); }
 
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(bb);
-    QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+    QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
+      if (openSettings->validate(openMap)) d.accept();
+      else tabs->setCurrentWidget(openSettings);
+    });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-    if (execDialog(d, "preferences") != QDialog::Accepted) return;
+    if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
+    QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
@@ -4629,7 +4654,7 @@ int main(int argc, char ** argv)
   shortcut(Qt::Key_F3, doOpen);
   shortcut(Qt::Key_F4, doEdit);
   shortcut(Qt::Key_F5, doCopy);
-  left->onFileOpen = doEdit; right->onFileOpen = doEdit;   // double-click a file -> internal editor (F3 = OS editor)
+  left->onFileOpen = doOpen; right->onFileOpen = doOpen;
   shortcut(Qt::Key_F6, doMove);
   shortcut(Qt::Key_F7, doMkdir);
   shortcut(Qt::Key_F8, doDelete);
@@ -5239,6 +5264,7 @@ int main(int argc, char ** argv)
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
 #include "tests/fileopsdriver.h"
+#include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
