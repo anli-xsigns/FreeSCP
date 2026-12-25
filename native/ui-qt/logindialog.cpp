@@ -804,6 +804,10 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   const QString tunnelPassStored = s.value("tunnelPass").toString();
   bool passOk = true, proxyPassOk = true, tunnelPassOk = true;
   if (withPasswords) o.password = s8(secrets::fromStored(name, "pass", passStored, top, &passOk));
+  if (o.protocol==engine::Protocol::S3) {
+    o.s3Region=s8(s.value("s3Region","us-east-1").toString());
+    o.s3Virtual=s.value("s3Virtual",false).toBool();
+  }
   o.keyFile = s8(s.value("keyFile").toString());
   o.forwardAgent = s.value("forwardAgent",false).toBool();
   o.agentIdentity = s8(s.value("agentIdentity").toString());
@@ -911,6 +915,10 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   if (!symbol.isEmpty()) s.setValue("symbol", symbol);
   if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
   s.setValue("protocol", protocolIndex(o.protocol));
+  if (o.protocol==engine::Protocol::S3) {
+    s.setValue("s3Region",u8(o.s3Region));
+    s.setValue("s3Virtual",o.s3Virtual);
+  }
   s.setValue("host", u8(o.host));
   s.setValue("port", o.port);
   s.setValue("user", u8(o.user));
@@ -1378,12 +1386,13 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * session = new QGroupBox(FscText::tr("Session"));
   auto * grid = new QGridLayout(session);
   auto * proto = new QComboBox;
+  proto->setObjectName("loginProtocol");
   proto->addItem("SFTP"); proto->addItem("SCP"); proto->addItem("FTP");
   proto->addItem("WebDAV"); proto->addItem("Amazon S3");
   auto * enc = new QComboBox;
   auto * encLabel = new QLabel(FscText::tr("Encryption:"));
   auto * host = new QLineEdit; host->setPlaceholderText(FscText::tr("hostname or IP"));
-  auto * port = new QSpinBox; port->setRange(1, 65535); port->setValue(22);
+  auto * port = new QSpinBox; port->setObjectName("loginPort"); port->setRange(1, 65535); port->setValue(22);
   auto * user = new QLineEdit; user->setPlaceholderText(FscText::tr("username"));
   auto * pass = new QLineEdit; pass->setEchoMode(QLineEdit::Password); pass->setPlaceholderText(FscText::tr("password (or key passphrase)"));
   auto * keyEdit = new QLineEdit; keyEdit->setPlaceholderText(FscText::tr("(optional) SSH private key"));
@@ -1400,7 +1409,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   grid->addWidget(proto, 1, 0);
   grid->addWidget(enc, 1, 1, 1, 2);
   grid->setRowMinimumHeight(2, 8);
-  grid->addWidget(caption(FscText::tr("&Host name:"), host), 3, 0, 1, 2);
+  auto *hostLabel=caption(FscText::tr("&Host name:"),host);
+  grid->addWidget(hostLabel,3,0,1,2);
   grid->addWidget(caption(FscText::tr("Po&rt number:"), port), 3, 2);
   grid->addWidget(host, 4, 0, 1, 2);
   grid->addWidget(port, 4, 2);
@@ -1413,6 +1423,21 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   keyLabel->setText(FscText::tr("Private &key:")); keyLabel->setBuddy(keyEdit);
   grid->addWidget(keyLabel, 9, 0, 1, 3);
   grid->addWidget(keyWidget, 10, 0, 1, 3);
+  auto *s3Box=new QWidget;
+  auto *s3Form=new QFormLayout(s3Box);
+  s3Form->setContentsMargins(0,0,0,0);
+  auto *region=new QLineEdit("us-east-1");
+  region->setObjectName("s3Region");
+  auto *style=new QComboBox;
+  style->setObjectName("s3Style");
+  style->addItems({FscText::tr("Path"),FscText::tr("Virtual host")});
+  auto *token=new QLineEdit;
+  token->setEchoMode(QLineEdit::Password);
+  token->setObjectName("s3Token");
+  s3Form->addRow(FscText::tr("Region"),region);
+  s3Form->addRow(FscText::tr("Bucket addressing"),style);
+  s3Form->addRow(FscText::tr("Session token (not saved)"),token);
+  grid->addWidget(s3Box,9,0,2,3);
   grid->setRowMinimumHeight(11, 10);
   // Advanced settings: a button + a line saying what is configured, so a tunnel or proxy is never
   // an invisible property of the site.
@@ -1463,6 +1488,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     enc->setCurrentIndex(!tls ? 0 : (pr == engine::Protocol::Ftp && !ftpExplicit) ? 2 : 1);
     enc->blockSignals(false);
     encLabel->setVisible(!isSsh(pr)); enc->setVisible(!isSsh(pr));
+    const bool s3=pr==engine::Protocol::S3;
+    s3Box->setVisible(s3);
+    hostLabel->setText(s3 ? FscText::tr("S3 endpoint") : FscText::tr("&Host name:"));
+    if (!s3) token->clear();
     keyLabel->setVisible(isSsh(pr)); keyWidget->setVisible(isSsh(pr));
   };
   QObject::connect(proto, &QComboBox::currentIndexChanged, &dlg, [&](int) {
@@ -1490,6 +1519,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     port->setValue(o.port > 0 ? o.port : defaultPort(o.protocol, o.tls, o.ftpExplicitTls));
     user->setText(u8(o.user));
     pass->setText(u8(o.password));
+    region->setText(u8(o.s3Region));
+    style->setCurrentIndex(o.s3Virtual ? 1 : 0);
+    token->clear();
     keyEdit->setText(u8(o.keyFile));
     color->setCurrentIndex(qMax(0, color->findData(u8(o.tabColor))));
     adv = o;
@@ -1507,6 +1539,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     if (o.host!=adv.host || o.port!=adv.port || o.user!=adv.user || o.protocol!=adv.protocol) {
       o.forwardAgent=false;
       o.proxyProgramApproved=false;
+    }
+    o.s3Token.clear();
+    if (o.protocol==engine::Protocol::S3) {
+      o.s3Region=s8(region->text().trimmed());
+      o.s3Virtual=style->currentIndex()==1;
+      o.s3Token=s8(token->text());
     }
     o.keyFile = isSsh(o.protocol) ? s8(keyEdit->text().trimmed()) : std::string();
     o.tls = !isSsh(o.protocol) && currentTls();
@@ -1550,7 +1588,18 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   for (auto * box : {proto, enc, color})
     QObject::connect(box, &QComboBox::currentIndexChanged, &dlg, edited);
   QObject::connect(port, &QSpinBox::valueChanged, &dlg, edited);
+  auto validS3=[&] {
+    if (engine::validS3Options(getForm())) return true;
+    appMessage(&dlg,FscText::tr("S3 endpoint"),FscText::tr("Enter a host without a URL scheme, a valid region and a single-line token. Virtual hosts require a DNS name without an SSH tunnel."));
+    return false;
+  };
+  QObject::connect(region,&QLineEdit::textEdited,&dlg,edited);
+  QObject::connect(style,&QComboBox::currentIndexChanged,&dlg,edited);
+  QObject::connect(host,&QLineEdit::textEdited,token,&QLineEdit::clear);
+  QObject::connect(user,&QLineEdit::textEdited,token,&QLineEdit::clear);
+  QObject::connect(port,&QSpinBox::valueChanged,token,&QLineEdit::clear);
   auto saveForm = [&](const QString & name) {
+    if (!validS3()) return false;
     auto saveNote = [&] {
       QSettings s;
       const auto key = "sites/" + name + "/note";
@@ -2128,6 +2177,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     p.ok = true;
     return p;
   }
+  if (!validS3()) return p;
   p.o = getForm();
 #ifdef Q_OS_LINUX
   dlg.setProperty("secretLogin",true);

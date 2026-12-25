@@ -436,6 +436,22 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Passwort:</translation>
     </message>
     <message>
+        <source>Virtual host</source>
+        <translation>Virtueller Host</translation>
+    </message>
+    <message>
+        <source>Region</source>
+        <translation>Region</translation>
+    </message>
+    <message>
+        <source>Bucket addressing</source>
+        <translation>Bucket-Adressierung</translation>
+    </message>
+    <message>
+        <source>Session token (not saved)</source>
+        <translation>Sitzungstoken (wird nicht gespeichert)</translation>
+    </message>
+    <message>
         <source>&amp;Save…</source>
         <translation>&amp;Speichern…</translation>
     </message>
@@ -474,6 +490,14 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>TLS/SSL</source>
         <translation>TLS/SSL</translation>
+    </message>
+    <message>
+        <source>S3 endpoint</source>
+        <translation>S3-Endpunkt</translation>
+    </message>
+    <message>
+        <source>Enter a host without a URL scheme, a valid region and a single-line token. Virtual hosts require a DNS name without an SSH tunnel.</source>
+        <translation>Geben Sie einen Host ohne URL-Schema, eine gültige Region und ein einzeiliges Token ein. Virtuelle Hosts erfordern einen DNS-Namen ohne SSH-Tunnel.</translation>
     </message>
     <message>
         <source>Saved password</source>
@@ -1093,6 +1117,14 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Network route not ready; retrying (%1/2)…</source>
         <translation>Netzwerk noch nicht bereit. Neuer Versuch (%1/2)…</translation>
+    </message>
+    <message>
+        <source>S3 session token</source>
+        <translation>S3-Sitzungstoken</translation>
+    </message>
+    <message>
+        <source>Enter a new session token for %1 or cancel.</source>
+        <translation>Geben Sie ein neues Sitzungstoken für %1 ein oder brechen Sie ab.</translation>
     </message>
     <message>
         <source>Connection cancelled</source>

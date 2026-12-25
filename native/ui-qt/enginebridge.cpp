@@ -567,7 +567,12 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
                            d->Ftps = o.tls ? ftpsImplicit : ftpsNone; break;
     case Protocol::S3:     d->FSProtocol = fsS3;
                            d->Ftps = o.tls ? ftpsImplicit : ftpsNone;
-                           d->S3UrlStyle = s3usPath; d->S3DefaultRegion = L"us-east-1"; break;
+                           if (!engine::validS3Options(o))
+                             throw Exception(UnicodeString(L"Invalid S3 endpoint, port, region, addressing or token."));
+                           d->S3UrlStyle=o.s3Virtual ? s3usVirtualHost : s3usPath;
+                           d->S3DefaultRegion=FromU8(o.s3Region);
+                           d->S3SessionToken=FromU8(o.s3Token);
+                           break;
     case Protocol::Ftp:    d->FSProtocol = fsFTP;
                            d->Ftps = !o.tls ? ftpsNone : (o.ftpExplicitTls ? ftpsExplicitTls : ftpsImplicit);
                            d->FtpPasvMode = o.ftpPassive; break;
@@ -819,6 +824,20 @@ std::string agentSocket()
 }
 
 bool agentAvailable() { return agent_exists(); }
+
+bool validS3Options(const ConnectOptions &o)
+{
+  if (o.protocol!=Protocol::S3) return true;
+  const auto &region=o.s3Region;
+  if (o.host.empty() || o.host.size()>253 || o.port<1 || o.port>65535 ||
+      o.host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")!=std::string::npos ||
+      o.host.front()=='.' || o.host.back()=='.' || o.host.find("..")!=std::string::npos ||
+      region.empty() || region.size()>32 || region.front()=='-' || region.back()=='-' ||
+      region.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos) return false;
+  if (o.s3Virtual && (o.tunnel || o.host.find_first_not_of("0123456789.")==std::string::npos)) return false;
+  return o.s3Token.size()<=6144 && std::all_of(o.s3Token.begin(),o.s3Token.end(),
+    [](unsigned char c){ return c>32 && c<127; });
+}
 
 bool proxyBypassed(const ConnectOptions &o)
 {
@@ -1215,6 +1234,8 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
   {
     g_connecting = false;
     r.error = ExceptionToU8(E);
+    if (!o.s3Token.empty() && r.error.find(o.s3Token)!=std::string::npos)
+      r.error="S3 session token rejected.";
     if (g_connectCancelled) { r.cancelled = true; r.error = "The connection was cancelled."; }
     // The usual cause with an agent: it holds more keys than the server lets a client try.
     if (o.useAgent && agent_exists() && (r.error.find("Too many authentication failures") != std::string::npos))
