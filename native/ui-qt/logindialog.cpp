@@ -7,6 +7,7 @@
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include "shortcuts.h"
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "syncdialog.h"
@@ -1474,6 +1475,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
                            Qt::SHIFT | Qt::Key_Backspace, Qt::ALT | Qt::Key_Backspace});
   actDelete->setShortcutContext(Qt::WidgetShortcut);
   actDelete->setAutoRepeat(false);
+  shortcuts::attach("deleteSite",actDelete);
   sites->addAction(actDelete);
   manageBtn->setMenu(manageMenu);
   btnRow->addWidget(manageBtn);
