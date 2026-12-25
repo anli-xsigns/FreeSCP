@@ -104,7 +104,7 @@ jobs:
 
       - name: Test the embedded Qt catalog and English fallback in the AppImage
         run: |
-          for language in test en_US zz_ZZ; do
+          for language in test de_DE en_US zz_ZZ; do
             xvfb-run -a env FREESCP_LANGUAGE="$language" FREESCP_KEYCHAIN=off WINSCP_UITEST=language-test \
               ./FreeSCP-Linux-${{ matrix.arch }}.AppImage --appimage-extract-and-run 2>&1 | tee /tmp/language.log
             grep -F 'PASS catalog' /tmp/language.log

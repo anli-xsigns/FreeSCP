@@ -237,9 +237,9 @@ bool isInKeychain(const QString & stored) { return formOf(stored) == Form::Keych
 
 QString stateText()
 {
-  if (masterEnabled()) return "A master password is set: the saved passwords are stored encrypted with it.";
-  if (keychainWanted()) return "The saved passwords are kept in " + keychain::describe() + ", one item per site (see Keychain Access).";
-  return "No master password is set: the saved passwords are stored unprotected, as typed.";
+  if (masterEnabled()) return FscText::tr("A master password is set: the saved passwords are stored encrypted with it.");
+  if (keychainWanted()) return FscText::tr("The saved passwords are kept in ") + keychain::describe() + FscText::tr(", one item per site (see Keychain Access).");
+  return FscText::tr("No master password is set: the saved passwords are stored unprotected, as typed.");
 }
 
 QString fromStored(const QString & site, const QString & key, const QString & stored, QWidget * parent, bool * ok);
@@ -417,9 +417,9 @@ void forgetSite(const QString & site)
 
 bool setMaster(const QString & current, const QString & newPassword, QString * error)
 {
-  if (newPassword.isEmpty()) { if (error) *error = "The master password cannot be empty."; return false; }
+  if (newPassword.isEmpty()) { if (error) *error = FscText::tr("The master password cannot be empty."); return false; }
   const bool had = masterEnabled();
-  if (had && !engine::masterVerify(s8(current), s8(verifier()))) { if (error) *error = "The current master password is wrong."; return false; }
+  if (had && !engine::masterVerify(s8(current), s8(verifier()))) { if (error) *error = FscText::tr("The current master password is wrong."); return false; }
   askAgain();
   if (!recodeAll(Form::Master, newPassword, had, current, true, error)) return false;
   QSettings s; s.setValue(kVerifierKey, u8(engine::masterVerifier(s8(newPassword)))); s.sync();
@@ -430,7 +430,7 @@ bool setMaster(const QString & current, const QString & newPassword, QString * e
 bool removeMaster(const QString & current, QString * error)
 {
   if (!masterEnabled()) return true;
-  if (!engine::masterVerify(s8(current), s8(verifier()))) { if (error) *error = "The current master password is wrong."; return false; }
+  if (!engine::masterVerify(s8(current), s8(verifier()))) { if (error) *error = FscText::tr("The current master password is wrong."); return false; }
   if (!recodeAll(keychainWanted() ? Form::Keychain : Form::Plain, QString(), true, current, true, error)) return false;
   QSettings s; s.remove(kVerifierKey); s.sync();
   lock();

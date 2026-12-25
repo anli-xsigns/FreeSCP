@@ -70,7 +70,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
 
   auto * table = new QTableView;
   auto * model = new QStandardItemModel(0, 4, &d);
-  model->setHorizontalHeaderLabels({ "Name", "Directory", "Size", "Changed" });
+  model->setHorizontalHeaderLabels({ FscText::tr("Name"), FscText::tr("Directory"), FscText::tr("Size"), FscText::tr("Changed") });
   table->setModel(model);
   table->setSelectionBehavior(QAbstractItemView::SelectRows);
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);

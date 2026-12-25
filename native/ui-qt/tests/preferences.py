@@ -15,4 +15,6 @@ with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, HOME=str(root), CFFIXED_USER_HOME=str(root),
                    SYNC_ROOT=str(root), FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen",
                    SETTINGS_FIXTURE=str(base / "prefs.json"), WINSCP_UITEST=command + stage)
+        if root.name=="search":
+            env["FREESCP_LANGUAGE"]="de_DE" if stage=="initial" else "en_US"
         subprocess.run([sys.argv[1]], env=env, check=True, timeout=35)

@@ -45,3 +45,19 @@ FREESCP_LANGUAGE set to test, en_US and zz_ZZ. Check for PASS catalog in
 each log. This exercises the menu, tooltip, status bar, actual login dialog,
 plural counts, untouched user data and an error format with a raw value.
 The Linux package workflow runs this against both built AppImages.
+
+## German catalog
+
+Run `python3 i18n/catalog.py i18n/freescp_de.ts --update` after marking new
+strings. Translate the new entries, compile without --update and run
+`python3 i18n/catalog.py i18n/freescp_de.ts --check`. The German release
+catalog must report zero English fallbacks. The separate test fixture remains
+intentionally incomplete. German retains product names (FreeSCP, Quick Look,
+BBEdit), protocol names, paths, command examples, key identifiers, units
+and established terms such as Server, Proxy, Tunnel, Terminal, System, Editor,
+Tab, Filter, Format, Name, Status, Symbol, Details, Minimum, Maximum, Start,
+Normal, Suffix, Cloud and Update. Native system services and original server
+messages can use their own language.
+
+Run CTest german for rendered dialogs and the AppImage language-test with
+de_DE as well as the partial fixture and English fallback cases.

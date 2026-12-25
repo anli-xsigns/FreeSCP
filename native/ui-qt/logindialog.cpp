@@ -321,7 +321,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
                                "Leave it off for Unix servers."));
   crlfHint->setWordWrap(true); crlfHint->setStyleSheet("color: gray;");
   auto * utfRow = new QHBoxLayout;
-  auto * utfCombo = new QComboBox; utfCombo->addItems({ "Auto", "On", "Off" });
+  auto * utfCombo = new QComboBox; utfCombo->addItems({ FscText::tr("Auto"), FscText::tr("On"), FscText::tr("Off") });
   utfCombo->setCurrentIndex(qBound(0, o.utf8Names, 2));
   auto * utfLabel = new QLabel(FscText::tr("&UTF-8 encoding for filenames:")); utfLabel->setBuddy(utfCombo);
   utfRow->addWidget(utfLabel); utfRow->addWidget(utfCombo); utfRow->addStretch(1);
@@ -422,7 +422,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   clockLayout->addStretch();
   //--- Proxy ---
   auto * pxTab = new QWidget; auto * pxForm = new QFormLayout(pxTab);
-  auto * pxType = new QComboBox; pxType->addItems({ "None", "SOCKS4", "SOCKS5", "HTTP" });
+  auto * pxType = new QComboBox; pxType->addItems({ FscText::tr("None"), "SOCKS4", "SOCKS5", "HTTP" });
   pxType->setCurrentIndex(qBound(0, o.proxyMethod, 3));
   auto * pxHost = new QLineEdit(u8(o.proxyHost)); pxHost->setPlaceholderText(FscText::tr("proxy host name"));
   auto * pxPort = new QSpinBox; pxPort->setRange(1, 65535);
@@ -486,15 +486,15 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   cbAgent->setEnabled(isSsh(o.protocol) || tnOn->isChecked());
   QObject::connect(tnOn, &QCheckBox::toggled, &d, [=](bool on) { cbAgent->setEnabled(isSsh(o.protocol) || on); });
   const QString agSock = u8(engine::agentSocket());
-  auto * auState = new QLabel(engine::agentAvailable() ? "An agent is running: " + agSock
-    : agSock.isEmpty() ? QString("No agent found: the SSH_AUTH_SOCK environment variable is not set. "
+  auto * auState = new QLabel(engine::agentAvailable() ? FscText::tr("An agent is running: ") + agSock
+    : agSock.isEmpty() ? FscText::tr("No agent found: the SSH_AUTH_SOCK environment variable is not set. "
                                  "You can enter the agent's socket in Preferences > Security.")
-    : "No agent found at " + agSock + ". You can enter the agent's socket in Preferences > Security.");
+    : FscText::tr("No agent found at %1. You can enter the agent's socket in Preferences > Security.").arg(agSock));
   auState->setObjectName("agentState"); auState->setWordWrap(true);
-  auto * auHint = new QLabel("For SFTP and SCP sites, and for the SSH tunnel of any site. The keys held by the agent are "
+  auto * auHint = new QLabel(FscText::tr("For SFTP and SCP sites, and for the SSH tunnel of any site. The keys held by the agent are "
                              "tried before the private key file and the password. If the agent holds many keys and the server gives up "
                              "(\"Too many authentication failures\"), enter the public key file (.pub) of the key "
-                             "to use as the site's private key: only that key is then requested from the agent.");
+                             "to use as the site's private key: only that key is then requested from the agent."));
   auHint->setWordWrap(true); auHint->setStyleSheet("color: gray;");
   auLay->addWidget(cbAgent); auLay->addWidget(auState); auLay->addSpacing(8); auLay->addWidget(auHint); auLay->addStretch(1);
   tabs->addTab(auTab, FscText::tr("Authentication"));
@@ -511,7 +511,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   auto * drBrowse = new QToolButton; drBrowse->setText(FscText::tr("\xE2\x80\xA6"));
   drLocalLay->addWidget(drLocal, 1); drLocalLay->addWidget(drBrowse);
   QObject::connect(drBrowse, &QToolButton::clicked, &d, [&d, drLocal] {
-    QString f = QFileDialog::getExistingDirectory(&d, "Select local directory",
+    QString f = QFileDialog::getExistingDirectory(&d, FscText::tr("Select local directory"),
                                                   drLocal->text().isEmpty() ? QDir::homePath() : drLocal->text());
     if (!f.isEmpty()) drLocal->setText(f);
   });
@@ -595,13 +595,13 @@ QString routeSummary(const engine::ConnectOptions & o)
 {
   QStringList parts;
   if (o.tunnel && !o.tunnelHost.empty())
-    parts << QString("SSH tunnel via %1%2").arg(o.tunnelUser.empty() ? QString() : u8(o.tunnelUser) + "@", u8(o.tunnelHost));
+    parts << FscText::tr("SSH tunnel via %1%2").arg(o.tunnelUser.empty() ? QString() : u8(o.tunnelUser) + "@", u8(o.tunnelHost));
   if (o.proxyMethod != 0 && !o.proxyHost.empty())
   {
     static const char * names[] = { "", "SOCKS4", "SOCKS5", "HTTP" };
     parts << QString("%1 proxy %2:%3").arg(names[qBound(0, o.proxyMethod, 3)], u8(o.proxyHost)).arg(o.proxyPort);
   }
-  if (o.protocol == engine::Protocol::Ftp && !o.ftpPassive) parts << "active mode";
+  if (o.protocol == engine::Protocol::Ftp && !o.ftpPassive) parts << FscText::tr("active mode");
   if (o.utf8Names == 1) parts << "UTF-8 names";
   else if (o.utf8Names == 2) parts << "non-UTF-8 names";
   if (o.serverCrLf && (o.protocol == engine::Protocol::Sftp || o.protocol == engine::Protocol::Scp)) parts << "CR/LF server";
@@ -1011,8 +1011,8 @@ int importWebSshJson(QWidget * parent, std::function<void()> reload)
   if (hasPasswords && !uiScripted())
   {
     const auto answer = QMessageBox::warning(parent, FscText::tr("Import passwords"),
-      "This WebSSH file contains passwords. Only passwords for new sites will be stored. "
-      "Existing passwords will remain unchanged. Continue?", QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+      FscText::tr("This WebSSH file contains passwords. Only passwords for new sites will be stored. "
+      "Existing passwords will remain unchanged. Continue?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (answer != QMessageBox::Yes) return 0;
   }
 
@@ -1062,9 +1062,9 @@ int importWebSshJson(QWidget * parent, std::function<void()> reload)
   }
   saveFolderPaths(paths);
   if (reload) reload();
-  QString summary = QString("New: %1\nMoved: %2\nUnchanged: %3").arg(created).arg(moved).arg(unchanged);
-  if (ambiguous) summary += QString("\nSkipped (multiple matching sites): %1").arg(ambiguous);
-  if (failed) summary += QString("\nCould not save: %1").arg(failed);
+  QString summary = FscText::tr("New: %1\nMoved: %2\nUnchanged: %3").arg(created).arg(moved).arg(unchanged);
+  if (ambiguous) summary += FscText::tr("\nSkipped (multiple matching sites): %1").arg(ambiguous);
+  if (failed) summary += FscText::tr("\nCould not save: %1").arg(failed);
   appMessage(parent, FscText::tr("Import WebSSH connections"), summary);
   return created + moved;
 }
@@ -1129,7 +1129,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setAcceptDrops(true);
   sites->setDropIndicatorShown(true);
   sites->setDragDropMode(QAbstractItemView::InternalMove);
-  auto * newSite = new QTreeWidgetItem(sites, QStringList("New Site"));
+  auto * newSite = new QTreeWidgetItem(sites, QStringList(FscText::tr("New Site")));
   newSite->setIcon(0, appIcon("newtab"));
   newSite->setData(0, kSiteTypeRole, 0);
   newSite->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
@@ -1251,19 +1251,19 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // user + password - then Save on the left and Advanced on the right.
   auto caption = [](const QString & text, QWidget * buddy) { auto * l = new QLabel(text); l->setBuddy(buddy); return l; };
   grid->setVerticalSpacing(3); grid->setHorizontalSpacing(10);
-  grid->addWidget(caption("&File protocol:", proto), 0, 0);
+  grid->addWidget(caption(FscText::tr("&File protocol:"), proto), 0, 0);
   encLabel->setText(FscText::tr("&Encryption:")); encLabel->setBuddy(enc);
   grid->addWidget(encLabel, 0, 1, 1, 2);
   grid->addWidget(proto, 1, 0);
   grid->addWidget(enc, 1, 1, 1, 2);
   grid->setRowMinimumHeight(2, 8);
-  grid->addWidget(caption("&Host name:", host), 3, 0, 1, 2);
-  grid->addWidget(caption("Po&rt number:", port), 3, 2);
+  grid->addWidget(caption(FscText::tr("&Host name:"), host), 3, 0, 1, 2);
+  grid->addWidget(caption(FscText::tr("Po&rt number:"), port), 3, 2);
   grid->addWidget(host, 4, 0, 1, 2);
   grid->addWidget(port, 4, 2);
   grid->setRowMinimumHeight(5, 8);
-  grid->addWidget(caption("&User name:", user), 6, 0);
-  grid->addWidget(caption("&Password:", pass), 6, 1, 1, 2);
+  grid->addWidget(caption(FscText::tr("&User name:"), user), 6, 0);
+  grid->addWidget(caption(FscText::tr("&Password:"), pass), 6, 1, 1, 2);
   grid->addWidget(user, 7, 0);
   grid->addWidget(pass, 7, 1, 1, 2);
   grid->setRowMinimumHeight(8, 8);
@@ -1278,14 +1278,14 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * color = new QComboBox;
   color->setObjectName("tabColor");
   for (const auto & choice : tabColor::choices)
-    color->addItem(tabColor::swatch(choice.value), choice.name, QString(choice.value));
-  grid->addWidget(caption("Tab color:", color), 11, 0);
+    color->addItem(tabColor::swatch(choice.value), FscText::tr(choice.name), QString(choice.value));
+  grid->addWidget(caption(FscText::tr("Tab color:"), color), 11, 0);
   grid->addWidget(color, 11, 1, 1, 2);
   auto * notes = new QPlainTextEdit;
   notes->setObjectName("siteNotes");
   notes->setTabChangesFocus(true);
   notes->setFixedHeight(notes->fontMetrics().lineSpacing() * 3 + 12);
-  grid->addWidget(caption("Notes:", notes), 12, 0);
+  grid->addWidget(caption(FscText::tr("Notes:"), notes), 12, 0);
   grid->addWidget(notes, 12, 1, 1, 2);
   auto * warning = new QLabel(FscText::tr("Local plain text. Do not enter credentials here."));
   warning->setWordWrap(true);
@@ -1306,7 +1306,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto refreshSummary = [&] {
     engine::ConnectOptions tmp = adv; tmp.protocol = currentProtocol();
     QString sum = routeSummary(tmp);
-    advSummary->setText(sum.isEmpty() ? "Direct connection" : sum);
+    advSummary->setText(sum.isEmpty() ? FscText::tr("Direct connection") : sum);
   };
 
   bool loading = false;   // true while the form is being filled programmatically: no default-port side effects
@@ -1442,7 +1442,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     formEdited = false;
     notes->setPlainText(sourceSite.isEmpty() ? QString() : QSettings().value("sites/" + sourceSite + "/note").toString());
     const bool saved = !sourceSite.isEmpty() && !QSettings().value("sites/" + sourceSite + "/pass").toString().isEmpty();
-    pass->setPlaceholderText(saved ? "Saved password" : "password (or key passphrase)");
+    pass->setPlaceholderText(saved ? FscText::tr("Saved password") : FscText::tr("password (or key passphrase)"));
   });
   QObject::connect(sites, &QTreeWidget::itemDoubleClicked, &dlg, [&](QTreeWidgetItem * it, int) {
     if (it && it->data(0, kSiteTypeRole).toInt() == kSiteItem) dlg.accept();
@@ -1524,7 +1524,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     if (readSite(currentSiteName(), site, false)) editProfileTransfers(&dlg, u8(site.siteId));
   });
   QObject::connect(actResetHistory, &QAction::triggered, &dlg, [&] {
-    directorySync::confirmReset(&dlg, currentSyncKey(), QString("all folder pairs of “%1”").arg(currentSiteName()));
+    directorySync::confirmReset(&dlg, currentSyncKey(), FscText::tr("all folder pairs of “%1”").arg(currentSiteName()));
   });
   auto updateActions = [&] {
     auto * item = sites->currentItem();
@@ -1592,7 +1592,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         }
       };
       for (auto c : tabColor::symbols) {
-        auto * a = symbols->addAction(tabColor::icon(c.value, {}), c.name, [apply, c] { apply(c.value); });
+        auto * a = symbols->addAction(tabColor::icon(c.value, {}), FscText::tr(c.name), [apply, c] { apply(c.value); });
         a->setCheckable(true);
         a->setChecked(keys.size() == 1 && keys.contains(c.value));
       }
@@ -1636,13 +1636,13 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       folderColor->clear();
       folderSymbol->clear();
       for (auto choice : tabColor::choices) {
-        auto * a = folderColor->addAction(folderStyle::icon(choice.value, mark), choice.name,
+        auto * a = folderColor->addAction(folderStyle::icon(choice.value, mark), FscText::tr(choice.name),
                                           [apply, choice] { apply("color", choice.value); });
         a->setCheckable(true);
         a->setChecked(tint == choice.value);
       }
       for (auto choice : folderStyle::symbols) {
-        auto * a = folderSymbol->addAction(folderStyle::icon(tint, choice.value), choice.name,
+        auto * a = folderSymbol->addAction(folderStyle::icon(tint, choice.value), FscText::tr(choice.name),
                                            [apply, choice] { apply("symbol", choice.value); });
         a->setCheckable(true);
         a->setChecked(mark == choice.value);
@@ -1682,7 +1682,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(actImport, &QAction::triggered, &dlg, [&] { importOpenSshConfig(&dlg, reloadSites); });
   QObject::connect(actNewFolder, &QAction::triggered, &dlg, [&] {
     bool okIn = false;
-    const QString leaf = QInputDialog::getText(&dlg, "New folder", "Folder name:",
+    const QString leaf = QInputDialog::getText(&dlg, FscText::tr("New folder"), FscText::tr("Folder name:"),
                                                 QLineEdit::Normal, QString(), &okIn).trimmed();
     if (!okIn || leaf.isEmpty() || leaf == "." || leaf.contains('/')) return;
     const QString parent = currentFolder();
@@ -1694,7 +1694,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const QString original = currentSiteName();
     if (original.isEmpty()) return;
     bool accepted = false;
-    QString name = QInputDialog::getText(&dlg, "Duplicate site", "Name for the copy:",
+    QString name = QInputDialog::getText(&dlg, FscText::tr("Duplicate site"), FscText::tr("Name for the copy:"),
       QLineEdit::Normal, uniqueSiteName(original + " (Copy)"), &accepted).trimmed();
     if (!accepted || name.isEmpty()) return;
     name.replace('/', '_');
@@ -1715,7 +1715,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     {
       bool accepted = false;
       const QString old = item->text(0);
-      const QString input = QInputDialog::getText(&dlg, "Rename folder", "New folder name:",
+      const QString input = QInputDialog::getText(&dlg, FscText::tr("Rename folder"), FscText::tr("New folder name:"),
                                                   QLineEdit::Normal, old, &accepted);
       if (!accepted || input == old) return;
       const QString name = input.trimmed();
@@ -1780,7 +1780,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const QString old = currentSiteName();
     if (old.isEmpty()) return;
     bool okIn = false;
-    QString name = QInputDialog::getText(&dlg, "Rename site", "New site name:", QLineEdit::Normal, old, &okIn).trimmed();
+    QString name = QInputDialog::getText(&dlg, FscText::tr("Rename site"), FscText::tr("New site name:"), QLineEdit::Normal, old, &okIn).trimmed();
     if (!okIn || name.isEmpty() || name == old) return;
     name.replace('/', '_');
     if (savedSiteNames().contains(name)) { appMessage(&dlg, FscText::tr("Rename site"), FscText::tr("A site named \"%1\" already exists.").arg(name)); return; }
@@ -1792,7 +1792,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     QString def = sites->currentItem() ? sites->currentItem()->data(0, Qt::UserRole).toString() : QString();
     if (def.isEmpty()) def = u8(o.user) + "@" + u8(o.host);
     bool okIn = false;
-    QString name = QInputDialog::getText(&dlg, "Save session", "Site name:", QLineEdit::Normal, def, &okIn).trimmed();
+    QString name = QInputDialog::getText(&dlg, FscText::tr("Save session"), FscText::tr("Site name:"), QLineEdit::Normal, def, &okIn).trimmed();
     if (!okIn || name.isEmpty()) return;
     name.replace('/', '_');                  // '/' would nest the QSettings group
     if (!saveForm(name)) { appMessage(&dlg, FscText::tr("Save session"), FscText::tr("The site could not be saved. Check the password store and settings.")); return; }
@@ -1836,8 +1836,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const auto selected = sites->selectedSites();
     if (selected.size() > 1)
     {
-      QMessageBox box(QMessageBox::Question, "Delete saved sites",
-                      QString("Delete %1 saved sites and their saved passwords and sync history?\n\n%2")
+      QMessageBox box(QMessageBox::Question, FscText::tr("Delete saved sites"),
+                      FscText::tr("Delete %1 saved sites and their saved passwords and sync history?\n\n%2")
                         .arg(selected.size()).arg(selected.join("\n")), QMessageBox::Cancel, &dlg);
       box.setTextFormat(Qt::PlainText);
       auto * remove = box.addButton(FscText::tr("Delete sites"), QMessageBox::DestructiveRole);
@@ -1881,21 +1881,21 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       collect(it);
     }
     const bool populated = !promotedFolders.isEmpty() || !names.isEmpty();
-    QString question = QString("Delete the saved site “%1” and its saved passwords?").arg(name);
+    QString question = FscText::tr("Delete the saved site “%1” and its saved passwords?").arg(name);
     if (populated)
-      question = QString("Remove folder “%1”?\nSubfolders: %2\nSaved sites: %3\n\n"
+      question = FscText::tr("Remove folder “%1”?\nSubfolders: %2\nSaved sites: %3\n\n"
                          "Move contents up to %4 to keep all sites and subfolders.\n"
                          "Deleting the contents also deletes saved passwords and sync history.")
                    .arg(folder, QString::number(promotedFolders.size()), QString::number(names.size()),
-                        destination.isEmpty() ? QString("the main list") : QString("“%1”").arg(destination));
+                        destination.isEmpty() ? FscText::tr("the main list") : QString("“%1”").arg(destination));
     else if (isFolder)
-      question = QString("Delete the empty folder “%1”?").arg(folder);
-    QMessageBox confirm(QMessageBox::Question, isFolder ? "Delete folder" : "Delete site",
+      question = FscText::tr("Delete the empty folder “%1”?").arg(folder);
+    QMessageBox confirm(QMessageBox::Question, isFolder ? FscText::tr("Delete folder") : FscText::tr("Delete site"),
                         question, QMessageBox::Cancel, &dlg);
     confirm.setTextFormat(Qt::PlainText);
     auto * move = populated ? confirm.addButton(FscText::tr("Move contents up and delete folder"), QMessageBox::AcceptRole)
                             : nullptr;
-    auto * remove = confirm.addButton(populated ? "Delete folder and contents" : "Delete",
+    auto * remove = confirm.addButton(populated ? FscText::tr("Delete folder and contents") : FscText::tr("Delete"),
                                       QMessageBox::DestructiveRole);
     confirm.setDefaultButton(QMessageBox::Cancel);
     confirm.exec();
@@ -1911,8 +1911,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         if (sibling == it || sibling->data(0, kSiteTypeRole).toInt() != kFolderItem) continue;
         const QString target = prefix + sibling->text(0);
         if (!promotedFolders.contains(target)) continue;
-        QMessageBox warning(QMessageBox::Warning, "Move contents",
-                            QString("Folder “%1” already exists. Nothing was moved.").arg(target),
+        QMessageBox warning(QMessageBox::Warning, FscText::tr("Move contents"),
+                            FscText::tr("Folder “%1” already exists. Nothing was moved.").arg(target),
                             QMessageBox::Ok, &dlg);
         warning.setTextFormat(Qt::PlainText);
         warning.exec();
@@ -2026,12 +2026,12 @@ bool showAuthPrompt(QWidget * parent, const engine::PromptRequest & rq, std::vec
 
   QDialog d(parent);
   QString title = plain(rq.name);
-  d.setWindowTitle(title.isEmpty() ? QStringLiteral("Authentication") : title);
+  d.setWindowTitle(title.isEmpty() ? FscText::tr("Authentication") : title);
   d.setMinimumWidth(420);
   auto * lay = new QVBoxLayout(&d);
   if (rq.forTunnel)
   {
-    auto * tl = new QLabel("<b>SSH tunnel</b>"); lay->addWidget(tl);
+    auto * tl = new QLabel(FscText::tr("<b>SSH tunnel</b>")); lay->addWidget(tl);
   }
   if (!rq.instructions.empty())
   {
@@ -2046,7 +2046,7 @@ bool showAuthPrompt(QWidget * parent, const engine::PromptRequest & rq, std::vec
     auto * e = new QLineEdit;
     if (!rq.echo[i]) e->setEchoMode(QLineEdit::Password);
     QString label = plain(rq.prompts[i]);
-    auto * l = new QLabel(label.isEmpty() ? QStringLiteral("Response:") : label);
+    auto * l = new QLabel(label.isEmpty() ? FscText::tr("Response:") : label);
     l->setTextFormat(Qt::PlainText);       // server-supplied text is never interpreted as markup
     form->addRow(l, e);
     edits.push_back(e);

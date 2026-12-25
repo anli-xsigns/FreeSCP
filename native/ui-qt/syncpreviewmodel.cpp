@@ -1,3 +1,4 @@
+#include "translations.h"
 #include "syncpreviewmodel.h"
 #include "synclabels.h"
 #include <limits>
@@ -33,9 +34,9 @@ QVariant PreviewModel::headerData(int section, Qt::Orientation orientation, int 
 {
   if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
   switch (section) {
-    case 0: return QStringLiteral("Action");
-    case 1: return QStringLiteral("File");
-    case 2: return QStringLiteral("Size");
+    case 0: return FscText::tr("Action");
+    case 1: return FscText::tr("File");
+    case 2: return FscText::tr("Size");
     default: return {};
   }
 }
@@ -46,10 +47,17 @@ QVariant PreviewModel::data(const QModelIndex & index, int role) const
     return {};
   const auto & item = current->items[index.row()];
   switch (index.column()) {
-    case 0: return QString::fromUtf8(actionLabel(item.action, local));
+    case 0:
+      switch (item.action) {
+        case Action::CopyRight: return local ? FscText::tr("Left → Right") : FscText::tr("Upload");
+        case Action::CopyLeft: return local ? FscText::tr("Right → Left") : FscText::tr("Download");
+        case Action::DeleteRight: return local ? FscText::tr("Delete right") : FscText::tr("Delete remote");
+        case Action::DeleteLeft: return local ? FscText::tr("Delete left") : FscText::tr("Delete local");
+        default: return QStringLiteral("?");
+      }
     case 1: return QString::fromStdString(item.name);
     case 2:
-      if (item.isDir) return QStringLiteral("Folder");
+      if (item.isDir) return FscText::tr("Folder");
       return item.size < 0 ? QString() : formatSize(item.size);
     default: return {};
   }
