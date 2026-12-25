@@ -57,6 +57,86 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   for (auto dir : {"/one", "/two", "/out", "/other", "/one/sub"}) require(QDir().mkpath(base + dir), "job dirs");
   left->navigate(base + "/out");
   const auto original = engine::transferSettings();
+  auto pauseTransfers = [&] {
+    clear->click();
+    auto delay = [](int ms) {
+      QEventLoop loop;
+      QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+      loop.exec();
+    };
+    auto until = [&](auto predicate) {
+      QElapsedTimer elapsed;
+      elapsed.start();
+      while (!predicate() && elapsed.elapsed() < 8000) delay(20);
+      require(predicate(), "waiting for pause checkpoint");
+    };
+    const auto remote = root + (ssh ? "/Slow/" : "/Slow/Slow/");
+    const QByteArray payload = QByteArray("01234567").repeated(128 * 1024);
+    write(base + "/one/pause.bin", payload);
+    auto limited = original;
+    limited.speedLimitKB = 256;
+    limited.resume = 2;
+    engine::setTransferSettings(limited);
+    for (bool upload : {true, false}) {
+      const auto target = upload ? remote + "pause.bin" : base + "/out/pause.bin";
+      if (upload) right->onDropExternal(right, {base + "/one/pause.bin"});
+      else left->onDropFiles(right, {"pause.bin"});
+      selectRows({0});
+      until([&] { return QFileInfo(target).size() > 0; });
+      action("Pause");
+      require(status(0) == "pause requested", "request before acknowledgement");
+      until([&] { return status(0) == "paused"; });
+      delay(250);
+      const auto before = QFileInfo(target).size();
+      delay(1200);
+      qInfo("Paused %s %s bytes %lld -> %lld", ssh ? "SFTP" : "FTP", upload ? "upload" : "download",
+            static_cast<long long>(before), static_cast<long long>(QFileInfo(target).size()));
+      require(before > 0 && before < payload.size() && QFileInfo(target).size() == before, "no writes while paused");
+      action("Resume");
+      wait();
+      require(status(0) == "done" && read(target) == payload && model->rowCount() == 1, "resume without duplication");
+      clear->click();
+    }
+    if (ssh) {
+      write(base + "/one/pair.bin", payload);
+      write(base + "/one/neighbor.bin", payload.left(128 * 1024));
+      right->onDropExternal(right, {base + "/one/pair.bin", base + "/one/neighbor.bin"});
+      selectRows({0});
+      action("Pause");
+      until([&] { return status(0) == "paused" && status(1) == "done"; });
+      require(read(remote + "neighbor.bin") == payload.left(128 * 1024), "parallel neighbor completed");
+      action("Cancel");
+      wait();
+      require(status(0) == "cancelled", "cancel parked worker");
+      clear->click();
+      write(base + "/one/move-pause.bin", payload);
+      submit({base + "/one/move-pause.bin"}, right->path(), false, true, true);
+      until([&] { return QFileInfo(remote + "move-pause.bin").size() > 0; });
+      action("Pause all");
+      until([&] { return status(0) == "paused"; });
+      selectRows({0});
+      action("Cancel");
+      wait();
+      require(read(base + "/one/move-pause.bin") == payload && status(0) == "cancelled", "paused move preserved");
+      action("Resume all");
+      clear->click();
+    }
+    engine::setTransferSettings(original);
+    action("Pause all");
+    left->onDropExternal(left, {base + "/one/pause.bin"});
+    selectRows({0});
+    action("Pause");
+    write(base + "/one/next", "next");
+    left->onDropExternal(left, {base + "/one/next"});
+    require(status(0) == "paused" && status(1) == "paused", "new work held globally");
+    action("Resume all");
+    wait();
+    require(status(0) == "paused" && status(1) == "done", "individual pause preserved");
+    action("Cancel");
+    require(status(0) == "cancelled", "cancel paused");
+    clear->click();
+    qInfo("PASS pause and resume with measured bytes");
+  };
   auto settings = original;
   settings.fileNameCase = 1;
   engine::setTransferSettings(settings);
@@ -82,6 +162,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     wait();
     require(status(0) == "cancelled" && status(1) == "done" &&
             read(root + "/Slow/finish.bin") == QByteArray(512 * 1024, 'y'), "independent parallel cancellation");
+    pauseTransfers();
     qInfo("PASS independent SFTP cancellation");
     qInfo("PASS parallel SFTP jobs, paths and settings");
     return;
@@ -180,6 +261,8 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   selectRows({0, 1, 2});
   action("Remove");
   require(!model->rowCount() && read(base + "/other/conflict") == "new", "remove only records");
+  left->navigate(base + "/out");
+  pauseTransfers();
   qInfo("PASS queue cancel, remove and retry");
   qInfo("PASS delayed FTP, external drops, row removal, settings, folders, moves and conflicts");
 }
