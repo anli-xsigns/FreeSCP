@@ -164,8 +164,64 @@
         <translation>Direkt verbinden mit</translation>
     </message>
     <message>
+        <source>Remote (SCP shell)</source>
+        <translation>Server (SCP-Shell)</translation>
+    </message>
+    <message>
+        <source>Exit status %1</source>
+        <translation>Rückgabestatus %1</translation>
+    </message>
+    <message>
+        <source>Stopped. Execution may be incomplete. Remaining calls were discarded.</source>
+        <translation>Gestoppt. Die Ausführung kann unvollständig sein. Weitere Aufrufe wurden verworfen.</translation>
+    </message>
+    <message>
+        <source>Confirm command</source>
+        <translation>Befehl bestätigen</translation>
+    </message>
+    <message>
+        <source>Command result</source>
+        <translation>Befehlsergebnis</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Ausführen</translation>
+    </message>
+    <message>
+        <source>Select entries on the configured side. Remote commands require an open SCP shell.</source>
+        <translation>Wähle Einträge auf der konfigurierten Seite aus. Serverbefehle benötigen eine offene SCP-Shell.</translation>
+    </message>
+    <message>
+        <source>Stop after current command</source>
+        <translation>Nach aktuellem Befehl stoppen</translation>
+    </message>
+    <message>
+        <source>Custom commands</source>
+        <translation>Eigene Befehle</translation>
+    </message>
+    <message>
+        <source>Run on</source>
+        <translation>Ausführen auf</translation>
+    </message>
+    <message>
         <source>Absolute program path</source>
         <translation>Absoluter Programmpfad</translation>
+    </message>
+    <message>
+        <source>One argument per line. Use {name} or {path} for each item, {selection} for all paths. Use only trusted programs. Arguments are saved in plain text.</source>
+        <translation>Ein Argument pro Zeile. Verwende {name} oder {path} je Eintrag und {selection} für alle Pfade. Verwende nur vertrauenswürdige Programme. Argumente werden im Klartext gespeichert.</translation>
+    </message>
+    <message>
+        <source>New command</source>
+        <translation>Neuer Befehl</translation>
+    </message>
+    <message>
+        <source>Check the unique name, absolute path and placeholders.</source>
+        <translation>Prüfe den eindeutigen Namen, den absoluten Pfad und die Platzhalter.</translation>
+    </message>
+    <message>
+        <source>Remove this command?</source>
+        <translation>Diesen Befehl entfernen?</translation>
     </message>
     <message>
         <source>Only allow trusted executables. The program receives the host and port as separate arguments and uses standard input and output. No shell is started.</source>

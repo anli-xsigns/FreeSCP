@@ -144,6 +144,7 @@
 #include "serverpair.h"
 #include "serversync.h"
 #include "syncschedule.h"
+#include "customcommands.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -5301,6 +5302,15 @@ int main(int argc, char ** argv)
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
+    mCommands->addAction(FscText::tr("Custom commands"),[&] {
+      if (busy() || attempt || !active) return;
+      const bool remote=active->isRemote();
+      commands::Target target{active->path(),remote ? tabBar->tabText(curTab) : QString(),
+        active->selectedItems(),remote ? engine::activeSessionId() : 0,remote};
+      gTransferRunning=true;
+      const auto release=qScopeGuard([&]{gTransferRunning=false; dispatch();});
+      commands::manage(&window,target);
+    });
     mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
       if (!busy() && !attempt) scheduled::configure(&window,scheduler);
@@ -6078,6 +6088,7 @@ int main(int argc, char ** argv)
 #include "tests/syncfilterdriver.h"
 #include "tests/existingdriver.h"
 #include "tests/scheduledriver.h"
+#include "tests/commanddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"

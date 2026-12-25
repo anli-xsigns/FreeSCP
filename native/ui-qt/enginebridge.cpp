@@ -2493,6 +2493,49 @@ bool storageBlocks(const std::string & root, const std::function<void(const std:
   } catch (...) { return false; }
 }
 
+bool commandAvailable(int session)
+{
+  ENGINE_LOCK;
+  return session>0 && session==activeSessionId() && remoteConnected() &&
+    g_lastParams.o.protocol==Protocol::Scp && remoteCapable(Capability::AnyCommand);
+}
+
+CommandResult runCommand(int session,const std::string &directory,const std::vector<std::string> &argv)
+{
+  ENGINE_LOCK;
+  CommandResult result;
+  auto valid=[](const std::string &s) {
+    return s.find_first_of("\r\n")==std::string::npos && s.find('\0')==std::string::npos;
+  };
+  if (argv.empty() || argv.front().empty() || argv.front().front()!='/' || directory.empty() ||
+      directory.front()!='/' || !valid(directory) || !commandAvailable(session)) return result;
+  auto quote=[](const std::string &s) {
+    std::string out="'";
+    for (char c:s) {
+      if (c=='\'') out+="'\\''";
+      else out+=c;
+    }
+    return out+"'";
+  };
+  std::string line="(cd "+quote(directory)+" && exec";
+  for (const auto &s:argv) {
+    if (!valid(s)) return result;
+    line+=" "+quote(s);
+  }
+  line+=" </dev/null)";
+  try {
+    g_terminal->AnyCommand(FromU8(line),[&](const UnicodeString &value,TCaptureOutputType type) {
+      const auto data=ToU8(value);
+      if (type==cotExitCode) result.code=std::stoi(data);
+      else {
+        auto &stream=type==cotError ? result.errors : result.output;
+        if (stream.size()<65536) stream+=data.substr(0,65536-stream.size())+"\n";
+      }
+    });
+  } catch (...) { /* The SCP backend also throws for a captured nonzero exit code. */ }
+  return result;
+}
+
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error)
 {
   ENGINE_LOCK;
