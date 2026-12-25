@@ -11,6 +11,50 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
   const bool folder = mode == "folder" || mode == "ssh";
   const QString root = qEnvironmentVariable("SYNC_ROOT");
   const auto ports = qEnvironmentVariable("TEST_PORTS").split(',');
+  auto workspaceAction = [&](QString action, QString answer = {}) {
+    auto * a = tabs->window()->findChild<QAction *>(action);
+    require(a, "workspace action");
+    QTimer::singleShot(0, [answer] {
+      auto * input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+      require(input, "workspace name");
+      input->setTextValue("Lab");
+      if (!answer.isEmpty()) QTimer::singleShot(0, [answer] {
+        auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        require(box && box->defaultButton() == box->button(QMessageBox::Cancel), "confirm workspace change");
+        box->button(answer == "yes" ? QMessageBox::Yes : QMessageBox::Cancel)->click();
+      });
+      input->accept();
+    });
+    a->trigger();
+  };
+  if (mode == "workspace-restart") {
+    local();
+    workspaceAction("loadWorkspace");
+    require(tabs->count() == 6 && tabs->currentIndex() == 0 && tabs->tabText(0) == "Pinned" &&
+            left->path() == root + "/Fast" && right->path() == "/Fast", "restore layout and focus");
+    require(tabs->tabText(1) == "Local" && tabs->tabText(2) == "Local" && tabs->tabText(3).startsWith("Slow@") &&
+            tabs->tabText(4) == "Copy" && tabs->tabText(5) == "Extra", "append in order");
+    require(tabs->tabIcon(0).pixmap(32).toImage() == tabColor::icon("server", "#3588ee").pixmap(32).toImage(),
+            "new profile symbol and saved color");
+    tabs->setCurrentIndex(4);
+    require(right->path() == "/Fast", "second session same profile");
+    engine::ConnectOptions old;
+    require(loadSite("Changed", old), "old profile");
+    deleteSite("Changed");
+    require(saveSite("Changed", old), "replacement");
+    auto saved = workspace::decode(QSettings().value("workspaces/Lab").toByteArray());
+    saved[1].left = root + "/missing";
+    QSettings().setValue("workspaces/Lab", workspace::encode(saved));
+    workspaceAction("loadWorkspace");
+    require(tabs->count() == 9 && tabs->tabText(7).startsWith("Slow@") && tabs->tabText(8) == "Extra",
+            "skip replaced profile, keep valid tabs");
+    workspaceAction("deleteWorkspace", "cancel");
+    require(workspace::names().contains("Lab"), "cancel deletion");
+    workspaceAction("deleteWorkspace", "yes");
+    require(workspace::names().isEmpty() && tabs->count() == 9, "delete only workspace");
+    qInfo("PASS workspace process restart, append, focus, profile identity, duplicate, delete");
+    return;
+  }
   const QStringList names{"Slow", "Fast", "Cancel", "Failed"};
   for (int i = 0; i < names.size(); ++i) {
     const auto name = names.at(i);
@@ -18,7 +62,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     o.host = "127.0.0.1";
     o.user = name.toStdString();
     o.password = "test-" + o.user;
-    if (mode == "color" && i == 1) o.tabColor = "#3588ee";
+    if ((mode == "color" || mode == "workspace") && i == 1) o.tabColor = "#3588ee";
     o.protocol = mode == "ssh" ? engine::Protocol::Sftp : engine::Protocol::Ftp;
     if (mode == "ssh" && i == 1) o.password.clear();
     o.port = ports.value(i, "1").toInt();
@@ -155,6 +199,47 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     command(index, "Rename Tab…");
     require(tabs->tabText(index) == (response >= 1 && response <= 3 ? previous : title), "rename response");
   };
+  if (mode == "workspace") {
+    rename(1, "Pinned");
+    command(1, "Pin Tab");
+    command(0, "Duplicate Connection");
+    rename(3, "Copy");
+    local();
+    rename(4, "Extra");
+    tabs->setCurrentIndex(0);
+    workspaceAction("saveWorkspace");
+    const auto raw = QSettings().value("workspaces/Lab").toByteArray();
+    require(workspace::decode(raw).size() == 5 && !raw.contains("test-Fast") &&
+            !raw.contains("127.0.0.1") && !raw.contains("password"), "workspace contains no credentials");
+    rename(0, "Unsaved");
+    workspaceAction("saveWorkspace", "cancel");
+    require(QSettings().value("workspaces/Lab").toByteArray() == raw, "cancel overwrite");
+    engine::ConnectOptions directOptions;
+    require(loadSite("Fast", directOptions), "direct source");
+    directOptions.siteId.clear();
+    require(direct(directOptions), "unsaved connection");
+    const auto before = savedSiteNames();
+    auto * save = tabs->window()->findChild<QAction *>("saveWorkspace");
+    QTimer::singleShot(0, [] {
+      auto * input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+      require(input, "direct workspace");
+      input->setTextValue("Cancel");
+      QTimer::singleShot(0, [] {
+        auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        require(box && box->text().contains("Create a profile"), "explicit direct choice");
+        box->reject();
+      });
+      input->accept();
+    });
+    save->trigger();
+    require(savedSiteNames() == before && !workspace::names().contains("Cancel") && tabs->count() == 6,
+            "direct cancellation has no side effects");
+    require(renameSite("Fast", "Changed"), "rename linked profile");
+    QSettings().setValue("sites/Changed/symbol", "server");
+    QSettings().setValue("sites/Changed/folder", "Moved");
+    qInfo("PASS workspace data, duplicate, cancel replace and profile rename");
+    return;
+  }
   if (mode == "color") {
     auto color = [&](int index, QString current, QString choice) {
       tabs->customContextMenuRequested(tabs->tabRect(index).center());

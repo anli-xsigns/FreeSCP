@@ -76,6 +76,9 @@ with tempfile.TemporaryDirectory() as tmp:
                        TEST_PORTS=",".join(str(s.socket.getsockname()[1]) for s in servers))
             subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)
             assert overlap.is_set()
+            if mode == "workspace":
+                env["WINSCP_UITEST"] = "tab-test|workspace-restart"
+                subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)
             print("PASS", mode, "concurrent server logins")
     finally:
         stop.set()

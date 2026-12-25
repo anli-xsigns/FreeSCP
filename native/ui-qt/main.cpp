@@ -96,7 +96,7 @@
 #include "enginebridge.h"
 #include "uicommon.h"
 #include "logindialog.h"
-#include "tabcolor.h"
+#include "workspace.h"
 #include "batchlogin.h"
 #include "terminallogic.h"
 #include "transferdialog.h"
@@ -1253,15 +1253,7 @@ int main(int argc, char ** argv)
     } else {
       engine::ConnectOptions o;
       secrets::askAgain();
-      QString site;
-      if (!entry.siteId.isEmpty()) {
-        QSettings settings;
-        for (const auto & name : savedSiteNames())
-          if (settings.value("sites/" + name + "/siteId").toString() == entry.siteId) {
-            site = name;
-            break;
-          }
-      }
+      const auto site = workspace::profileName(entry.siteId);
       if (site.isEmpty()) {
         const auto & e = entry.endpoint;
         o.host = e.host;
@@ -1285,6 +1277,144 @@ int main(int argc, char ** argv)
     closedTabs.pop_back();
     reopen->setEnabled(!closedTabs.empty());
   });
+  auto describeTab = [&](int i) {
+    const auto & tab = tabSessions.at(i);
+    const auto paths = tabBar->tabData(i).toStringList();
+    const bool local = tab.session < 0;
+    const auto title = tabBar->tabText(i);
+    return workspace::Tab{tab.siteId, title == tab.standardTitle ? QString() : title, tab.color,
+                          i == curTab ? left->path() : paths.value(local ? 0 : 1),
+                          i == curTab ? right->path() : paths.value(local ? 1 : 0),
+                          local, tab.pinned, i == curTab};
+  };
+  auto saveWorkspace = [&] {
+    if (busy() || !tabBar->count()) return;
+    bool ok = false;
+    const auto name = QInputDialog::getText(&window, "Save Workspace", "Workspace name:",
+                                             QLineEdit::Normal, {}, &ok).trimmed();
+    if (!ok) return;
+    if (!workspace::validName(name)) {
+      appMessage(&window, "Workspace", "Enter a name without path separators.");
+      return;
+    }
+    QSettings settings;
+    const auto key = "workspaces/" + name;
+    if (settings.contains(key) && QMessageBox::question(&window, "Replace Workspace",
+        "Replace the saved workspace?", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+      return;
+
+    // Collect all decisions before creating profiles. Cancelling any prompt is harmless.
+    workspace::Layout layout;
+    QMap<int, QString> create;
+    for (int i = 0; i < tabBar->count(); ++i) {
+      auto t = describeTab(i);
+      if (!t.local && workspace::profileName(t.profile).isEmpty()) {
+        QMessageBox box(QMessageBox::Question, "Unsaved Connection",
+                        "Create a profile for “" + tabBar->tabText(i) + "” or skip this tab?",
+                        QMessageBox::Cancel, &window);
+        auto * add = box.addButton("Create Profile", QMessageBox::AcceptRole);
+        auto * skip = box.addButton("Skip Tab", QMessageBox::ActionRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == skip) continue;
+        if (box.clickedButton() != add) return;
+        const auto profile = QInputDialog::getText(&window, "Create Profile", "New profile name:",
+                                                    QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok) return;
+        if (!workspace::validName(profile) || savedSiteNames().contains(profile, Qt::CaseInsensitive) ||
+            QStringList(create.values()).contains(profile, Qt::CaseInsensitive)) {
+          appMessage(&window, "Workspace", "Choose a new profile name without path separators.");
+          return;
+        }
+        create.insert(i, profile);
+        t.profile.clear();
+      }
+      layout.append(t);
+    }
+    if (layout.isEmpty()) return;
+    QStringList created;
+    auto pending = create.cbegin();
+    for (auto & t : layout) {
+      if (t.local || !t.profile.isEmpty()) continue;
+      engine::ConnectOptions o;
+      if (!engine::connectedSession(tabSessions[pending.key()].session, &o) || !saveSite(pending.value(), o)) {
+        for (const auto & n : created) deleteSite(n);
+        appMessage(&window, "Workspace", "Could not create the connection profile.");
+        return;
+      }
+      created.append(pending.value());
+      t.profile = settings.value("sites/" + pending.value() + "/siteId").toString();
+      ++pending;
+    }
+    settings.setValue(key, workspace::encode(layout));
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+      appMessage(&window, "Workspace", "Could not save the workspace.");
+      return;
+    }
+    for (auto it = create.cbegin(); it != create.cend(); ++it)
+      tabSessions[it.key()].siteId = settings.value("sites/" + it.value() + "/siteId").toString();
+  };
+  auto restoreLayout = [&](const workspace::Layout & layout) {
+    QStringList issues;
+    int activeIndex = -1;
+    secrets::askAgain();
+    for (const auto & t : layout) {
+      const auto name = workspace::profileName(t.profile);
+      const auto prefix = QString("Tab %1 %2: ").arg(&t - layout.constData() + 1).arg(t.title.isEmpty() ? name : t.title);
+      if (t.local) {
+        addLocalTab();
+        if (QFileInfo(t.left).isDir()) left->navigate(t.left);
+        if (QFileInfo(t.right).isDir()) right->navigate(t.right);
+        tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+      } else {
+        engine::ConnectOptions o;
+        if (name.isEmpty() || !loadSite(name, o)) {
+          issues << prefix + "Profile missing or unavailable.";
+          continue;
+        }
+        o.localDir = s8(t.left);
+        o.remoteDir = s8(t.right);
+        if (!connectWith(o)) {
+          issues << prefix + "Login failed or cancelled.";
+          continue;
+        }
+      }
+      if (left->path() != t.left) issues << prefix + "Unavailable directory: " + t.left;
+      if (right->path() != t.right) issues << prefix + "Unavailable directory: " + t.right;
+      if (!t.title.isEmpty()) tabBar->setTabText(curTab, t.title);
+      tabSessions[curTab].color = t.color;
+      tabBar->refreshIcon(curTab);
+      if (t.pinned) {
+        if (activeIndex >= tabBar->pinnedCount()) ++activeIndex;
+        tabBar->togglePin(curTab);
+      }
+      if (t.active) activeIndex = curTab;
+    }
+    if (activeIndex >= 0) tabBar->setCurrentIndex(activeIndex);
+    tabBar->update();
+    if (!issues.isEmpty()) appMessage(&window, "Workspace", issues.join('\n'));
+  };
+  auto chooseWorkspace = [&](bool remove) {
+    if (busy()) return;
+    const auto names = workspace::names();
+    if (names.isEmpty()) { appMessage(&window, "Workspace", "No saved workspaces."); return; }
+    bool ok = false;
+    const auto name = QInputDialog::getItem(&window, remove ? "Delete Workspace" : "Load Workspace",
+                                             "Workspace:", names, 0, false, &ok);
+    if (!ok) return;
+    QSettings settings;
+    const auto key = "workspaces/" + name;
+    if (remove) {
+      if (QMessageBox::question(&window, "Delete Workspace", "Delete this workspace?",
+                                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+        settings.remove(key);
+      return;
+    }
+    const auto layout = workspace::decode(settings.value(key).toByteArray());
+    if (layout.isEmpty()) { appMessage(&window, "Workspace", "Invalid workspace."); return; }
+    restoreLayout(layout);
+  };
   tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
   QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
     const int index = tabBar->tabAt(pos);
@@ -2566,6 +2696,10 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("newtab"), "&New Tab\xE2\x80\xA6\tCtrl+N", doConnect);
     mTabs->addAction(appIcon("folder"), "New &Local Tab", addLocalTab);
     mTabs->addAction(reopen);
+    auto * workspaces = mTabs->addMenu("Workspaces");
+    workspaces->addAction("Save Workspace…", saveWorkspace)->setObjectName("saveWorkspace");
+    workspaces->addAction("Load Workspace…", [&] { chooseWorkspace(false); })->setObjectName("loadWorkspace");
+    workspaces->addAction("Delete Workspace…", [&] { chooseWorkspace(true); })->setObjectName("deleteWorkspace");
     mTabs->addAction(appIcon("disconnect"), "&Close Tab (Disconnect)\tCtrl+Shift+W", doDisconnect);
     auto * mSites = mTabs->addMenu(appIcon("login"), "&Sites");
     QObject::connect(mSites, &QMenu::aboutToShow, [&, mSites]{
