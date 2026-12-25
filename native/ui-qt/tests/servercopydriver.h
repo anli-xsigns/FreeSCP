@@ -51,7 +51,23 @@
     tabBar->setCurrentIndex(tabs[3]);
     std::reverse(pendingTransfers.begin(), pendingTransfers.end());
     resumeAll->trigger();
+    const auto running=nextJob;
+    right->onActivated();
+    explorer->setChecked(true);
+    require(left->isHidden() && !right->isHidden() && right->treeVisible() && nextJob==running,"explorer during transfer");
+    tabBar->setCurrentIndex(tabs[0]);
+    const auto localPath=left->path();
+    auto checkListing=[&] {
+      auto *tree=right->findChild<QTreeView*>();
+      require(tree && tree->currentIndex().data(Qt::UserRole+1).toString()==right->path() &&
+              right->dirComboItems().first()==right->path() && left->path()==localPath,"explorer tree, tab and path");
+    };
+    checkListing();
+    tabBar->setCurrentIndex(tabs[3]);
+    checkListing();
+    explorer->setChecked(false);
     drain();
+    qInfo()<<"PASS Explorer tab changes and transfer continuity";
     for (quint64 id = 1; id <= 7; ++id) {
       qInfo() << "relay" << id << statusOf(id);
       require(statusOf(id) == "done" && !records[id].staging &&
@@ -159,6 +175,11 @@
     require(a->entryNamed("alpha") && !a->entryNamed("beta") &&
             b->entryNamed("beta") && !b->entryNamed("alpha"), "independent contents");
     b->selectNames({"beta"});
+    right->onActivated();
+    explorer->setChecked(true);
+    require(a->isVisible() && b->isVisible() && !left->isVisible() &&
+            a->path()=="/same" && b->selectedItems().contains("beta"),"independent server pair");
+    explorer->setChecked(false);
     a->navigate("/same/sub");
     a->goBack();
     require(a->path() == "/same", "back");
