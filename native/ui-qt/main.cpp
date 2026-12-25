@@ -3895,6 +3895,7 @@ int main(int argc, char ** argv)
       const auto dir=pn->path();
       const auto *entry=pn->entryNamed(name);
       if (!entry || entry->isLink || entry->isDir) return false;
+      const bool writable=entry->rights.find('w')!=std::string::npos;
       side.title=QString("%1 — %2 (%3)").arg(name,dir,pn->isRemote() ? "remote" : "local");
       if (pn->isRemote()) {
         int index=engine::sessionIndex(ids[i]);
@@ -3908,6 +3909,10 @@ int main(int argc, char ** argv)
         return false;
       }
       side.path=copies[i].path;
+      side.target=QDir(dir).filePath(name);
+      side.session=pn->isRemote() ? ids[i] : 0;
+      side.writable=pn->isRemote() ? writable :
+          (QFileInfo(side.path).isWritable() && !QFileInfo(side.path).isSymLink());
       return true;
     };
     DiffSide ls,rs;
@@ -5628,6 +5633,7 @@ int main(int argc, char ** argv)
 #include "tests/editordriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/comparetoolsdriver.h"
+#include "tests/diffmergedriver.h"
 #include "tests/checksumdriver.h"
 #ifdef __APPLE__
 #include "tests/quicklookdriver.h"

@@ -7,6 +7,7 @@
 //---------------------------------------------------------------------------
 #include "translations.h"
 #include "diffview.h"
+#include "diffmerge.h"
 #include "textdiff.h"
 #include "uicommon.h"
 
@@ -200,18 +201,16 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
     appMessage(parent, FscText::tr("Compare Files"), m + "\n\n" + sizes);
     return m;
   }
-  const std::string ls(la.constData(), (size_t)la.size()), rs(ra.constData(), (size_t)ra.size());
-  if (textdiff::looksBinary(ls) || textdiff::looksBinary(rs))
-  {
+  diffmerge::Dialog d(parent);
+  if (!d.docs[0].load(&d,left,la) || !d.docs[1].load(&d,right,ra)) {
     QString m = "The files are different (binary files, not shown as text).";
-    appMessage(parent, FscText::tr("Compare Files"), m + "\n\n" + sizes);
+    appMessage(parent,FscText::tr("Compare Files"),m+"\n\n"+sizes);
     return m;
   }
-
-  bool lcrlf = false, rcrlf = false;
-  const std::vector<std::string> ll = textdiff::splitLines(ls, &lcrlf), rl = textdiff::splitLines(rs, &rcrlf);
-
-  QDialog d(parent);
+  const auto &ll=d.docs[0].lines, &rl=d.docs[1].lines;
+  const bool lcrlf=d.docs[0].editor->kind().eol==editorlogic::Eol::CrLf;
+  const bool rcrlf=d.docs[1].editor->kind().eol==editorlogic::Eol::CrLf;
+  d.setObjectName("blockComparison");
   d.setWindowTitle(FscText::tr("Compare Files"));
   d.resize(1100, 680);
   d.setWindowFlag(Qt::WindowMaximizeButtonHint, true);
@@ -229,6 +228,27 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
   bar->addWidget(cbSpace); bar->addWidget(cbCase); bar->addStretch(1); bar->addWidget(summary);
   lay->addLayout(bar);
 
+  auto *changes=new QHBoxLayout;
+  lay->addLayout(changes);
+  auto button=[&](QString name,QString label) {
+    auto *b=new QPushButton(label);
+    b->setObjectName(name);
+    b->setAutoDefault(false);
+    changes->addWidget(b);
+    return b;
+  };
+  QPushButton *take[]={button("toLeft",FscText::tr("← Take right block")),
+                       button("toRight",FscText::tr("Take left block →"))};
+  auto undo=button("undo",FscText::tr("Undo"));
+  auto redo=button("redo",FscText::tr("Redo"));
+  undo->setShortcut(QKeySequence::Undo);
+  redo->setShortcut(QKeySequence::Redo);
+  changes->addStretch();
+  QPushButton *save[]={button("saveLeft",FscText::tr("Save left")),button("saveRight",FscText::tr("Save right"))};
+  std::vector<diffmerge::Change> history;
+  size_t applied=0;
+  std::vector<textdiff::Row> rows;
+  int selectedRow=0;
   auto * split = new QSplitter(Qt::Horizontal);
   auto makeSide = [&](const QString & title, Pane *& pane) {
     auto * w = new QWidget; auto * v = new QVBoxLayout(w); v->setContentsMargins(0, 0, 0, 0); v->setSpacing(2);
@@ -270,7 +290,6 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
   auto rebuild = [&] {
     textdiff::Options o;
     o.ignoreTrailingSpace = cbSpace->isChecked(); o.ignoreCase = cbCase->isChecked();
-    std::vector<textdiff::Row> rows;
     try { rows = textdiff::diff(ll, rl, o); }
     catch (const std::exception & e)
     {
@@ -305,11 +324,49 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
     lp->verticalScrollBar()->setValue(keep);
     summary->setText(blocks == 0 ? QStringLiteral("No differences with these options")
                                  : QString("%1 difference%2 \xC2\xB7 %3 / %4 lines").arg(blocks).arg(blocks == 1 ? "" : "s").arg(ll.size()).arg(rl.size()));
+    for (int i : {0,1}) {
+      take[i]->setEnabled(blocks>0 && d.docs[i].side.writable);
+      save[i]->setEnabled(d.docs[i].dirty());
+    }
+    undo->setEnabled(applied>0);
+    redo->setEnabled(applied<history.size());
+    selectedRow=blocks ? blockStarts.front() : 0;
     prevBtn->setEnabled(blocks > 0); nextBtn->setEnabled(blocks > 0);
   };
+  for (auto *pane : {lp,rp}) QObject::connect(pane,&QPlainTextEdit::cursorPositionChanged,&d,[&,pane]{
+    selectedRow=pane->textCursor().blockNumber();
+  });
+  for (int side : {0,1}) {
+    QObject::connect(save[side],&QPushButton::clicked,&d,[&,side] {
+      if (d.docs[side].save(&d)) save[side]->setEnabled(false);
+    });
+    QObject::connect(take[side],&QPushButton::clicked,&d,[&,side] {
+      if (selectedRow<0 || selectedRow>=int(rows.size()) || rows[selectedRow].kind==textdiff::Row::Same) {
+        summary->setText(FscText::tr("Select a difference first."));
+        return;
+      }
+      int first=selectedRow;
+      while (first>0 && rows[first-1].kind!=textdiff::Row::Same) --first;
+      diffmerge::Change change{side,0};
+      for (int j=0;j<first;++j)
+        if ((side ? rows[j].right : rows[j].left)>=0) ++change.offset;
+      for (int j=first;j<int(rows.size()) && rows[j].kind!=textdiff::Row::Same;++j) {
+        int index[]={rows[j].left,rows[j].right};
+        if (index[side]>=0) change.before.push_back(d.docs[side].lines[index[side]]);
+        if (index[1-side]>=0) change.after.push_back(d.docs[1-side].lines[index[1-side]]);
+      }
+      history.resize(applied);
+      history.push_back(std::move(change));
+      history[applied++].apply(d.docs,true);
+      rebuild();
+      if (blocks) { lp->gotoRow(blockStarts.front()); rp->gotoRow(blockStarts.front()); }
+    });
+  }
+  QObject::connect(undo,&QPushButton::clicked,&d,[&]{ if (applied) { history[--applied].apply(d.docs,false); rebuild(); } });
+  QObject::connect(redo,&QPushButton::clicked,&d,[&]{ if (applied<history.size()) { history[applied++].apply(d.docs,true); rebuild(); } });
   auto jump = [&](bool forward) {
     if (blockStarts.empty()) return;
-    const int cur = lp->textCursor().blockNumber();
+    const int cur = selectedRow;
     int target = -1;
     if (forward) { for (int s : blockStarts) if (s > cur) { target = s; break; } if (target < 0) target = blockStarts.front(); }
     else { for (auto it = blockStarts.rbegin(); it != blockStarts.rend(); ++it) if (*it < cur) { target = *it; break; } if (target < 0) target = blockStarts.back(); }
@@ -324,6 +381,10 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
   if (!blockStarts.empty()) { lp->gotoRow(blockStarts.front()); rp->gotoRow(blockStarts.front()); }
   const QString result = QString("The files are different: %1 difference%2 (%3 / %4 lines).")
                            .arg(blocks).arg(blocks == 1 ? "" : "s").arg(ll.size()).arg(rl.size());
+#ifdef FREESCP_SYNC_TEST
+  if (qgetenv("WINSCP_UITEST")=="diffmerge-test") d.exec();
+  else
+#endif
   execDialog(d, "diff");
   return result;
 }

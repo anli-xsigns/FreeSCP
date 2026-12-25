@@ -73,7 +73,7 @@ inline bool upload(QString local,QString target,const QByteArray &expected,std::
 }
 
 enum class Action { Cancel, Write, Reload, Copy };
-inline Action decide(QWidget *parent, const QString &target, int session, const QByteArray &original, QByteArray &expected) {
+inline Action decide(QWidget *parent, const QString &target, int session, const QByteArray &original, QByteArray &expected,bool allowReload=true) {
   const bool remote=session!=0;
   auto current=[&] { return !remote || engine::activeSessionId()==session; };
   if (!current()) return Action::Cancel;
@@ -93,7 +93,7 @@ inline Action decide(QWidget *parent, const QString &target, int session, const 
     copy->setObjectName("keepCopy");
     auto reload=dialog.addButton(FscText::tr("Reload and discard edits"),QMessageBox::ActionRole);
     reload->setObjectName("reloadTarget");
-    reload->setEnabled(latest.size()==64);
+    reload->setEnabled(allowReload && latest.size()==64);
     auto write=dialog.addButton(latest=="missing" ? FscText::tr("Recreate") : FscText::tr("Overwrite"),
                                 QMessageBox::DestructiveRole);
     write->setObjectName("replaceTarget");
