@@ -113,6 +113,9 @@
 #include "duplicatetree.h"
 #include "servertrash.h"
 #include "previewsource.h"
+#ifdef __APPLE__
+#include "quicklook.h"
+#endif
 #include "queuetotals.h"
 #include "queueview.h"
 #include <QTextDocument>
@@ -3420,6 +3423,84 @@ int main(int argc, char ** argv)
     }
     if (current()) dialog.exec();
   };
+#ifdef __APPLE__
+  QuickLook quickLook;
+  std::unique_ptr<PreviewSource> quickSource;
+  QTimer quickChange;
+  quickChange.setSingleShot(true);
+  QList<QAction*> quickEscapes;
+  bool quickActive = false, quickLoading = false;
+  auto endQuick = [&] {
+    quickActive = false;
+    for (auto *action : quickEscapes) action->setEnabled(false);
+    quickChange.stop();
+    quickLook.close();
+    quickSource.reset();
+  };
+  auto showQuick = [&] {
+    if (!quickActive || quickLoading || busy()) { endQuick(); return; }
+    auto *pane = active;
+    const auto names = pane->selectedFiles();
+    const auto dir = pane->path();
+    const auto id = visibleSession();
+    const int index = tabBar->currentIndex();
+    const auto *entry = names.size()==1 ? pane->entryNamed(names.first()) : nullptr;
+    if (!entry || entry->isLink || entry->isDir) { endQuick(); return; }
+    auto current = [&] {
+      return quickActive && pane==active && index==tabBar->currentIndex() && id==visibleSession() &&
+             dir==pane->path() && names==pane->selectedFiles();
+    };
+    quickLoading = true;
+    auto source = std::make_unique<PreviewSource>();
+    QString error;
+    const auto path = QDir(dir).filePath(names.first());
+    const bool ready = source->load(&window,path,pane->isRemote(),current,error);
+    quickLoading = false;
+    if (!current()) {
+      if (quickActive) quickChange.start(120);
+      return;
+    }
+    pane->view()->setFocus(Qt::OtherFocusReason);
+    if (!ready || !quickLook.show(source->path,endQuick)) {
+      endQuick();
+      if (ready) doPreview();
+      else if (!error.isEmpty()) appMessage(&window,FscText::tr("Preview"),error);
+      return;
+    }
+    quickSource = std::move(source);
+    for (auto *action : quickEscapes) action->setEnabled(true);
+  };
+  QObject::connect(&quickChange,&QTimer::timeout,&quickChange,showQuick);
+  for (auto *pane : {left,right}) {
+    auto *view = pane->view();
+    auto *space = new QAction(view);
+    space->setShortcut(QKeySequence(Qt::Key_Space));
+    space->setShortcutContext(Qt::WidgetShortcut);
+    space->setAutoRepeat(false);
+    view->addAction(space);
+    QObject::connect(space,&QAction::triggered,&quickChange,[&,pane] {
+      if (quickActive) endQuick();
+      else if (pane==active) { quickActive=true; showQuick(); }
+    });
+    auto *escape = new QAction(view);
+    escape->setEnabled(false);
+    quickEscapes.append(escape);
+    escape->setShortcut(QKeySequence(Qt::Key_Escape));
+    escape->setShortcutContext(Qt::WidgetShortcut);
+    view->addAction(escape);
+    QObject::connect(escape,&QAction::triggered,&quickChange,endQuick);
+    QObject::connect(view->selectionModel(),&QItemSelectionModel::selectionChanged,&quickChange,[&,pane] {
+      if (!quickActive || pane!=active || quickLoading) return;
+      quickLook.close();
+      quickSource.reset();
+      quickChange.start(120);
+    });
+  }
+  QObject::connect(tabBar,&QTabBar::currentChanged,&quickChange,endQuick);
+  QObject::connect(qApp,&QApplication::focusChanged,&quickChange,[&](QWidget*, QWidget *now) {
+    if (quickActive && !quickLoading && now && now!=active->view() && !QApplication::activeModalWidget()) endQuick();
+  });
+#endif
   auto doOpen = [&] {
     if (busy()) return;
     QStringList sel = active->selectedFiles();
@@ -5419,6 +5500,9 @@ int main(int argc, char ** argv)
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"
+#ifdef __APPLE__
+#include "tests/quicklookdriver.h"
+#endif
 #include "tests/fileopsdriver.h"
 #include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS
@@ -5533,6 +5617,9 @@ int main(int argc, char ** argv)
   if (!welcomeDue) QTimer::singleShot(1200, &window, [&]{ updates::check(&window, false); });
 
   int rc = app.exec();
+#ifdef __APPLE__
+  endQuick();
+#endif
   // Close sessions while the engine is alive (see engine::shutdown). If a transfer is still running
   // on the worker thread, skip all destructors rather than pull the engine from under it.
   // A background job (transfer, size calculation, search) still running holds references to the
