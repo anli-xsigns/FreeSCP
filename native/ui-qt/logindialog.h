@@ -6,6 +6,7 @@
 #define WINSCP_UIQT_LOGINDIALOG_H
 
 #include <QString>
+#include <QMap>
 #include <QStringList>
 #include <vector>
 #include <string>
@@ -21,7 +22,8 @@ struct LoginParams
 };
 
 // Shows the Login dialog. `preset` (optional) pre-fills the form.
-LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset = nullptr);
+LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset = nullptr,
+                            const QMap<QString, QString> & status = {});
 
 // Saved sites (QSettings group "sites/<name>").
 QStringList savedSiteNames();

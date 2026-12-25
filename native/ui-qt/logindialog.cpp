@@ -7,7 +7,7 @@
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
 #include "logindialog.h"
-#include "tabcolor.h"
+#include "folderstyle.h"
 #include "syncdialog.h"
 #include "uicommon.h"
 #include <QRadioButton>
@@ -50,6 +50,8 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QHeaderView>
+#include <QPlainTextEdit>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <functional>
@@ -61,6 +63,7 @@ constexpr int kHostRole = Qt::UserRole + 3;
 constexpr int kExpandedRole = Qt::UserRole + 4;
 constexpr int kSiteItem = 1;
 constexpr int kFolderItem = 2;
+constexpr int kFavorites = 3;
 
 // Protocol <-> combo index (the index is also what saved sites store as "protocol").
 const engine::Protocol kProtocols[] = { engine::Protocol::Sftp, engine::Protocol::Scp, engine::Protocol::Ftp,
@@ -107,9 +110,13 @@ class SitesTree final : public QTreeWidget
   QList<QTreeWidgetItem *> matches()
   {
     QList<QTreeWidgetItem *> result;
-    for (QTreeWidgetItemIterator it(this); *it; ++it)
-      if (!(*it)->isHidden() && (*it)->data(0, kSiteTypeRole).toInt() == kSiteItem)
-        result.append(*it);
+    QSet<QString> seen;
+    for (QTreeWidgetItemIterator it(this); *it; ++it) {
+      if ((*it)->isHidden() || (*it)->data(0, kSiteTypeRole).toInt() != kSiteItem) continue;
+      const auto name = (*it)->data(0, Qt::UserRole).toString();
+      if (!seen.contains(name)) result.append(*it);
+      seen.insert(name);
+    }
     return result;
   }
 
@@ -132,6 +139,7 @@ public:
     for (auto * item : selectedItems())
       if (item->data(0, kSiteTypeRole).toInt() == kSiteItem)
         names.append(item->data(0, Qt::UserRole).toString());
+    names.removeDuplicates();
     return names;
   }
 
@@ -165,7 +173,7 @@ public:
     for (QTreeWidgetItemIterator it(this); *it; ++it) {
       auto * item = *it;
       const int type = item->data(0, kSiteTypeRole).toInt();
-      if (type == kFolderItem) {
+      if (type == kFolderItem || type == kFavorites) {
         if (!filtering) item->setData(0, kExpandedRole, item->isExpanded());
         item->setHidden(active);
         if (!active) item->setExpanded(item->data(0, kExpandedRole).toBool());
@@ -241,6 +249,7 @@ protected:
 
   void startDrag(Qt::DropActions actions) override
   {
+    if (selectedItems().size() > 1 && selectedSites().size() == 1) return;
     if (selectedSites().size() < 2) return QTreeWidget::startDrag(actions);
     QDrag drag(this);
     drag.setMimeData(mimeData(selectedItems()));
@@ -680,6 +689,8 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
       || !store("tunnelPass", o.tunnelPassword, who(o.tunnelUser, o.tunnelHost), tunnelPass))
     return false;
   const QString folder = savedSiteFolder(from);
+  const auto note = s.value("sites/" + name + "/note").toString();
+  const bool favorite = s.value("sites/" + name + "/favorite").toBool();
   const auto symbol = tabColor::symbol(from);
   // Copies get their own identity. Editing an existing profile retains its settings.
   const QString siteId = s.value("sites/" + name + "/siteId").toString();
@@ -687,6 +698,8 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.beginGroup("sites/" + name);
   s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
   if (!folder.isEmpty()) s.setValue("folder", folder);
+  if (!note.isEmpty()) s.setValue("note", note);
+  if (favorite) s.setValue("favorite", true);
   if (!symbol.isEmpty()) s.setValue("symbol", symbol);
   if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
   s.setValue("protocol", protocolIndex(o.protocol));
@@ -763,6 +776,9 @@ bool renameSite(const QString & from, const QString & to)
   if (!loadSite(from, o)) return false;
   if (!saveSite(to, o, from)) return false;
   QSettings s;
+  const auto note = s.value("sites/" + from + "/note").toString();
+  if (!note.isEmpty()) s.setValue("sites/" + to + "/note", note);
+  if (s.value("sites/" + from + "/favorite").toBool()) s.setValue("sites/" + to + "/favorite", true);
   s.setValue("sites/" + to + "/siteId", u8(o.siteId));
   s.remove("sites/" + from + "/siteId");
   deleteSite(from);
@@ -989,7 +1005,8 @@ void deleteSite(const QString & name)
 
 //--- the dialog ---------------------------------------------------------------
 
-LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset)
+LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset,
+                            const QMap<QString, QString> & status)
 {
   LoginParams p;
   engine::ConnectOptions adv;   // advanced settings of the site being edited (proxy / tunnel / FTP mode)
@@ -1021,8 +1038,14 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setIndentation(14);
   sites->setContextMenuPolicy(Qt::CustomContextMenu);
   sites->setIconSize(QSize(16, 16));
-  sites->setMaximumWidth(230);
-  sites->setMinimumWidth(190);
+  if (!status.isEmpty()) {
+    sites->setColumnCount(2);
+    sites->header()->setStretchLastSection(false);
+    sites->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    sites->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  }
+  sites->setMaximumWidth(status.isEmpty() ? 230 : 385);
+  sites->setMinimumWidth(status.isEmpty() ? 190 : 330);
   sites->setDragEnabled(true);
   sites->setAcceptDrops(true);
   sites->setDropIndicatorShown(true);
@@ -1050,7 +1073,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     item->setData(0, kSiteTypeRole, kFolderItem);
     item->setData(0, Qt::UserRole, QString());
     item->setData(0, Qt::UserRole + 2, clean);
-    item->setIcon(0, appIcon("folder"));
+    const auto style = folderStyle::read().value(clean).toMap();
+    item->setIcon(0, folderStyle::icon(style.value("color").toString(), style.value("symbol").toString()));
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
     folders.insert(clean, item);
     return item;
@@ -1061,6 +1085,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     QSettings settings;
     while (sites->topLevelItemCount() > 1) delete sites->takeTopLevelItem(1);
     folders.clear();
+    QTreeWidgetItem * favorites = nullptr;
     for (const QString & path : savedFolderPaths()) ensureFolder(path);
     for (const QString & name : savedSiteNames())
     {
@@ -1068,10 +1093,27 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
                          : new QTreeWidgetItem(sites, QStringList(name));
       it->setIcon(0, tabColor::profileIcon(name));
+      const auto state = status.value(settings.value("sites/" + name + "/siteId").toString());
+      if (!state.isEmpty()) {
+        it->setText(1, state);
+        it->setToolTip(0, name + " — " + state);
+      }
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
       it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+      if (settings.value("sites/" + name + "/favorite").toBool()) {
+        if (!favorites) {
+          favorites = new QTreeWidgetItem(QStringList("Favorites"));
+          favorites->setData(0, kSiteTypeRole, kFavorites);
+          favorites->setFlags(Qt::ItemIsEnabled);
+          sites->insertTopLevelItem(1, favorites);
+          favorites->setExpanded(true);
+        }
+        auto * link = it->clone();
+        link->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        favorites->addChild(link);
+      }
     }
   };
   reloadSites();
@@ -1083,6 +1125,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return parts.join('/');
   };
   sites->afterDrop = [&] {
+    const auto before = folderStyle::read();
+    QVariantMap after;
+    folders.clear();
     QStringList paths;
     std::function<void(QTreeWidgetItem *, const QString &)> persist = [&](QTreeWidgetItem * parent, const QString & parentPath) {
       for (int i = 0; i < parent->childCount(); ++i)
@@ -1092,6 +1137,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         if (item->data(0, kSiteTypeRole).toInt() == kFolderItem)
         {
           paths.append(path);
+          const auto old = item->data(0, Qt::UserRole + 2).toString();
+          if (before.contains(old)) after.insert(path, before.value(old));
+          item->setData(0, Qt::UserRole + 2, path);
+          folders.insert(path, item);
           persist(item, path);
         }
         else if (item->data(0, kSiteTypeRole).toInt() == kSiteItem)
@@ -1099,6 +1148,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       }
     };
     persist(sites->invisibleRootItem(), QString());
+    QSettings().setValue("folderStyles", after);
     saveFolderPaths(paths);
   };
 
@@ -1152,12 +1202,21 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     color->addItem(tabColor::swatch(choice.value), choice.name, QString(choice.value));
   grid->addWidget(caption("Tab color:", color), 11, 0);
   grid->addWidget(color, 11, 1, 1, 2);
+  auto * notes = new QPlainTextEdit;
+  notes->setObjectName("siteNotes");
+  notes->setTabChangesFocus(true);
+  notes->setFixedHeight(notes->fontMetrics().lineSpacing() * 3 + 12);
+  grid->addWidget(caption("Notes:", notes), 12, 0);
+  grid->addWidget(notes, 12, 1, 1, 2);
+  auto * warning = new QLabel("Local plain text. Do not enter credentials here.");
+  warning->setWordWrap(true);
+  grid->addWidget(warning, 13, 0, 1, 3);
   auto * sessionBtns = new QHBoxLayout;
   sessionBtns->addWidget(saveBtn); sessionBtns->addStretch(1); sessionBtns->addWidget(advBtn);
-  grid->addLayout(sessionBtns, 12, 0, 1, 3);
+  grid->addLayout(sessionBtns, 14, 0, 1, 3);
   auto * advSummary = new QLabel; advSummary->setStyleSheet("color: gray;"); advSummary->setWordWrap(true);
-  grid->addWidget(advSummary, 13, 0, 1, 3);
-  grid->setRowStretch(14, 1);
+  grid->addWidget(advSummary, 15, 0, 1, 3);
+  grid->setRowStretch(16, 1);
   grid->setColumnStretch(0, 3); grid->setColumnStretch(1, 2); grid->setColumnStretch(2, 1);
   top->addWidget(session, 1);
 
@@ -1256,10 +1315,27 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return (advancedOnly || read("pass", o.password))
         && read("proxyPass", o.proxyPassword) && read("tunnelPass", o.tunnelPassword);
   };
+  // Notes are never part of ConnectOptions. Saving only a note must not
+  // resolve credentials, rewrite defaults or drop unrecognized profile keys.
+  bool formEdited = false;
+  auto edited = [&] { if (!loading) formEdited = true; };
+  for (auto * field : {host, user, pass, keyEdit})
+    QObject::connect(field, &QLineEdit::textChanged, &dlg, edited);
+  for (auto * box : {proto, enc, color})
+    QObject::connect(box, &QComboBox::currentIndexChanged, &dlg, edited);
+  QObject::connect(port, &QSpinBox::valueChanged, &dlg, edited);
   auto saveForm = [&](const QString & name) {
+    auto saveNote = [&] {
+      QSettings s;
+      const auto key = "sites/" + name + "/note";
+      if (notes->toPlainText().isEmpty()) s.remove(key); else s.setValue(key, notes->toPlainText());
+      s.sync();
+      return s.status() == QSettings::NoError;
+    };
+    if (name == sourceSite && !formEdited && !advancedEdited) return saveNote();
     auto o = getForm();
     if (name != sourceSite && !resolve(o, false)) return false;
-    return writeSite(name, o, sourceSite, unchangedFields());
+    return writeSite(name, o, sourceSite, unchangedFields()) && saveNote();
   };
   QObject::connect(advBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions tmp = getForm();
@@ -1284,6 +1360,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       if (readSite(n, o, false)) sourceSite = n;
     }
     setForm(o);
+    formEdited = false;
+    notes->setPlainText(sourceSite.isEmpty() ? QString() : QSettings().value("sites/" + sourceSite + "/note").toString());
     const bool saved = !sourceSite.isEmpty() && !QSettings().value("sites/" + sourceSite + "/pass").toString().isEmpty();
     pass->setPlaceholderText(saved ? "Saved password" : "password (or key passphrase)");
   });
@@ -1302,8 +1380,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actDuplicate = manageMenu->addAction("D&uplicate…");
   auto * actResetHistory = manageMenu->addAction("Reset sync history…");
   auto * actRename = manageMenu->addAction("&Rename\xE2\x80\xA6");
+  auto * addFavorite = manageMenu->addAction("Add to Favorites");
+  auto * removeFavorite = manageMenu->addAction("Remove from Favorites");
   auto * symbols = manageMenu->addMenu("Symbol");
   auto * colorMenu = manageMenu->addMenu("Tab Color");
+  auto * folderColor = manageMenu->addMenu("Folder Color");
+  auto * folderSymbol = manageMenu->addMenu("Folder Symbol");
   auto * openFolder = manageMenu->addAction("Open all sites in tabs");
   openFolder->setVisible(false);
   auto * actMove = manageMenu->addAction("&Move to…");
@@ -1326,6 +1408,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     if (item == nullptr || item == newSite) return QString();
     if (item->data(0, kSiteTypeRole).toInt() == kFolderItem)
       return actualFolderPath(item).isEmpty() ? item->text(0) : actualFolderPath(item) + "/" + item->text(0);
+    if (item->parent() && item->parent()->data(0, kSiteTypeRole).toInt() == kFavorites)
+      return savedSiteFolder(currentSiteName());
     return actualFolderPath(item);
   };
   auto selectSite = [&](const QString & name) {
@@ -1365,6 +1449,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
     actMove->setEnabled(count > 0);
     color->setEnabled(!multi && !folder);
+    notes->setEnabled(!multi && !folder);
     saveBtn->setEnabled(!multi);
     advBtn->setEnabled(!multi);
     actNewFolder->setEnabled(!multi);
@@ -1375,6 +1460,19 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateActions();
   QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateActions);
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
+  auto favoriteSelection = [&](bool enabled) {
+    const auto names = sites->selectedSites();
+    if (names.isEmpty()) return;
+    QSettings settings;
+    for (const auto & name : names) {
+      const auto key = "sites/" + name + "/favorite";
+      if (enabled) settings.setValue(key, true); else settings.remove(key);
+    }
+    reloadSites();
+    selectSite(names.first());
+  };
+  QObject::connect(addFavorite, &QAction::triggered, &dlg, [&] { favoriteSelection(true); });
+  QObject::connect(removeFavorite, &QAction::triggered, &dlg, [&] { favoriteSelection(false); });
   QStringList folderSites;
   QObject::connect(openFolder, &QAction::triggered, &dlg, [&] {
     if (folderSites.isEmpty()) return;
@@ -1385,6 +1483,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     auto * item = sites->currentItem();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
     const auto names = sites->selectedSites();
+    int favorites = 0;
+    for (const auto & name : names) if (QSettings().value("sites/" + name + "/favorite").toBool()) ++favorites;
+    addFavorite->setVisible(favorites < names.size());
+    removeFavorite->setVisible(favorites > 0);
     symbols->menuAction()->setVisible(!names.isEmpty());
     symbols->clear();
     if (!names.isEmpty()) {
@@ -1397,7 +1499,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
           const auto path = "sites/" + name + "/symbol";
           if (key.isEmpty()) settings.remove(path); else settings.setValue(path, key);
         }
-        for (auto * node : sites->selectedItems()) {
+        for (QTreeWidgetItemIterator it(sites); *it; ++it) {
+          auto * node = *it;
           const auto name = node->data(0, Qt::UserRole).toString();
           if (names.contains(name)) node->setIcon(0, tabColor::profileIcon(name));
         }
@@ -1423,11 +1526,41 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
           if (value.isEmpty()) s.remove(key); else s.setValue(key, value);
         }
         s.sync();
-        for (auto * node : sites->selectedItems())
-          if (names.contains(node->data(0, Qt::UserRole).toString()))
-            node->setIcon(0, tabColor::profileIcon(node->data(0, Qt::UserRole).toString()));
+        for (QTreeWidgetItemIterator it(sites); *it; ++it)
+          if (names.contains((*it)->data(0, Qt::UserRole).toString()))
+            (*it)->setIcon(0, tabColor::profileIcon((*it)->data(0, Qt::UserRole).toString()));
         color->setCurrentIndex(color->findData(value));
       });
+    }
+    folderColor->menuAction()->setVisible(folder);
+    folderSymbol->menuAction()->setVisible(folder);
+    if (folder) {
+      const auto path = currentFolder();
+      const auto style = folderStyle::read().value(path).toMap();
+      const auto tint = style.value("color").toString();
+      const auto mark = style.value("symbol").toString();
+      auto apply = [item, path](QString key, QString value) {
+        auto all = folderStyle::read();
+        auto current = all.value(path).toMap();
+        if (value.isEmpty()) current.remove(key); else current.insert(key, value);
+        if (current.isEmpty()) all.remove(path); else all.insert(path, current);
+        QSettings().setValue("folderStyles", all);
+        item->setIcon(0, folderStyle::icon(current.value("color").toString(), current.value("symbol").toString()));
+      };
+      folderColor->clear();
+      folderSymbol->clear();
+      for (auto choice : tabColor::choices) {
+        auto * a = folderColor->addAction(folderStyle::icon(choice.value, mark), choice.name,
+                                          [apply, choice] { apply("color", choice.value); });
+        a->setCheckable(true);
+        a->setChecked(tint == choice.value);
+      }
+      for (auto choice : folderStyle::symbols) {
+        auto * a = folderSymbol->addAction(folderStyle::icon(tint, choice.value), choice.name,
+                                           [apply, choice] { apply("symbol", choice.value); });
+        a->setCheckable(true);
+        a->setChecked(mark == choice.value);
+      }
     }
     openFolder->setVisible(folder);
     folderSites.clear();
@@ -1554,6 +1687,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         folders.insert(it.key(), it.value());
         it.value()->setData(0, Qt::UserRole + 2, it.key());
       }
+      folderStyle::moveBranch(from, dest, false);
       item->setText(0, name);
       return;
     }
@@ -1716,6 +1850,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         }
       }
       else for (const auto & site : names) deleteSite(site);
+      folderStyle::moveBranch(folder, prefix, true, promote);
       saveFolderPaths(paths);
     }
     else deleteSite(name);

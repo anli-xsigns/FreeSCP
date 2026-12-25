@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QInputDialog>
 #include <QMimeData>
 #include <QDropEvent>
@@ -99,6 +100,16 @@ static void exercise(bool reopen)
       CHECK(find(path));
       tree->setCurrentItem(find(path), 0, QItemSelectionModel::ClearAndSelect);
     };
+    auto favorite = [&](QString command) {
+      tree->scrollToItem(tree->currentItem());
+      tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
+      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      CHECK(menu);
+      menu->close();
+      for (auto * a : menu->actions())
+        if (a->isVisible() && a->text() == command) { a->trigger(); return; }
+      qFatal("favorite command");
+    };
     auto colors = [&](QString title = "Tab Color") {
       tree->scrollToItem(tree->currentItem());
       tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
@@ -122,8 +133,10 @@ static void exercise(bool reopen)
       }
       qFatal("symbol missing");
     };
-    if (!reopen) {
-      auto save = [&](QString name, bool cancel) {
+    auto * notes = dlg->findChild<QPlainTextEdit *>("siteNotes");
+    CHECK(notes);
+    const QString sample = "Grüße & <Text> / 雪\nZeile 2";
+    auto save = [&](QString name, bool cancel) {
         QTimer::singleShot(0, [=] {
           auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
           CHECK(prompt);
@@ -134,7 +147,17 @@ static void exercise(bool reopen)
           if (b->text().startsWith("&Save")) { b->click(); return; }
         qFatal("save button");
       };
+    if (!reopen) {
+      select("B/Kunde/Other");
+      QSettings().setValue("sites/Other/unknown", "protected");
+      const auto original = QSettings().value("sites/Other/pass");
+      notes->setPlainText(sample);
+      save("Other", true);
+      CHECK(!QSettings().contains("sites/Other/note"));
+      save("Other", false);
+      CHECK(QSettings().value("sites/Other/unknown") == "protected" && QSettings().value("sites/Other/pass") == original);
       select("A/Kunde/Visible");
+      CHECK(notes->toPlainText().isEmpty());
       CHECK(colors("Symbol")->actions().first()->isChecked());
       CHECK(!QSettings().contains("sites/Visible/symbol"));
       symbol("Terminal");
@@ -167,6 +190,11 @@ static void exercise(bool reopen)
       choose("No color");
       CHECK(!QSettings().contains("sites/Visible/tabColor"));
       choose("Red");
+      search->clear();
+      select("A/Kunde/Visible");
+      find("B/Kunde/Other")->setSelected(true);
+      favorite("Add to Favorites");
+      CHECK(find("Favorites/Visible") && find("Favorites/Other"));
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -190,6 +218,22 @@ static void exercise(bool reopen)
             if (image.pixelColor(x, y).name() == "#e64852") ++red;
         CHECK(red >= 15);
       }
+    }
+    if (reopen) {
+      search->clear();
+      select("Favorites/Renamed");
+      CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
+      CHECK(notes->toPlainText() == sample);
+      notes->clear();
+      save("Renamed", false);
+      CHECK(!QSettings().contains("sites/Renamed/note"));
+      search->setText("Renamed");
+      CHECK(!find("Favorites/Renamed")->isHidden());
+      search->clear();
+      select("Favorites/Visible");
+      find("Favorites/Renamed")->setSelected(true);
+      favorite("Remove from Favorites");
+      CHECK(!find("Favorites") && find("A/Kunde/Visible") && find("B/Kunde/Renamed"));
     }
     qInfo("PASS color menu, profile, filtered selection, light/dark images%s", reopen ? " after restart" : "");
     dlg->reject();
@@ -321,6 +365,33 @@ static void exercise(bool reopen)
     auto * folder = find("A/Kunde");
     CHECK(folder);
     tree->expandAll();
+    if (moving) {
+      auto chooseStyle = [&](QString path, QString title, QString choice) {
+        auto * item = find(path);
+        CHECK(item);
+        tree->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
+        tree->scrollToItem(item);
+        tree->customContextMenuRequested(tree->visualItemRect(item).center());
+        auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        CHECK(menu);
+        menu->close();
+        for (auto * a : menu->actions()) if (a->menu() && a->text() == title)
+          for (auto * c : a->menu()->actions()) if (c->text() == choice) {
+            CHECK(!c->icon().isNull());
+            c->trigger();
+            return;
+          }
+        qFatal("folder style missing");
+      };
+      chooseStyle("A/Kunde", "Folder Color", "Blue");
+      chooseStyle("A/Kunde/Sub", "Folder Symbol", "Star");
+      chooseStyle("A/Kunde/Sub", "Folder Color", "Red");
+      chooseStyle("A/Kunde/Sub", "Folder Symbol", "Default Folder");
+      chooseStyle("A/Kunde/Sub", "Folder Color", "No color");
+      CHECK(QSettings().value("folderStyles").toMap().size() == 1);
+      chooseStyle("A/Kunde/Sub", "Folder Symbol", "Diamond");
+      chooseStyle("A/Kunde/Sub", "Folder Color", "Red");
+    }
     folder->setExpanded(false);
     tree->setCurrentItem(folder, 0, QItemSelectionModel::ClearAndSelect);
     CHECK(action->isEnabled());
@@ -411,6 +482,21 @@ static void exercise(bool reopen)
     CHECK(find("Visible") && find("Sub/Deep/Hidden") && find("Leer") && !find("A"));
     CHECK(find("Kunde Alt/Neighbour") && find("B/Kunde/Other"));
     CHECK(accesses == 0);
+    const auto styles = QSettings().value("folderStyles").toMap();
+    CHECK(styles.size() == 1 && styles.value("Sub").toMap().value("symbol") == "diamond");
+    tree->expandAll();
+    tree->scrollToItem(find("Sub"));
+    for (bool dark : {false, true}) {
+      auto palette = tree->palette();
+      palette.setColor(QPalette::Base, dark ? Qt::black : Qt::white);
+      tree->setPalette(palette);
+      auto image = tree->viewport()->grab().toImage();
+      int red = 0;
+      for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+          if (image.pixelColor(x, y).name() == "#e64852") ++red;
+      CHECK(red >= 10);
+    }
     qInfo("PASS conflict, nested and root promotion, no keychain access%s", reopen ? " after restart" : "");
     dlg->reject();
     return;
