@@ -14,6 +14,7 @@
 #define WINSCP_UIQT_FILEPANEL_H
 
 #include "translations.h"
+#include "shortcuts.h"
 #include "toolbars.h"
 #include "iconsizes.h"
 #include <QApplication>
@@ -1012,20 +1013,20 @@ protected:
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
       if (obj == FView && FView->hasFocus()) {
-        if (onClipboardCopy && (ke->matches(QKeySequence::Copy) || ke->matches(QKeySequence::Cut))) {
-          if (!ke->isAutoRepeat()) onClipboardCopy(ke->matches(QKeySequence::Cut));
+        if (onClipboardCopy && (shortcuts::matches("copyFiles",ke,QKeySequence::Copy) || shortcuts::matches("cutFiles",ke,QKeySequence::Cut))) {
+          if (!ke->isAutoRepeat()) onClipboardCopy(shortcuts::matches("cutFiles",ke,QKeySequence::Cut));
           return true;
         }
-        if (onClipboardPaste && ke->matches(QKeySequence::Paste)) {
+        if (onClipboardPaste && shortcuts::matches("pasteFiles",ke,QKeySequence::Paste)) {
           if (!ke->isAutoRepeat()) onClipboardPaste();
           return true;
         }
       }
-      if (ke->key() == Qt::Key_Backspace) { goUp(); return true; }
+      if (shortcuts::saved.contains("parent") ? shortcuts::keys("parent",shortcuts::saved).contains(QKeySequence(ke->keyCombination())) : ke->key() == Qt::Key_Backspace) { goUp(); return true; }
       if (ke->key() == Qt::Key_Tab) { if (onSwitchPanel) onSwitchPanel(); return true; }
       if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
       { activate(FView->currentIndex().row()); return true; }
-      if (ke->matches(QKeySequence::SelectAll)) { selectAll(); return true; }   // never the ".." row
+      if (shortcuts::matches("selectAll",ke,QKeySequence::SelectAll)) { selectAll(); return true; }   // never the ".." row
     }
     // --- drag & drop between panels ---
     if (obj == FView->viewport())

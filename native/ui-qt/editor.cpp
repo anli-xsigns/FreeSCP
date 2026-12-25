@@ -2,6 +2,7 @@
 // editor.cpp — see editor.h.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include "shortcuts.h"
 #include "editor.h"
 #include "editorfont.h"
 #include "editorsyntax.h"
@@ -103,6 +104,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto add = [&](const QString & icon, const QString & text, const QKeySequence & key, const std::function<void()> & fn, bool showText = false) {
     QAction * a = tb->addAction(appIcon(icon), text);
     if (!key.isEmpty()) { a->setShortcut(key); a->setToolTip(text + " (" + key.toString(QKeySequence::NativeText) + ")"); }
+    if (shortcuts::commands.value(icon).scope==shortcuts::Editor) shortcuts::attach(icon,a);
     if (!showText) a->setPriority(QAction::LowPriority);      // icon only
     connect(a, &QAction::triggered, this, fn);
     return a;
@@ -124,6 +126,9 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto *reset=menu->addAction(FscText::tr("Reset zoom"),[zoom]{zoom(0);});
   reset->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_0));
   reset->setObjectName("resetZoom");
+  shortcuts::attach("larger",larger);
+  shortcuts::attach("smaller",smaller);
+  shortcuts::attach("resetZoom",reset);
   addActions({larger,smaller,reset});
   editorText->configure(menu);
   auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));

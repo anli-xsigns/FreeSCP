@@ -332,6 +332,7 @@ int main(int argc, char ** argv)
   }
 #endif
   Appearance appearance;
+  shortcuts::init();
   app.setWindowIcon(QIcon(":/winscp.png"));
   // AppImage: Qt has its plugin paths now (read once, kept); the programs this process opens get
   // the user's environment back (launcherenv.h)
@@ -2278,6 +2279,7 @@ int main(int argc, char ** argv)
   auto * reopen = new QAction(FscText::tr("Reopen Closed Tab"), &window);
   reopen->setObjectName("reopenTab");
   reopen->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+  shortcuts::bind("reopen",FscText::tr("Reopen tab"),reopen);
   reopen->setEnabled(false);
   window.addAction(reopen);
   auto openJobs = [&] {
@@ -3583,6 +3585,7 @@ int main(int argc, char ** argv)
     space->setShortcut(QKeySequence(Qt::Key_Space));
     space->setShortcutContext(Qt::WidgetShortcut);
     space->setAutoRepeat(false);
+    shortcuts::bind("quickLook",FscText::tr("Quick Look"),space,shortcuts::Panel);
     view->addAction(space);
     QObject::connect(space,&QAction::triggered,&quickChange,[&,pane] {
       if (quickActive) endQuick();
@@ -4720,6 +4723,8 @@ int main(int argc, char ** argv)
     tabs->addTab(comparisonSettings,FscText::tr("Comparison tools"));
     QVariantMap comparisonMap;
     auto * openSettings=new openRules::Settings(tabs);
+    auto *keySettings=new shortcuts::Settings;
+    tabs->addTab(keySettings,FscText::tr("Keyboard shortcuts"));
     tabs->addTab(openSettings,FscText::tr("Open with"));
     QVariantMap openMap;
     { bool okIdx = false; const int forced = qEnvironmentVariable("WINSCP_PREFS_TAB").toInt(&okIdx);   // dev: render a given page
@@ -4728,15 +4733,17 @@ int main(int argc, char ** argv)
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(bb);
     QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
-      if (!fontSettings->validate()) tabs->setCurrentWidget(fontSettings);
+      if (!keySettings->validate()) tabs->setCurrentWidget(keySettings);
+      else if (!fontSettings->validate()) tabs->setCurrentWidget(fontSettings);
       else if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
       else if (openSettings->validate(openMap)) d.accept();
       else tabs->setCurrentWidget(openSettings);
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
-    if (!fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
+    if (!keySettings->validate() || !fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
     QSettings().setValue("comparison/tools",comparisonMap);
+    keySettings->save(&window);
     fontSettings->save();
     iconSizes->save();
     QSettings().setValue("openByExtension",openMap);
@@ -4997,6 +5004,7 @@ int main(int argc, char ** argv)
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);
     quitAction->setMenuRole(QAction::QuitRole);
     quitAction->setShortcut(QKeySequence::Quit);
+    shortcuts::bind("quit",FscText::tr("Quit"),quitAction);
     window.addAction(quitAction);
 
     auto * mOptions = mb->addMenu(FscText::tr("&Options"));
@@ -5021,6 +5029,7 @@ int main(int argc, char ** argv)
     tbQueue->setToolTip(FscText::tr("Transfer queue (Ctrl+Shift+Q)"));
 #endif
     queueAction->setAutoRepeat(false);
+    shortcuts::bind("queue",FscText::tr("Transfer queue"),queueAction);
     window.addAction(queueAction);
     mOptions->addAction(appIcon("log"), FscText::tr("Session &Log\tCtrl+L"), [&]{ logDock->setVisible(!logDock->isVisible()); });
     mOptions->addAction(FscText::tr("Open &Diagnostics Log File"), [&]{
@@ -5093,63 +5102,70 @@ int main(int argc, char ** argv)
   QObject::connect(logDock,   &QDockWidget::visibilityChanged, [tbLog](bool v){ tbLog->setChecked(v); });
   QObject::connect(actDisconnect, &QAction::triggered, doDisconnect);
 
-  auto shortcut = [&](QKeySequence k, const std::function<void()> & fn) {
+  auto shortcut = [&](QString id,QString name,QKeySequence k, const std::function<void()> & fn) {
     auto * a = new QAction(&window); a->setShortcut(k);
+    shortcuts::bind(id,name,a);
     QObject::connect(a, &QAction::triggered, fn); window.addAction(a);
   };
-  shortcut(Qt::Key_F2, doRename);
-  shortcut(Qt::Key_F3, doOpen);
-  shortcut(Qt::Key_F4, doEdit);
-  shortcut(Qt::Key_F5, doCopy);
+  shortcut("main-rename",FscText::tr("Rename"),Qt::Key_F2, doRename);
+  shortcut("main-open",FscText::tr("Open"),Qt::Key_F3, doOpen);
+  shortcut("main-edit",FscText::tr("Edit"),Qt::Key_F4, doEdit);
+  shortcut("main-copy",FscText::tr("Copy"),Qt::Key_F5, doCopy);
   left->onFileOpen = doOpen; right->onFileOpen = doOpen;
-  shortcut(Qt::Key_F6, doMove);
-  shortcut(Qt::Key_F7, doMkdir);
-  shortcut(Qt::Key_F8, doDelete);
-  shortcut(QKeySequence::Delete, doDelete);
-  shortcut(Qt::Key_F9, doProps);
-  shortcut(Qt::Key_F10, doQuit);
+  shortcut("main-move",FscText::tr("Move"),Qt::Key_F6, doMove);
+  shortcut("main-create-directory",FscText::tr("Create directory"),Qt::Key_F7, doMkdir);
+  shortcut("main-delete-files",FscText::tr("Delete files"),Qt::Key_F8, doDelete);
+  shortcut("main-delete-selection",FscText::tr("Delete selection"),QKeySequence::Delete, doDelete);
+  shortcut("main-properties",FscText::tr("Properties"),Qt::Key_F9, doProps);
+  shortcut("main-quit-via-function-key",FscText::tr("Quit via function key"),Qt::Key_F10, doQuit);
   // toggle the session log
   { auto * a = new QAction(&window); a->setShortcut(Qt::CTRL | Qt::Key_L);
     QObject::connect(a, &QAction::triggered, [&]{ logDock->setVisible(!logDock->isVisible()); });
+    shortcuts::bind("sessionLog",FscText::tr("Session log"),a);
     window.addAction(a); }
   // WinSCP keyboard set. Qt::CTRL auto-maps to Command on macOS and Ctrl on Linux/Windows, so these
   // are faithful on Linux and native on mac with no per-OS code. F-keys are identical everywhere.
-  shortcut(Qt::CTRL | Qt::Key_R, [&]{ active->refresh(); });               // refresh
-  shortcut(QKeySequence::Refresh, [&]{ active->refresh(); });
-  shortcut(Qt::ALT | Qt::Key_Left,  [&]{ active->goBack(); });             // history back
-  shortcut(Qt::ALT | Qt::Key_Right, [&]{ active->goForward(); });          // history forward
-  shortcut(Qt::ALT | Qt::Key_Up,    [&]{ active->goUp(); });               // parent dir
-  shortcut(Qt::CTRL | Qt::Key_N, [&]{ doConnect(); });                     // new session
-  shortcut(Qt::CTRL | Qt::Key_T, doOpenTerminal);                          // open ssh terminal
-  shortcut(Qt::SHIFT | Qt::Key_F4, doNewFile);                             // new empty file
-  shortcut(Qt::CTRL | Qt::Key_Plus,  [&]{ doSelectMask(true); });          // select by mask
-  shortcut(Qt::CTRL | Qt::Key_Equal, [&]{ doSelectMask(true); });          // (same key without shift)
-  shortcut(Qt::CTRL | Qt::Key_Minus, [&]{ doSelectMask(false); });         // unselect by mask
-  shortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_C, doCopyPath);                  // copy path/URL
-  shortcut(Qt::Key_Insert, [&]{ active->toggleSelectAndAdvance(); });      // Norton select + advance
-  shortcut(Qt::Key_F1, showAbout);
-  shortcut(Qt::CTRL | Qt::ALT | Qt::Key_F, [&]{ doFind(QString()); });        // find files
-  shortcut(Qt::SHIFT | Qt::Key_F2, doCompareDirs);                           // compare directories
-  shortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_D, [&]{ doCompareFiles(); });       // compare files (diff)
-  shortcut(Qt::SHIFT | Qt::ALT | Qt::Key_Return, doCalcSizes);               // calculate directory sizes
-  shortcut(Qt::SHIFT | Qt::ALT | Qt::Key_Enter, doCalcSizes);
-  shortcut(Qt::CTRL | Qt::Key_S, doSync);                                    // synchronize
-  shortcut(Qt::CTRL | Qt::Key_B, addBookmark);                               // bookmark the current directory
-  shortcut(Qt::CTRL | Qt::Key_U, doKeepUpToDate);                            // keep remote directory up to date
-  shortcut(Qt::CTRL | Qt::Key_O, doOpenDir);                                 // open directory / bookmark
-  shortcut(Qt::SHIFT | Qt::Key_F5, [&]{ doCopyOrMoveWithin(false); });       // duplicate
-  shortcut(Qt::SHIFT | Qt::Key_F6, [&]{ doCopyOrMoveWithin(true); });        // move to
-  shortcut(Qt::CTRL | Qt::ALT | Qt::Key_F6, doNewLink);                      // new link
-  shortcut(Qt::CTRL | Qt::Key_Backslash, [&]{ active->navigate("/"); });     // root directory
+  shortcut("main-refresh",FscText::tr("Refresh"),Qt::CTRL | Qt::Key_R, [&]{ active->refresh(); });               // refresh
+  if (!QKeySequence(QKeySequence::Refresh).isEmpty() && QKeySequence(QKeySequence::Refresh)!=QKeySequence(Qt::CTRL|Qt::Key_R) && QKeySequence(QKeySequence::Refresh)!=QKeySequence(Qt::Key_F5))
+    shortcut("main-refresh-alternative",FscText::tr("Refresh alternative"),QKeySequence::Refresh, [&]{ active->refresh(); });
+  shortcut("main-back",FscText::tr("Back"),Qt::ALT | Qt::Key_Left,  [&]{ active->goBack(); });             // history back
+  shortcut("main-forward",FscText::tr("Forward"),Qt::ALT | Qt::Key_Right, [&]{ active->goForward(); });          // history forward
+  shortcut("main-parent-folder",FscText::tr("Parent folder"),Qt::ALT | Qt::Key_Up,    [&]{ active->goUp(); });               // parent dir
+  shortcut("main-new-session",FscText::tr("New session"),Qt::CTRL | Qt::Key_N, [&]{ doConnect(); });                     // new session
+  shortcut("main-terminal",FscText::tr("Terminal"),Qt::CTRL | Qt::Key_T, doOpenTerminal);                          // open ssh terminal
+  shortcut("main-new-file",FscText::tr("New file"),Qt::SHIFT | Qt::Key_F4, doNewFile);                             // new empty file
+  shortcut("main-select-by-mask",FscText::tr("Select by mask"),Qt::CTRL | Qt::Key_Plus,  [&]{ doSelectMask(true); });          // select by mask
+  shortcut("main-select-by-mask-alternative",FscText::tr("Select by mask alternative"),Qt::CTRL | Qt::Key_Equal, [&]{ doSelectMask(true); });          // (same key without shift)
+  shortcut("main-unselect-by-mask",FscText::tr("Unselect by mask"),Qt::CTRL | Qt::Key_Minus, [&]{ doSelectMask(false); });         // unselect by mask
+  shortcut("main-copy-path",FscText::tr("Copy path"),Qt::CTRL | Qt::SHIFT | Qt::Key_C, doCopyPath);                  // copy path/URL
+  shortcut("main-toggle-selection",FscText::tr("Toggle selection"),Qt::Key_Insert, [&]{ active->toggleSelectAndAdvance(); });      // Norton select + advance
+  shortcut("main-about",FscText::tr("About"),Qt::Key_F1, showAbout);
+  shortcut("main-find-files",FscText::tr("Find files"),Qt::CTRL | Qt::ALT | Qt::Key_F, [&]{ doFind(QString()); });        // find files
+  shortcut("main-compare-directories",FscText::tr("Compare directories"),Qt::SHIFT | Qt::Key_F2, doCompareDirs);                           // compare directories
+  shortcut("main-compare-files",FscText::tr("Compare files"),Qt::CTRL | Qt::SHIFT | Qt::Key_D, [&]{ doCompareFiles(); });       // compare files (diff)
+  shortcut("main-calculate-sizes",FscText::tr("Calculate sizes"),Qt::SHIFT | Qt::ALT | Qt::Key_Return, doCalcSizes);               // calculate directory sizes
+  shortcut("main-calculate-sizes-keypad",FscText::tr("Calculate sizes keypad"),Qt::SHIFT | Qt::ALT | Qt::Key_Enter, doCalcSizes);
+  shortcut("main-synchronize",FscText::tr("Synchronize"),Qt::CTRL | Qt::Key_S, doSync);                                    // synchronize
+  shortcut("main-bookmark",FscText::tr("Bookmark"),Qt::CTRL | Qt::Key_B, addBookmark);                               // bookmark the current directory
+  shortcut("main-keep-up-to-date",FscText::tr("Keep up to date"),Qt::CTRL | Qt::Key_U, doKeepUpToDate);                            // keep remote directory up to date
+  shortcut("main-open-directory",FscText::tr("Open directory"),Qt::CTRL | Qt::Key_O, doOpenDir);                                 // open directory / bookmark
+  shortcut("main-duplicate",FscText::tr("Duplicate"),Qt::SHIFT | Qt::Key_F5, [&]{ doCopyOrMoveWithin(false); });       // duplicate
+  shortcut("main-move-within-directory",FscText::tr("Move within directory"),Qt::SHIFT | Qt::Key_F6, [&]{ doCopyOrMoveWithin(true); });        // move to
+  shortcut("main-new-link",FscText::tr("New link"),Qt::CTRL | Qt::ALT | Qt::Key_F6, doNewLink);                      // new link
+  shortcut("main-root-directory",FscText::tr("Root directory"),Qt::CTRL | Qt::Key_Backslash, [&]{ active->navigate("/"); });     // root directory
 #ifndef Q_OS_MACOS      // Cmd+H hides the application there
-  shortcut(Qt::CTRL | Qt::Key_H, [&]{ if (active->onHome) active->onHome(); });   // home directory
+  shortcut("main-home-directory",FscText::tr("Home directory"),Qt::CTRL | Qt::Key_H, [&]{ if (active->onHome) active->onHome(); });   // home directory
 #endif
-  shortcut(Qt::CTRL | Qt::ALT | Qt::Key_I, doFilter);                        // filter
-  shortcut(Qt::CTRL | Qt::Key_Asterisk, [&]{ active->invertSelection(); });  // invert selection
-  shortcut(Qt::CTRL | Qt::Key_I, doSessionInfo);                             // server/protocol information
-  shortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_W, doDisconnect);                  // close tab
-  shortcut(Qt::CTRL | Qt::ALT | Qt::Key_T, [&]{ actTree->toggle(); });       // directory tree
+  shortcut("main-filter",FscText::tr("Filter"),Qt::CTRL | Qt::ALT | Qt::Key_I, doFilter);                        // filter
+  shortcut("main-invert-selection",FscText::tr("Invert selection"),Qt::CTRL | Qt::Key_Asterisk, [&]{ active->invertSelection(); });  // invert selection
+  shortcut("main-session-information",FscText::tr("Session information"),Qt::CTRL | Qt::Key_I, doSessionInfo);                             // server/protocol information
+  shortcut("main-close-tab",FscText::tr("Close tab"),Qt::CTRL | Qt::SHIFT | Qt::Key_W, doDisconnect);                  // close tab
+  shortcut("main-directory-tree",FscText::tr("Directory tree"),Qt::CTRL | Qt::ALT | Qt::Key_T, [&]{ actTree->toggle(); });       // directory tree
 
+  shortcuts::bind("hidden",FscText::tr("Show hidden files"),actHidden);
+  new shortcuts::Guard(&window);
+  tbQueue->setProperty("keyCommand","queue");
+  shortcuts::hints(&window);
   left->setActive(true);
   left->navigate(u8(engine::homeDir()));
   right->navigate(u8(engine::homeDir()));
@@ -5717,6 +5733,7 @@ int main(int argc, char ** argv)
 #include "tests/editordriver.h"
 #include "tests/appearancedriver.h"
 #include "tests/toolbardriver.h"
+#include "tests/shortcutdriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"
