@@ -1795,6 +1795,18 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
             <translation>Gewählte Übertragung (KB/s):</translation>
         </message>
         <message>
+            <source>System language</source>
+            <translation>Systemsprache</translation>
+        </message>
+        <message>
+            <source>Language</source>
+            <translation>Sprache</translation>
+        </message>
+        <message>
+            <source>Language changes take effect the next time you start FreeSCP.</source>
+            <translation>Die Sprachänderung gilt ab dem nächsten Start von FreeSCP.</translation>
+        </message>
+        <message>
             <source>Show hidden files</source>
             <translation>Versteckte Dateien anzeigen</translation>
         </message>

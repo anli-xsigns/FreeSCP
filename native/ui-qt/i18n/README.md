@@ -32,8 +32,9 @@ python3 i18n/catalog.py i18n/freescp_de_DE.ts --report
 ```
 
 Register the QM in resources.qrc under i18n/. The executable embeds the
-catalog in both platforms. The system locale selects the region first, then
-the language. Missing messages and missing catalogs fall back to English.
+catalog in both platforms. Preferences → Environment stores an optional de or en in
+prefs/language. Otherwise the first system UI language applies at startup.
+Regional formatting stays with the system locale. Missing messages and missing catalogs fall back to English.
 FREESCP_LANGUAGE overrides this for testing. The partial German fixture is
 available only under the explicit value test.
 
