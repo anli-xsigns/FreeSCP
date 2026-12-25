@@ -111,6 +111,7 @@
 #include "verifiedmove.h"
 #include "overwrite.h"
 #include "duplicatetree.h"
+#include "servertrash.h"
 #include "queuetotals.h"
 #include "queueview.h"
 #include <QTextDocument>
@@ -3013,10 +3014,55 @@ int main(int argc, char ** argv)
     }
     return pane->path();
   };
+  auto serverTrash = [&] {
+    const int i = tabBar->currentIndex();
+    return ServerTrash(transferSite(), i >= 0 && i < int(tabSessions.size()) ?
+        transfer::endpointId(tabSessions[i].endpoint) : QString());
+  };
+  auto manageTrash = [&] {
+    if (busy()) return;
+    auto trash = serverTrash();
+    if (!right->isRemote() || !trash.available()) {
+      appMessage(&window,FscText::tr("Server trash"),FscText::tr("Connect using a saved SFTP profile with non-overwriting rename support."));
+      return;
+    }
+    trash.manage(&window);
+    right->history->analysis = {};
+    right->refresh();
+  };
   auto doDelete = [&] {
     if (busy()) return;
     QStringList sel = active->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
+    auto trash = serverTrash();
+    if (active->isRemote() && !trash.enabled()) {
+      for (const auto &name : sel) {
+        if (trash.protectedPath(QDir(active->path()).filePath(name))) {
+          appMessage(&window,FscText::tr("Server trash"),FscText::tr("Use Server trash to manage these items."));
+          return;
+        }
+      }
+    }
+    if (active->isRemote() && trash.enabled()) {
+      if (!trash.available()) {
+        appMessage(&window,FscText::tr("Server trash"),FscText::tr("Trash unavailable for this connection. Nothing was deleted."));
+        return;
+      }
+      if (gConfirmDelete && appMessage(&window, FscText::tr("Server trash"),
+          FscText::tr("Move %n item(s) to server trash?", nullptr, int(sel.size())),
+          QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+      QStringList errors;
+      for (const auto &name : sel) {
+        const auto path = QDir(active->path()).filePath(name);
+        auto result = trash.put(path);
+        if (!result.isEmpty()) errors << name + " — " + result;
+      }
+      active->history->analysis = {};
+      active->refresh();
+      window.statusBar()->showMessage(FscText::tr("Moved %1/%2 to trash").arg(sel.size()-errors.size()).arg(sel.size()));
+      if (!errors.isEmpty()) appMessage(&window,FscText::tr("Server trash"),errors.join("\n"));
+      return;
+    }
     if (gConfirmDelete && appMessage(&window, FscText::tr("Delete"), FscText::tr("Delete %n item(s)?", nullptr, int(sel.size())),
                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     engine::logLine("[ui] doDelete: " + std::to_string(sel.size()) + " item(s) remote=" + (active->isRemote() ? "1" : "0") + " in '" + s8(active->path()) + "'");
@@ -4569,6 +4615,7 @@ int main(int argc, char ** argv)
     mFiles->addAction(appIcon("duplicate"), FscText::tr("D&uplicate\xE2\x80\xA6\tShift+F5"), [&]{ doCopyOrMoveWithin(false); });
     mFiles->addAction(appIcon("move"), FscText::tr("&Move\xE2\x80\xA6\tF6"), doMove);
     mFiles->addAction(appIcon("move"), FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"), [&]{ doCopyOrMoveWithin(true); });
+    mFiles->addAction(FscText::tr("Server trash…"), manageTrash);
     mFiles->addAction(appIcon("delete"), FscText::tr("&Delete\tF8"), doDelete);
     mFiles->addAction(appIcon("rename"), FscText::tr("&Rename\tF2"), doRename);
     auto * editTarget=mFiles->addAction(FscText::tr("Edit link target…"),editLink);
@@ -5331,6 +5378,7 @@ int main(int argc, char ** argv)
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
 #include "tests/duplicatedriver.h"
+#include "tests/trashdriver.h"
 #include "tests/fileopsdriver.h"
 #include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS

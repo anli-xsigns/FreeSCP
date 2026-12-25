@@ -1723,6 +1723,20 @@ bool exclusiveRenameSupported() {
   ENGINE_LOCK;
   return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && !g_terminal->SessionData->UsePosixRename;
 }
+bool moveWithoutReplacement(const std::string & from, const std::string & to, std::string & error) {
+  ENGINE_LOCK;
+  if (!exclusiveRenameSupported() || from.empty() || to.empty() || from.front() != '/' || to.front() != '/')
+    return false;
+  try {
+    auto * fs = g_terminal->GetFileSystemForCapability(fcRename);
+    if (!fs) return false;
+    fs->RenameFile(FromU8(from), nullptr, FromU8(to), false);
+    return true;
+  } catch (Exception & e) { error = ExceptionToU8(e); }
+  catch (...) { error = "SFTP rename failed"; }
+  return false;
+}
+
 bool exclusiveRename(const std::string & from, const std::string & to, std::string & error) {
   ENGINE_LOCK;
   if (!exclusiveRenameSupported()) return false;
