@@ -33,7 +33,7 @@ async def run(root):
     async def launch(phase):
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                    QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root), FREESCP_KEYCHAIN="off",
-                   WINSCP_UITEST="recover-test|" + phase, WINSCP_QUERY_ANSWER="Connect Once",
+                   FREESCP_LANGUAGE="test", WINSCP_UITEST="recover-test|" + phase, WINSCP_QUERY_ANSWER="Connect Once",
                    SSH_AUTH_SOCK="", TEST_PORT=str(server.get_port()))
         proc = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
         try:

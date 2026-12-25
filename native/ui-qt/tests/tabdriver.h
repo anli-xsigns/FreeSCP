@@ -46,7 +46,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
       view->selectionModel()->select(model->index(row, 0), QItemSelectionModel::Rows | QItemSelectionModel::Select);
   };
   auto action = [&](QString title, bool enabled = true) {
-    for (auto * a : view->findChildren<QAction *>()) if (a->text() == title) {
+    for (auto * a : view->findChildren<QAction *>()) if (a->objectName() == "queue." + title) {
       require(a->isEnabled() == enabled, "queue action enabled");
       if (enabled) a->trigger();
       return;
@@ -83,7 +83,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
       else left->onDropFiles(right, {"pause.bin"});
       selectRows({0});
       until([&] { return QFileInfo(target).size() > 0; });
-      action("Pause");
+      action("pauseSelected");
       require(status(0) == "pause requested", "request before acknowledgement");
       until([&] { return status(0) == "paused"; });
       delay(250);
@@ -92,7 +92,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
       qInfo("Paused %s %s bytes %lld -> %lld", ssh ? "SFTP" : "FTP", upload ? "upload" : "download",
             static_cast<long long>(before), static_cast<long long>(QFileInfo(target).size()));
       require(before > 0 && before < payload.size() && QFileInfo(target).size() == before, "no writes while paused");
-      action("Resume");
+      action("resumeSelected");
       wait();
       require(status(0) == "done" && read(target) == payload && model->rowCount() == 1, "resume without duplication");
       clear->click();
@@ -102,41 +102,41 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
       write(base + "/one/neighbor.bin", payload.left(128 * 1024));
       right->onDropExternal(right, {base + "/one/pair.bin", base + "/one/neighbor.bin"});
       selectRows({0});
-      action("Pause");
+      action("pauseSelected");
       until([&] { return status(0) == "paused" && status(1) == "done"; });
       require(read(remote + "neighbor.bin") == payload.left(128 * 1024), "parallel neighbor completed");
-      action("Cancel");
+      action("cancelSelected");
       wait();
       require(status(0) == "cancelled", "cancel parked worker");
       clear->click();
       write(base + "/one/move-pause.bin", payload);
       submit({base + "/one/move-pause.bin"}, right->path(), false, true, true);
       until([&] { return QFileInfo(remote + "move-pause.bin").size() > 0; });
-      action("Pause all");
+      action("pauseAll");
       until([&] { return status(0) == "paused"; });
       selectRows({0});
-      action("Cancel");
+      action("cancelSelected");
       wait();
       require(read(base + "/one/move-pause.bin") == payload && status(0) == "cancelled", "paused move preserved");
-      action("Resume all");
+      action("resumeAll");
       clear->click();
     }
     engine::setTransferSettings(original);
-    action("Pause all");
+    action("pauseAll");
     left->onDropExternal(left, {base + "/one/pause.bin"});
     selectRows({0});
-    action("Pause");
+    action("pauseSelected");
     write(base + "/one/next", "next");
     left->onDropExternal(left, {base + "/one/next"});
     require(status(0) == "paused" && status(1) == "paused", "new work held globally");
-    action("Resume all");
+    action("resumeAll");
     wait();
     require(status(0) == "paused" && status(1) == "done", "individual pause preserved");
-    action("Cancel");
+    action("cancelSelected");
     require(status(0) == "cancelled", "cancel paused");
     clear->click();
     qInfo("PASS pause and resume with measured bytes");
-    action("Pause all");
+    action("pauseAll");
     const QStringList files{"one.bin", "two.bin", "three.bin", "four.bin", "five.bin"};
     QStringList sources;
     for (const auto & f : files) {
@@ -152,26 +152,26 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     auto id = [&](int row) { return model->item(row, 0)->data().toULongLong(); };
     if (ssh) right->onDropExternal(right, sources);
     else left->onDropExternal(left, sources);
-    require(names() == files && queue->priority(id(1)) == "Normal", "initial FIFO");
+    require(names() == files && queue->priority(id(1)) == FscText::tr("Normal"), "initial FIFO");
     selectRows({1, 3});
-    action("High");
+    action("high");
     require(names().mid(0, 2) == QStringList({"two.bin", "four.bin"}) &&
             queue->selectedWaiting().size() == 2, "stable multi boost");
     selectRows({2});
-    action("Low");
+    action("low");
     require(names().last() == "one.bin", "low priority last");
     selectRows({1});
-    action("Move up");
+    action("higher");
     require(names().first() == "four.bin", "within group");
-    action("Move down");
+    action("lower");
     require(names().first() == "two.bin", "move back");
     const auto beforeDrag = names();
     selectRows({3});
     const auto selected = queue->selectedWaiting();
-    require(queue->priority(id(0)) == "High" && names() == beforeDrag, "preview does not mutate");
+    require(queue->priority(id(0)) == FscText::tr("High") && names() == beforeDrag, "preview does not mutate");
     queue->reorder(selected, id(0), true);
     require(names() == QStringList({"two.bin", "five.bin", "four.bin", "three.bin", "one.bin"}) &&
-            queue->priority(id(1)) == "High" && status(1) == "paused", "drop adopts target priority");
+            queue->priority(id(1)) == FscText::tr("High") && status(1) == "paused", "drop adopts target priority");
     const auto expected = names();
     QStringList starts;
     QElapsedTimer clock;
@@ -182,7 +182,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
         qInfo() << "Queue start" << clock.elapsed() << starts.last();
       }
     });
-    action("Resume all");
+    action("resumeAll");
     require(status(0) == "active" && status(1) == (ssh ? "active" : "waiting"), "correct available slots");
     wait();
     QObject::disconnect(changed);
@@ -228,16 +228,16 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
         until([&] { return status(0).startsWith("Retry "); });
         selectRows({0});
         if (name == "retry-changed.bin") {
-          action("Pause");
+          action("pauseSelected");
           delay(500);
           require(status(0) == "paused" && waits.empty(), "no retry while paused");
           write(source, "changed");
-          action("Resume");
+          action("resumeSelected");
           wait();
           require(status(0).contains("source missing or changed"), "reject changed source");
         } else {
           const bool remove = name == "retry-remove.bin";
-          action(remove ? "Remove" : "Cancel");
+          action(remove ? "removeSelected" : "cancelSelected");
           delay(450);
           require(waits.empty() && (remove ? !model->rowCount() : status(0) == "cancelled"), "stop pending retry");
         }
@@ -284,8 +284,8 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     right->onDropExternal(right, {base + "/one/stop.bin", base + "/two/finish.bin"});
     require(status(0) == "active" && status(1) == "active", "two active uploads");
     selectRows({0});
-    action("Remove", false);
-    action("Cancel");
+    action("removeSelected", false);
+    action("cancelSelected");
     wait();
     require(status(0) == "cancelled" && status(1) == "done" &&
             read(root + "/Slow/finish.bin") == QByteArray(512 * 1024, 'y'), "independent parallel cancellation");
@@ -330,7 +330,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   require(view->selectionModel()->selectedRows().size() == 2, "two selected");
   view->customContextMenuRequested(view->visualRect(model->index(0, 0)).center());
   auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-  require(menu && menu->actions().first()->text() == "Copy paths", "selection menu");
+  require(menu && menu->actions().first()->text() == FscText::tr("Copy paths"), "selection menu");
   menu->close();
   auto * dock = view->parentWidget()->parentWidget();
   dock->hide();
@@ -341,7 +341,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     if (!box || !box->text().startsWith("Already exists:")) return;
     ++prompts;
     if (prompts == 1) {
-      for (auto * button : box->buttons()) if (button->text() == "Skip existing") { button->click(); return; }
+      for (auto * button : box->buttons()) if (button->text() == FscText::tr("Skip existing")) { button->click(); return; }
     } else box->reject();
   });
   conflict.start(10);
@@ -359,11 +359,11 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   require(status(7).startsWith("partial") && read(base + "/other/REMOVAL.BIN") == "copy only", "partial move");
   require(status(8).startsWith("failed: original session"), "no session substitution");
   selectRows({7});
-  action("Retry", false);
+  action("retrySelected", false);
   require(QDir().mkpath(base + "/absent"), "repair destination");
   const auto failedId = model->item(6, 0)->data();
   const auto cancelledId = model->item(3, 0)->data();
-  action("Retry all failed");
+  action("retryFailed");
   wait();
   require(status(6) == "done" && model->item(6, 0)->data() != failedId &&
           status(3) == "cancelled" && model->item(3, 0)->data() == cancelledId &&
@@ -372,21 +372,21 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   left->onDropFiles(right, {"defer.bin"});
   left->onDropExternal(left, {base + "/one/same", base + "/one/conflict", base + "/one/sub"});
   selectRows({1, 2});
-  action("Cancel");
+  action("cancelSelected");
   selectRows({3});
-  action("Remove");
+  action("removeSelected");
   wait();
   require(model->rowCount() == 3 && status(1) == "cancelled" && status(2) == "cancelled" &&
           !QFileInfo::exists(base + "/other/sub") && read(base + "/one/sub/inside") == "folder",
           "cancel waiting and remove without touching files");
   selectRows({2});
-  action("Retry");
-  action("Retry", false);
+  action("retrySelected");
+  action("retrySelected", false);
   wait();
   require(model->rowCount() == 3 && status(2) == "done" && read(base + "/other/conflict") == "new",
           "retry once");
   selectRows({0, 1, 2});
-  action("Remove");
+  action("removeSelected");
   require(!model->rowCount() && read(base + "/other/conflict") == "new", "remove only records");
   left->navigate(base + "/out");
   pauseTransfers();
@@ -416,7 +416,7 @@ inline void startup(QWidget * window, QTabBar * tabs, FilePanel * left, FilePane
     auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
     require(menu, "pin menu");
     menu->close();
-    for (auto * a : menu->actions()) if (a->text() == "Pin Tab") a->trigger();
+    for (auto * a : menu->actions()) if (a->text() == FscText::tr("Pin Tab")) a->trigger();
     tabs->setTabText(0, "Startup");
     o.siteId.clear();
     require(direct(o), "unsaved");
@@ -582,7 +582,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
   beat.start(50);
   QTimer::singleShot(0, [&] {
     auto * dialog = QApplication::activeModalWidget();
-    require(dialog && dialog->windowTitle() == "Login", "login dialog");
+    require(dialog && dialog->windowTitle() == FscText::tr("Login"), "login dialog");
     auto * tree = dialog->findChild<QTreeWidget *>();
     tree->expandAll();
     if (folder) {

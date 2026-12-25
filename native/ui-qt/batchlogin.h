@@ -1,5 +1,6 @@
 #pragma once
 
+#include "translations.h"
 #include "logindialog.h"
 #include <QApplication>
 #include <QDialog>
@@ -66,7 +67,7 @@ class BatchLogin final : public QDialog
   }
 
 public:
-  explicit BatchLogin(QWidget * parent) : QDialog(parent) { setWindowTitle("Connecting"); }
+  explicit BatchLogin(QWidget * parent) : QDialog(parent) { setWindowTitle(FscText::tr("Connecting")); }
 
   template<class Opened, class Failed>
   void run(const QStringList & names, Opened opened, Failed failed)
@@ -89,7 +90,7 @@ public:
       }
       auto * label = new QLabel(name);
       label->setTextFormat(Qt::PlainText);
-      job.button = new QPushButton("Cancel");
+      job.button = new QPushButton(FscText::tr("Cancel"));
       job.button->setAutoDefault(false);
       layout->addRow(label, job.button);
       connect(job.button, &QPushButton::clicked, this, [&job] {
@@ -112,10 +113,10 @@ public:
         catch (...) { job.result.error = "Connection failed."; }
         job.button->setEnabled(false);
         if (!job.cancelled && engine::activateSession(session)) {
-          job.button->setText("Connected");
+          job.button->setText(FscText::tr("Connected"));
           opened(job.options, job.result);
         } else {
-          job.button->setText(job.cancelled ? "Cancelled" : "Failed");
+          job.button->setText(job.cancelled ? FscText::tr("Cancelled") : FscText::tr("Failed"));
           failed(job.name, job.cancelled ? QString("Cancelled") : QString::fromStdString(job.result.error));
         }
       }

@@ -102,6 +102,14 @@ jobs:
           test "$(cat /tmp/dlq/hello.txt)" = hello
           test "$(cat /tmp/dlq/testdir/nested.txt)" = n
 
+      - name: Test the embedded Qt catalog and English fallback in the AppImage
+        run: |
+          for language in test en_US zz_ZZ; do
+            xvfb-run -a env FREESCP_LANGUAGE="$language" FREESCP_KEYCHAIN=off WINSCP_UITEST=language-test \
+              ./FreeSCP-Linux-${{ matrix.arch }}.AppImage --appimage-extract-and-run 2>&1 | tee /tmp/language.log
+            grep -F 'PASS catalog' /tmp/language.log
+          done
+
       # The "newer version?" request is HTTPS through Qt Network: this proves the AppImage carries a
       # working TLS backend. The answer is a fixed test file on the project site (v0.0.1).
       - name: Update check works inside the AppImage (HTTPS)

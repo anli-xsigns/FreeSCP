@@ -1,3 +1,4 @@
+#include "translations.h"
 #include "syncpreviewmodel.h"
 #include "syncdialog.h"
 #include "syncdialogmodel.h"
@@ -23,12 +24,12 @@ bool confirmReset(QWidget * parent, const QString & key, const QString & scope)
     QString("Reset sync history for %1?\n\nFiles and settings will be kept. The next two-way sync will start without a previous baseline. Files present on only one side may be copied back.").arg(scope),
     QMessageBox::Cancel, parent);
   confirm.setTextFormat(Qt::PlainText);
-  auto * reset = confirm.addButton("Reset history", QMessageBox::DestructiveRole);
+  auto * reset = confirm.addButton(FscText::tr("Reset history"), QMessageBox::DestructiveRole);
   confirm.setDefaultButton(QMessageBox::Cancel);
   confirm.exec();
   if (confirm.clickedButton() != reset) return false;
   if (!Profile::clearHistory(key)) {
-    appMessage(parent, "Reset sync history", "Could not reset the synchronization history.");
+    appMessage(parent, FscText::tr("Reset sync history"), FscText::tr("Could not reset the synchronization history."));
     return false;
   }
   return true;
@@ -38,7 +39,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
                 bool local, const Profile & profile, const QString & label)
 {
   QDialog dlg(parent);
-  dlg.setWindowTitle("Synchronize");
+  dlg.setWindowTitle(FscText::tr("Synchronize"));
   dlg.resize(600, 420);
   const auto & key = profile.key;
   const auto pairKey = key.isEmpty() ? QString() : profile.historyKey(leftPath, rightPath);
@@ -68,24 +69,24 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     dir->setItemText(1, "Right → Left");
   }
   dir->setCurrentIndex(int(options.direction));
-  form->addRow("Direction:", dir);
+  form->addRow(FscText::tr("Direction:"), dir);
   auto * exclude = new QLineEdit(options.exclusions.join("; "));
   exclude->setClearButtonEnabled(true);
-  exclude->setPlaceholderText("No exclusions");
-  form->addRow("&Exclude:", exclude);
-  auto * hint = new QLabel("Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/");
+  exclude->setPlaceholderText(FscText::tr("No exclusions"));
+  form->addRow(FscText::tr("&Exclude:"), exclude);
+  auto * hint = new QLabel(FscText::tr("Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/"));
   hint->setWordWrap(true);
   form->addRow("", hint);
-  auto * cbDel = new QCheckBox("Delete files missing on the source");
+  auto * cbDel = new QCheckBox(FscText::tr("Delete files missing on the source"));
   form->addRow("", cbDel);
-  auto * track = new QCheckBox("Track file and folder deletions using sync history");
+  auto * track = new QCheckBox(FscText::tr("Track file and folder deletions using sync history"));
   track->setChecked(options.trackDeletes);
   track->setEnabled(model.canTrack());
   form->addRow("", track);
   auto * bothHint = new QLabel;
   bothHint->setWordWrap(true);
   form->addRow("", bothHint);
-  auto * deletionHint = new QLabel("With exclusions, remote sync keeps entire target-only folders to protect their contents.");
+  auto * deletionHint = new QLabel(FscText::tr("With exclusions, remote sync keeps entire target-only folders to protect their contents."));
   deletionHint->setWordWrap(true);
   form->addRow("", deletionHint);
   auto updateControls = [&] {
@@ -98,13 +99,13 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     if (!model.both()) return;
     switch (model.hint(store && store->contains())) {
       case DialogModel::Hint::CopyMissing:
-        bothHint->setText("One-sided files are copied to the other side, including previously deleted files.");
+        bothHint->setText(FscText::tr("One-sided files are copied to the other side, including previously deleted files."));
         break;
       case DialogModel::Hint::FirstSync:
-        bothHint->setText("First sync for this folder pair saves a baseline. No files will be deleted.");
+        bothHint->setText(FscText::tr("First sync for this folder pair saves a baseline. No files will be deleted."));
         break;
       case DialogModel::Hint::TrackChanges:
-        bothHint->setText("Deleted files and folders are removed on the other side only if unchanged. New or changed contents restore the folder. Excluded items are kept.");
+        bothHint->setText(FscText::tr("Deleted files and folders are removed on the other side only if unchanged. New or changed contents restore the folder. Excluded items are kept."));
         break;
     }
   };
@@ -118,20 +119,20 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   list->setEditTriggers(QAbstractItemView::NoEditTriggers); list->verticalHeader()->setVisible(false);
   list->horizontalHeader()->setStretchLastSection(true); list->setColumnWidth(1, 320);
   v->addWidget(list, 1);
-  auto * bb = new QDialogButtonBox; auto * bCompare = bb->addButton("Compare", QDialogButtonBox::ActionRole);
-  auto * bReset = bb->addButton("Reset sync history…", QDialogButtonBox::ResetRole);
+  auto * bb = new QDialogButtonBox; auto * bCompare = bb->addButton(FscText::tr("Compare"), QDialogButtonBox::ActionRole);
+  auto * bReset = bb->addButton(FscText::tr("Reset sync history…"), QDialogButtonBox::ResetRole);
   bReset->setEnabled(Profile::hasHistory(key));
   bReset->setAutoDefault(false);
-  auto * bApply = bb->addButton("Synchronize", QDialogButtonBox::AcceptRole); bApply->setEnabled(false);
+  auto * bApply = bb->addButton(FscText::tr("Synchronize"), QDialogButtonBox::AcceptRole); bApply->setEnabled(false);
   bb->addButton(QDialogButtonBox::Close);
   v->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   auto resetPreview = [&] {
     session.discard();
-    bApply->setText("Synchronize");
+    bApply->setText(FscText::tr("Synchronize"));
     bApply->setEnabled(false);
     previewModel->setPreview({});
-    dlg.setWindowTitle("Synchronize");
+    dlg.setWindowTitle(FscText::tr("Synchronize"));
   };
   QObject::connect(bReset, &QPushButton::clicked, &dlg, [&] {
     const auto scope = local ? QString("this local folder pair") :
@@ -166,7 +167,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   QObject::connect(bCompare, &QPushButton::clicked, &dlg, [&] {
     resetPreview();
     if (!model.valid()) {
-      appMessage(&dlg, "Synchronize", "Enter names or patterns with * and ?. Use a trailing / for folders only.");
+      appMessage(&dlg, FscText::tr("Synchronize"), FscText::tr("Enter names or patterns with * and ?. Use a trailing / for folders only."));
       return;
     }
     try {
@@ -174,12 +175,12 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       previewModel->setPreview(preview);
       saveOptions(key, options);
       const auto button = DialogModel::button(*preview);
-      if (button == DialogModel::Button::SaveHistory) bApply->setText("Save sync history");
+      if (button == DialogModel::Button::SaveHistory) bApply->setText(FscText::tr("Save sync history"));
       bApply->setEnabled(button != DialogModel::Button::Disabled);
-      dlg.setWindowTitle(QString("Synchronize \xE2\x80\x94 %1 change(s)").arg(previewModel->rowCount()));
+      dlg.setWindowTitle(FscText::tr("Synchronize \xE2\x80\x94 %1 change(s)").arg(previewModel->rowCount()));
     } catch (const std::exception & error) {
       resetPreview();
-      appMessage(&dlg, "Synchronize", QString::fromUtf8(error.what()));
+      appMessage(&dlg, FscText::tr("Synchronize"), QString::fromUtf8(error.what()));
     }
   });
   QObject::connect(bApply, &QPushButton::clicked, &dlg, [&] {
@@ -187,11 +188,11 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       const auto preview = previewModel->preview();
       if (!preview) return;
       const auto confirmation = DialogModel::confirmation(*preview);
-      if (confirmation == DialogModel::Confirmation::History && QMessageBox::question(&dlg, "Synchronize",
+      if (confirmation == DialogModel::Confirmation::History && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
           QString("Permanently delete %1 item(s) listed in the preview and apply the other changes?")
             .arg(preview->historyDeletions), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
-      if (confirmation == DialogModel::Confirmation::Mirror && QMessageBox::question(&dlg, "Synchronize",
-          "Apply the preview with deletion enabled?", QMessageBox::Yes | QMessageBox::Cancel,
+      if (confirmation == DialogModel::Confirmation::Mirror && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
+          FscText::tr("Apply the preview with deletion enabled?"), QMessageBox::Yes | QMessageBox::Cancel,
           QMessageBox::Cancel) != QMessageBox::Yes) return;
       session.apply(preview);
       dlg.accept();
@@ -201,13 +202,13 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       const auto message = historyOnly
         ? QStringLiteral("No file changes were needed. Sync history could not be saved.")
         : QStringLiteral("File synchronization finished, but sync history could not be updated.");
-      appMessage(&dlg, "Sync history", message + "\n\n" + QString::fromUtf8(error.what()));
+      appMessage(&dlg, FscText::tr("Sync history"), message + "\n\n" + QString::fromUtf8(error.what()));
       dlg.accept();
     } catch (const std::exception & error) {
       resetPreview();
       updateControls();
       bReset->setEnabled(Profile::hasHistory(key));
-      appMessage(&dlg, "Synchronize", QString::fromUtf8(error.what()));
+      appMessage(&dlg, FscText::tr("Synchronize"), QString::fromUtf8(error.what()));
     }
   });
   dlg.exec();

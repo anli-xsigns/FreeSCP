@@ -13,6 +13,7 @@
 #ifndef WINSCP_UIQT_FILEPANEL_H
 #define WINSCP_UIQT_FILEPANEL_H
 
+#include "translations.h"
 #include <QApplication>
 #include <QScrollBar>
 #include <QComboBox>
@@ -198,7 +199,7 @@ public:
     FDirCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     FDirCombo->setMinimumContentsLength(14);
     FDirCombo->setMaximumWidth(230);
-    FDirCombo->setToolTip("Current directory: its parent directories and the directories visited recently");
+    FDirCombo->setToolTip(FscText::tr("Current directory: its parent directories and the directories visited recently"));
     auto * openBtn = toolBtn("opendir", "Open directory / bookmark (Ctrl+O)");
     FFilterBtn = toolBtn("filter", "Filter: show only the files matching a mask"); FFilterBtn->setCheckable(true);
     FBackBtn = toolBtn("back", "Back (Alt+Left)");
@@ -226,9 +227,9 @@ public:
     auto * newBtn = toolBtn("newfile", "Create a file, a directory or a link", "New \xE2\x96\xBE");
     newBtn->setPopupMode(QToolButton::InstantPopup);
     auto * newMenu = new QMenu(newBtn);
-    newMenu->addAction(appIcon("newfile"), "File\xE2\x80\xA6\tShift+F4", [this] { activateSelf(); if (onCommand) onCommand("newfile"); });
-    newMenu->addAction(appIcon("newdir"), "Directory\xE2\x80\xA6\tF7", [this] { activateSelf(); if (onCommand) onCommand("newdir"); });
-    FNewLinkAct = newMenu->addAction(appIcon("link"), "Link\xE2\x80\xA6\tCtrl+Alt+F6", [this] { activateSelf(); if (onCommand) onCommand("newlink"); });
+    newMenu->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), [this] { activateSelf(); if (onCommand) onCommand("newfile"); });
+    newMenu->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), [this] { activateSelf(); if (onCommand) onCommand("newdir"); });
+    FNewLinkAct = newMenu->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), [this] { activateSelf(); if (onCommand) onCommand("newlink"); });
     newBtn->setMenu(newMenu);
     auto * selBtn = toolBtn("select", "Select files by mask (Ctrl++)");
     auto * unselBtn = toolBtn("unselect", "Unselect files by mask (Ctrl+-)");
@@ -396,16 +397,16 @@ public:
   {
     const bool changed = FRemote;
     FRemote = false; FLabel.clear();
-    FTransferBtn->setText("Upload"); FTransferBtn->setIcon(appIcon("upload"));
-    FTransferBtn->setToolTip("Upload / copy the selected files to the other panel (F5)");
+    FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
+    FTransferBtn->setToolTip(FscText::tr("Upload / copy the selected files to the other panel (F5)"));
     if (changed) { configureColumns(); loadRecent(); }
   }
   void setRemote(const QString & label)
   {
     const bool changed = !FRemote || FLabel != label;
     FRemote = true; FLabel = label;
-    FTransferBtn->setText("Download"); FTransferBtn->setIcon(appIcon("download"));
-    FTransferBtn->setToolTip("Download the selected files to the other panel (F5)");
+    FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
+    FTransferBtn->setToolTip(FscText::tr("Download the selected files to the other panel (F5)"));
     if (changed) { configureColumns(); loadRecent(); }
   }
   // "user@host - SFTP" of a remote panel, empty for a local one.

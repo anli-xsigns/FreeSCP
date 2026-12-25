@@ -5,6 +5,7 @@
 // through a mutex-protected queue that a timer drains, so a search with very many results neither
 // floods the event loop nor blocks the worker.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "finddialog.h"
 #include "uicommon.h"
 #include "enginebridge.h"
@@ -48,16 +49,16 @@ const int kMaxShown = 50000;   // rows the table will hold; the search itself co
 void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & autoMask)
 {
   QDialog d(parent);
-  d.setWindowTitle(ctx.remote ? "Find Files \xE2\x80\x94 remote" : "Find Files \xE2\x80\x94 local");
+  d.setWindowTitle(ctx.remote ? FscText::tr("Find Files \xE2\x80\x94 remote") : FscText::tr("Find Files \xE2\x80\x94 local"));
   d.resize(760, 480);
   auto * lay = new QVBoxLayout(&d);
 
   auto * form = new QFormLayout;
   auto * mask = new QLineEdit(autoMask.isEmpty() ? QStringLiteral("*") : autoMask);
-  mask->setToolTip("File mask, for example:  *.txt    *.log; *.tmp    *.jpg | thumb*    *>1M");
+  mask->setToolTip(FscText::tr("File mask, for example:  *.txt    *.log; *.tmp    *.jpg | thumb*    *>1M"));
   auto * dirEdit = new QLineEdit(ctx.startDir);
-  form->addRow("File &mask:", mask);
-  form->addRow("&Search in:", dirEdit);
+  form->addRow(FscText::tr("File &mask:"), mask);
+  form->addRow(FscText::tr("&Search in:"), dirEdit);
   lay->addLayout(form);
 
   auto * table = new QTableView;
@@ -73,16 +74,16 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
   table->setColumnWidth(0, 200); table->setColumnWidth(1, 300); table->setColumnWidth(2, 80);
   lay->addWidget(table, 1);
 
-  auto * status = new QLabel("Enter a file mask and press Start.");
+  auto * status = new QLabel(FscText::tr("Enter a file mask and press Start."));
   status->setTextFormat(Qt::PlainText);
   lay->addWidget(status);
 
   auto * buttons = new QHBoxLayout;
-  auto * startBtn = new QPushButton("&Start"); startBtn->setDefault(true);
-  auto * focusBtn = new QPushButton("&Focus"); focusBtn->setEnabled(false);
-  focusBtn->setToolTip("Show the selected file in the panel");
-  auto * copyBtn = new QPushButton("&Copy paths"); copyBtn->setEnabled(false);
-  auto * closeBtn = new QPushButton("Close");
+  auto * startBtn = new QPushButton(FscText::tr("&Start")); startBtn->setDefault(true);
+  auto * focusBtn = new QPushButton(FscText::tr("&Focus")); focusBtn->setEnabled(false);
+  focusBtn->setToolTip(FscText::tr("Show the selected file in the panel"));
+  auto * copyBtn = new QPushButton(FscText::tr("&Copy paths")); copyBtn->setEnabled(false);
+  auto * closeBtn = new QPushButton(FscText::tr("Close"));
   buttons->addWidget(startBtn); buttons->addWidget(focusBtn); buttons->addWidget(copyBtn);
   buttons->addStretch(1); buttons->addWidget(closeBtn);
   lay->addLayout(buttons);
@@ -99,7 +100,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     if (worker.joinable()) worker.join();
     if (holding) { holding = false; if (ctx.release) ctx.release(); }
     running = false;
-    startBtn->setText("&Start");
+    startBtn->setText(FscText::tr("&Start"));
     mask->setEnabled(true); dirEdit->setEnabled(true);
   };
 
@@ -126,7 +127,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     copyBtn->setEnabled(!shown.empty());
     if (!done)
     {
-      status->setText(QString("%1 found \xE2\x80\x94 searching %2").arg(total).arg(u8(cur)));
+      status->setText(FscText::tr("%1 found \xE2\x80\x94 searching %2").arg(total).arg(u8(cur)));
       return;
     }
     // finished
@@ -158,10 +159,10 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     if (running) return;
     const std::string m = s8(mask->text().trimmed().isEmpty() ? QStringLiteral("*") : mask->text().trimmed());
     std::string why;
-    if (!engine::validateFileMask(m, &why)) { status->setText("The file mask is not valid: " + u8(why).section('\n', 0, 0)); if (!autoMask.isEmpty()) { fprintf(stdout, "[find] invalid mask\n"); fflush(stdout); QTimer::singleShot(0, &d, &QDialog::reject); } return; }
+    if (!engine::validateFileMask(m, &why)) { status->setText(FscText::tr("The file mask is not valid: ") + u8(why).section('\n', 0, 0)); if (!autoMask.isEmpty()) { fprintf(stdout, "[find] invalid mask\n"); fflush(stdout); QTimer::singleShot(0, &d, &QDialog::reject); } return; }
     if (ctx.remote)
     {
-      if (ctx.acquire && !ctx.acquire()) { status->setText("The session is busy with a transfer \xE2\x80\x94 try again when it has finished."); return; }
+      if (ctx.acquire && !ctx.acquire()) { status->setText(FscText::tr("The session is busy with a transfer \xE2\x80\x94 try again when it has finished.")); return; }
       holding = true;
     }
     model->removeRows(0, model->rowCount());
@@ -169,9 +170,9 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     focusBtn->setEnabled(false); copyBtn->setEnabled(false);
     state = std::make_shared<SearchState>();
     running = true;
-    startBtn->setText("&Stop");
+    startBtn->setText(FscText::tr("&Stop"));
     mask->setEnabled(false); dirEdit->setEnabled(false);
-    status->setText("Searching\xE2\x80\xA6");
+    status->setText(FscText::tr("Searching\xE2\x80\xA6"));
     const std::string dir = s8(dirEdit->text().trimmed());
     const bool remote = ctx.remote;
     std::shared_ptr<SearchState> st = state;
@@ -190,7 +191,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     });
     poll.start();
   };
-  auto stop = [&] { if (state) state->cancel.store(true); status->setText("Stopping\xE2\x80\xA6"); };
+  auto stop = [&] { if (state) state->cancel.store(true); status->setText(FscText::tr("Stopping\xE2\x80\xA6")); };
 
   QObject::connect(startBtn, &QPushButton::clicked, &d, [&] { if (running) stop(); else start(); });
   QObject::connect(mask, &QLineEdit::returnPressed, &d, [&] { if (!running) start(); });
@@ -212,7 +213,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     if (rows.size() > 1) for (const QModelIndex & ix : rows) paths << u8(shown[(size_t)ix.row()].path);
     else for (const engine::FoundFile & f : shown) paths << u8(f.path);
     QApplication::clipboard()->setText(paths.join("\n"));
-    status->setText(QString("Copied %1 path(s) to the clipboard").arg(paths.size()));
+    status->setText(FscText::tr("Copied %1 path(s) to the clipboard").arg(paths.size()));
   });
   QObject::connect(closeBtn, &QPushButton::clicked, &d, &QDialog::reject);
 

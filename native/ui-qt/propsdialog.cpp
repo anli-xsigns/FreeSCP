@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 // propsdialog.cpp — see propsdialog.h.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "propsdialog.h"
 
 #include <QCompleter>
@@ -65,11 +66,11 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   PropsResult res;
   QDialog d(parent);
   const bool single = rq.names.size() == 1;
-  d.setWindowTitle(single ? rq.names.first() + " Properties" : QString("%1 files Properties").arg(rq.names.size()));
+  d.setWindowTitle(single ? rq.names.first() + " Properties" : FscText::tr("%1 files Properties").arg(rq.names.size()));
 
   auto * outer = new QVBoxLayout(&d);
   auto * tabs = new QTabWidget; outer->addWidget(tabs);
-  auto * page = new QWidget; tabs->addTab(page, "Common");
+  auto * page = new QWidget; tabs->addTab(page, FscText::tr("Common"));
   auto * lay = new QVBoxLayout(page);
 
   // --- what it is ---
@@ -85,10 +86,10 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   auto * info = new QFormLayout;
   info->setLabelAlignment(Qt::AlignLeft);
   auto oneLine = [](const QString & t) { QLabel * l = valueLabel(t); l->setWordWrap(false); return l; };
-  info->addRow("Location:", valueLabel(rq.location));
-  if (!rq.sizeText.isEmpty()) info->addRow("Size:", oneLine(rq.sizeText));
-  if (!rq.linkTarget.isEmpty()) info->addRow("Link to:", valueLabel(rq.linkTarget));
-  if (!rq.modified.isEmpty()) info->addRow("Changed:", oneLine(rq.modified));
+  info->addRow(FscText::tr("Location:"), valueLabel(rq.location));
+  if (!rq.sizeText.isEmpty()) info->addRow(FscText::tr("Size:"), oneLine(rq.sizeText));
+  if (!rq.linkTarget.isEmpty()) info->addRow(FscText::tr("Link to:"), valueLabel(rq.linkTarget));
+  if (!rq.modified.isEmpty()) info->addRow(FscText::tr("Changed:"), oneLine(rq.modified));
   d.setMinimumWidth(400);
   lay->addLayout(info);
   lay->addWidget(hline());
@@ -123,7 +124,7 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   if (og->rowCount() > 0) lay->addLayout(og); else delete og;
 
   // --- permissions grid (Owner/Group/Others x R/W/X) + octal, kept in sync ---
-  auto * grp = new QGroupBox("Permissions");
+  auto * grp = new QGroupBox(FscText::tr("Permissions"));
   auto * g = new QGridLayout(grp);
   const char * rowNames[3] = { "Owner", "Group", "Others" };
   const char * colNames[3] = { "&R", "&W", "&X" };
@@ -141,12 +142,12 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   QCheckBox * special[3];
   for (int i = 0; i < 3; ++i) { special[i] = new QCheckBox(specialNames[i]); g->addWidget(special[i], i, 4); }
   g->setColumnMinimumWidth(4, 90);
-  g->addWidget(new QLabel("O&ctal:"), 3, 0);
+  g->addWidget(new QLabel(FscText::tr("O&ctal:")), 3, 0);
   auto * octEdit = new QLineEdit; octEdit->setObjectName("octal"); octEdit->setMaxLength(4); octEdit->setMaximumWidth(70);
   if (auto * buddy = qobject_cast<QLabel *>(g->itemAtPosition(3, 0)->widget())) buddy->setBuddy(octEdit);
   g->addWidget(octEdit, 3, 1, 1, 2);
-  auto * cbAddX = new QCheckBox("Add &X to directories"); cbAddX->setObjectName("addx");
-  cbAddX->setToolTip("Directories also get the X permission wherever R is set");
+  auto * cbAddX = new QCheckBox(FscText::tr("Add &X to directories")); cbAddX->setObjectName("addx");
+  cbAddX->setToolTip(FscText::tr("Directories also get the X permission wherever R is set"));
   g->addWidget(cbAddX, 4, 0, 1, 5);
   grp->setEnabled(rq.canChangeRights);
   lay->addWidget(grp);
@@ -181,7 +182,7 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   syncOctalFromBoxes();
   const QString initialOctal = octEdit->text();
 
-  auto * cbRec = new QCheckBox("Set owner, group and permissions &recursively"); cbRec->setObjectName("recursive");
+  auto * cbRec = new QCheckBox(FscText::tr("Set owner, group and permissions &recursively")); cbRec->setObjectName("recursive");
   cbRec->setVisible(rq.anyDirectory && rq.remote);
   cbAddX->setVisible(rq.anyDirectory && rq.remote);
   lay->addWidget(cbRec);
@@ -191,7 +192,7 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
     if (!panellogic::validOctal(s8(octEdit->text())))
-    { appMessage(&d, "Properties", "The permissions must be three or four octal digits, for example 644 or 0755."); octEdit->setFocus(); return; }
+    { appMessage(&d, FscText::tr("Properties"), FscText::tr("The permissions must be three or four octal digits, for example 644 or 0755.")); octEdit->setFocus(); return; }
     d.accept();
   });
 
@@ -220,15 +221,15 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 //===========================================================================
 bool showLinkDialog(QWidget * parent, QString & name, QString & target, bool & symbolic, bool canSymbolic, bool canHard)
 {
-  QDialog d(parent); d.setWindowTitle("Add Link");
+  QDialog d(parent); d.setWindowTitle(FscText::tr("Add Link"));
   auto * lay = new QVBoxLayout(&d);
   auto * form = new QFormLayout;
   auto * nameEdit = new QLineEdit(name); nameEdit->setObjectName("name"); nameEdit->setMinimumWidth(340);
   auto * targetEdit = new QLineEdit(target); targetEdit->setObjectName("target");
-  form->addRow("&Link file:", nameEdit);
-  form->addRow("&Point link to:", targetEdit);
+  form->addRow(FscText::tr("&Link file:"), nameEdit);
+  form->addRow(FscText::tr("&Point link to:"), targetEdit);
   lay->addLayout(form);
-  auto * cbHard = new QCheckBox("&Hard link"); cbHard->setObjectName("hard");
+  auto * cbHard = new QCheckBox(FscText::tr("&Hard link")); cbHard->setObjectName("hard");
   cbHard->setChecked(!symbolic || !canSymbolic);
   cbHard->setEnabled(canSymbolic && canHard);
   lay->addWidget(cbHard);
@@ -236,8 +237,8 @@ bool showLinkDialog(QWidget * parent, QString & name, QString & target, bool & s
   lay->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
     if (nameEdit->text().trimmed().isEmpty() || targetEdit->text().trimmed().isEmpty())
-    { appMessage(&d, "Add Link", "Enter the name of the link and what it points to."); return; }
-    if (nameEdit->text().contains('/')) { appMessage(&d, "Add Link", "The link name cannot contain \"/\": it is created in the current directory."); return; }
+    { appMessage(&d, FscText::tr("Add Link"), FscText::tr("Enter the name of the link and what it points to.")); return; }
+    if (nameEdit->text().contains('/')) { appMessage(&d, FscText::tr("Add Link"), FscText::tr("The link name cannot contain \"/\": it is created in the current directory.")); return; }
     d.accept();
   });
   nameEdit->setFocus();
@@ -251,14 +252,14 @@ bool showLinkDialog(QWidget * parent, QString & name, QString & target, bool & s
 //===========================================================================
 bool showRemoteCopyDialog(QWidget * parent, bool move, const QStringList & names, QString & targetDir, QString & newName)
 {
-  QDialog d(parent); d.setWindowTitle(move ? "Move" : "Duplicate");
+  QDialog d(parent); d.setWindowTitle(move ? FscText::tr("Move") : FscText::tr("Duplicate"));
   auto * lay = new QVBoxLayout(&d);
   const QString what = names.size() == 1 ? QString("file \"%1\"").arg(names.first()) : QString("%1 files").arg(names.size());
-  lay->addWidget(new QLabel(QString("%1 %2 to remote directory:").arg(move ? "Move" : "Duplicate", what)));
+  lay->addWidget(new QLabel(FscText::tr("%1 %2 to remote directory:").arg(move ? "Move" : "Duplicate", what)));
   auto * dirEdit = new QLineEdit(targetDir); dirEdit->setObjectName("target"); dirEdit->setMinimumWidth(400);
   lay->addWidget(dirEdit);
   auto * nameEdit = new QLineEdit(newName); nameEdit->setObjectName("name");
-  auto * nameLabel = new QLabel("&New name:"); nameLabel->setBuddy(nameEdit);
+  auto * nameLabel = new QLabel(FscText::tr("&New name:")); nameLabel->setBuddy(nameEdit);
   lay->addWidget(nameLabel); lay->addWidget(nameEdit);
   nameLabel->setVisible(names.size() == 1); nameEdit->setVisible(names.size() == 1);
   auto * hint = new QLabel(move ? "The files are moved on the server."
@@ -301,7 +302,7 @@ bool maskDialog(QWidget * parent, const QString & title, const QString & prompt,
   QCheckBox * cbDirs = nullptr;
   if (applyToDirs != nullptr)
   {
-    cbDirs = new QCheckBox("Apply to &directories"); cbDirs->setObjectName("dirs"); cbDirs->setChecked(*applyToDirs);
+    cbDirs = new QCheckBox(FscText::tr("Apply to &directories")); cbDirs->setObjectName("dirs"); cbDirs->setChecked(*applyToDirs);
     lay->addWidget(cbDirs);
   }
   auto * bb = okCancel(d);
@@ -340,9 +341,9 @@ void setBookmarkList(const QStringList & list) { QSettings s; s.setValue("bookma
 
 bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen)
 {
-  QDialog d(parent); d.setWindowTitle("Open directory"); d.resize(480, 380);
+  QDialog d(parent); d.setWindowTitle(FscText::tr("Open directory")); d.resize(480, 380);
   auto * lay = new QVBoxLayout(&d);
-  auto * label = new QLabel("&Open directory:");
+  auto * label = new QLabel(FscText::tr("&Open directory:"));
   auto * edit = new QLineEdit(current); edit->setObjectName("path"); label->setBuddy(edit);
   lay->addWidget(label); lay->addWidget(edit);
   auto * tabs = new QTabWidget; lay->addWidget(tabs, 1);
@@ -352,15 +353,15 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
   list->addItems(bookmarkList());
   bmLay->addWidget(list, 1);
   auto * btns = new QVBoxLayout;
-  auto * bAdd = new QPushButton("&Add"); bAdd->setToolTip("Bookmark the path typed above");
-  auto * bRemove = new QPushButton("&Remove");
-  auto * bUp = new QPushButton("&Up"); auto * bDown = new QPushButton("&Down");
+  auto * bAdd = new QPushButton(FscText::tr("&Add")); bAdd->setToolTip(FscText::tr("Bookmark the path typed above"));
+  auto * bRemove = new QPushButton(FscText::tr("&Remove"));
+  auto * bUp = new QPushButton(FscText::tr("&Up")); auto * bDown = new QPushButton(FscText::tr("&Down"));
   btns->addWidget(bAdd); btns->addWidget(bRemove); btns->addWidget(bUp); btns->addWidget(bDown); btns->addStretch(1);
   bmLay->addLayout(btns);
-  tabs->addTab(bmPage, "Bookmarks");
+  tabs->addTab(bmPage, FscText::tr("Bookmarks"));
 
   auto * recentList = new QListWidget; recentList->addItems(recent);
-  tabs->addTab(recentList, "Recent directories");
+  tabs->addTab(recentList, FscText::tr("Recent directories"));
 
   auto save = [&] { QStringList b; for (int i = 0; i < list->count(); ++i) b << list->item(i)->text(); setBookmarkList(b); };
   QObject::connect(bAdd, &QPushButton::clicked, &d, [&] {
@@ -408,7 +409,7 @@ QString sessionInfoText(const engine::SessionInformation & info)
 void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & info, const QString & path,
                            const std::function<bool(const QString &, engine::SpaceInfo &, QString *)> & space)
 {
-  QDialog d(parent); d.setWindowTitle("Server and Protocol Information"); d.resize(560, 460);
+  QDialog d(parent); d.setWindowTitle(FscText::tr("Server and Protocol Information")); d.resize(560, 460);
   auto * lay = new QVBoxLayout(&d);
   auto * tabs = new QTabWidget; lay->addWidget(tabs, 1);
 
@@ -424,18 +425,18 @@ void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & 
   protoLay->addWidget(makeTable(info.session), 1);
   if (!info.additional.empty())
   {
-    protoLay->addWidget(new QLabel("Additional information:"));
+    protoLay->addWidget(new QLabel(FscText::tr("Additional information:")));
     auto * extra = new QPlainTextEdit(u8(info.additional)); extra->setReadOnly(true); extra->setFixedHeight(120);
     protoLay->addWidget(extra);
   }
-  tabs->addTab(protoPage, "Protocol");
+  tabs->addTab(protoPage, FscText::tr("Protocol"));
   tabs->addTab(makeTable(info.capabilities), "Capabilities");
 
   auto * spacePage = new QWidget; auto * spLay = new QVBoxLayout(spacePage);
   auto * pathRow = new QHBoxLayout;
   auto * pathEdit = new QLineEdit(path); pathEdit->setObjectName("spacepath");
-  auto * check = new QPushButton("&Check space");
-  auto * pathLabel = new QLabel("&Path:"); pathLabel->setBuddy(pathEdit);
+  auto * check = new QPushButton(FscText::tr("&Check space"));
+  auto * pathLabel = new QLabel(FscText::tr("&Path:")); pathLabel->setBuddy(pathEdit);
   pathRow->addWidget(pathLabel); pathRow->addWidget(pathEdit, 1); pathRow->addWidget(check);
   spLay->addLayout(pathRow);
   auto * spaceTable = new QTreeWidget; spaceTable->setRootIsDecorated(false); spaceTable->setHeaderLabels({ "Item", "Value" });
@@ -454,11 +455,11 @@ void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & 
   };
   QObject::connect(check, &QPushButton::clicked, &d, fill);
   QObject::connect(pathEdit, &QLineEdit::returnPressed, &d, fill);
-  int spaceTab = tabs->addTab(spacePage, "Space available");
+  int spaceTab = tabs->addTab(spacePage, FscText::tr("Space available"));
   QObject::connect(tabs, &QTabWidget::currentChanged, &d, [&, spaceTab](int i) { if (i == spaceTab && spaceTable->topLevelItemCount() == 0) fill(); });
 
   auto * bb = new QDialogButtonBox(QDialogButtonBox::Close);
-  auto * copy = bb->addButton("Copy to Clip&board", QDialogButtonBox::ActionRole);
+  auto * copy = bb->addButton(FscText::tr("Copy to Clip&board"), QDialogButtonBox::ActionRole);
   lay->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   QObject::connect(copy, &QPushButton::clicked, &d, [&] { QApplication::clipboard()->setText(sessionInfoText(info)); });

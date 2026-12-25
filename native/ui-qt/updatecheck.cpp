@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 // updatecheck.cpp — see updatecheck.h.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "updatecheck.h"
 #include "versioncmp.h"
 #include "uicommon.h"
@@ -54,7 +55,7 @@ QWidget * dialogParent(QWidget * fallback)
 
 void showAvailable(QWidget * parent, const QString & latest)
 {
-  QDialog d(dialogParent(parent)); d.setWindowTitle("Update available");
+  QDialog d(dialogParent(parent)); d.setWindowTitle(FscText::tr("Update available"));
   auto * lay = new QVBoxLayout(&d); lay->setContentsMargins(24, 20, 24, 16); lay->setSpacing(14);
   auto * row = new QHBoxLayout; row->setSpacing(18);
   auto * icon = new QLabel;
@@ -72,8 +73,8 @@ void showAvailable(QWidget * parent, const QString & latest)
   row->addWidget(body, 1);
   lay->addLayout(row);
   auto * bb = new QDialogButtonBox;
-  auto * closeBtn = bb->addButton("Close", QDialogButtonBox::RejectRole);
-  auto * update = bb->addButton("Update\xE2\x80\xA6", QDialogButtonBox::AcceptRole);
+  auto * closeBtn = bb->addButton(FscText::tr("Close"), QDialogButtonBox::RejectRole);
+  auto * update = bb->addButton(FscText::tr("Update\xE2\x80\xA6"), QDialogButtonBox::AcceptRole);
   update->setDefault(true); (void)closeBtn;
   lay->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
@@ -157,7 +158,7 @@ void check(QWidget * parent, bool manual)
     if (!guard) return;
     if (newer) showAvailable(guard, latest);
     else if (manual)
-      appMessage(dialogParent(guard), "Check for Updates",
+      appMessage(dialogParent(guard), FscText::tr("Check for Updates"),
                  known ? QString("You have the latest version of FreeSCP (%1).").arg(QStringLiteral(FREESCP_VERSION))
                        : QString("Could not check for a new version right now.\n\nYou can see every release at freescp.com/releases.html."));
   });

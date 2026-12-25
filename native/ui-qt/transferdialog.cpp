@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 // transferdialog.cpp — see transferdialog.h.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "transferdialog.h"
 #include "uicommon.h"
 
@@ -101,25 +102,25 @@ bool validateTransferSettings(const engine::TransferSettings & x, QString * erro
 bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & settings)
 {
   QDialog d(parent);
-  d.setWindowTitle("Transfer Settings");
+  d.setWindowTitle(FscText::tr("Transfer Settings"));
   auto * outer = new QVBoxLayout(&d);
 
   //--- transfer mode ---
-  auto * modeBox = new QGroupBox("Transfer mode");
+  auto * modeBox = new QGroupBox(FscText::tr("Transfer mode"));
   auto * modeLay = new QGridLayout(modeBox);
-  auto * rbBinary = new QRadioButton("&Binary");
-  auto * rbText = new QRadioButton("&Text (plain text, html, scripts, ...)");
-  auto * rbAuto = new QRadioButton("&Automatic");
+  auto * rbBinary = new QRadioButton(FscText::tr("&Binary"));
+  auto * rbText = new QRadioButton(FscText::tr("&Text (plain text, html, scripts, ...)"));
+  auto * rbAuto = new QRadioButton(FscText::tr("&Automatic"));
   auto * textMask = new QLineEdit;
   textMask->setPlaceholderText(u8(engine::defaultTextMask()));
   textMask->setText(u8(settings.textMask));
   textMask->setMinimumWidth(360);
-  auto * maskLabel = new QLabel("Transfer following files in text mode:");
+  auto * maskLabel = new QLabel(FscText::tr("Transfer following files in text mode:"));
   modeLay->addWidget(rbBinary, 0, 0, 1, 2);
   modeLay->addWidget(rbText, 1, 0, 1, 2);
   modeLay->addWidget(rbAuto, 2, 0, 1, 2);
   modeLay->addWidget(maskLabel, 3, 0); modeLay->addWidget(textMask, 3, 1);
-  auto * modeHint = new QLabel("Text mode converts line endings between this computer (LF) and the server.");
+  auto * modeHint = new QLabel(FscText::tr("Text mode converts line endings between this computer (LF) and the server."));
   modeHint->setStyleSheet("color: gray;"); modeHint->setWordWrap(true);
   modeLay->addWidget(modeHint, 4, 0, 1, 2);
   (settings.mode == 1 ? rbText : settings.mode == 2 ? rbAuto : rbBinary)->setChecked(true);
@@ -127,35 +128,35 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
 
   auto * row = new QHBoxLayout;
   //--- common options ---
-  auto * commonBox = new QGroupBox("Common options");
+  auto * commonBox = new QGroupBox(FscText::tr("Common options"));
   auto * commonLay = new QFormLayout(commonBox);
-  auto * cbTime = new QCheckBox("&Preserve timestamp"); cbTime->setChecked(settings.preserveTime);
+  auto * cbTime = new QCheckBox(FscText::tr("&Preserve timestamp")); cbTime->setChecked(settings.preserveTime);
   auto * nameCase = new QComboBox; nameCase->addItems({ "No change", "Upper case", "Lower case" });
   nameCase->setCurrentIndex(qBound(0, settings.fileNameCase, 2));
   commonLay->addRow(cbTime);
-  commonLay->addRow("File &name modification:", nameCase);
+  commonLay->addRow(FscText::tr("File &name modification:"), nameCase);
   row->addWidget(commonBox, 1);
 
   //--- upload options ---
-  auto * upBox = new QGroupBox("Upload options");
+  auto * upBox = new QGroupBox(FscText::tr("Upload options"));
   auto * upLay = new QFormLayout(upBox);
-  auto * cbRights = new QCheckBox("Set pe&rmissions:"); cbRights->setChecked(settings.setRights);
+  auto * cbRights = new QCheckBox(FscText::tr("Set pe&rmissions:")); cbRights->setChecked(settings.setRights);
   auto * rights = new QLineEdit(u8(settings.rightsOctal)); rights->setMaximumWidth(70); rights->setMaxLength(4);
   upLay->addRow(cbRights, rights);
-  auto * upHint = new QLabel("Octal, e.g. 644. Directories also get x.");
+  auto * upHint = new QLabel(FscText::tr("Octal, e.g. 644. Directories also get x."));
   upHint->setStyleSheet("color: gray;");
   upLay->addRow(upHint);
   row->addWidget(upBox, 1);
   outer->addLayout(row);
 
   //--- other ---
-  auto * otherBox = new QGroupBox("Other");
+  auto * otherBox = new QGroupBox(FscText::tr("Other"));
   auto * otherLay = new QFormLayout(otherBox);
   auto * fileMask = new QLineEdit(u8(settings.fileMask));
-  fileMask->setPlaceholderText("all files   (example:  *.html; *.css | *.bak; temp/ )");
-  auto * cbHidden = new QCheckBox("E&xclude hidden files"); cbHidden->setChecked(settings.excludeHidden);
-  auto * cbNewer = new QCheckBox("Ne&w and updated files only"); cbNewer->setChecked(settings.newerOnly);
-  otherLay->addRow("File &mask:", fileMask);
+  fileMask->setPlaceholderText(FscText::tr("all files   (example:  *.html; *.css | *.bak; temp/ )"));
+  auto * cbHidden = new QCheckBox(FscText::tr("E&xclude hidden files")); cbHidden->setChecked(settings.excludeHidden);
+  auto * cbNewer = new QCheckBox(FscText::tr("Ne&w and updated files only")); cbNewer->setChecked(settings.newerOnly);
+  otherLay->addRow(FscText::tr("File &mask:"), fileMask);
   otherLay->addRow(cbHidden);
   otherLay->addRow(cbNewer);
   auto * resume = new QComboBox;
@@ -165,10 +166,10 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   threshold->setValue((int)std::min<std::int64_t>(std::max<std::int64_t>(settings.resumeThresholdKB, 0), 100000000));
   auto * resumeRow = new QWidget; auto * resumeLay = new QHBoxLayout(resumeRow); resumeLay->setContentsMargins(0, 0, 0, 0);
   resumeLay->addWidget(resume, 1); resumeLay->addWidget(threshold);
-  otherLay->addRow("Transfer resume / to temporary file name for:", resumeRow);
+  otherLay->addRow(FscText::tr("Transfer resume / to temporary file name for:"), resumeRow);
   auto * speed = new QSpinBox; speed->setRange(0, 10000000); speed->setSuffix(" KB/s"); speed->setSpecialValueText("Unlimited");
   speed->setSingleStep(128); speed->setValue(qMax(0, settings.speedLimitKB));
-  otherLay->addRow("&Speed limit:", speed);
+  otherLay->addRow(FscText::tr("&Speed limit:"), speed);
   outer->addWidget(otherBox);
 
   auto sync = [=] {
@@ -213,7 +214,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
     engine::TransferSettings x = collect();
     QString err;
-    if (!validateTransferSettings(x, &err)) { appMessage(&d, "Transfer Settings", err); return; }
+    if (!validateTransferSettings(x, &err)) { appMessage(&d, FscText::tr("Transfer Settings"), err); return; }
     result = x;
     d.accept();
   });
