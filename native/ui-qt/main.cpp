@@ -28,6 +28,7 @@
 #include <QAction>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
 #include <QDragEnterEvent>
@@ -362,7 +363,20 @@ int main(int argc, char ** argv)
   centralLay->setContentsMargins(0, 0, 0, 0);
   centralLay->setSpacing(0);
   // Session tab bar (one tab per open connection); hidden until the first connect.
-  auto * tabBar = new QTabBar;
+  class SessionTabs final : public QTabBar {
+    void mousePressEvent(QMouseEvent * event) override {
+      if (event->button() == Qt::LeftButton && gTransferRunning.load()) { event->accept(); return; }
+      QTabBar::mousePressEvent(event);
+    }
+    void mouseMoveEvent(QMouseEvent * event) override {
+      if (gTransferRunning.load()) return;
+      QTabBar::mouseMoveEvent(event);
+    }
+  };
+  auto * tabBar = new SessionTabs;
+  tabBar->setMovable(true);
+  // Only the presentation order changes. A local tab has no engine session.
+  std::vector<int> tabSessions;
   tabBar->setTabsClosable(true);
   tabBar->setExpanding(false);
   tabBar->setDrawBase(false);
@@ -620,12 +634,15 @@ int main(int argc, char ** argv)
     if (engine::insideEngine() || gTransferRunning.load() || reconnecting || QApplication::activeModalWidget() != nullptr) return;
     for (const engine::LostSession & l : engine::idle())
     {
-      if (l.active) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
-      if (l.index >= 0 && l.index < tabBar->count())
+      const auto found = std::find(tabSessions.begin(), tabSessions.end(), l.index);
+      if (found == tabSessions.end()) continue;
+      const int index = int(found - tabSessions.begin());
+      if (l.active && tabBar->currentIndex() == index) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
+      if (index >= 0 && index < tabBar->count())
       {
-        tabBar->setTabIcon(l.index, window.style()->standardIcon(QStyle::SP_MessageBoxWarning));
-        tabBar->setTabToolTip(l.index, "The connection to the server was lost." + (l.reason.empty() ? QString() : "\n" + u8(l.reason)));
-        log(QString("Session %1: the connection to the server was lost.").arg(tabBar->tabText(l.index)));
+        tabBar->setTabIcon(index, window.style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        tabBar->setTabToolTip(index, "The connection to the server was lost." + (l.reason.empty() ? QString() : "\n" + u8(l.reason)));
+        log(QString("Session %1: the connection to the server was lost.").arg(tabBar->tabText(index)));
       }
     }
   });
@@ -889,8 +906,15 @@ int main(int argc, char ** argv)
   //--- session tabs -------------------------------------------------------
   static int curTab = -1;        // previously-active tab (for save-on-switch)
   static bool tabSwitching = false;
-  // Tab index -> engine session index; -1 denotes a local/local tab.
-  std::vector<int> tabSessions;
+  QObject::connect(tabBar, &QTabBar::tabMoved, [&](int from, int to) {
+    const int session = tabSessions.at(from);
+    tabSessions.erase(tabSessions.begin() + from);
+    tabSessions.insert(tabSessions.begin() + to, session);
+    // Qt moves the tab data itself before emitting currentChanged.
+    if (curTab == from) curTab = to;
+    else if (from < curTab && curTab <= to) --curTab;
+    else if (to <= curTab && curTab < from) ++curTab;
+  });
   auto saveRemotePaths = [&] {
     const auto data = tabBar->tabData(curTab).toStringList();
     tabBar->setTabData(curTab, QStringList{ right->path(), left->path(), data.value(2), data.value(3) });
@@ -946,7 +970,7 @@ int main(int argc, char ** argv)
     readSessionStatus(); refreshPanelRoles();
   };
   QObject::connect(tabBar, &QTabBar::currentChanged, [&](int i) {
-    if (tabSwitching || i < 0) return;
+    if (tabSwitching || i < 0 || i == curTab) return;
     // not while a batch runs: its remaining files (and a move's deletes) would go to the other server
     if (gTransferRunning.load() && curTab >= 0 && curTab < tabBar->count() && i != curTab)
     {
@@ -2922,7 +2946,7 @@ int main(int argc, char ** argv)
     engine::ConnectOptions o; if (loadSite(a.value(0), o)) connectWith(o);
   };
 #ifdef FREESCP_SYNC_TEST
-  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith,
+  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith, idleTimer,
       [&] { startTransfer(right, left, {"probe.bin"}, false, {}); }); };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);
