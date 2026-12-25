@@ -59,6 +59,7 @@
 #include <vector>
 
 #include "enginebridge.h"
+#include "storageanalysis.h"
 #include "uicommon.h"
 #include "icons.h"
 #include "panellogic.h"
@@ -130,7 +131,7 @@ public:
 class FilePanel : public QWidget
 {
 public:
-  enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup };
+  enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup, ColUsage };
 
   std::function<void(bool)> onClipboardCopy;
   std::function<void()> onClipboardPaste;
@@ -563,6 +564,7 @@ public:
   void editPath() { FCaption->startEdit(); }
 
   struct Navigation {
+    storage::Scan analysis;
     QStringList paths;
     int index = -1;
     quint64 revision = 0;
@@ -616,6 +618,8 @@ public:
     if (FPath != FListedPath || FListedSession != spaceOwner) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
     FListedSession = spaceOwner;
     FListedPath = FPath;
+    if (listError.empty()) history->analysis.verify(path,entries);
+    else history->analysis.invalidate(path);
     FAll = entries;
     applyFilters();
     if (listError.empty()) addRecent(FPath);
@@ -652,7 +656,16 @@ public:
     const Column key = (FSortCol >= 0 && FSortCol < (int)FColumns.size()) ? FColumns[FSortCol] : ColName;
     std::stable_sort(FEntries.begin(), FEntries.end(), [this, key](const engine::DirEntry & a, const engine::DirEntry & b) {
       if (a.isParent != b.isParent) return a.isParent > b.isParent;     // ".." first
-      if (a.isDir != b.isDir) return a.isDir > b.isDir;                 // dirs before files
+      if (key==ColUsage) {
+        auto score = [&](const auto & e) -> qint64 {
+          const auto & nodes=history->analysis.entries;
+          auto it=nodes.constFind(storage::child(FPath,u8(e.name)));
+          return it==nodes.cend() || it->stale || !it->complete ? -1 : it->total;
+        };
+        auto x=score(a),y=score(b);
+        if ((x<0)!=(y<0)) return x>=0;
+        if (x!=y) return FSortAsc ? x<y : x>y;
+      } else if (a.isDir != b.isDir) return a.isDir > b.isDir;                 // dirs before files
       int c = 0;
       switch (key)
       {
@@ -679,6 +692,10 @@ public:
     if (FModel->rowCount() > 0) FModel->removeRows(0, FModel->rowCount());
     for (int i = 0; i < (int)FColumns.size(); ++i) {
       QString h = columnTitle(FColumns[i]); if (i == FSortCol) h += FSortAsc ? "  \xE2\x96\xB4" : "  \xE2\x96\xBE";
+      if (FColumns[i]==ColUsage && storage::under(history->analysis.root,FPath)) {
+        h += history->analysis.blocks ? FscText::tr(" · Disk usage") : FscText::tr(" · File size");
+        FModel->setHeaderData(i,Qt::Horizontal,history->analysis.measured.toString(Qt::ISODate),Qt::ToolTipRole);
+      }
       FModel->setHeaderData(i, Qt::Horizontal, h);
       FModel->setHeaderData(i, Qt::Horizontal, QVariant(int((FColumns[i] == ColSize ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter)), Qt::TextAlignmentRole);
     }
@@ -705,6 +722,28 @@ public:
           case ColRights: it = new QStandardItem(u8(e.rights)); break;
           case ColOwner: it = new QStandardItem(ownerOf(e)); break;
           case ColGroup: it = new QStandardItem(u8(e.groupName)); break;
+          case ColUsage: {
+            it = new QStandardItem;
+            const auto & scan=history->analysis;
+            if (e.isParent || !storage::under(scan.root,FPath)) break;
+            const auto node=scan.entries.constFind(storage::child(FPath,u8(e.name)));
+            const auto base=scan.entries.constFind(FPath);
+            const auto unit=scan.blocks ? FscText::tr("Disk usage") : FscText::tr("File size");
+            it->setToolTip(unit+" · "+(node==scan.entries.cend()?scan.measured:node->measured).toString(Qt::ISODate));
+            if (node==scan.entries.cend() || !node->complete || node->stale) {
+              it->setText(node!=scan.entries.cend() && node->stale ? FscText::tr("Stale") : FscText::tr("Incomplete"));
+              break;
+            }
+            const auto amount=u8(engine::formatSize(node->total));
+            if (base==scan.entries.cend() || base->stale || !base->complete) {
+              it->setText(amount+" · "+FscText::tr("Incomplete"));
+              break;
+            }
+            const double ratio=base->total ? double(node->total)/base->total : 0;
+            it->setData(ratio,storage::Bar::Ratio);
+            it->setText(amount+" · "+QString::number(100*ratio,'f',1)+" %");
+            break;
+          }
         }
         row << it;
       }
@@ -712,6 +751,15 @@ public:
     }
     if (cutItem) markCutItems();
     if (FModel->rowCount() > 0) FView->selectRow(0);
+  }
+
+  void displayUsage(bool show) {
+    const auto selected=selectedItems();
+    QSettings().setValue(columnKey(ColUsage),show);
+    applyVisibility();
+    if (show) changeSort(int(FColumns.size())-1,false);
+    else { sortEntries(); renderEntries(); }
+    if (!selected.isEmpty()) selectNames(selected);
   }
 
   void sortByColumn(int col)
@@ -1063,13 +1111,13 @@ private:
   static QString columnTitle(Column c)
   {
     switch (c) { case ColName: return "Name"; case ColSize: return "Size"; case ColType: return "Type";
-                 case ColChanged: return "Changed"; case ColRights: return "Rights"; case ColOwner: return "Owner"; case ColGroup: return "Group"; }
+                 case ColChanged: return "Changed"; case ColRights: return "Rights"; case ColOwner: return "Owner"; case ColGroup: return "Group"; case ColUsage: return FscText::tr("Storage share"); }
     return QString();
   }
   static int defaultWidth(Column c)
   {
     switch (c) { case ColName: return 180; case ColSize: return 72; case ColType: return 118;
-                 case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; }
+                 case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; case ColUsage: return 178; }
     return 80;
   }
   // WinSCP's default columns: local = Name, Size, Type, Changed; remote = Name, Size, Changed, Rights, Owner, Group.
@@ -1079,6 +1127,11 @@ private:
     FColumns = FRemote ? std::vector<Column>{ ColName, ColSize, ColChanged, ColRights, ColOwner, ColGroup }
                        : std::vector<Column>{ ColName, ColSize, ColType, ColChanged };
     FModel->removeRows(0, FModel->rowCount());
+    if (!usageBar) usageBar=new storage::Bar(FView);
+    if (usageColumn>=0) FView->setItemDelegateForColumn(usageColumn,nullptr);
+    usageColumn=int(FColumns.size());
+    FColumns.push_back(ColUsage);
+    FView->setItemDelegateForColumn(usageColumn,usageBar);
     FModel->setColumnCount((int)FColumns.size());
     QSettings settings;
     const auto column = settings.value(layoutPrefix()+"sortColumn",int(ColName)).toInt();
@@ -1122,7 +1175,7 @@ private:
     FConfiguring = true;
     QSettings settings;
     for (int i=0; i<int(FColumns.size()); ++i)
-      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),true).toBool());
+      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),FColumns[i]!=ColUsage).toBool());
     FConfiguring = false;
     if (FView->isColumnHidden(FSortCol)) changeSort(0,true);
   }
@@ -1250,6 +1303,8 @@ private:
   QPoint FDragStart;
   QStringList FDragItems;
   QStringList FRecent;
+  storage::Bar * usageBar=nullptr;
+  int usageColumn=-1;
   std::vector<Column> FColumns;
   std::vector<engine::DirEntry> FAll;       // the directory as listed
   std::vector<engine::DirEntry> FEntries;   // what the panel shows (after hidden files + filter), sorted

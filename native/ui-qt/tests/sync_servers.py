@@ -113,6 +113,17 @@ async def sftp_server(root):
     server.first_offsets = []
 
     class Audit(asyncssh.SFTPServer):
+        async def scandir(self, path):
+            if getattr(server,"storage_fixture",False):
+                server.operations.append(("list",path))
+                if path.endswith(b"/denied"):
+                    raise asyncssh.SFTPPermissionDenied("test")
+                if path.endswith(b"/slow"):
+                    import asyncio
+                    await asyncio.sleep(0.4)
+            async for entry in super().scandir(path):
+                yield entry
+
         async def statvfs(self, path):
             if hasattr(server, "space"):
                 return await server.space(path)

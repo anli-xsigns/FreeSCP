@@ -1,0 +1,197 @@
+#pragma once
+#include "enginebridge.h"
+#include "translations.h"
+#include <QDateTime>
+#include <QDir>
+#include <QMap>
+#include <QSet>
+#include <QStyledItemDelegate>
+#include <QPainter>
+#include <atomic>
+#include <sys/stat.h>
+
+namespace storage {
+struct Node {
+  qint64 size=0, own=0, total=0;
+  bool folder=false, complete=true, stale=false, changed=false;
+  QString inode;
+  QDateTime measured;
+};
+inline QString child(const QString & root, const QString & name) { return QDir(root).filePath(name); }
+inline QString parent(const QString & path) { return QFileInfo(path).path(); }
+inline bool under(const QString & root,const QString & path) {
+  return !root.isEmpty() && (path==root || path.startsWith(root=="/" ? "/" : root+"/"));
+}
+struct Scan {
+  QString root;
+  bool blocks=false, cancelled=false;
+  QDateTime measured;
+  QMap<QString,Node> entries;
+  int listings=0;
+  void invalidate(QString path) {
+    if (entries.contains(path)) entries[path].changed=true;
+    else if (entries.contains(parent(path))) entries[parent(path)].changed=true;
+    while (under(root,path)) {
+      if (entries.contains(path)) entries[path].stale=true;
+      if (path==root) break;
+      path=parent(path);
+    }
+  }
+  void erase(const QString & path) {
+    if (path==root) { entries.clear(); root.clear(); return; }
+    entries.remove(path);
+    auto it=entries.lowerBound(path+"/");
+    while (it!=entries.end() && it.key().startsWith(path+"/")) it=entries.erase(it);
+  }
+  void aggregate() {
+    QSet<QString> counted;
+    for (auto it=entries.begin();it!=entries.end();++it) {
+      it->stale=it->changed;
+      it->total=it->own;
+      if (!it->inode.isEmpty()) {
+        if (counted.contains(it->inode)) it->total=0;
+        counted.insert(it->inode);
+      }
+    }
+    for (auto it=entries.end();it!=entries.begin();) {
+      --it;
+      if (it.key()==root) continue;
+      auto up=entries.find(parent(it.key()));
+      if (up==entries.end()) { entries[root].complete=false; break; }
+      if (it->total>std::numeric_limits<qint64>::max()-up->total) up->complete=false;
+      else up->total+=it->total;
+      if (!it->complete || it->stale) up->stale=true;
+    }
+  }
+  void merge(const Scan & part) {
+    if (!under(root,part.root) || part.root==root || part.blocks!=blocks) { *this=part; return; }
+    erase(part.root);
+    entries.insert(part.entries);
+    listings+=part.listings;
+    cancelled=part.cancelled;
+    aggregate();
+  }
+  void verify(const QString & path,const std::vector<engine::DirEntry> & listing) {
+    if (!entries.contains(path)) return;
+    QSet<QString> seen;
+    for (const auto & e : listing) {
+      if (e.isParent) continue;
+      const auto key=child(path,QString::fromStdString(e.name));
+      seen.insert(key);
+      const auto it=entries.constFind(key);
+      if (it==entries.cend() || (!e.isLink && (it->folder!=e.isDir || (!e.isDir && it->size!=e.size)))) invalidate(key);
+    }
+    for (auto it=entries.cbegin();it!=entries.cend();++it)
+      if (it.key()!=root && parent(it.key())==path && !seen.contains(it.key())) invalidate(it.key());
+  }
+};
+
+struct Progress { std::atomic<bool> stop{false}; std::atomic<int> count{0}; };
+inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
+  Scan scan;
+  scan.root=root;
+  scan.blocks=blocks;
+  scan.measured=QDateTime::currentDateTime();
+  auto & nodes=scan.entries;
+  if (blocks) {
+    QByteArray buffer;
+    bool done=false,invalid=false;
+    ++scan.listings;
+    const bool ok=engine::storageBlocks(root.toStdString(),[&](const std::string & line) {
+      if (progress.stop || invalid) return;
+      QByteArray raw=QByteArray::fromStdString(line).simplified().replace(" ","");
+      if (raw.isEmpty()) return;
+      if (QByteArray::fromHex(raw).toHex()!=raw) { invalid=true; return; }
+      buffer+=QByteArray::fromHex(raw);
+      if (buffer.size()>1024*1024) { invalid=true; return; }
+      while (buffer.contains('\0')) {
+        int end=buffer.indexOf('\0');
+        auto record=buffer.left(end);
+        buffer.remove(0,end+1);
+        if (record=="DONE") { done=true; continue; }
+        auto fields=record.split(' ');
+        if (fields.size()<6) { invalid=true; return; }
+        bool a,b,c,d;
+        const auto used=fields[0].toLongLong(&a), bytes=fields[1].toLongLong(&b);
+        const auto links=fields[2].toLongLong(&c);
+        const auto mode=fields[3].toUInt(&d,16);
+        const auto name=fields.mid(5).join(' ');
+        const auto path=QString::fromUtf8(name);
+        if (!a || !b || !c || !d || used<0 || used>std::numeric_limits<qint64>::max()/512 ||
+            name!=path.toUtf8() || !under(root,path) || QDir::cleanPath(path)!=path || nodes.contains(path)) {
+          invalid=true;
+          return;
+        }
+        Node n;
+        n.folder=S_ISDIR(mode);
+        n.own=used*512;
+        n.size=bytes;
+        if (!n.folder && links>1) n.inode=QString::fromLatin1(fields[4]);
+        nodes.insert(path,n);
+        ++progress.count;
+      }
+    });
+    if (!ok || invalid || !done || !buffer.isEmpty() || !nodes.contains(root)) {
+      for (auto & item : nodes) if (item.folder) item.complete=false;
+      nodes[root].complete=false;
+    }
+  } else {
+    QStringList todo{root};
+    nodes[root].folder=true;
+    while (!todo.isEmpty() && !progress.stop) {
+      const auto path=todo.takeLast();
+      if (path.count('/')-root.count('/')>256) { nodes[path].complete=false; continue; }
+      ++scan.listings;
+      std::string error;
+      if (!remote) {
+        QFileInfo directory(path);
+        if (directory.isSymLink() || !directory.isDir() || !directory.isReadable() || !directory.isExecutable()) {
+          nodes[path].complete=false;
+          continue;
+        }
+      }
+      const auto list=remote ? engine::listRemoteDir(path.toStdString(),&error,true) : engine::listLocalDir(path.toStdString());
+      if (!error.empty()) { nodes[path].complete=false; continue; }
+      for (const auto & e : list) {
+        if (e.isParent || progress.stop) continue;
+        auto name=QString::fromStdString(e.name);
+        if (name.contains(QChar::Null) || name.contains('\r') || name.contains('\n') || name.isEmpty() || name=="." || name==".." || name.contains('/') || name.toStdString()!=e.name) {
+          nodes[path].complete=false;
+          continue;
+        }
+        const auto key=child(path,name);
+        auto & n=nodes[key];
+        n.folder=e.isDir && !e.isLink;
+        if (n.folder) todo << key;
+        else {
+          n.own=n.size=e.size;
+          if (!remote && e.isLink) {
+            struct stat st;
+            if (::lstat(QFile::encodeName(key).constData(),&st)==0) n.own=n.size=st.st_size;
+            else n.complete=false;
+          }
+          if (n.own<0) { n.own=0; n.complete=false; }
+        }
+        ++progress.count;
+      }
+    }
+  }
+  scan.cancelled=progress.stop;
+  if (scan.cancelled) for (auto & n : nodes) if (n.folder) n.complete=false;
+  for (auto & node : nodes) node.measured=scan.measured;
+  scan.aggregate();
+  return scan;
+}
+
+class Bar final : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  static constexpr int Ratio=Qt::UserRole+82;
+  void paint(QPainter * painter,const QStyleOptionViewItem & opt,const QModelIndex & index) const override {
+    QStyledItemDelegate::paint(painter,opt,index);
+    if (!index.data(Ratio).isValid()) return;
+    const auto rect=opt.rect.adjusted(3,0,-3,-1);
+    painter->fillRect(rect.left(),rect.bottom()-2,qRound(rect.width()*index.data(Ratio).toDouble()),3,QColor("#32ad65"));
+  }
+};
+}
