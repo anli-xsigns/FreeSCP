@@ -43,7 +43,10 @@ The fork supports local-to-local synchronization (see `native/ui-qt/tests/sync_e
 site folders, profile colors, icons and notes, breadcrumbs, multi-selection, tab management,
 workspaces, session restore and favorites (FSC-003–FSC-026). FSC-027 separates transfer
 jobs from panels and table rows. FSC-028 adds queue details and overall progress.
-FSC-029 adds cancellation, removal and retry for selected transfers. FSC-034 covers
+FSC-029 adds cancellation, removal and retry for selected transfers. FSC-030–FSC-033 add
+pause, priority, bounded retries and manual recovery after restart. FSC-035 and FSC-036
+enable navigation during isolated transfers and parallel jobs across servers.
+FSC-095 provides Qt catalog checks, packaging and English fallback. FSC-034 covers
 verified VM package reuse for local signing. FSC-137 keeps the signed app in place
 after verified documentation-only merges.
 
@@ -54,13 +57,11 @@ transfer reconnects and host-key pinning. The work below extends these features.
 ## Approved implementation order
 
 Continue the active task first. Within each row follow the planning list and check integration
-prerequisites. Phase numbers identify feature groups. Two foundations move earlier in the queue.
+prerequisites. Phase numbers identify feature groups. Clock offsets precede conflict comparisons.
 
 | Phase | Tasks in priority order | Deliverables |
 |---|---|---|
-| 1 | FSC-030–FSC-033 | Pause, ordering, automatic retries and recovery after restart |
-| 8 (early) | FSC-095 | Translation catalogs, checks and packaging before new background transfer UI |
-| 2 | FSC-035–FSC-041 | Responsive panels, parallel sessions, concurrency and speed limits, detached jobs, notifications and safe quit |
+| 2 | FSC-037–FSC-041 | Concurrency and speed limits, detached jobs, notifications and safe quit |
 | 9 (early) | FSC-098 | Per-site clock offsets and DST handling before conflict comparisons, especially SCP and FTP without MLSD |
 | 3 | FSC-042–FSC-048 | Compare conflicts, overwrite, skip, rename or resume, presets, per-site settings, Finder folder drag-out, clipboard and history |
 | 4 | FSC-049–FSC-053 | Site-to-site copy, tab drops, dual remote panels, verified moves and synchronization |
@@ -104,9 +105,45 @@ prerequisites. Phase numbers identify feature groups. Two foundations move earli
 | FSC-135 | Optional background operation after the last window closes, preserving explicit quit safeguards |
 | FSC-136 | Optional launch at login with visible system approval state |
 
-## Ideas beyond the approved phases
+## Phase 13 — Extended site management (approved)
 
-Further connection management, disk usage analysis, server administration, automation,
+| ID | Scope |
+|---|---|
+| FSC-139 | Site tags and bulk assignment |
+| FSC-140 | Smart folders by tag, protocol and host |
+| FSC-141 | Recently used sites and clearable history |
+| FSC-142 | Connection and authentication test without opening a tab |
+| FSC-143 | Bulk editing with a per-site preview |
+| FSC-144 | Reusable templates for new sites |
+| FSC-145 | Folder defaults for new sites |
+| FSC-146 | Extended search across site metadata |
+| FSC-147 | Import from FileZilla, WinSCP and Cyberduck |
+| FSC-148 | Selective site and folder export without credentials |
+| FSC-149 | Duplicate detection and reviewed site merges |
+| FSC-150 | Encrypted site backup and restore |
+
+## Phase 14 — Extended disk usage analysis (drafts awaiting approval)
+
+Build on the on-demand analysis in FSC-065. Reuse measurements across views.
+History is opt-in. Thresholds evaluate fresh measurements without starting background scans.
+
+| ID | Scope |
+|---|---|
+| FSC-151 | Largest files across the analyzed tree |
+| FSC-152 | Largest subdirectories by recursive size |
+| FSC-153 | Interactive disk usage treemap |
+| FSC-154 | Disk usage by file type |
+| FSC-155 | File age filters and space totals |
+| FSC-156 | On-demand duplicate file detection |
+| FSC-157 | Opt-in disk usage history |
+| FSC-158 | Growth and shrinkage between snapshots |
+| FSC-159 | Per-site thresholds evaluated on fresh measurements |
+| FSC-160 | CSV and offline HTML reports |
+| FSC-161 | Incremental refresh after transfers and detected external changes |
+
+## Ideas beyond phase 14
+
+Server administration, automation,
 Linux desktop integration and release readiness remain proposals. A scripting CLI, .NET assembly,
 Nautilus extension and portable INI mode have no approved implementation scope.
 Finder actions and URL handling are approved in phase 12.
