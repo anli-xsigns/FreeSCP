@@ -308,7 +308,10 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
+bool serverSha256Supported();
+std::string serverSha256(const std::string &path);
 bool exclusiveRenameSupported();
+bool moveWithoutReplacement(const std::string & from, const std::string & to, std::string & error);
 bool exclusiveRename(const std::string & from, const std::string & to, std::string & error);
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8,
                   std::string * error = nullptr);
@@ -392,6 +395,8 @@ struct FoundFile
   std::string name;
   std::int64_t size = 0;
   bool isDir = false;
+  bool link = false;
+  std::int64_t modifiedSecs = 0;
   std::string modified;    // formatted timestamp
 };
 // Recursive search below `dir` for entries matching `mask` (WinSCP file mask: "*.txt", "*.log; *.tmp",

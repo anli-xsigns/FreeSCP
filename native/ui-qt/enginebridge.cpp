@@ -1719,10 +1719,51 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
+bool serverSha256Supported() {
+  ENGINE_LOCK;
+  try {
+    if (!remoteConnected() || !g_terminal->IsCapable[fcCalculatingChecksum]) return false;
+    TStringList algorithms;
+    g_terminal->GetSupportedChecksumAlgs(&algorithms);
+    return algorithms.IndexOf(Sha256ChecksumAlg)>=0;
+  } catch (...) { return false; }
+}
+
+std::string serverSha256(const std::string &path) {
+  ENGINE_LOCK;
+  if (!serverSha256Supported()) return {};
+  try {
+    std::unique_ptr<TRemoteFileList> owner;
+    auto *file = queuedFile(path,owner);
+    if (!file || file->IsDirectory || file->IsSymLink) return {};
+    TStringList files;
+    files.AddObject(FromU8(path),file);
+    std::string result;
+    g_lastTransferError.clear();
+    g_terminal->CalculateFilesChecksum(Sha256ChecksumAlg,&files,
+      [&](const UnicodeString &,const UnicodeString &,const UnicodeString &hash) { result=ToU8(hash); });
+    return g_lastTransferError.empty() ? result : std::string();
+  } catch (...) { return {}; }
+}
+
 bool exclusiveRenameSupported() {
   ENGINE_LOCK;
   return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && !g_terminal->SessionData->UsePosixRename;
 }
+bool moveWithoutReplacement(const std::string & from, const std::string & to, std::string & error) {
+  ENGINE_LOCK;
+  if (!exclusiveRenameSupported() || from.empty() || to.empty() || from.front() != '/' || to.front() != '/')
+    return false;
+  try {
+    auto * fs = g_terminal->GetFileSystemForCapability(fcRename);
+    if (!fs) return false;
+    fs->RenameFile(FromU8(from), nullptr, FromU8(to), false);
+    return true;
+  } catch (Exception & e) { error = ExceptionToU8(e); }
+  catch (...) { error = "SFTP rename failed"; }
+  return false;
+}
+
 bool exclusiveRename(const std::string & from, const std::string & to, std::string & error) {
   ENGINE_LOCK;
   if (!exclusiveRenameSupported()) return false;
@@ -2515,6 +2556,8 @@ bool remoteFind(const std::string & dir, const std::string & mask,
         {
           f.isDir = File->IsDirectory;
           f.size = File->IsDirectory ? 0 : File->Size;
+          f.link = File->IsSymLink;
+          f.modifiedSecs = SecondsOf(File->Modification);
           f.modified = ToU8(File->ModificationStr);
         }
         if (onFound && onFound(f)) Cancel = true;
@@ -2565,6 +2608,7 @@ bool localFind(const std::string & dir, const std::string & mask,
         f.dir = cur;
         f.name = e.path().filename().string();
         f.isDir = isDir;
+        f.link = isLink;
         f.size = (!isDir && e.is_regular_file(e2)) ? static_cast<std::int64_t>(e.file_size(e2)) : 0;
         TFileMasks::TParams params;
         params.Size = f.size;
@@ -2574,6 +2618,7 @@ bool localFind(const std::string & dir, const std::string & mask,
           struct tm lt; time_t t = st.st_mtime; localtime_r(&t, &lt);
           TDateTime when = EncodeDate(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday) + EncodeTime(lt.tm_hour, lt.tm_min, lt.tm_sec, 0);
           params.Modification = when;
+          f.modifiedSecs = SecondsOf(when);
           f.modified = ToU8(when.DateTimeString());
         }
         // Same rule as the engine's remote search (TTerminal::FileFind): a directory that is only

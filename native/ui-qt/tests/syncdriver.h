@@ -28,7 +28,8 @@ inline void isolateSettings()
   const auto root = qEnvironmentVariable("SYNC_ROOT");
   require(QFileInfo(root + "/.sync-test").isFile() && QDir(root).isAbsolute() &&
           (QApplication::platformName() == "offscreen" ||
-           (QApplication::platformName() == "cocoa" && qgetenv("WINSCP_UITEST") == "finder-test" &&
+           (QApplication::platformName() == "cocoa" && (qgetenv("WINSCP_UITEST") == "finder-test" ||
+            qgetenv("WINSCP_UITEST") == "quicklook-test") &&
             qEnvironmentVariable("HOME") == root && qEnvironmentVariable("CFFIXED_USER_HOME") == root)) &&
           qgetenv("FREESCP_KEYCHAIN") == "off",
           "run via sync_e2e.py");

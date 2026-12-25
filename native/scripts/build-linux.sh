@@ -3,7 +3,7 @@
 #
 # Requires clang (the engine needs -fshort-wchar / -fms-extensions / __declspec(property);
 # gcc cannot build it) plus cmake, ninja, Qt6, OpenSSL. On Debian/Ubuntu:
-#   sudo apt-get install -y clang lld cmake ninja-build qt6-base-dev libssl-dev \
+#   sudo apt-get install -y clang lld cmake ninja-build qt6-base-dev libpoppler-cpp-dev libssl-dev \
 #       nasm autoconf automake libtool pkg-config zlib1g-dev libgl1-mesa-dev
 #
 # Usage: native/scripts/build-linux.sh [Release|Debug|RelWithDebInfo]   (default Release)
