@@ -7,6 +7,21 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   using syncTest::require;
   const auto root = qEnvironmentVariable("SYNC_ROOT");
   const auto base = root + "/jobs";
+  transfer::Totals totals;
+  totals.add(1, 100);
+  totals.add(2, 200);
+  totals.update(1, 40, 10);
+  totals.update(1, 40, 10);
+  totals.update(2, 60, 20);
+  require(totals.remaining == 200 && totals.rate == 30 && totals.secondsLeft() == 7, "absolute parallel totals");
+  totals.add(3, -1);
+  require(totals.secondsLeft() < 0 && totals.unknown == 1, "unknown folder size");
+  totals.remove(3);
+  totals.remove(2);
+  totals.update(2, 90, 40);
+  require(totals.remaining == 60 && totals.rate == 10 && totals.secondsLeft() == 6, "ignore late updates");
+  auto * view = left->window()->findChild<QTableView *>("transferQueue");
+  require(view && view->model() == model && model->columnCount() == 10, "queue columns");
   auto write = [](QString path, QByteArray value) {
     QFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(value) == value.size(), "write fixture");
@@ -71,6 +86,21 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   submit({"/Slow/removal.bin"}, left->path(), true, false, true);
   submit({base + "/one/keep"}, "/Slow", false, true, false, true, -1);
   engine::setTransferSettings(original);
+  require(model->item(0, 7)->text() == "Remote: /Slow/defer.bin" &&
+          model->item(0, 8)->toolTip().contains("DEFER.BIN") &&
+          model->item(0, 9)->text().startsWith("Slow") && !model->item(0, 9)->icon().isNull(),
+          "remote job display");
+  require(model->item(1, 7)->text() != model->item(3, 7)->text() &&
+          model->item(1, 9)->text() == "Local", "different local sources");
+  view->selectRow(0);
+  view->selectionModel()->select(model->index(1, 0), QItemSelectionModel::Rows | QItemSelectionModel::Select);
+  require(view->selectionModel()->selectedRows().size() == 2, "two selected");
+  view->customContextMenuRequested(view->visualRect(model->index(0, 0)).center());
+  auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+  require(menu && menu->actions().first()->text() == "Copy paths", "selection menu");
+  menu->close();
+  auto * dock = view->parentWidget()->parentWidget();
+  dock->hide();
   int prompts = 0;
   QTimer conflict;
   QObject::connect(&conflict, &QTimer::timeout, [&] {
@@ -84,6 +114,9 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   conflict.start(10);
   wait();
   conflict.stop();
+  require(view->selectionModel()->selectedRows().size() == 2 && !dock->isVisible(), "selection retained when hidden");
+  require(model->item(2, 3)->text() != "100%" && model->item(6, 3)->text() != "100%", "no false success");
+  qInfo("PASS queue columns, aggregate speed and ETA, selection, hidden updates and failure display");
   require(prompts == 2 && status(2) == "skipped" && status(3) == "cancelled", "late conflicts");
   require(status(0) == "done" && read(base + "/out/DEFER.BIN") == "delayed", "captured transfer settings");
   require(read(base + "/out/same") == "one" && read(base + "/other/same") == "two" &&
