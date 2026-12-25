@@ -7,6 +7,7 @@
 // Directory / F8 Delete / ...). Both panels talk to the ported engine through enginebridge.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include "hostkeys.h"
 #include <QScopeGuard>
 #include <cstdlib>
 #include <cstdio>
@@ -5154,6 +5155,7 @@ int main(int argc, char ** argv)
     mOptions->addAction(otherSide);
     mOptions->addAction(actTree);
     mOptions->addSeparator();
+    mOptions->addAction(FscText::tr("SSH host keys"),[&]{ hostkeys::show(&window); });
     mOptions->addAction(FscText::tr("Transfer history…"), [&]{ history.show(&window); });
     auto * queueAction = mOptions->addAction(appIcon("queue"), FscText::tr("Transfer &Queue"), [&]{ queueDock->setVisible(!queueDock->isVisible()); });
 #ifdef Q_OS_MACOS
@@ -5897,6 +5899,7 @@ int main(int argc, char ** argv)
 #include "tests/finderdriver.h"
 #endif
 #include "tests/agentdriver.h"
+#include "tests/hostdriver.h"
 #include "tests/proxydriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"

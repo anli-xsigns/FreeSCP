@@ -9,6 +9,8 @@
 #include "CoreMain.h"         // engine globals (Configuration, ApplicationLog, ...)
 #include "PuttyTools.h"       // KeyType/LoadKey/SaveKey (OpenSSH -> .ppk conversion)
 #include "Configuration.h"
+#include "HierarchicalStorage.h"
+extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include "SessionData.h"
 #include "Terminal.h"
 #include <winscp/SyncRetry.h>
@@ -740,6 +742,60 @@ std::string homeDir()
 {
   UnicodeString h = GetEnvironmentVariable(UnicodeString(L"HOME"));
   return ToU8(h.IsEmpty() ? UnicodeString(L"/") : h);
+}
+
+// Use the same storage and lock as TSecureShell. Never write a UI snapshot
+// back over keys which a connection has changed while the dialog was open.
+bool hostEntries(std::vector<HostEntry> &entries)
+{
+  ENGINE_LOCK;
+  entries.clear();
+  try {
+    EnsureEngineInited();
+    TGuard guard(PuttyStorageSection.get());
+    std::unique_ptr<THierarchicalStorage> storage(Configuration->CreateConfigStorage());
+    storage->AccessMode=smRead;
+    if (!storage->OpenSubKey(Configuration->SshHostKeysSubKey,false)) return true;
+    TStringList names;
+    storage->GetValueNames(&names);
+    for (int i=0;i<names.Count;++i) {
+      UnicodeString name=names.Strings[i];
+      entries.push_back({ToU8(name),ToU8(storage->ReadStringRaw(name,UnicodeString()))});
+    }
+    storage->CloseSubKey();
+    return true;
+  } catch (...) { entries.clear(); return false; }
+}
+
+bool updateHostEntry(const HostEntry &expected,const std::string &newValue)
+{
+  ENGINE_LOCK;
+  try {
+    EnsureEngineInited();
+    TGuard guard(PuttyStorageSection.get());
+    std::unique_ptr<THierarchicalStorage> storage(Configuration->CreateConfigStorage());
+    storage->AccessMode=smReadWrite;
+    if (!storage->OpenSubKey(Configuration->SshHostKeysSubKey,false)) return false;
+    const auto name=FromU8(expected.name);
+    if (expected.value.empty() || ToU8(storage->ReadStringRaw(name,UnicodeString()))!=expected.value)
+      return false;
+    if (newValue.empty()) {
+      if (!storage->DeleteValue(name)) return false;
+    } else storage->WriteStringRaw(name,FromU8(newValue));
+    storage->CloseSubKey();
+    storage->Flush();
+    return true;
+  } catch (...) { return false; }
+}
+
+std::string hostKeyFromOpenSSH(const std::string &line)
+{
+  ENGINE_LOCK;
+  try {
+    EnsureEngineInited();
+    const ssh_keyalg *alg=nullptr;
+    return ToU8(ParseOpenSshPubLine(FromU8(line),alg));
+  } catch (...) { return {}; }
 }
 
 //--- SSH agent (native/putty/src/uxagent.c) ---
