@@ -7,7 +7,11 @@
 // (A signed release keeps that identity across updates; a binary that is rebuilt and not signed
 // with the same identity is asked once per item - "Always Allow".)
 //---------------------------------------------------------------------------
+#ifdef __linux__
+#include <libsecret/secret.h>
+#endif
 #include "keychain.h"
+#include "translations.h"
 
 #include <QtGlobal>
 #include <QSettings>
@@ -20,7 +24,20 @@
 
 namespace {
 
-enum class Backend { None, Default, File };
+enum class Backend { None, Default, File, SecretService };
+#ifdef Q_OS_LINUX
+const SecretSchema schema={"org.freescp.Password",SECRET_SCHEMA_NONE,{
+  {"service",SECRET_SCHEMA_ATTRIBUTE_STRING},
+  {"account",SECRET_SCHEMA_ATTRIBUTE_STRING},
+  {nullptr,SECRET_SCHEMA_ATTRIBUTE_STRING}
+}};
+
+void serviceFailure(GError *problem,QString *error)
+{
+  if (error) *error=FscText::tr("The Secret Service is unavailable or locked. Unlock it and retry.");
+  g_clear_error(&problem); // never include backend-provided text in logs
+}
+#endif
 Backend backend(QString * file)
 {
 #ifdef Q_OS_MACOS
@@ -29,6 +46,13 @@ Backend backend(QString * file)
   if (env == "default") return Backend::Default;     // the login keychain also in a scripted run (manual checks)
   if (!env.isEmpty()) { if (file) *file = env; return Backend::File; }
   return uiScripted() ? Backend::None : Backend::Default;
+#elif defined(Q_OS_LINUX)
+  Q_UNUSED(file);
+  const QString env=qEnvironmentVariable("FREESCP_KEYCHAIN");
+  if (env=="off" || (env!="default" && uiScripted())) return Backend::None;
+  // Policy remains active when the bus is down. A failed write must not
+  // redirect credentials to the profile.
+  return Backend::SecretService;
 #else
   Q_UNUSED(file);
   return Backend::None;
@@ -165,6 +189,7 @@ QString describe()
   QString file;
   switch (backend(&file))
   {
+    case Backend::SecretService: return FscText::tr("the Linux Secret Service");
     case Backend::Default: return "the macOS Keychain";
     case Backend::File: return "the keychain " + file;
     default: return QString();
@@ -201,6 +226,19 @@ Result read(const Item & item, QByteArray & secret, QString * error)
     return Result::Found;
   };
   return readFrom();
+#elif defined(Q_OS_LINUX)
+  if (!available()) return Result::Failed;
+  GError *problem=nullptr;
+  gchar *value=secret_password_lookup_sync(&schema,nullptr,&problem,
+    "service",qUtf8Printable(item.service),"account",qUtf8Printable(item.account),nullptr);
+  if (!value) {
+    const auto result=problem ? Result::Failed : Result::NotFound;
+    serviceFailure(problem,error);
+    return result;
+  }
+  secret=QByteArray(value);
+  secret_password_free(value);
+  return Result::Found;
 #else
   Q_UNUSED(item);
   if (error) *error = "No keychain is in use.";
@@ -258,6 +296,20 @@ bool write(const Item & item, const QByteArray & secret, QString * error)
   CFRelease(data);
   if (st != errSecSuccess) { if (error) *error = statusText(st); return false; }
   return true;
+#elif defined(Q_OS_LINUX)
+  if (!available() || secret.contains(char(0))) return false;
+  GError *problem=nullptr;
+  if (!secret_password_store_sync(&schema,SECRET_COLLECTION_DEFAULT,qUtf8Printable(item.label),
+        secret.constData(),nullptr,&problem,"service",qUtf8Printable(item.service),
+        "account",qUtf8Printable(item.account),nullptr)) {
+    serviceFailure(problem,error);
+    return false;
+  }
+  QByteArray check;
+  const bool verified=read(item,check,error)==Result::Found && check==secret;
+  check.fill(0);
+  if (!verified) serviceFailure(nullptr,error);
+  return verified;
 #else
   Q_UNUSED(item); Q_UNUSED(secret);
   if (error) *error = "No keychain is in use.";
@@ -277,6 +329,13 @@ bool remove(const Item & item, QString * error)
   if (st == errSecSuccess || st == errSecItemNotFound) return true;
   if (error) *error = statusText(st);
   return false;
+#elif defined(Q_OS_LINUX)
+  if (!available()) return false;
+  GError *problem=nullptr;
+  secret_password_clear_sync(&schema,nullptr,&problem,"service",qUtf8Printable(item.service),
+                              "account",qUtf8Printable(item.account),nullptr);
+  if (problem) { serviceFailure(problem,error); return false; }
+  return true;
 #else
   Q_UNUSED(item); Q_UNUSED(error);
   return true;

@@ -3,7 +3,7 @@
 FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      clang lld cmake ninja-build python3 python3-venv python3-pip qt6-base-dev libpoppler-cpp-dev libqt6svg6-dev qt6-qpa-plugins libssl-dev \
+      clang lld cmake ninja-build python3 python3-venv python3-pip qt6-base-dev libpoppler-cpp-dev libsecret-1-dev libqt6svg6-dev qt6-qpa-plugins libssl-dev \
       nasm autoconf automake libtool pkg-config zlib1g-dev libgl1-mesa-dev \
       openssh-server openssh-client xvfb file libxkbcommon-x11-0 libxcb-cursor0 \
       libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \

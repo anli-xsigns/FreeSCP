@@ -4768,27 +4768,55 @@ int main(int argc, char ** argv)
                                   "passwords in FreeSCP for this app session. Keychain permissions still apply.");
     secHint->setWordWrap(true); secHint->setStyleSheet("color: gray;");
     auto * secKeychain = new QCheckBox(FscText::tr("Keep saved passwords in the macOS &Keychain")); secKeychain->setObjectName("useKeychain");
+#ifdef Q_OS_LINUX
+    secKeychain->setText(FscText::tr("Save new passwords with the Linux Secret Service"));
+    secHint->setText(FscText::tr("The master password takes precedence. You can move existing unprotected site, proxy and tunnel passwords separately."));
+    auto *migrate=new QPushButton(FscText::tr("Move unprotected passwords…"));
+    auto confirmMigration=[&d] {
+      const int count=secrets::plainPasswordCount();
+      return !count || QMessageBox::question(&d,FscText::tr("Saved passwords"),
+        FscText::tr("Move %1 unprotected site, proxy and tunnel passwords to the Secret Service?").arg(count),
+        QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)==QMessageBox::Yes;
+    };
+#endif
     secKeychain->setVisible(secrets::keychainAvailable());
     auto * secTouchId = new QCheckBox(FscText::tr("Unlock saved passwords with Touch ID at startup")); secTouchId->setObjectName("touchId");
     secTouchId->setVisible(secrets::touchIdAvailable());
-    auto refreshSec = [secState, secBtn, secKeychain, secTouchId] {
+    auto refreshSec = [=] {
       const bool on = secrets::masterEnabled();
       secState->setText(secrets::stateText());
       secBtn->setText(on ? FscText::tr("Change or remove the &master password\xE2\x80\xA6") : FscText::tr("Set a &master password\xE2\x80\xA6"));
       const QSignalBlocker block(secKeychain);
       secKeychain->setChecked(secrets::keychainWanted());
       secKeychain->setEnabled(!on && !secrets::touchIdWanted());
+#ifdef Q_OS_LINUX
+      migrate->setVisible(secrets::keychainEnabled() && secrets::plainPasswordCount()>0);
+#endif
       const QSignalBlocker blockTouch(secTouchId);
       secTouchId->setChecked(secrets::touchIdWanted());
       secTouchId->setEnabled(!on && secrets::keychainWanted());
     };
     refreshSec();
     QObject::connect(secBtn, &QPushButton::clicked, &d, [&d, refreshSec] { secrets::showMasterPasswordDialog(&d); refreshSec(); });
-    QObject::connect(secKeychain, &QCheckBox::toggled, &d, [&d, refreshSec](bool on) {
+    auto changeStore=[&](bool on) {
+#ifdef Q_OS_LINUX
+      if (on ? !confirmMigration() :
+          QMessageBox::warning(&d,FscText::tr("Saved passwords"),
+            FscText::tr("Disable the Secret Service and store passwords unprotected in profiles?"),
+            QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) {
+        refreshSec();
+        return;
+      }
+#endif
       QString error;
       if (!secrets::setUseKeychain(on, &error)) appMessage(&d, FscText::tr("Preferences"), error);
       refreshSec();
-    });
+    };
+    QObject::connect(secKeychain,&QCheckBox::toggled,&d,changeStore);
+#ifdef Q_OS_LINUX
+    QObject::connect(migrate,&QPushButton::clicked,&d,[&]{ changeStore(true); });
+    secLay->addWidget(migrate);
+#endif
     QObject::connect(secTouchId, &QCheckBox::toggled, &d, [&d, refreshSec](bool on) {
       QString error;
       if (!secrets::setTouchIdWanted(on, &error)) appMessage(&d, FscText::tr("Preferences"), error);
@@ -5817,6 +5845,9 @@ int main(int argc, char ** argv)
   };
   uiCmd["siteinfo"] = [&](const QStringList & a) {    // siteinfo|<name> : what loading the site gives (test data only)
     engine::ConnectOptions o; const bool ok = loadSite(a.value(0), o);
+#ifdef Q_OS_LINUX
+    if (secrets::keychainAvailable()) { o.password.clear(); o.proxyPassword.clear(); o.tunnelPassword.clear(); }
+#endif
     fprintf(stdout, "[site] %s ok=%d user=%s pass=<%s> proxypass=<%s> tunnelpass=<%s> remotedir=<%s> localdir=<%s> timeout=%d ping=%d/%d ftpping=%d/%d agent=%d\n", a.value(0).toUtf8().constData(), ok ? 1 : 0,
             o.user.c_str(), o.password.c_str(), o.proxyPassword.c_str(), o.tunnelPassword.c_str(), o.remoteDir.c_str(), o.localDir.c_str(),
             o.timeout, o.pingType, o.pingInterval, o.ftpPingType, o.ftpPingInterval, o.useAgent ? 1 : 0);
@@ -5905,7 +5936,7 @@ int main(int argc, char ** argv)
         if (name == "quit") break;
         auto it = uiCmd.find(name);
         if (it == uiCmd.end()) { fprintf(stderr, "[uitest] unknown command: %s\n", name.toUtf8().constData()); continue; }
-        fprintf(stderr, "[uitest] %s\n", step.toUtf8().constData());
+        fprintf(stderr, "[uitest] %s\n", name.toUtf8().constData());
         it->second(parts);
         QApplication::processEvents();
       }

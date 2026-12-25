@@ -2129,7 +2129,21 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return p;
   }
   p.o = getForm();
+#ifdef Q_OS_LINUX
+  dlg.setProperty("secretLogin",true);
+  while (!(p.ok=resolve(p.o,false)) && !uiScripted() && secrets::keychainEnabled()) {
+    QMessageBox box(QMessageBox::Warning,FscText::tr("Saved passwords"),
+      FscText::tr("The Secret Service is locked or unavailable. Unlock it and retry, or sign in without saving."),
+      QMessageBox::Retry|QMessageBox::Cancel,parent);
+    auto *once=box.addButton(FscText::tr("Sign in without saving"),QMessageBox::ActionRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton()==once) { p.ok=true; break; }
+    if (box.standardButton(box.clickedButton())!=QMessageBox::Retry) break;
+  }
+#else
   p.ok = resolve(p.o, false);
+#endif
   return p;
 }
 

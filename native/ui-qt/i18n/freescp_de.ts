@@ -701,6 +701,14 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         </translation>
     </message>
     <message>
+        <source>The Secret Service is locked or unavailable. Unlock it and retry, or sign in without saving.</source>
+        <translation>Der Secret Service ist gesperrt oder nicht erreichbar. Entsperren und erneut versuchen oder ohne Speichern anmelden.</translation>
+    </message>
+    <message>
+        <source>Sign in without saving</source>
+        <translation>Ohne Speichern anmelden</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;SSH tunnel&lt;/b&gt;</source>
         <translation>&lt;b&gt;SSH-Tunnel&lt;/b&gt;</translation>
     </message>
@@ -2039,6 +2047,22 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Passwörter im macOS-&amp;Schlüsselbund speichern</translation>
     </message>
     <message>
+        <source>Save new passwords with the Linux Secret Service</source>
+        <translation>Neue Passwörter im Linux-Schlüsselbund speichern</translation>
+    </message>
+    <message>
+        <source>The master password takes precedence. You can move existing unprotected site, proxy and tunnel passwords separately.</source>
+        <translation>Das Master-Passwort hat Vorrang. Sie können ungeschützte Passwörter für Verbindungen, Proxys und Tunnel separat übernehmen.</translation>
+    </message>
+    <message>
+        <source>Move unprotected passwords…</source>
+        <translation>Ungeschützte Passwörter übernehmen…</translation>
+    </message>
+    <message>
+        <source>Move %1 unprotected site, proxy and tunnel passwords to the Secret Service?</source>
+        <translation>%1 ungeschützte Passwörter für Verbindungen, Proxys und Tunnel in den Schlüsselbund übernehmen?</translation>
+    </message>
+    <message>
         <source>Unlock saved passwords with Touch ID at startup</source>
         <translation>Gespeicherte Passwörter beim Start mit Touch ID entsperren</translation>
     </message>
@@ -2049,6 +2073,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Set a &amp;master password…</source>
         <translation>&amp;Masterpasswort festlegen…</translation>
+    </message>
+    <message>
+        <source>Disable the Secret Service and store passwords unprotected in profiles?</source>
+        <translation>Schlüsselbund deaktivieren und Passwörter ungeschützt in den Profilen speichern?</translation>
     </message>
     <message>
         <source>Password, Keychain and Touch ID changes take effect immediately.</source>
@@ -4213,8 +4241,16 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Gespeichertes Passwort konnte nicht gelesen werden aus </translation>
     </message>
     <message>
+        <source>Cannot update profile references. Check storage and retry.</source>
+        <translation>Profilverweise konnten nicht aktualisiert werden. Speicher prüfen und erneut versuchen.</translation>
+    </message>
+    <message>
         <source>A master password is set: the saved passwords are stored encrypted with it.</source>
         <translation>Ein Masterpasswort ist eingerichtet. Gespeicherte Passwörter sind damit verschlüsselt.</translation>
+    </message>
+    <message>
+        <source>New passwords use the Linux Secret Service. Unprotected entries: %1.</source>
+        <translation>Neue Passwörter werden im Linux-Schlüsselbund gespeichert. Ungeschützte Einträge: %1.</translation>
     </message>
     <message>
         <source>The saved passwords are kept in </source>
@@ -5210,6 +5246,14 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Cloud</source>
         <translation>Cloud</translation>
+    </message>
+    <message>
+        <source>The Secret Service is unavailable or locked. Unlock it and retry.</source>
+        <translation>Der Secret Service ist nicht verfügbar oder gesperrt. Entsperren und erneut versuchen.</translation>
+    </message>
+    <message>
+        <source>the Linux Secret Service</source>
+        <translation>dem Linux-Schlüsselbund</translation>
     </message>
 </context>
 </TS>

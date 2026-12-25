@@ -95,7 +95,7 @@ void keychainRefused(const QString & error, QWidget * parent)
   gKeychainFailed = true;
   gKeychainLost = true;
   fprintf(stderr, "[keychain] %s\n", error.toUtf8().constData());
-  if (!gKeychainWarned && !uiScripted())
+  if (!gKeychainWarned && !uiScripted() && !(parent && parent->property("secretLogin").toBool()))
     appMessage(parent, FscText::tr("Saved passwords"), FscText::tr("The saved password could not be read from ") + keychain::describe()
                + ". Type the password when you connect.\n\n" + error);
   gKeychainWarned = true;
@@ -156,7 +156,11 @@ bool recodeAll(Form to, const QString & newMaster, bool haveOld, const QString &
         keychain::Result r = keychain::read(current, secret, &err);
         if (r == keychain::Result::NotFound && useTouchService())
           r = keychain::read(legacyKeychainItem(site, key, c.who), secret, &err);
-        if (r == keychain::Result::Failed)
+        if (r == keychain::Result::Failed
+#ifdef Q_OS_LINUX
+            || r == keychain::Result::NotFound
+#endif
+           )
         {
           if (error) *error = QString("The password of the site \"%1\" cannot be read from %2: %3. Nothing was changed.").arg(site, keychain::describe(), err);
           return false;
@@ -195,6 +199,10 @@ bool recodeAll(Form to, const QString & newMaster, bool haveOld, const QString &
   }
   s.endGroup();
   s.sync();
+  if (s.status()!=QSettings::NoError) {
+    if (error) *error=FscText::tr("Cannot update profile references. Check storage and retry.");
+    return false;
+  }
   if (to != Form::Keychain)
     for (const Change & c : changes)
       if (c.from == Form::Keychain)
@@ -223,6 +231,19 @@ bool anyStoredAs(Form form)
 namespace secrets {
 
 bool masterEnabled() { return !verifier().isEmpty(); }
+int plainPasswordCount()
+{
+  QSettings s;
+  s.beginGroup("sites");
+  int count=0;
+  for (const auto &site : s.childGroups())
+    for (const auto &key : kPasswordKeys) {
+      const auto stored=s.value(site+"/"+key).toString();
+      if (!stored.isEmpty() && formOf(stored)==Form::Plain) ++count;
+    }
+  return count;
+}
+
 bool keychainAvailable() { return keychain::available(); }
 bool keychainWanted() { return keychain::available() && QSettings().value(kUseKeychainKey, true).toBool(); }
 bool keychainEnabled() { return keychainWanted() && !masterEnabled(); }
@@ -238,6 +259,9 @@ bool isInKeychain(const QString & stored) { return formOf(stored) == Form::Keych
 QString stateText()
 {
   if (masterEnabled()) return FscText::tr("A master password is set: the saved passwords are stored encrypted with it.");
+#ifdef Q_OS_LINUX
+  if (keychainWanted()) return FscText::tr("New passwords use the Linux Secret Service. Unprotected entries: %1.").arg(plainPasswordCount());
+#endif
   if (keychainWanted()) return FscText::tr("The saved passwords are kept in ") + keychain::describe() + FscText::tr(", one item per site (see Keychain Access).");
   return FscText::tr("No master password is set: the saved passwords are stored unprotected, as typed.");
 }
@@ -258,6 +282,10 @@ void startup(QWidget *)
       return;
     }
   }
+#ifdef Q_OS_LINUX
+  // Migrate only on explicit confirmation in Security, never at launch.
+  return;
+#endif
   // Passwords saved as typed (an older version, or with the keychain turned off before): into the
   // keychain, once.
   if (keychainEnabled() && anyStoredAs(Form::Plain))
@@ -320,8 +348,13 @@ QString toStored(const QString & site, const QString & key, const QString & plai
     QString error;
     if (plain.isEmpty())
     {
+#ifdef Q_OS_LINUX
+      if (isInKeychain(QSettings().value("sites/"+site+"/"+key).toString()) &&
+          !keychain::remove(item,&error)) { if (ok) *ok=false; return QString(); }
+#else
       keychain::remove(item, nullptr);
       keychain::remove(legacyKeychainItem(site, key, who), nullptr);
+#endif
       gKeychainCache.remove(cacheKey(site, key));
       return QString();
     }
@@ -330,7 +363,9 @@ QString toStored(const QString & site, const QString & key, const QString & plai
       // A site can be edited while its old password is still cached from the list selection.
       // Replace that value immediately so reopening/selecting the site in this run shows the
       // password that was just saved rather than the stale one.
+#ifdef Q_OS_MACOS
       gKeychainCache.insert(cacheKey(site, key), plain);
+#endif
       return kKeychainMarker;
     }
     // never as plain text because the keychain refused: the site is not saved
@@ -373,8 +408,10 @@ QString fromStored(const QString & site, const QString & key, const QString & st
     case Form::Keychain:
     default:
     {
+#ifdef Q_OS_MACOS
       const QString cachedKey = cacheKey(site, key);
       if (gKeychainCache.contains(cachedKey)) return gKeychainCache.value(cachedKey);
+#endif
       if (gKeychainFailed || !keychain::available()) { if (ok) *ok = false; return QString(); }
       QByteArray secret; QString error;
       const keychain::Item currentItem = keychainItem(site, key, QString(), useTouchService());
@@ -387,10 +424,17 @@ QString fromStored(const QString & site, const QString & key, const QString & st
         {
           gKeychainLost = false;
           const QString value = QString::fromUtf8(secret);
+#ifdef Q_OS_MACOS
           gKeychainCache.insert(cachedKey, value);
+#endif
           return value;
         }
         case keychain::Result::NotFound:
+#ifdef Q_OS_LINUX
+          keychainRefused(error,parent);
+          if (ok) *ok=false;
+          return QString();
+#endif
           fprintf(stderr, "[keychain] no item for the site \"%s\" (%s): no password\n", site.toUtf8().constData(), key.toUtf8().constData());
           return QString();
         default:
