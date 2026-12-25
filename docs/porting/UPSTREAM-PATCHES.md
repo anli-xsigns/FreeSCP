@@ -5,8 +5,10 @@ Windows/C++Builder build is byte-identical.
 
 - **source/core/RemoteFiles.cpp** — the native build reads the numeric time zone
   from SCP `ls --full-time` listings. The compatibility layer converts the
-  timestamp to local time before comparison. Listings without a numeric offset
-  follow the existing time adjustment path.
+  timestamp to local time before comparison. **source/core/RemoteFiles.h**
+  records whether that conversion succeeded. **source/core/ScpFileSystem.cpp**
+  applies the profile clock correction only to listings without a usable zone.
+  These native-only guards prevent a second offset on an unambiguous instant.
 
 - **source/putty/defs.h** — `HAVE_AES_NI` guarded by `_WIN32` AND x86: only the upstream Windows x86
   build uses hardware AES-NI; the native port (macOS arm64 + Linux x86) uses software AES. (Was

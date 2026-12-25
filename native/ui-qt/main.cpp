@@ -104,6 +104,7 @@
 #include "transferlimits.h"
 #include "bandwidth.h"
 #include "queuestore.h"
+#include "transfermetadata.h"
 #include "queuetotals.h"
 #include "queueview.h"
 #include <QTextDocument>
@@ -987,26 +988,23 @@ int main(int argc, char ** argv)
           "Verify both paths before copying. Folder contents may have changed. Existing files may be replaced. "
           "Restored moves keep the original.\n" + job.source + "\n" + job.destination)) return QString("skipped");
     }
-    if ((!job.confirm && !job.retries && !job.restored) || job.editor) return QString();
-    const QFileInfo dest(job.destination);
-    bool exists = false;
-    bool part = false;
-    if (job.upload) {
-      std::string error;
-      const auto entries = engine::listRemoteDir(s8(dest.path()), &error, true);
-      if (!error.empty()) return "failed: " + u8(error);
-      for (const auto & entry : entries)
-        if (u8(entry.name) == dest.fileName()) exists = true;
-        else if (u8(entry.name) == dest.fileName() + ".filepart") part = true;
-    } else {
-      exists = dest.exists() || dest.isSymLink();
-      const QFileInfo partial(job.destination + ".filepart");
-      part = partial.exists() || partial.isSymLink();
-    }
-    if (job.restored && part && (job.upload || job.download) &&
+    const bool ask = job.confirm || job.retries || job.restored;
+    if ((!ask && !job.settings.newerOnly) || job.editor) return QString();
+    std::string error;
+    const auto target = transfer::inspectPath(job.destination, job.upload, error);
+    if (!error.empty()) return "failed: " + u8(error);
+    if (job.restored && target.partial && (job.upload || job.download) &&
         !confirmRestored("Partial transfer",
-          "Restart from the beginning and keep the unverified partial file?\n" + job.destination)) return QString("skipped");
-    if (!exists) return QString();
+          "Restart from the beginning and keep the unverified partial file?\\n" + job.destination)) return QString("skipped");
+    if (!target.exists) return QString();
+    if (job.settings.newerOnly) {
+      const auto source = transfer::inspectPath(job.source, job.download, error);
+      if (!error.empty()) return "failed: " + u8(error);
+      if (!source.comparable() || !target.comparable())
+        return QString("failed: cannot verify which file is newer");
+      if (source.wall <= target.wall) return QString("skipped");
+    }
+    if (!ask) return QString();
     QMessageBox box(QMessageBox::Question, "Confirm overwrite", "Already exists: " + job.destination,
                     QMessageBox::Cancel, &window);
     box.setTextFormat(Qt::PlainText);
@@ -4240,6 +4238,7 @@ int main(int argc, char ** argv)
   };
 #ifdef FREESCP_SYNC_TEST
 #include "tests/recoverydriver.h"
+#include "tests/timedriver.h"
 #include "tests/limitsdriver.h"
   uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith, idleTimer,
       [&] { startTransfer(right, left, {"probe.bin"}, false); });
