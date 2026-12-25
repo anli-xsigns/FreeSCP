@@ -113,6 +113,13 @@ async def sftp_server(root):
     server.first_offsets = []
 
     class Audit(asyncssh.SFTPServer):
+        def rename(self, oldpath, newpath):
+            if getattr(server, "trash_fixture", False):
+                server.operations.append(("rename", oldpath))
+                if oldpath.endswith(b"/denied"):
+                    raise asyncssh.SFTPPermissionDenied("fixture rename denied")
+            return super().rename(oldpath, newpath)
+
         def readlink(self, path):
             if getattr(server,"link_fixture",False):
                 # Preserve relative link text in the chroot, including broken links.
