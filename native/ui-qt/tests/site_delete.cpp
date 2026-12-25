@@ -16,6 +16,8 @@
 
 #define CHECK(expr) do { if (!(expr)) qFatal("line %d: %s", __LINE__, #expr); } while (0)
 
+static bool moving = false;
+static int accesses = 0;
 namespace keychain {
 bool available() { return true; }
 bool authorize(QString *, bool) { return true; }
@@ -24,10 +26,11 @@ bool biometricAvailable() { return false; }
 bool biometricWanted() { return false; }
 void lockSession() {}
 QString describe() { return "test"; }
-Result read(const Item &, QByteArray &, QString *) { return Result::NotFound; }
+Result read(const Item &, QByteArray &, QString *) { ++accesses; return Result::NotFound; }
 bool write(const Item &, const QByteArray &, QString *) { qFatal("Unexpected password write"); }
 bool remove(const Item & item, QString *)
 {
+  ++accesses;
   QSettings().remove("mock/" + item.account + "/" + item.service);
   return true;
 }
@@ -38,7 +41,7 @@ static const QMap<QString, QString> sites = {
   {"Neighbour", "A/Kunde Alt"}, {"Other", "B/Kunde"}
 };
 
-static void verify(const QStringList & deleted)
+static void verify(const QStringList & deleted, bool promoted = false)
 {
   QSettings s;
   for (auto it = sites.begin(); it != sites.end(); ++it) {
@@ -49,7 +52,13 @@ static void verify(const QStringList & deleted)
     for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
       CHECK(s.contains("mock/" + name + "/" + service + " [DeleteTest]") == keep);
     if (keep) {
-      CHECK(s.value("sites/" + name + "/folder").toString() == it.value());
+      QString folder = it.value();
+      if (promoted && name == "Visible") folder.clear();
+      if (promoted && name == "Hidden") folder = "Sub/Deep";
+      if (promoted && name == "Neighbour") folder = "Kunde Alt";
+      CHECK(s.value("sites/" + name + "/folder").toString() == folder);
+      CHECK(s.value("sites/" + name + "/siteId") == s.value("ids/" + name));
+      CHECK(s.value("sites/" + name + "/host") == "test.invalid");
       CHECK(s.value("sites/" + name + "/pass") == "keychain:");
     }
   }
@@ -90,7 +99,7 @@ static void exercise(bool reopen)
     CHECK(find("A/Kunde/Sub/Deep/Hidden")->isHidden());
     tree->setCurrentItem(folder);
     const auto before = QSettings().value("siteFolders");
-    enum Choice { Cancel, Escape, Close, Confirm };
+    enum Choice { Cancel, Escape, Close, Confirm, Move, Conflict, Root };
     auto attempt = [&](Choice choice, bool branch, bool shortcut = false) {
       if (shortcut) {
         dlg->activateWindow();
@@ -102,7 +111,10 @@ static void exercise(bool reopen)
       QTimer::singleShot(0, [&] {
         auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
         CHECK(box && box->defaultButton() == box->button(QMessageBox::Cancel));
-        if (branch) {
+        if (choice == Root) {
+          CHECK(box->text().contains("main list"));
+        } else if (branch) {
+          CHECK(box->text().contains("up to “A”"));
           for (auto text : {"A/Kunde", "Subfolders: 3", "Saved sites: 2", "passwords", "sync history"})
             CHECK(box->text().contains(text));
         }
@@ -111,8 +123,15 @@ static void exercise(bool reopen)
         else if (choice == Close) box->close();
         else if (choice == Cancel) box->defaultButton()->click();
         else {
+          if (choice == Conflict) QTimer::singleShot(0, [] {
+            auto * warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            CHECK(warning && warning->text().contains("A/Sub"));
+            warning->accept();
+          });
+          const QString label = choice != Confirm ? "Move contents up and delete folder" :
+                                branch ? "Delete folder and contents" : "Delete";
           for (auto * button : box->buttons())
-            if (button->text() == (branch ? "Delete folder and contents" : "Delete")) {
+            if (button->text() == label) {
               button->click();
               return;
             }
@@ -130,14 +149,38 @@ static void exercise(bool reopen)
       verify({});
       CHECK(QSettings().value("siteFolders") == before && find("A/Kunde") == folder);
     }
-    attempt(Confirm, true);
-    verify({"Hidden", "Visible"});
-    CHECK(!find("A/Kunde") && !action->isEnabled());
-    for (auto path : {"Empty", "Single"}) {
-      CHECK(find(path));
-      tree->setCurrentItem(find(path));
+    if (moving) {
+      attempt(Conflict, true);
+      verify({});
+      CHECK(QSettings().value("siteFolders") == before && find("A/Sub"));
+      search->clear();
+      tree->setCurrentItem(find("A/Sub"));
       attempt(Confirm, false);
+      search->setText("Visible");
+      tree->setCurrentItem(find("A/Kunde"));
+      attempt(Move, true);
+      CHECK(find("A/Visible") && find("A/Sub/Deep/Hidden") && find("A/Leer") && !find("A/Kunde"));
+      tree->setCurrentItem(find("A"));
+      attempt(Root, true);
+    } else {
+      attempt(Confirm, true);
+      verify({"Hidden", "Visible"});
+      CHECK(!find("A/Kunde") && !action->isEnabled());
+      for (auto path : {"Empty", "Single"}) {
+        CHECK(find(path));
+        tree->setCurrentItem(find(path));
+        attempt(Confirm, false);
+      }
     }
+  }
+  if (moving) {
+    verify({}, true);
+    CHECK(find("Visible") && find("Sub/Deep/Hidden") && find("Leer") && !find("A"));
+    CHECK(find("Kunde Alt/Neighbour") && find("B/Kunde/Other"));
+    CHECK(accesses == 0);
+    qInfo("PASS conflict, nested and root promotion, no keychain access%s", reopen ? " after restart" : "");
+    dlg->reject();
+    return;
   }
   verify({"Hidden", "Visible", "Single"});
   CHECK(!find("A/Kunde") && !find("Empty") && !find("Single"));
@@ -155,6 +198,7 @@ int main(int argc, char ** argv)
   QApplication app(argc, argv);
   QTemporaryDir temp;
   CHECK(temp.isValid());
+  moving = qEnvironmentVariableIsSet("TEST_PROMOTE");
   const bool reopen = argc == 2;
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, reopen ? argv[1] : temp.path());
@@ -163,6 +207,7 @@ int main(int argc, char ** argv)
     QSettings s;
     s.setValue("siteFolders", QStringList{"A", "A/Kunde", "A/Kunde/Sub/Deep", "A/Kunde/Leer",
                                          "A/Kunde Alt", "B/Kunde", "Empty"});
+    if (moving) s.setValue("siteFolders", s.value("siteFolders").toStringList() << "A/Sub");
     for (auto it = sites.begin(); it != sites.end(); ++it) {
       const auto name = it.key();
       const auto id = QUuid::createUuid().toString();
@@ -181,5 +226,11 @@ int main(int argc, char ** argv)
   QTimer::singleShot(0, [&] { exercise(reopen); tested = true; });
   showLoginDialog(nullptr);
   CHECK(tested);
-  if (!reopen) CHECK(QProcess::execute(app.applicationFilePath(), {temp.path()}) == 0);
+  if (!reopen) {
+    CHECK(QProcess::execute(app.applicationFilePath(), {temp.path()}) == 0);
+    if (!moving) {
+      qputenv("TEST_PROMOTE", "1");
+      CHECK(QProcess::execute(app.applicationFilePath(), QStringList{}) == 0);
+    }
+  }
 }
