@@ -292,14 +292,14 @@ bool matchFileMask(const std::string & mask, const std::vector<DirEntry> & entri
 // binary, no file mask, no renaming, no speed limit, no .filepart - the user's Transfer Settings
 // are for the transfers they start, and e.g. a mask of "*.jpg" must not stop F4 from opening a .txt.
 bool uploadToRemote(const std::string & localPathUtf8, const std::string & remoteDirUtf8,
-                    std::string * error = nullptr, bool plain = false);
+                    std::string * error = nullptr, bool plain = false, const TransferSettings * settings = nullptr);
 bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & localDirUtf8,
-                        std::string * error = nullptr, bool plain = false);
+                        std::string * error = nullptr, bool plain = false, const TransferSettings * settings = nullptr);
 
 // Remote file operations on the live SFTP session (TTerminal). `name` is the entry name in the
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
-bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr);
+bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8,
                   std::string * error = nullptr);
 
@@ -429,8 +429,8 @@ void closeSession(int i);           // close + remove session i
 bool parallelSupported();   // false for FTP (its backend can't run concurrent connections reliably)
 int openParallelConnection(std::string * error = nullptr);
 void setProgressSinkVia(int handle, const std::function<bool(const TransferProgress &)> & cb);
-bool uploadVia(int handle, const std::string & localPath, const std::string & remoteDir, std::string * error = nullptr);
-bool downloadVia(int handle, const std::string & remotePath, const std::string & localDir, std::string * error = nullptr);
+bool uploadVia(int handle, const std::string & localPath, const std::string & remoteDir, std::string * error = nullptr, const TransferSettings * settings = nullptr);
+bool downloadVia(int handle, const std::string & remotePath, const std::string & localDir, std::string * error = nullptr, const TransferSettings * settings = nullptr);
 void closeParallelConnections();
 
 // Orderly teardown at application exit: closes the parallel connections and every session while

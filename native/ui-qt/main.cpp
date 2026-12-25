@@ -98,6 +98,7 @@
 #include "uicommon.h"
 #include "logindialog.h"
 #include "workspace.h"
+#include "transferjob.h"
 #include "batchlogin.h"
 #include "terminallogic.h"
 #include "transferdialog.h"
@@ -614,34 +615,14 @@ int main(int argc, char ** argv)
   auto queueCell = [&](int r, int c, const QString & v) { if (r >= 0 && r < queueModel->rowCount()) queueModel->item(r, c)->setText(v); };
   auto queueStatus = [&](int r, const QString & s) { queueCell(r, 6, s); };
 
-  struct PendingTransfer
-  {
-    FilePanel * from = nullptr;
-    FilePanel * to = nullptr;
-    QStringList files;
-    bool isMove = false;
-    std::vector<int> rows;
-  };
-  std::deque<PendingTransfer> pendingTransfers;
+  using Jobs = std::deque<transfer::Job>;
+  std::deque<Jobs> pendingTransfers;
+  QHash<quint64, QPersistentModelIndex> jobRows;
+  quint64 nextJob = 0;
+  int queueSession = 0;
+  bool draining = false;
 
-  // Single-file upload that shows in the transfer queue (used by editor save + edit-and-watch).
-  // Runs on a worker so the UI stays responsive; refreshes the remote panel on success.
-  auto enqueueUpload = [&](const QString & localPath, const QString & remoteDir, const QString & opName) {
-    queueDock->show();
-    int row = queueAdd(opName, QFileInfo(localPath).fileName(), QFileInfo(localPath).size());
-    queueStatus(row, "active");
-    std::string lp = s8(localPath), rd = s8(remoteDir);
-    std::thread([&, row, lp, rd]{
-      std::string err; bool ok = engine::uploadToRemote(lp, rd, &err, true);   // editor save: this exact file, as is
-      QMetaObject::invokeMethod(&window, [&, row, ok, err]{ afterEngine(&window, [&, row, ok, err]{
-        queueStatus(row, ok ? "done" : ("failed: " + u8(err)));
-        if (ok) { queueCell(row, 3, "100%"); window.statusBar()->showMessage("Uploaded " + queueModel->item(row, 1)->text()); if (right->isRemote()) right->refresh(); }
-        else window.statusBar()->showMessage("Upload failed: " + u8(err));
-      }); }, Qt::QueuedConnection);
-    }).detach();
-  };
-
-  // Cancel flag for the currently-running batch (Cancel button -> sink returns true -> engine aborts).
+  // Cancel only the active workers. Independent pending work keeps its place.
   auto currentCancel = std::make_shared<std::shared_ptr<std::atomic<bool>>>();
   QObject::connect(btnCancel, &QPushButton::clicked, [&, currentCancel]{
     if (*currentCancel) (*currentCancel)->store(true);
@@ -650,7 +631,11 @@ int main(int argc, char ** argv)
   QObject::connect(btnClear, &QPushButton::clicked, [&]{
     for (int r = queueModel->rowCount() - 1; r >= 0; --r) {
       QString st = queueModel->item(r, 6)->text();
-      if (st == "done" || st.startsWith("failed") || st.startsWith("cancelled")) queueModel->removeRow(r);
+      if (st == "done" || st == "skipped" || st.startsWith("failed") ||
+          st.startsWith("partial") || st.startsWith("cancelled")) {
+        jobRows.remove(queueModel->item(r, 0)->data().toULongLong());
+        queueModel->removeRow(r);
+      }
     }
   });
 
@@ -752,201 +737,178 @@ int main(int argc, char ** argv)
     return false;
   };
 
-  // Background transfer: runs the batch on a worker thread (UI never freezes); the queue dock updates
-  // live with %/speed/time-left (marshaled to the UI thread). Cancel aborts via the engine progress
-  // sink. Single-connection/non-thread-safe engine -> serialized by the bridge mutex + gTransferRunning
-  // gating remote UI actions for the batch (local browsing stays responsive).
-  // Overwrite confirmation: returns the names to transfer (all, or non-existing on Skip) or empty on
-  // Cancel. Honors the Preferences "Confirm overwrites" toggle.
-  auto confirmOverwrite = [&](FilePanel * dest, QStringList files) -> QStringList {
-    if (!gConfirmOverwrite) return files;
-    QStringList existing; for (const QString & f : files) if (dest->contains(f)) existing << f;
-    if (existing.isEmpty()) return files;
-    QMessageBox box(&window); box.setIcon(QMessageBox::Question); box.setWindowTitle("Confirm overwrite");
-    box.setText(QString("%1 of %2 item(s) already exist in %3.").arg(existing.size()).arg(files.size()).arg(dest->path()));
-    if (existing.size() <= 10) box.setInformativeText(existing.join("\n"));
-    auto * over = box.addButton("Overwrite", QMessageBox::AcceptRole);
+  auto rowOf = [&](quint64 id) { return jobRows.value(id).row(); };
+  auto finishJob = [&](quint64 id, const QString & status) {
+    const int row = rowOf(id);
+    queueStatus(row, status);
+    if (status == "done" || status.startsWith("partial")) queueCell(row, 3, "100%");
+    queueCell(row, 4, {});
+    queueCell(row, 5, {});
+  };
+  auto preflight = [&](const transfer::Job & job) {
+    if (job.download || job.upload) {
+      if (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected())
+        return QString("failed: original session unavailable");
+    } else {
+      const QFileInfo src(job.source), dst(job.destination);
+      const auto root = src.canonicalFilePath();
+      const auto target = dst.dir().canonicalPath() + "/" + dst.fileName();
+      if (src == dst || (!root.isEmpty() && (root == target || (src.isDir() && target.startsWith(root + "/")))))
+        return QString("failed: invalid copy destination");
+    }
+    if (!job.confirm || job.editor) return QString();
+    const QFileInfo dest(job.destination);
+    bool exists = false;
+    if (job.upload) {
+      std::string error;
+      const auto entries = engine::listRemoteDir(s8(dest.path()), &error, true);
+      if (!error.empty()) return "failed: " + u8(error);
+      for (const auto & entry : entries)
+        if (u8(entry.name) == dest.fileName()) { exists = true; break; }
+    } else exists = dest.exists() || dest.isSymLink();
+    if (!exists) return QString();
+    QMessageBox box(QMessageBox::Question, "Confirm overwrite", "Already exists: " + job.destination,
+                    QMessageBox::Cancel, &window);
+    box.setTextFormat(Qt::PlainText);
+    auto * overwrite = box.addButton("Overwrite", QMessageBox::AcceptRole);
     auto * skip = box.addButton("Skip existing", QMessageBox::ActionRole);
-    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(QMessageBox::Cancel);
     box.exec();
-    if (box.clickedButton() == over) return files;
-    if (box.clickedButton() == skip) { QStringList keep; for (const QString & f : files) if (!dest->contains(f)) keep << f; return keep; }
-    return QStringList();
+    if (box.clickedButton() == overwrite) return QString();
+    return box.clickedButton() == skip ? QString("skipped") : QString("cancelled");
   };
 
-  std::function<void(FilePanel *, FilePanel *, QStringList, bool, std::vector<int>)> startTransfer;
-  startTransfer = [&](FilePanel * from, FilePanel * to, QStringList files, bool isMove, std::vector<int> existingRows) {
-    if (files.isEmpty()) { window.statusBar()->showMessage("No files selected"); return; }
-    if (from->isRemote() && to->isRemote())
-    { appMessage(&window, "Transfer", "Remote-to-remote is not supported yet."); return; }
-    files = confirmOverwrite(to, files);
-    if (files.isEmpty()) { window.statusBar()->showMessage("Transfer cancelled"); return; }
-
-    // A running transfer must not reject a new drop. Keep it visible as queued and start it
-    // automatically after the current batch has drained. The rows are created now so the user can
-    // see that the drop was accepted immediately.
-    if (gTransferRunning.load())
-    {
-      queueDock->show();
-      std::vector<int> rows;
-      for (const QString & f : files)
-      {
-        const int row = queueAdd(isMove ? "Move" : (from->isRemote() ? "Download" : (to->isRemote() ? "Upload" : "Copy")),
-                                 f, from->sizeOf(f));
-        queueStatus(row, "waiting");
-        rows.push_back(row);
+  // Dispatch one wave at a time. Session switches remain locked until all
+  // queued work drains. Only the GUI thread ever resolves ids to model rows.
+  std::function<void()> dispatch;
+  dispatch = [&] {
+    if (!draining) {
+      if (pendingTransfers.empty() || gTransferRunning.load()) return;
+      queueSession = engine::activeSessionId();
+      draining = true;
+      gTransferRunning = true;
+    }
+    while (!pendingTransfers.empty()) {
+      auto & batch = pendingTransfers.front();
+      const auto & first = batch.front();
+      const bool parallel = (first.download || first.upload) && !first.move && !first.editor &&
+                            batch.size() > 1 && engine::parallelSupported();
+      const int limit = parallel ? qBound(1, gParallelMax, 9) : 1;
+      Jobs jobs;
+      QSet<QString> targets;
+      while (!batch.empty() && int(jobs.size()) < limit) {
+        const auto key = batch.front().destination.toCaseFolded();
+        if (targets.contains(key)) break;
+        targets.insert(key);
+        const auto job = batch.front();
+        batch.pop_front();
+        const auto rejection = preflight(job);
+        if (!rejection.isEmpty()) finishJob(job.id, rejection);
+        else jobs.push_back(job);
       }
-      pendingTransfers.push_back({ from, to, files, isMove, rows });
-      window.statusBar()->showMessage(QString("Added %1 item(s) to the transfer queue").arg(files.size()));
+      if (batch.empty()) pendingTransfers.pop_front();
+      if (jobs.empty()) continue;
+      std::vector<int> handles;
+      if (jobs.size() > 1) {
+        for (size_t i = 0; i < jobs.size(); ++i) {
+          int h = engine::openParallelConnection(nullptr);
+          if (h <= 0) break;
+          handles.push_back(h);
+        }
+        if (handles.size() != jobs.size()) {
+          engine::closeParallelConnections();
+          handles.clear();
+          pendingTransfers.emplace_front(jobs.begin() + 1, jobs.end());
+          jobs.resize(1);
+        }
+      }
+      auto cancel = std::make_shared<std::atomic<bool>>(false);
+      *currentCancel = cancel;
+      btnCancel->setEnabled(true);
+      for (const auto & job : jobs) queueStatus(rowOf(job.id), "active");
+      std::thread([&, jobs, handles, cancel] {
+        auto worker = [&](size_t i) {
+          const auto & job = jobs[i];
+          const int handle = handles.empty() ? 0 : handles[i];
+          auto progress = [&, id = job.id, cancel](const engine::TransferProgress & tp) {
+            const int percent = tp.total > 0 ? int(tp.transferred * 100 / tp.total) : 0;
+            const auto speed = tp.cps;
+            const auto eta = speed > 0 ? (tp.total - tp.transferred) / speed : 0;
+            QMetaObject::invokeMethod(&window, [&, id, percent, speed, eta] {
+              const int row = rowOf(id);
+              if (row < 0 || queueModel->item(row, 6)->text() != "active") return;
+              queueCell(row, 3, QString::number(percent) + "%");
+              queueCell(row, 4, fmtSpeed(speed));
+              queueCell(row, 5, fmtEta(eta));
+            }, Qt::QueuedConnection);
+            return cancel->load();
+          };
+          if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
+          const auto status = job.execute(handle, *cancel);
+          if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
+          QMetaObject::invokeMethod(&window, [&, id = job.id, status] { finishJob(id, status); }, Qt::QueuedConnection);
+        };
+        if (handles.empty()) worker(0);
+        else {
+          std::vector<std::thread> workers;
+          for (size_t i = 0; i < jobs.size(); ++i) workers.emplace_back(worker, i);
+          for (auto & t : workers) t.join();
+        }
+        QMetaObject::invokeMethod(&window, [&] { afterEngine(&window, [&] {
+          engine::closeParallelConnections();
+          btnCancel->setEnabled(false);
+          dispatch();
+        }); }, Qt::QueuedConnection);
+      }).detach();
       return;
     }
-    const bool srcRemote = from->isRemote(), dstRemote = to->isRemote();
-    const std::string srcDir = s8(from->path()), dstDir = s8(to->path());
-    const QString op = srcRemote ? "Download" : (dstRemote ? "Upload" : "Copy");
-    queueDock->show();
-    std::vector<int> rows = std::move(existingRows); std::vector<std::string> names;
-    if (rows.empty())
-      for (const QString & f : files) rows.push_back(queueAdd(isMove ? "Move" : op, f, from->sizeOf(f)));
-    for (const QString & f : files) names.push_back(s8(f));
-    gTransferRunning = true;
-    btnCancel->setEnabled(true);
-    auto cancel = std::make_shared<std::atomic<bool>>(false);
-    *currentCancel = cancel;
-
-    // Parallelism: a plain remote copy of >1 files uses up to 2 extra connections (each its own
-    // worker). Moves, local copies and single files stay serial. Falls back to serial if the pool
-    // can't open. Per-worker progress -> that worker's current queue row.
-    const bool wantParallel = (srcRemote != dstRemote) && !isMove && names.size() > 1 && engine::parallelSupported();
-    std::vector<int> handles;
-    if (wantParallel)
-    {
-      int want = (int)std::min<size_t>((size_t)std::max(1, gParallelMax), names.size());
-      for (int k = 0; k < want; ++k) { int h = engine::openParallelConnection(nullptr); if (h > 0) handles.push_back(h); }
-      if (handles.size() < 2) { engine::closeParallelConnections(); handles.clear(); }  // need >=2 to be worth it
-    }
-    const int nWorkers = handles.empty() ? 1 : (int)handles.size();
-
-    auto markActive = [&, rows](int rowVal) { QMetaObject::invokeMethod(&window, [&, rowVal]{ queueStatus(rowVal, "active"); }, Qt::QueuedConnection); };
-    auto markDone = [&](int rowVal, const QString & status, bool okRow) {
-      QMetaObject::invokeMethod(&window, [&, rowVal, status, okRow]{
-        queueStatus(rowVal, status); if (okRow) { queueCell(rowVal, 3, "100%"); queueCell(rowVal, 4, QString()); queueCell(rowVal, 5, QString()); }
-      }, Qt::QueuedConnection);
-    };
-    auto progressFor = [&, cancel](int rowVal, const engine::TransferProgress & tp) -> bool {
-      int pct = tp.total > 0 ? (int)(tp.transferred * 100 / tp.total) : 0;
-      qint64 cps = tp.cps; qint64 eta = (cps > 0 && tp.total > tp.transferred) ? (tp.total - tp.transferred) / cps : 0;
-      QMetaObject::invokeMethod(&window, [&, rowVal, pct, cps, eta]{
-        queueCell(rowVal, 3, QString("%1%").arg(pct)); queueCell(rowVal, 4, fmtSpeed(cps)); queueCell(rowVal, 5, fmtEta(eta));
-      }, Qt::QueuedConnection);
-      return cancel->load();
-    };
-
-    auto nextIdx = std::make_shared<std::atomic<size_t>>(0);
-    auto okCount = std::make_shared<std::atomic<int>>(0);
-
-    // Coordinator thread: spawn workers, join, then marshal completion (keeps the UI thread free).
-    std::thread([&, rows, names, srcDir, dstDir, srcRemote, dstRemote, isMove, from, to, cancel, handles, nWorkers, nextIdx, okCount, markActive, markDone, progressFor]{
-      auto worker = [&](int handle) {   // handle 0 = primary (serial), >=1 = pool connection
-        auto curRow = std::make_shared<std::atomic<int>>(-1);
-        if (handle == 0) engine::setProgressSink([&, curRow](const engine::TransferProgress & tp){ return progressFor(curRow->load(), tp); });
-        else engine::setProgressSinkVia(handle, [&, curRow](const engine::TransferProgress & tp){ return progressFor(curRow->load(), tp); });
-        for (;;)
-        {
-          size_t i = nextIdx->fetch_add(1);
-          if (i >= names.size()) break;
-          int rowVal = rows[i];
-          if (cancel->load()) { markDone(rowVal, "cancelled", false); continue; }
-          curRow->store(rowVal); markActive(rowVal);
-          std::string src = engine::joinPath(srcDir, names[i]);
-          std::string err; bool r;
-          if (!srcRemote && !dstRemote) r = engine::copyFile(src, engine::joinPath(dstDir, names[i]));
-          else if (handle != 0) r = srcRemote ? engine::downloadVia(handle, src, dstDir, &err) : engine::uploadVia(handle, src, dstDir, &err);
-          else r = srcRemote ? engine::downloadFromRemote(src, dstDir, &err) : engine::uploadToRemote(src, dstDir, &err);
-          if (r && isMove) r = srcRemote ? engine::remoteDelete(names[i], &err) : engine::localDelete(srcDir, names[i], &err);
-          bool cancelled = cancel->load();
-          markDone(rowVal, cancelled ? "cancelled" : (r ? "done" : ("failed" + (err.empty() ? QString() : (": " + u8(err))))), r && !cancelled);
-          if (r && !cancelled) okCount->fetch_add(1);
-        }
-      };
-      std::vector<std::thread> ts;
-      if (handles.empty()) worker(0);
-      else { for (int h : handles) ts.emplace_back([&, h]{ worker(h); }); for (auto & t : ts) t.join(); }
-
-      int ok = okCount->load(), total = (int)names.size();
-      QMetaObject::invokeMethod(&window, [&, ok, total, isMove, from, to]{ afterEngine(&window, [&, ok, total, isMove, from, to]{
-        engine::setProgressSink(nullptr);
-        engine::closeParallelConnections();
-        gTransferRunning = false;
-        btnCancel->setEnabled(false);
-        to->refresh(); if (isMove) from->refresh();
-        window.statusBar()->showMessage(QString("Transferred %1/%2 item(s)").arg(ok).arg(total));
-        if (ok < total && engine::sessionLost()) offerReconnect(QString());     // the reason they failed
-        else if (ok < total) appMessage(&window, "Transfer",
-          QString("%1 of %2 item(s) failed. See the Transfer queue for the error.").arg(total - ok).arg(total));
-        if (!pendingTransfers.empty())
-        {
-          PendingTransfer next = std::move(pendingTransfers.front());
-          pendingTransfers.pop_front();
-          QTimer::singleShot(0, &window, [&, next = std::move(next)]() mutable {
-            startTransfer(next.from, next.to, next.files, next.isMove, std::move(next.rows));
-          });
-        }
-      }); }, Qt::QueuedConnection);
-    }).detach();
+    draining = false;
+    gTransferRunning = false;
+    left->refresh();
+    if (engine::sessionLost()) offerReconnect(QString());
+    else right->refresh();
+    window.statusBar()->showMessage("Transfer queue finished");
   };
 
-  // Drag files from one panel, drop on the other -> transfer (copy).
-  left->onDropFiles  = [&](FilePanel * src, const QStringList & f) { startTransfer(src, left, f, false, {}); };
-  right->onDropFiles = [&](FilePanel * src, const QStringList & f) { startTransfer(src, right, f, false, {}); };
-
-  // External drop (Finder/Nautilus) of local files -> upload (remote panel) or copy (local panel).
-  auto importFiles = [&](FilePanel * dest, const QStringList & absPathsIn) {
-    if (busy()) return;
-    const bool toRemote = dest->isRemote();
-    const std::string destDir = s8(dest->path());
-    // overwrite confirmation by basename
-    QStringList baseNames; for (const QString & p : absPathsIn) baseNames << QFileInfo(p).fileName();
-    QStringList keepNames = confirmOverwrite(dest, baseNames);
-    if (keepNames.isEmpty()) { window.statusBar()->showMessage("Import cancelled"); return; }
-    QStringList absPaths; for (const QString & p : absPathsIn) if (keepNames.contains(QFileInfo(p).fileName())) absPaths << p;
-    queueDock->show();
-    std::vector<int> rows; std::vector<std::string> srcs, nm;
-    for (const QString & p : absPaths) {
-      QFileInfo fi(p);                                    // files AND folders (engine recurses dirs)
-      rows.push_back(queueAdd(toRemote ? "Upload" : "Copy", fi.fileName(), fi.isDir() ? 0 : fi.size()));
-      srcs.push_back(s8(p)); nm.push_back(s8(fi.fileName()));
-    }
-    if (rows.empty()) return;
-    gTransferRunning = true; btnCancel->setEnabled(true);
-    auto cancel = std::make_shared<std::atomic<bool>>(false); *currentCancel = cancel;
-    auto curRow = std::make_shared<std::atomic<int>>(rows[0]);
-    engine::setProgressSink([&, cancel, curRow](const engine::TransferProgress & tp) -> bool {
-      int rowVal = curRow->load(), pct = tp.total > 0 ? (int)(tp.transferred * 100 / tp.total) : 0;
-      qint64 cps = tp.cps, eta = (cps > 0 && tp.total > tp.transferred) ? (tp.total - tp.transferred) / cps : 0;
-      QMetaObject::invokeMethod(&window, [&, rowVal, pct, cps, eta]{ queueCell(rowVal, 3, QString("%1%").arg(pct)); queueCell(rowVal, 4, fmtSpeed(cps)); queueCell(rowVal, 5, fmtEta(eta)); }, Qt::QueuedConnection);
-      return cancel->load();
-    });
-    std::thread([&, rows, srcs, nm, destDir, toRemote, dest, cancel, curRow]{
-      int ok = 0;
-      for (size_t i = 0; i < srcs.size(); ++i) {
-        if (cancel->load()) { QMetaObject::invokeMethod(&window, [&, r = rows[i]]{ queueStatus(r, "cancelled"); }, Qt::QueuedConnection); continue; }
-        int rowVal = rows[i]; curRow->store(rowVal);
-        QMetaObject::invokeMethod(&window, [&, rowVal]{ queueStatus(rowVal, "active"); }, Qt::QueuedConnection);
-        std::string err; bool r = toRemote ? engine::uploadToRemote(srcs[i], destDir, &err)
-                                            : engine::copyFile(srcs[i], engine::joinPath(destDir, nm[i]));
-        QString status = r ? "done" : ("failed" + (err.empty() ? QString() : (": " + u8(err))));
-        QMetaObject::invokeMethod(&window, [&, rowVal, status, r]{ queueStatus(rowVal, status); if (r) queueCell(rowVal, 3, "100%"); }, Qt::QueuedConnection);
-        if (r) ++ok;
+  auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
+                    bool move, bool editor = false, int session = 0) {
+    if (paths.isEmpty()) return;
+    const auto settings = engine::transferSettings();
+    if ((download || upload) && !editor) session = draining ? queueSession : engine::activeSessionId();
+    Jobs jobs;
+    for (const auto & path : paths) {
+      const QFileInfo file(path);
+      auto name = file.fileName();
+      if (name.isEmpty() || name == "." || name == "..") continue;
+      if ((download || upload) && !editor) {
+        if (settings.fileNameCase == 1) name = name.toUpper();
+        if (settings.fileNameCase == 2) name = name.toLower();
       }
-      int total = (int)srcs.size();
-      QMetaObject::invokeMethod(&window, [&, ok, total, dest]{ afterEngine(&window, [&, ok, total, dest]{
-        engine::setProgressSink(nullptr); gTransferRunning = false; btnCancel->setEnabled(false);
-        dest->refresh(); window.statusBar()->showMessage(QString("Imported %1/%2 item(s)").arg(ok).arg(total));
-        if (ok < total && engine::sessionLost()) offerReconnect(QString());
-        else if (ok < total) appMessage(&window, "Import",
-          QString("%1 of %2 item(s) failed. See the Transfer queue for the error.").arg(total - ok).arg(total));
-      }); }, Qt::QueuedConnection);
-    }).detach();
+      const auto dest = u8(engine::joinPath(s8(directory), s8(name)));
+      const QString op = editor ? "Edit-upload" : move ? "Move" : download ? "Download" : upload ? "Upload" : "Copy";
+      const quint64 id = ++nextJob;
+      jobs.push_back({id, session, path, dest, op, download, upload, move, editor, gConfirmOverwrite, settings});
+      const auto size = download ? right->sizeOf(file.fileName()) : file.isDir() ? 0 : file.size();
+      const int row = queueAdd(op, file.fileName(), size);
+      queueModel->item(row, 0)->setData(QVariant::fromValue(id));
+      jobRows.insert(id, queueModel->index(row, 0));
+      queueStatus(row, "waiting");
+    }
+    if (jobs.empty()) return;
+    queueDock->show();
+    pendingTransfers.push_back(std::move(jobs));
+    if (!draining) dispatch();
+  };
+  auto startTransfer = [&](FilePanel * from, FilePanel * to, const QStringList & files, bool move) {
+    if (from->isRemote() && to->isRemote()) return;
+    QStringList paths;
+    for (const auto & file : files) paths << u8(engine::joinPath(s8(from->path()), s8(file)));
+    submit(paths, to->path(), from->isRemote(), to->isRemote(), move);
+  };
+  left->onDropFiles = [&](FilePanel * src, const QStringList & f) { startTransfer(src, left, f, false); };
+  right->onDropFiles = [&](FilePanel * src, const QStringList & f) { startTransfer(src, right, f, false); };
+  auto importFiles = [&](FilePanel * dest, const QStringList & paths) {
+    submit(paths, dest->path(), false, dest->isRemote(), false);
   };
   left->onDropExternal = importFiles; right->onDropExternal = importFiles;
 
@@ -970,13 +932,13 @@ int main(int argc, char ** argv)
     auto it = watchRemoteDir->find(localPath);
     if (it == watchRemoteDir->end()) return;
     // the same path may exist on the server of another tab: never upload there
-    if (watchSession->value(localPath) != engine::activeSessionId())
+    if (watchSession->value(localPath) != (draining ? queueSession : engine::activeSessionId()))
     {
       window.statusBar()->showMessage("Not uploaded: " + QFileInfo(localPath).fileName() + " belongs to another session. Switch to its tab and save again.");
       if (QFileInfo::exists(localPath) && !watcher->files().contains(localPath)) watcher->addPath(localPath);
       return;
     }
-    enqueueUpload(localPath, it.value(), "Edit-upload");   // shows in the transfer queue
+    submit({localPath}, it.value(), false, true, false, true, watchSession->value(localPath));   // shows in the transfer queue
     if (QFileInfo::exists(localPath) && !watcher->files().contains(localPath)) watcher->addPath(localPath);  // editors that save-by-rename drop the watch
   };
   QObject::connect(watcher, &QFileSystemWatcher::fileChanged, &window, [&window, reupload](const QString & p) { afterEngine(&window, [reupload, p] { reupload(p); }); });
@@ -1663,10 +1625,15 @@ int main(int argc, char ** argv)
     if (files.isEmpty()) { window.statusBar()->showMessage("No files selected"); return; }
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, "Copy", "Remote-to-remote copy is not supported yet."); return; }
-    if (busy()) return;
     QString target = showCopyDialog("Copy", files.size(), dst->path());
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
+    if (gTransferRunning.load() && dst->isRemote() && target != dst->path()) {
+      QStringList paths;
+      for (const auto & name : files) paths << u8(engine::joinPath(s8(active->path()), s8(name)));
+      submit(paths, target, false, true, false);
+      return;
+    }
     if (target != dst->path())
     {
       dst->navigate(target);
@@ -1674,7 +1641,7 @@ int main(int argc, char ** argv)
       // whatever directory the panel fell back to - local or remote
       if (dst->path() != target) { window.statusBar()->showMessage("Copy cancelled: cannot open " + target); return; }
     }
-    startTransfer(active, dst, files, false, {});
+    startTransfer(active, dst, files, false);
   };
   auto doMove = [&] {
     FilePanel * dst = (active == left) ? right : left;
@@ -1682,10 +1649,15 @@ int main(int argc, char ** argv)
     if (files.isEmpty()) { window.statusBar()->showMessage("No files selected"); return; }
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, "Move", "Remote-to-remote move is not supported yet."); return; }
-    if (busy()) return;
     QString target = showCopyDialog("Move", files.size(), dst->path());
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
+    if (gTransferRunning.load() && dst->isRemote() && target != dst->path()) {
+      QStringList paths;
+      for (const auto & name : files) paths << u8(engine::joinPath(s8(active->path()), s8(name)));
+      submit(paths, target, false, true, true);
+      return;
+    }
     if (target != dst->path())
     {
       dst->navigate(target);
@@ -1693,7 +1665,7 @@ int main(int argc, char ** argv)
       // whatever directory the panel fell back to - local or remote
       if (dst->path() != target) { window.statusBar()->showMessage("Move cancelled: cannot open " + target); return; }
     }
-    startTransfer(active, dst, files, true, {});
+    startTransfer(active, dst, files, true);
   };
   auto doMkdir = [&] {
     if (busy()) return;
@@ -2137,7 +2109,7 @@ int main(int argc, char ** argv)
     KeepUpToDateContext ctx;
     ctx.localDir = lp->path(); ctx.remoteDir = rp->path();
     ctx.acquire = [&]() -> bool { if (gTransferRunning.load()) return false; gTransferRunning = true; return true; };
-    ctx.release = [&] { gTransferRunning = false; };
+    ctx.release = [&] { gTransferRunning = false; dispatch(); };
     ctx.log = [&](const QString & l) { log(l); };
     showKeepUpToDateDialog(&window, ctx);
     lp->refresh(); rp->refresh();
@@ -2150,7 +2122,7 @@ int main(int argc, char ** argv)
     ctx.remote = panel->isRemote();
     ctx.startDir = panel->path();
     ctx.acquire = [&]() -> bool { if (busy()) return false; gTransferRunning = true; return true; };
-    ctx.release = [&] { gTransferRunning = false; };
+    ctx.release = [&] { gTransferRunning = false; dispatch(); };
     ctx.focus = [&, panel](const QString & dir, const QString & name) {
       panel->navigate(dir);
       panel->selectNames(QStringList(name));
@@ -2201,6 +2173,7 @@ int main(int argc, char ** argv)
         btnCancel->setEnabled(false);
         window.statusBar()->showMessage(QString("%1 director%2: %3 in %4 file(s)%5")
           .arg(done).arg(done == 1 ? "y" : "ies").arg(u8(engine::formatSize(total))).arg(files).arg(wasCancelled ? " (cancelled)" : ""));
+        dispatch();
         if (!lastErr.empty()) appMessage(&window, "Calculate Directory Sizes", "Some directories could not be read:\n" + u8(lastErr));
       }); }, Qt::QueuedConnection);
     }).detach();
@@ -3004,7 +2977,7 @@ int main(int argc, char ** argv)
           QString xf = qEnvironmentVariable("WINSCP_AUTOXFER");
           if (!xf.isEmpty()) {
             QDir().mkpath("/tmp/dlq"); left->navigate("/tmp/dlq");
-            startTransfer(right, left, xf.split(','), false, {});
+            startTransfer(right, left, xf.split(','), false);
           }
         }
         else if (have)   // make a failed auto-connect visible in the render (verifies the error text the user would see)
@@ -3108,7 +3081,7 @@ int main(int argc, char ** argv)
   // xfer|right|left : transfer the source panel's selection to the other panel (no dialog)
   uiCmd["xfer"] = [&](const QStringList & a) {
     FilePanel * from = (a.value(0) == "right" ? right : left), * to = (from == right ? left : right);
-    startTransfer(from, to, from->selectedItems(), false, {});
+    startTransfer(from, to, from->selectedItems(), false);
   };
   uiCmd["copy"] = [&](const QStringList & a) { (a.value(0) == "right" ? right : left)->onActivated(); doCopy(); };   // F5 with its dialog
   // The Login dialog pre-filled from the WINSCP_AUTOCONNECT / WINSCP_AC_* variables; connects if accepted.
@@ -3298,7 +3271,10 @@ int main(int argc, char ** argv)
   };
 #ifdef FREESCP_SYNC_TEST
   uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith, idleTimer,
-      [&] { startTransfer(right, left, {"probe.bin"}, false, {}); }); };
+      [&] { startTransfer(right, left, {"probe.bin"}, false); });
+    if (a.value(0) == "jobs" || a.value(0) == "ssh")
+      tabTest::jobs(a.value(0) == "ssh", left, right, queueModel, btnClear, submit);
+  };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);
   };
