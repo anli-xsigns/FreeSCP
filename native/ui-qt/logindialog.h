@@ -16,6 +16,7 @@ class QWidget;
 struct LoginParams
 {
   bool ok = false;
+  QStringList sites;
   engine::ConnectOptions o;
 };
 

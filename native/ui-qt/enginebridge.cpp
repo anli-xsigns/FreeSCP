@@ -204,8 +204,8 @@ bool RecoverWithYes(const std::string & query)
 std::function<int(const engine::ServerQuery &)> g_queryCb;
 // True while the UI runs inside an engine call on its thread: the GUI pump, a question or an
 // authentication prompt the engine asks. Nothing may call the engine then (engine::insideEngine).
-bool g_uiInside = false;
-std::string g_stallReason;             // see AskServerQuery: why a session given up on was lost
+thread_local bool g_uiInside = false;
+thread_local std::string g_stallReason;             // see AskServerQuery: why a session given up on was lost
 std::thread::id g_pumpThread;          // the UI thread (engine::setGuiPump)
 std::thread::id g_queryThread;         // the thread that installed the query callback (the user's)
 // Set when the user declined an engine question during an operation (No / Cancel to "already
@@ -218,11 +218,10 @@ struct UiInside
   UiInside() : Prev(g_uiInside) { g_uiInside = true; }
   ~UiInside() { g_uiInside = Prev; }
 };
-// True only while connect() runs (the UI thread). g_queryCb shows a modal dialog, so it must
-// NEVER be called from a transfer worker thread (Qt GUI off the main thread = crash/deadlock).
-bool g_connecting = false;
-// Authentication prompts (password, passphrase, keyboard-interactive / 2FA). Same threading rule
-// as g_queryCb: only ever called while g_connecting.
+// Worker logins never invoke a GUI callback directly.
+thread_local engine::LoginCallbacks * workerLogin = nullptr;
+thread_local TTerminal * openingTerminal = nullptr;
+thread_local bool g_connecting = false;
 std::function<bool(const engine::PromptRequest &, std::vector<std::string> &)> g_promptCb;
 
 
@@ -255,7 +254,7 @@ unsigned int AskServerQuery(const UnicodeString & Query, TStrings * MoreMessages
 {
   const bool Identity = IsIdentityQuery(Params);
   const bool Timed = (Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr));
-  if (!Interactive || !g_queryCb)
+  if (!Interactive || (!workerLogin && !g_queryCb))
   {
     if (Identity && (Answers & qaCancel))
     {
@@ -322,7 +321,7 @@ unsigned int AskServerQuery(const UnicodeString & Query, TStrings * MoreMessages
   int Chosen;
   {
     UiInside Inside;
-    Chosen = g_queryCb(Q);
+    Chosen = workerLogin ? workerLogin->query(Q) : g_queryCb(Q);
   }
   if (Chosen == -2 && Polled != 0)
   {
@@ -416,7 +415,7 @@ std::recursive_mutex g_engineMutex;
 std::function<void()> g_pumpCb;
 long g_pumpCount = 0;                // for the tests: the pump really runs while the engine waits
 std::atomic<bool> g_cancelConnect(false);
-bool g_connectCancelled = false;
+thread_local bool g_connectCancelled = false;
 std::function<void(const std::string &)> g_informationCb;   // connect steps, UI thread, while g_connecting
 struct ReentryCheck
 {
@@ -430,6 +429,11 @@ struct ReentryCheck
 
 void GuiPump()
 {
+  if (workerLogin && openingTerminal && !g_connectCancelled && workerLogin->cancelled())
+  {
+    g_connectCancelled = true;
+    openingTerminal->FatalAbort();
+  }
   if (!g_pumpCb || g_uiInside || (std::this_thread::get_id() != g_pumpThread)) return;
   ++g_pumpCount;
   {
@@ -442,7 +446,7 @@ void GuiPump()
   {
     g_connectCancelled = true;
     LogLine("  connect: cancelled by the user");
-    if (g_terminal) g_terminal->FatalAbort();
+    if (openingTerminal) openingTerminal->FatalAbort();
   }
 }
 
@@ -860,14 +864,16 @@ TerminalKey terminalKeyFile(const std::string & keyFile, const std::string & pas
 }
 
 // Set by reconnect() around its connect(): the keys the lost session had verified.
-const ConnParams * g_reconnectPin = nullptr;
+thread_local const ConnParams * g_reconnectPin = nullptr;
 
-ConnectResult connect(const ConnectOptions & o)
+struct PendingSession { std::unique_ptr<Sess> session; };
+
+static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & pending)
 {
   LogLine("connect(" + o.user + "@" + o.host + ":" + std::to_string(o.port) + " proto=" + std::to_string((int)o.protocol) +
           " key=" + (o.keyFile.empty() ? "no" : "yes") + " agent=" + (!o.useAgent ? "off" : agent_exists() ? "yes" : "none") + (o.tunnel ? " tunnel=" + o.tunnelUser + "@" + o.tunnelHost + ":" + std::to_string(o.tunnelPort) : std::string()) +
           (o.proxyMethod ? " proxy=" + std::to_string(o.proxyMethod) + ":" + o.proxyHost + ":" + std::to_string(o.proxyPort) : std::string()) + ") ...");
-  ENGINE_LOCK;
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex);
   ConnectResult r;
   if (o.host.empty()) { r.error = "Host name is empty."; LogLine("  connect: empty host"); return r; }   // engine produces a garbage message for an empty host
   if (o.tunnel && o.tunnelHost.empty()) { r.error = "SSH tunnel host name is empty."; return r; }
@@ -875,16 +881,14 @@ ConnectResult connect(const ConnectOptions & o)
   try
   {
     EnsureEngineInited();
-    // Open a NEW session (tab). Each connect adds a tab; closing is via disconnectSftp/closeSession.
-    g_sess.push_back(std::unique_ptr<Sess>(new Sess()));
-    g_active = (int)g_sess.size() - 1;
-    Sess * self = g_sess[g_active].get();   // stable: sessions are held by unique_ptr
+    pending.session = std::make_unique<Sess>();
+    auto * self = pending.session.get();
     self->id = g_nextSessionId++;
     self->label = o.user + "@" + o.host;
     self->params.o = o;
     // Optional full SSH/SFTP protocol log (heavy — every packet). Off by default; set
     // WINSCP_SESSIONLOG=1 to capture <log dir>/freescp-session.log for diagnosing protocol issues.
-    if (getenv("WINSCP_SESSIONLOG") && EnsurePrivateLogDir())
+    if (!workerLogin && getenv("WINSCP_SESSIONLOG") && EnsurePrivateLogDir())
     {
       if (FILE * Fp = OpenPrivateLog(SessionLogPath())) fclose(Fp);   // created 0600; the engine appends
       Configuration->LogProtocol = 2;
@@ -892,25 +896,25 @@ ConnectResult connect(const ConnectOptions & o)
       Configuration->Logging = true;
       LogLine("protocol log -> " + SessionLogPath());
     }
-    g_password = FromU8(o.password);
+    self->password = FromU8(o.password);
 
-    g_sessionData.reset(new TSessionData(L""));
-    ConfigureSessionData(g_sessionData.get(), o, self->tempKeys);
-    if (g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
+    self->data.reset(new TSessionData(L""));
+    ConfigureSessionData(self->data.get(), o, self->tempKeys);
+    if (!workerLogin && g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
     {
-      PinVerifiedKeys(g_sessionData.get(), *g_reconnectPin);
+      PinVerifiedKeys(self->data.get(), *g_reconnectPin);
       self->params.hostKey = g_reconnectPin->hostKey;
       self->params.tunnelHostKey = g_reconnectPin->tunnelHostKey;
     }
 
-    g_terminal.reset(new TTerminal(g_sessionData.get(), Configuration));
-    g_terminal->OnPromptUser =
+    self->term.reset(new TTerminal(self->data.get(), Configuration));
+    self->term->OnPromptUser =
       [self](TTerminal *, TPromptKind Kind, UnicodeString Name, UnicodeString Instructions, TStrings * Prompts, TStrings * Results, bool & Result, void *)
       {
         if (Results == nullptr) { Result = true; return; }
         const bool forTunnel = IsTunnelPrompt(self->data.get(), Instructions);
         LogLine("  OnPromptUser kind=" + std::to_string((int)Kind) + " prompts=" + std::to_string(Results->Count) + (forTunnel ? " (tunnel)" : ""));
-        if (g_promptCb && g_connecting)   // ask the user (connect runs on the UI thread)
+        if ((workerLogin || g_promptCb) && g_connecting)   // batch prompts are marshalled to the UI
         {
           PromptRequest rq;
           rq.kind = (int)Kind; rq.forTunnel = forTunnel;
@@ -924,7 +928,7 @@ ConnectResult connect(const ConnectOptions & o)
           std::vector<std::string> answers(rq.prompts.size());
           {
             UiInside Inside;
-            Result = g_promptCb(rq, answers);
+            Result = workerLogin ? workerLogin->prompt(rq, answers) : g_promptCb(rq, answers);
           }
           if (!Result) return;
           answers.resize(rq.prompts.size());
@@ -949,7 +953,7 @@ ConnectResult connect(const ConnectOptions & o)
           Result = true;
         }
       };
-    g_terminal->OnQueryUser =
+    self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
         LogLine("  OnQueryUser type=" + std::to_string((int)Type) + " answers=" + std::to_string(Answers) + " msg='" + ToU8(Query) + "'");
@@ -985,9 +989,10 @@ ConnectResult connect(const ConnectOptions & o)
           LogLine("  answered without asking (background thread): " + std::to_string(Answer));
         }
       };
-    g_terminal->OnProgress =
+    self->term->OnProgress =
       [](TFileOperationProgressType & P)
       {
+        if (workerLogin) return;
         if (g_opCancel && g_opCancel()) P.SetCancel(csCancel);
         if (activeRetry && P.TransferSize > 0 && P.TransferredSize == 0 && !P.AsciiTransfer)
           activeRetry->started(P.Side == osRemote, ToU8(P.FullFileName), P.TransferSize);
@@ -1005,7 +1010,7 @@ ConnectResult connect(const ConnectOptions & o)
     // Command failures that are not fatal to the session (cannot change to / read a directory,
     // rename refused, ...) are REPORTED here by the engine, not thrown. With no handler they were
     // lost: the operation "succeeded" and e.g. an unreadable directory showed up as an empty one.
-    g_terminal->OnShowExtendedException =
+    self->term->OnShowExtendedException =
       [](TTerminal *, Exception * E, void *)
       {
         if (E == nullptr) return;
@@ -1013,22 +1018,27 @@ ConnectResult connect(const ConnectOptions & o)
         LogLine("  engine error: " + g_lastTransferError);
       };
 
-    g_terminal->OnInformation =
+    self->term->OnInformation =
       [](TTerminal *, const UnicodeString & Str, int, const UnicodeString &)
       {
         if (Str.IsEmpty()) return;
         LogLine("  info: " + ToU8(Str));
-        if (g_informationCb && g_connecting) { UiInside Inside; g_informationCb(ToU8(Str)); }
+        if (!workerLogin && g_informationCb && g_connecting) { UiInside Inside; g_informationCb(ToU8(Str)); }
       };
 
-    g_cancelConnect = false; g_connectCancelled = false;
-    g_connecting = true;            // host-key / authentication prompts may fire inside Open() (UI thread)
-    try { g_terminal->Open(); } catch (...) { g_connecting = false; throw; }
+    if (workerLogin) lock.unlock(); // Only the private terminal does network I/O.
+    else g_cancelConnect = false;
+    g_connectCancelled = false;
+    g_connecting = true;
+    openingTerminal = self->term.get();
+    self->term->Open();
+    openingTerminal = nullptr;
     g_connecting = false;
+    if (!lock.owns_lock()) lock.lock();
     RemoveTempKeys(self->tempKeys);
-    RememberVerifiedKeys(g_terminal.get(), self->params);
+    RememberVerifiedKeys(self->term.get(), self->params);
+    r.currentDir = ToU8(self->term->CurrentDirectory);
     r.ok = true;
-    r.currentDir = ToU8(g_terminal->CurrentDirectory);
     self->params.valid = true;      // for parallel connections
     LogLine("  connect: OK, cwd='" + r.currentDir + "'");
   }
@@ -1042,17 +1052,43 @@ ConnectResult connect(const ConnectOptions & o)
       r.error += "\n\nThe SSH agent offered several keys and the server gave up before the right one. Enter the public "
                  "key file (.pub) of the key to use as the site's private key, or turn off the SSH agent for this site "
                  "(Advanced > Authentication).";
-    if (g_active >= 0 && g_active < (int)g_sess.size()) RemoveTempKeys(g_sess[g_active]->tempKeys);
-    DropActiveSession();   // remove the failed tab
     LogLine("  connect: FAILED: " + r.error);
   }
   catch (...)
   {
     g_connecting = false; r.error = "unknown error";
-    if (g_active >= 0 && g_active < (int)g_sess.size()) RemoveTempKeys(g_sess[g_active]->tempKeys);
-    DropActiveSession(); LogLine("  connect: unknown exception");
+    LogLine("  connect: unknown exception");
   }
+  openingTerminal = nullptr;
+  if (!r.ok && pending.session) RemoveTempKeys(pending.session->tempKeys);
   return r;
+}
+
+std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallbacks & callbacks, ConnectResult & result)
+{
+  auto pending = std::make_shared<PendingSession>();
+  struct Reset { ~Reset() { workerLogin = nullptr; } } reset;
+  workerLogin = &callbacks;
+  result = prepareSession(o, *pending);
+  return result.ok ? pending : nullptr;
+}
+
+bool activateSession(const std::shared_ptr<PendingSession> & pending)
+{
+  ENGINE_LOCK;
+  if (!pending || !pending->session || !pending->session->params.valid) return false;
+  g_sess.push_back(std::move(pending->session));
+  g_active = int(g_sess.size()) - 1;
+  return true;
+}
+
+ConnectResult connect(const ConnectOptions & o)
+{
+  ENGINE_LOCK;
+  auto pending = std::make_shared<PendingSession>();
+  auto result = prepareSession(o, *pending);
+  if (result.ok) activateSession(pending);
+  return result;
 }
 
 ConnectResult connectSftp(const std::string & host, int port,

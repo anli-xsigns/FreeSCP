@@ -1,0 +1,63 @@
+"""Run test_sync_ui against disposable, read-only loopback FTP accounts (pyftpdlib)."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from pyftpdlib.authorizers import DummyAuthorizer
+from pyftpdlib.handlers import FTPHandler
+from pyftpdlib.servers import ThreadedFTPServer
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp).resolve()
+    (root / ".sync-test").touch()
+    slow = threading.Event()
+    fast = threading.Event()
+    overlap = threading.Event()
+
+    class Handler(FTPHandler):
+        authorizer = DummyAuthorizer()
+
+        def ftp_PASS(self, line):
+            if self.username == "Slow":
+                slow.set()
+                if fast.wait(6):
+                    overlap.set()
+                time.sleep(1)
+            if self.username == "Fast":
+                assert slow.wait(6)
+            if self.username == "Cancel":
+                time.sleep(1)
+            super().ftp_PASS(line)
+
+        def on_login(self, username):
+            if username == "Fast":
+                fast.set()
+
+    servers = []
+    for name in ("Slow", "Fast", "Cancel"):
+        home = root / name
+        (home / name).mkdir(parents=True)
+        Handler.authorizer.add_user(name, "test-" + name, str(home), perm="el")
+        server = ThreadedFTPServer(("127.0.0.1", 0), Handler)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, kwargs={"handle_exit": False},
+                         daemon=True).start()
+    try:
+        for mode in sys.argv[2:]:
+            slow.clear()
+            fast.clear()
+            overlap.clear()
+            env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
+                       QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root), FREESCP_KEYCHAIN="off",
+                       WINSCP_SETTINGS_ORG="test-" + mode, WINSCP_UITEST="tab-test|" + mode,
+                       TEST_PORTS=",".join(str(s.socket.getsockname()[1]) for s in servers))
+            subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)
+            assert overlap.is_set()
+            print("PASS", mode, "concurrent server logins")
+    finally:
+        for server in servers:
+            server.close_all()
