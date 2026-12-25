@@ -1,0 +1,39 @@
+"""Offscreen panel options between disposable SFTP roots."""
+import asyncio
+import os
+from pathlib import Path
+import sys
+import tempfile
+from sync_servers import backend
+
+
+async def run(root):
+    (root / ".sync-test").touch()
+    a, b = root / "a", root / "b"
+    src, dst = a / "right", b / "right"
+    for folder in (src, dst):
+        folder.mkdir(parents=True)
+        for name in ("plain", ".hidden"):
+            (folder / name).write_bytes(b"hello")
+        (folder / ".folder").mkdir()
+        (folder / ".link").symlink_to("plain")
+    async with backend("sftp", a) as first, backend("sftp", b) as second:
+        for phase in ("initial", "restart", "reset"):
+            env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
+                       FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
+                       WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="panel-test|" + phase,
+                       TEST_PASS=first.password + "," + second.password,
+                       TEST_PORTS=f"{first.port},{second.port}")
+            app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+            try:
+                assert await asyncio.wait_for(app.wait(), 90) == 0
+            finally:
+                if app.returncode is None:
+                    app.kill()
+                    await app.wait()
+    print("PASS light and dark hidden entries, links, focus, selection and filtering")
+    print("PASS header options, selection, tab changes, restart and independent reset")
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    asyncio.run(run(Path(tmp).resolve()))

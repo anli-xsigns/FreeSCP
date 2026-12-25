@@ -32,6 +32,8 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QMouseEvent>
@@ -104,6 +106,22 @@ inline int panelTimeWidth()
 }
 
 #include "pathcaption.h"
+
+class FileNameDelegate final : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  static constexpr int Hidden = Qt::UserRole + 81;
+  void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
+    const bool dim = index.data(Hidden).toBool() &&
+        !(option.state & (QStyle::State_Selected | QStyle::State_HasFocus));
+    if (dim) {
+      painter->save();
+      painter->setOpacity(painter->opacity() * 0.64);
+    }
+    QStyledItemDelegate::paint(painter,option,index);
+    if (dim) painter->restore();
+  }
+};
 
 class FilePanel : public QWidget
 {
@@ -272,6 +290,7 @@ public:
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
+    FView->setItemDelegateForColumn(0,new FileNameDelegate(FView));
     FModel = new QStandardItemModel(this);
     FView->setModel(FModel);
     FView->setFont(denseFont(FView->font()));
@@ -353,6 +372,28 @@ public:
                      [this] { updateStatus(); if (onStatusChanged) onStatusChanged(); });
 
     auto * hh = FView->horizontalHeader();
+    hh->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(hh,&QHeaderView::customContextMenuRequested,this,[this,hh](QPoint pos) {
+      auto * menu = new QMenu(hh);
+      menu->setAttribute(Qt::WA_DeleteOnClose);
+      for (int i=0; i<int(FColumns.size()); ++i) {
+        auto * action = menu->addAction(columnTitle(FColumns[i]));
+        action->setCheckable(true);
+        action->setChecked(!hh->isSectionHidden(i));
+        action->setEnabled(FColumns[i] != ColName);
+        connect(action,&QAction::triggered,this,[this,i](bool visible) {
+          if (i >= int(FColumns.size()) || FColumns[i] == ColName) return;
+          QSettings().setValue(columnKey(FColumns[i]),visible);
+          applyVisibility();
+        });
+      }
+      menu->addSeparator();
+      menu->addAction(FscText::tr("Restore default columns"),this,[this] {
+        for (auto column : FColumns) QSettings().remove(columnKey(column));
+        applyVisibility();
+      });
+      menu->popup(hh->viewport()->mapToGlobal(pos));
+    });
     hh->setSectionsClickable(true);
     hh->setSectionsMovable(false);
     hh->setStretchLastSection(true);                 // last column fills leftover space
@@ -555,6 +596,7 @@ public:
         {
           case ColName:
             it = new QStandardItem(u8(e.name)); it->setIcon(iconFor(e));
+            if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
             if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
             break;
           case ColSize:
@@ -913,7 +955,23 @@ private:
       const int w = s.value(QString("panel/%1/width%2").arg(FRemote ? "remote" : "local").arg((int)FColumns[i]), defaultWidth(FColumns[i])).toInt();
       FView->setColumnWidth(i, qBound(30, w, 1200));
     }
+    applyVisibility();
+  }
+
+  QString columnKey(Column col) const {
+    return QString("panel/%1/visible%2").arg(FRemote ? "remote" : "local").arg(int(col));
+  }
+
+  void applyVisibility() {
+    FConfiguring = true;
+    QSettings settings;
+    for (int i=0; i<int(FColumns.size()); ++i)
+      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),true).toBool());
     FConfiguring = false;
+  }
+
+  static bool hiddenEntry(const engine::DirEntry & e) {
+    return !e.isParent && !e.name.empty() && e.name[0] == '.';
   }
 
   // FAll -> FEntries: drop hidden files (when not shown) and the entries the filter excludes.
@@ -925,7 +983,7 @@ private:
     for (size_t i = 0; i < FAll.size(); ++i)
     {
       const engine::DirEntry & e = FAll[i];
-      if (!e.isParent && !e.name.empty() && e.name[0] == '.' && !gShowHidden) { ++FHiddenCount; continue; }
+      if (hiddenEntry(e) && !gShowHidden) { ++FHiddenCount; continue; }
       if (!e.isParent && !match[i]) { ++FFilteredCount; continue; }
       FEntries.push_back(e);
     }
