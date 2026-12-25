@@ -73,6 +73,7 @@ struct Job {
   bool sftp = false;
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
+  quint64 localTab = 0; // process-local, never restored from disk
   bool conflicts(const Job & other) const {
     auto overlaps = [](const QString & path, const QString & otherPath) {
       const auto a = QDir::cleanPath(path).toCaseFolded(), b = QDir::cleanPath(otherPath).toCaseFolded();

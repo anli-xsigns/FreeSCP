@@ -387,6 +387,7 @@ int main(int argc, char ** argv)
     engine::Protocol protocol = engine::Protocol::Sftp;
     bool tls = false, explicitTls = true;
   };
+  static quint64 nextTab = 0;
   struct TabInfo {
     int session;
     QString standardTitle;
@@ -397,6 +398,7 @@ int main(int argc, char ** argv)
     int sessionId = 0; // immutable even when earlier tabs close
     bool lost = false;
     bool pinned = false;
+    quint64 identity = ++nextTab;
   };
   class SessionTabs final : public QTabBar {
   public:
@@ -537,7 +539,7 @@ int main(int argc, char ** argv)
   // Ask the engine about the active session (not while a transfer holds it).
   auto readSessionStatus = [&] {
     if (gTransferRunning.load() && !queueNavigation) return;
-    if (!engine::remoteConnected()) { sessProtocol.clear(); sessEncrypted = false; sessLoginWall = 0; }
+    if (!right->isRemote() || !engine::remoteConnected()) { sessProtocol.clear(); sessEncrypted = false; sessLoginWall = 0; }
     else
     {
       const engine::SessionInformation in = engine::sessionInformation();
@@ -861,11 +863,19 @@ int main(int argc, char ** argv)
   };
 
   auto rowOf = [&](quint64 id) { return jobRows.value(id).row(); };
+  QSet<int> backgroundSessions;
+  bool pendingActivation = false;
+  QTimer closeTimer;
+  closeTimer.setSingleShot(true);
+  auto scheduleCleanup = [&] {
+    if (pendingActivation || !backgroundSessions.isEmpty()) closeTimer.start(0);
+  };
   auto finishJob = [&](quint64 id, const QString & status) {
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
     parked.remove(id);
     running.remove(id);
+    scheduleCleanup();
     saveQueue();
     totals.remove(id);
     showTotals();
@@ -1182,13 +1192,15 @@ int main(int argc, char ** argv)
     draining = false;
     queueNavigation = false;
     gTransferRunning = false;
+    scheduleCleanup();
+    if (pendingActivation) return;
     auto refreshPanel = [](FilePanel * panel) {
       const auto selected = panel->selectedItems();
       panel->refresh();
       if (!selected.isEmpty()) panel->selectNames(selected);
     };
     refreshPanel(left);
-    if (engine::sessionLost()) {
+    if (right->isRemote() && engine::sessionLost()) {
       engine::acknowledgeLost();
       const int tab = tabBar->currentIndex();
       if (tab >= 0) {
@@ -1407,22 +1419,23 @@ int main(int argc, char ** argv)
     saveQueue();
     refreshActions();
     if (!queuePaused && !stop) dispatch();
+    scheduleCleanup();
   };
   QObject::connect(pauseSelected, &QAction::triggered, &window, [&] { setPause(false, true); });
   QObject::connect(resumeSelected, &QAction::triggered, &window, [&] { setPause(false, false); });
   QObject::connect(pauseAll, &QAction::triggered, &window, [&] { setPause(true, true); });
   QObject::connect(resumeAll, &QAction::triggered, &window, [&] { setPause(true, false); });
-  QObject::connect(cancelSelected, &QAction::triggered, &window, [&] {
-    for (const auto id : selectedIds()) {
-      const auto status = statusOf(id);
-      if (!canCancel(status)) continue;
+  auto cancelJobs = [&](const QList<quint64> & ids) {
+    for (const auto id : ids) {
+      if (!running.contains(id) && !pendingTransfers.contains(id)) continue;
       records[id].cancelled->store(true);
       records[id].pause->set(false);
       if (!running.contains(id)) finishJob(id, "cancelled");
       else queueStatus(rowOf(id), "cancelling");
     }
     saveQueue();
-  });
+  };
+  QObject::connect(cancelSelected, &QAction::triggered, &window, [&] { cancelJobs(selectedIds()); });
   QObject::connect(removeSelected, &QAction::triggered, &window, [&] {
     for (const auto id : selectedIds()) {
       if (running.contains(id) || statusOf(id) == "cancelling") continue;
@@ -1437,6 +1450,7 @@ int main(int argc, char ** argv)
     }
     saveQueue();
     showTotals();
+    scheduleCleanup();
   });
   auto retry = [&](bool allFailed) {
     auto ids = allFailed ? jobRows.keys() : selectedIds();
@@ -1521,6 +1535,7 @@ int main(int argc, char ** argv)
       jobs.back().size = size;
       jobs.back().folder = folder;
       const int current = tabBar->currentIndex();
+      if (!upload && !download && current >= 0) jobs.back().localTab = tabSessions[current].identity;
       if ((upload || download) && current >= 0 && current < int(tabSessions.size())) {
         jobs.back().site = tabSessions[current].siteId;
         jobs.back().endpoint = transfer::endpointId(tabSessions[current].endpoint);
@@ -1712,47 +1727,109 @@ int main(int argc, char ** argv)
   reopen->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
   reopen->setEnabled(false);
   window.addAction(reopen);
-  auto closeTab = [&](int i) {
-    if (busy() || i < 0 || i >= tabBar->count()) return;
-    if (tabSessions[i].pinned &&
-        QMessageBox::question(&window, FscText::tr("Close Pinned Tab"), FscText::tr("Close the pinned tab “") + tabBar->tabText(i) + "”?",
-                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
-      return;
-    const QStringList oldPaths = tabBar->tabData(i).toStringList();
-    const bool localTab = tabSessions[i].session < 0;
-    const QString oldLocal = (i == curTab) ? left->path() : (localTab ? oldPaths.value(0) : oldPaths.value(1));
-    const auto & tab = tabSessions[i];
-    const auto oldRight = i == curTab ? right->path() : oldPaths.value(localTab ? 1 : 0);
-    closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
-    reopen->setEnabled(true);
-    if (!localTab) rememberTab(i, oldLocal);
-    tabSwitching = true;
-    const int closedSession = tabSessions[i].session;
-    if (closedSession >= 0)
-    {
-      engine::closeSession(closedSession);
-      for (auto & tab : tabSessions) if (tab.session > closedSession) --tab.session;
-    }
-    tabBar->removeTab(i);
-    tabSessions.erase(tabSessions.begin() + i);
-    if (tabBar->count() == 0) {
-      tabRow->hide(); curTab = -1;
-      right->setLocal(); right->navigate(u8(engine::homeDir()));
-      actDisconnect->setEnabled(false); window.setWindowTitle(FscText::tr("FreeSCP"));
-      readSessionStatus(); refreshPanelRoles();
-    } else {
-      if (curTab != i)
-      {
-        if (i < curTab) --curTab;
-        tabBar->setCurrentIndex(curTab);
-        tabSwitching = false;
-        return;
-      }
-      int ni = qMin(i, tabBar->count() - 1);
-      tabBar->setCurrentIndex(ni); activateTab(ni);
-    }
-    tabSwitching = false;
+  auto openJobs = [&] {
+    auto ids = running.values();
+    for (auto id : pendingTransfers) if (!running.contains(id)) ids.append(id);
+    return ids;
   };
+  // A primary transfer can hold the engine lock, and a paused FTP worker
+  // can hold the socket pump. Never wait on either from the UI thread.
+  auto settleTabs = [&] {
+    if (draining && !queueNavigation) return; // worker completion or resume schedules cleanup
+    if (scheduling || engine::insideEngine() || (gTransferRunning.load() && !draining)) {
+      closeTimer.start(150);
+      return;
+    }
+    QSet<int> retired = backgroundSessions;
+    for (auto id : openJobs()) retired.remove(records.value(id).session);
+    for (int id : retired) {
+      backgroundSessions.remove(id);
+      while (availableHandles.contains(id)) engine::closeParallelConnection(availableHandles.take(id));
+      const int index = engine::sessionIndex(id);
+      if (index < 0) continue;
+      engine::closeSession(index);
+      for (auto & tab : tabSessions) if (tab.session > index) --tab.session;
+    }
+    if (pendingActivation) {
+      pendingActivation = false;
+      right->setEnabled(true);
+      if (curTab >= 0) activateTab(curTab);
+      else {
+        right->setLocal();
+        right->navigate(u8(engine::homeDir()));
+        readSessionStatus();
+        refreshPanelRoles();
+      }
+    }
+  };
+  QObject::connect(&closeTimer, &QTimer::timeout, &window, settleTabs);
+  auto closeTabs = [&](QList<int> targets) {
+    if (targets.isEmpty() || (!draining && busy()) || scheduling || tabSwitching) return;
+    QSet<int> sessions;
+    QSet<quint64> localTabs;
+    for (int i : targets) {
+      if (i < 0 || i >= tabBar->count()) return;
+      if (tabSessions[i].pinned &&
+          QMessageBox::question(&window, FscText::tr("Close Pinned Tab"), FscText::tr("Close the pinned tab “") + tabBar->tabText(i) + "”?",
+                                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        return;
+      if (tabSessions[i].sessionId) sessions.insert(tabSessions[i].sessionId);
+      localTabs.insert(tabSessions[i].identity);
+    }
+    QList<quint64> affected;
+    for (auto id : openJobs()) {
+      const auto job = records.value(id);
+      if (sessions.contains(job.session) || localTabs.contains(job.localTab)) affected.append(id);
+    }
+    if (!affected.isEmpty()) {
+      QMessageBox box(QMessageBox::Question, FscText::tr("Close Tabs"),
+          FscText::tr("Open transfers in the selected tabs: %1").arg(affected.size()), QMessageBox::NoButton, &window);
+      auto * keep = box.addButton(FscText::tr("Keep tabs open"), QMessageBox::RejectRole);
+      auto * run = box.addButton(FscText::tr("Continue in background"), QMessageBox::AcceptRole);
+      auto * stop = box.addButton(FscText::tr("Cancel transfers and close"), QMessageBox::DestructiveRole);
+      box.setDefaultButton(keep);
+      box.setEscapeButton(keep);
+      box.exec();
+      if (box.clickedButton() == stop) cancelJobs(affected);
+      else if (box.clickedButton() != run) return;
+    }
+    QScopedValueRollback<bool> guard(tabSwitching, true);
+    backgroundSessions.unite(sessions);
+    const auto historyStart = closedTabs.size();
+    const int activeTab = curTab;
+    std::sort(targets.begin(), targets.end(), std::greater<int>());
+    for (int i : targets) {
+      const QStringList oldPaths = tabBar->tabData(i).toStringList();
+      const bool localTab = tabSessions[i].session < 0;
+      const QString oldLocal = (i == curTab && !pendingActivation) ? left->path() : (localTab ? oldPaths.value(0) : oldPaths.value(1));
+      const auto & tab = tabSessions[i];
+      const auto oldRight = i == curTab && !pendingActivation ? right->path() : oldPaths.value(localTab ? 1 : 0);
+      closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
+      reopen->setEnabled(true);
+      if (!localTab) rememberTab(i, oldLocal);
+      tabBar->removeTab(i);
+      tabSessions.erase(tabSessions.begin() + i);
+      if (curTab == i) { curTab = -1; pendingActivation = true; }
+      else if (i < curTab) --curTab;
+    }
+    // Preserve the active tab as the first one to reopen after a bulk close.
+    const auto position = targets.indexOf(activeTab);
+    if (position >= 0) {
+      auto entry = closedTabs.begin() + historyStart + position;
+      std::rotate(entry, entry + 1, closedTabs.end());
+    }
+    if (!tabBar->count()) {
+      tabRow->hide();
+      actDisconnect->setEnabled(false);
+      window.setWindowTitle(FscText::tr("FreeSCP"));
+    } else {
+      if (curTab < 0) curTab = qMin(targets.last(), tabBar->count() - 1);
+      tabBar->setCurrentIndex(curTab);
+    }
+    if (pendingActivation && draining && !queueNavigation) right->setEnabled(false);
+    settleTabs();
+  };
+  auto closeTab = [&](int i) { closeTabs({i}); };
   QObject::connect(tabBar, &QTabBar::tabCloseRequested, [&](int i) { closeTab(i); });
 
   auto addLocalTab = [&] {
@@ -2086,22 +2163,22 @@ int main(int argc, char ** argv)
     menu->addAction(reopen);
     auto * one = menu->addAction(FscText::tr("Close Tab"), [&, index] { closeTab(index); });
     auto * others = menu->addAction(FscText::tr("Close Other Tabs"), [&, index] {
-      if (busy()) return;
-      tabBar->setCurrentIndex(index);
-      for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != index && !tabSessions[i].pinned) closeTab(i);
+      QList<int> targets;
+      for (int i = 0; i < tabBar->count(); ++i)
+        if (i != index && !tabSessions[i].pinned) targets.append(i);
+      closeTabs(targets);
     });
     auto * all = menu->addAction(FscText::tr("Close All Tabs"), [&] {
-      if (busy()) return;
-      for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != curTab && !tabSessions[i].pinned) closeTab(i);
-      if (curTab >= 0 && !tabSessions[curTab].pinned) closeTab(curTab);
+      QList<int> targets;
+      for (int i = 0; i < tabBar->count(); ++i)
+        if (!tabSessions[i].pinned) targets.append(i);
+      closeTabs(targets);
     });
-    const bool idle = !gTransferRunning.load();
-    one->setEnabled(idle);
+    const bool canClose = !scheduling && (draining || !gTransferRunning.load());
+    one->setEnabled(canClose);
     const int closable = tabBar->count() - tabBar->pinnedCount();
-    others->setEnabled(idle && closable > (tabSessions[index].pinned ? 0 : 1));
-    all->setEnabled(idle && closable > 0);
+    others->setEnabled(canClose && closable > (tabSessions[index].pinned ? 0 : 1));
+    all->setEnabled(canClose && closable > 0);
     menu->popup(tabBar->mapToGlobal(pos));
   });
 
@@ -2132,8 +2209,8 @@ int main(int argc, char ** argv)
   newTabBtn->setMenu(newTabMenu);
   newTabBtn->setPopupMode(QToolButton::InstantPopup);
   auto doDisconnect = [&] {
-    if (busy()) return;
-    if (tabBar->count() > 0) { closeTab(tabBar->currentIndex()); window.statusBar()->showMessage(FscText::tr("Disconnected")); log("Disconnected."); return; }
+    if (tabBar->count() > 0) { closeTab(tabBar->currentIndex()); return; }
+    if (busy() || !backgroundSessions.isEmpty()) return;
     engine::disconnectSftp();
     right->setLocal();
     right->navigate(u8(engine::homeDir()));
