@@ -4041,6 +4041,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Allgemein</translation>
     </message>
     <message>
+        <source>S3 object ACL</source>
+        <translation>S3-Objekt-ACL</translation>
+    </message>
+    <message>
         <source>Location:</source>
         <translation>Speicherort:</translation>
     </message>
@@ -5366,6 +5370,46 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Could not update this key. Check the current entry and try again.</source>
         <translation>Der Schlüssel konnte nicht aktualisiert werden. Prüfen Sie den aktuellen Eintrag und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>These object grants do not include bucket policies or effective account permissions.</source>
+        <translation>Die Liste zeigt nur die Objektberechtigungen. Bucket-Richtlinien und wirksame Kontorechte sind nicht enthalten.</translation>
+    </message>
+    <message>
+        <source>ACL request failed. Check permissions and whether object ACLs are enabled.</source>
+        <translation>ACL-Anfrage fehlgeschlagen. Prüfen Sie Ihre Berechtigungen und ob Objekt-ACLs aktiviert sind.</translation>
+    </message>
+    <message>
+        <source>Read only. This ACL cannot be edited without losing information.</source>
+        <translation>Nur Lesen. Diese ACL lässt sich nicht verlustfrei bearbeiten.</translation>
+    </message>
+    <message>
+        <source>Owner: %1</source>
+        <translation>Eigentümer: %1</translation>
+    </message>
+    <message>
+        <source>Grantee</source>
+        <translation>Berechtigte</translation>
+    </message>
+    <message>
+        <source>Everyone (public)</source>
+        <translation>Alle (öffentlich)</translation>
+    </message>
+    <message>
+        <source>All authenticated AWS accounts</source>
+        <translation>Alle angemeldeten AWS-Konten</translation>
+    </message>
+    <message>
+        <source>Allow broader public or cross-account access to this object?</source>
+        <translation>Öffentlichen oder kontoübergreifenden Zugriff auf dieses Objekt erweitern?</translation>
+    </message>
+    <message>
+        <source>The ACL changed. Reopen the object before editing.</source>
+        <translation>Die ACL hat sich geändert. Öffnen Sie das Objekt vor dem Bearbeiten erneut.</translation>
+    </message>
+    <message>
+        <source>The server did not confirm the requested permissions.</source>
+        <translation>Der Server hat die angeforderten Berechtigungen nicht bestätigt.</translation>
     </message>
 </context>
 </TS>

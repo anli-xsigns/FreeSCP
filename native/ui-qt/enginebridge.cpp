@@ -18,6 +18,7 @@ extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include "Interface.h"
 #include "RemoteFiles.h"
 #include "FileSystems.h"
+#include "S3FileSystem.h"
 #include "Exceptions.h"
 #include "TextsCore.h"        // TUNNEL_INSTRUCTION2 (recognizing prompts asked by the tunnel)
 #include "Cryptography.h"     // AES256EncyptWithMAC & co. (master password)
@@ -2186,6 +2187,29 @@ OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
   }
   catch (...) {}
   return r;
+}
+
+bool objectAcl(int session,const std::string &folder,const std::string &name,
+               std::string &result,std::string &error,const std::string &body,const std::string &digest)
+{
+  ENGINE_LOCK;
+  result.clear();
+  error="The S3 object is no longer selected.";
+  if (!remoteConnected() || AS().id!=session || AS().params.o.protocol!=Protocol::S3 ||
+      ToU8(g_terminal->CurrentDirectory)!=folder || name.empty() || name.find('/')!=std::string::npos)
+    return false;
+  try {
+    auto *file=FindInListing(FromU8(name));
+    if (!file || file->IsDirectory || ToU8(file->FileName)!=name) return false;
+    auto *fs=dynamic_cast<TS3FileSystem*>(g_terminal->GetFileSystemForCapability(fcAclChangingFiles));
+    if (!fs) return false;
+    const auto xml=fs->NativeObjectAcl(file,RawByteString(body.c_str()),digest.empty()?nullptr:digest.c_str());
+    result.assign(xml.c_str(),xml.Length());
+    error.clear();
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+    catch (...) { error="Cannot access object ACL."; }
+  return false;
 }
 
 bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, std::string * error)

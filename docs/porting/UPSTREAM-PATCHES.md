@@ -3,6 +3,10 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **source/core/S3FileSystem.cpp and .h** — the native properties dialog
+  needs the original object ACL XML. The Unix adapter uses the session's
+  existing request context and refuses directories and empty object keys.
+
 - **source/core/SessionInfo.cpp** — native S3 sessions accept transient tokens.
   Mask the session header and omit diagnostic lines containing the token.
 
