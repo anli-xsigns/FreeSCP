@@ -226,6 +226,8 @@
       QTimer dialog;
       QObject::connect(&dialog, &QTimer::timeout, [&] {
         auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (d && d->objectName() == "overwrite") { ++conflicts; d->reject(); return; }
         if (!box) return;
         if (box->text().startsWith("Use ")) {
           ++assignments;
@@ -233,9 +235,6 @@
         } else if (box->text().startsWith("Restart from")) {
           ++partials;
           box->button(QMessageBox::Yes)->click();
-        } else if (box->text().startsWith("Already exists")) {
-          ++conflicts;
-          box->button(QMessageBox::Cancel)->click();
         }
       });
       dialog.start(20);

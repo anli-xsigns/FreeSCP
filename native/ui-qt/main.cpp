@@ -104,6 +104,7 @@
 #include "transferlimits.h"
 #include "bandwidth.h"
 #include "queuestore.h"
+#include "overwrite.h"
 #include "queuetotals.h"
 #include "queueview.h"
 #include <QTextDocument>
@@ -987,36 +988,65 @@ int main(int argc, char ** argv)
           "Verify both paths before copying. Folder contents may have changed. Existing files may be replaced. "
           "Restored moves keep the original.\n" + job.source + "\n" + job.destination)) return QString("skipped");
     }
-    if ((!job.confirm && !job.retries && !job.restored) || job.editor) return QString();
-    const QFileInfo dest(job.destination);
-    bool exists = false;
-    bool part = false;
-    if (job.upload) {
+    return QString();
+  };
+
+  // Reserve the connection before asking. A later login prompt must not
+  // separate consent from the final comparison.
+  auto checkOverwrite = [&](const transfer::Job & job, bool & prompted) {
+    if (job.editor) return QString();
+    const bool ask = job.confirm || job.retries || job.restored;
+    bool changed = false, partialReviewed = false;
+    for (;;) {
       std::string error;
-      const auto entries = engine::listRemoteDir(s8(dest.path()), &error, true);
+      QSet<QString> names;
+      const auto target = transfer::inspectPath(job.destination, job.upload, error, &names);
       if (!error.empty()) return "failed: " + u8(error);
-      for (const auto & entry : entries)
-        if (u8(entry.name) == dest.fileName()) exists = true;
-        else if (u8(entry.name) == dest.fileName() + ".filepart") part = true;
-    } else {
-      exists = dest.exists() || dest.isSymLink();
-      const QFileInfo partial(job.destination + ".filepart");
-      part = partial.exists() || partial.isSymLink();
+      if (job.restored && target.partial && !partialReviewed && (job.upload || job.download)) {
+        prompted = true;
+        if (QMessageBox::question(&window, FscText::tr("Partial transfer"),
+            FscText::tr("Restart from the beginning and keep the unverified partial file?\n") + job.destination,
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return QString("skipped");
+        partialReviewed = true;
+        continue;
+      }
+      if (!target.exists) return changed ? QString("cancelled") : QString();
+      const auto source = transfer::inspectPath(job.source, job.download, error);
+      if (!error.empty()) return "failed: " + u8(error);
+      if (!source.exists) return QString("failed: source unavailable");
+      if (job.settings.newerOnly) {
+        if (!source.comparable() || !target.comparable()) return QString("failed: cannot verify which file is newer");
+        if (source.wall <= target.wall) return QString("skipped");
+      }
+      if (!ask) return source.folder != target.folder || source.link || target.link
+                        ? QString("failed: incompatible file types") : QString();
+      int previous = 0, remaining = 0;
+      for (const auto & other : std::as_const(records)) {
+        if (other.id == job.id || other.batch != job.batch || other.session != job.session ||
+            QFileInfo(other.destination).path() != QFileInfo(job.destination).path()) continue;
+        if (other.conflictNumber) previous = qMax(previous, other.conflictNumber);
+        else if (pendingTransfers.contains(other.id) &&
+                 (job.upload ? names.contains(QFileInfo(other.destination).fileName()) :
+                               QFileInfo::exists(other.destination))) ++remaining;
+      }
+      if (!records.contains(job.id)) return QString("cancelled");
+      auto & number = records[job.id].conflictNumber;
+      if (!number) number = previous + 1;
+      prompted = true;
+      auto connection = queueModel->item(rowOf(job.id), 9)->text();
+      if (job.session) connection += " · " + u8(engine::sessionLabel(engine::sessionIndex(job.session)));
+      auto choice = transfer::compareFiles(&window, source, target, job.source, job.destination,
+          connection, job.upload, job.download, number,
+          qMax(previous, number) + remaining, changed);
+      if (choice == transfer::Decision::Skip) return QString("skipped");
+      if (choice != transfer::Decision::Overwrite || job.cancelled->load()) return QString("cancelled");
+      const auto refreshed = transfer::inspectPath(job.source, job.download, error);
+      if (!error.empty()) return "failed: " + u8(error);
+      const auto latest = transfer::inspectPath(job.destination, job.upload, error);
+      if (!error.empty()) return "failed: " + u8(error);
+      if (target.sameAs(latest) && source.sameAs(refreshed)) return QString();
+      changed = true;
     }
-    if (job.restored && part && (job.upload || job.download) &&
-        !confirmRestored("Partial transfer",
-          "Restart from the beginning and keep the unverified partial file?\n" + job.destination)) return QString("skipped");
-    if (!exists) return QString();
-    QMessageBox box(QMessageBox::Question, "Confirm overwrite", "Already exists: " + job.destination,
-                    QMessageBox::Cancel, &window);
-    box.setTextFormat(Qt::PlainText);
-    if (job.session) box.setInformativeText(queueModel->item(rowOf(job.id), 9)->text());
-    auto * overwrite = box.addButton(FscText::tr("Overwrite"), QMessageBox::AcceptRole);
-    auto * skip = box.addButton(FscText::tr("Skip existing"), QMessageBox::ActionRole);
-    box.setDefaultButton(QMessageBox::Cancel);
-    box.exec();
-    if (box.clickedButton() == overwrite) return QString();
-    return box.clickedButton() == skip ? QString("skipped") : QString("cancelled");
   };
 
   // Dispatch one wave at a time. Session switches remain locked until all
@@ -1152,6 +1182,13 @@ int main(int argc, char ** argv)
           finishJob(id, "failed: switch to the original tab and retry");
           continue;
         }
+        bool prompted = false;
+        const auto decision = checkOverwrite(job, prompted);
+        if (!decision.isEmpty() || job.cancelled->load() || !records.contains(id) || job.pause->pending()) {
+          if (handle) availableHandles.insert(job.session, handle);
+          if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
+          continue;
+        }
         if (job.restored) {
           if (job.upload || job.download) job.settings.resume = 2;
           if (job.move) job.move = false;
@@ -1161,7 +1198,8 @@ int main(int argc, char ** argv)
         handles.append(handle);
         ++counts[job.server];
         ++activeCount;
-        if (!handle || activeCount >= limit) break;
+        if (prompted && handle) scheduleAgain = true;
+        if (prompted || !handle || activeCount >= limit) break;
       }
       if (jobs.empty()) {
         if (running.isEmpty() && pendingTransfers != waiting) continue;
@@ -1509,6 +1547,7 @@ int main(int argc, char ** argv)
     auto ids = allFailed ? jobRows.keys() : selectedIds();
     // Stable priority sorting must start in visible order, even for Retry all.
     std::sort(ids.begin(), ids.end(), [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
+    const auto retryBatch = nextJob + 1;
     for (const auto old : ids) {
       const auto status = statusOf(old);
       if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
@@ -1516,6 +1555,8 @@ int main(int argc, char ** argv)
       auto job = records.take(old);
       job.retries = 0;
       job.retryAt = job.firstFailure = 0;
+      job.batch = retryBatch;
+      job.conflictNumber = 0;
       job.id = ++nextJob;  // never accept late samples from the previous attempt
       job.cancelled = std::make_shared<std::atomic<bool>>(false);
       const bool ftp = job.pause->ftp;
@@ -1585,6 +1626,7 @@ int main(int argc, char ** argv)
         if (!folder && file.exists()) size = file.size();
         if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
       }
+      jobs.back().batch = jobs.front().id;
       jobs.back().size = size;
       jobs.back().folder = folder;
       const int current = tabBar->currentIndex();
@@ -4240,6 +4282,8 @@ int main(int argc, char ** argv)
   };
 #ifdef FREESCP_SYNC_TEST
 #include "tests/recoverydriver.h"
+#include "tests/timedriver.h"
+#include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"
   uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith, idleTimer,
       [&] { startTransfer(right, left, {"probe.bin"}, false); });

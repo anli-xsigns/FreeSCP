@@ -1142,6 +1142,9 @@ TRemoteFile * __fastcall TSCPFileSystem::CreateRemoteFile(
   {
     File->Terminal = FTerminal;
     File->ListingStr = ListingStr;
+#ifndef _WIN32
+    if (!File->ListingTimeLocalized)
+#endif
     File->ShiftTimeInSeconds(TimeToSeconds(FTerminal->SessionData->TimeDifference));
     File->Complete();
   }

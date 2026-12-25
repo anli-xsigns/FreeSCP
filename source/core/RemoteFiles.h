@@ -142,6 +142,9 @@ public:
   virtual __fastcall ~TRemoteFile();
   TRemoteFile * __fastcall Duplicate(bool Standalone = true) const;
 
+#ifndef _WIN32
+  bool ListingTimeLocalized = false;
+#endif
   void __fastcall ShiftTimeInSeconds(__int64 Seconds);
   bool __fastcall IsTimeShiftingApplicable();
   void __fastcall Complete();

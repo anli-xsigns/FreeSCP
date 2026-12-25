@@ -92,6 +92,9 @@ struct ConnectOptions
   Protocol protocol = Protocol::Sftp;
   bool tls = false;               // WebDAV/S3: HTTPS. FTP: TLS (see ftpExplicitTls)
   bool ftpExplicitTls = true;     // FTP + tls: explicit (AUTH TLS, port 21) vs implicit (port 990)
+  int serverOffsetMinutes = 0; // added to server wall time, never to UTC timestamps
+  bool detectServerOffset = true; // FTP LIST only
+  bool adjustDst = true; // SSH timestamps, default dstmUnix
   bool ftpPassive = true;         // FTP passive mode
   bool serverCrLf = false;        // the server's text files use CR/LF line endings (Windows servers);
                                   // only matters for text-mode transfers over SFTP/SCP

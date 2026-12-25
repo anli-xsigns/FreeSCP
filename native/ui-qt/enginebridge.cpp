@@ -552,6 +552,14 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
                            d->FtpPasvMode = o.ftpPassive; break;
     default:               d->FSProtocol = fsSFTPonly; break;
   }
+  // Leave conversion to the protocol parsers. FileZilla excludes UTC
+  // timestamps from the correction and SCP adjusts its textual listing.
+  if (o.protocol == Protocol::Scp || o.protocol == Protocol::Ftp) {
+    d->TimeDifferenceAuto = o.protocol == Protocol::Ftp && o.detectServerOffset;
+    d->TimeDifference = TDateTime(std::clamp(o.serverOffsetMinutes, -1439, 1439) / 1440.0);
+  }
+  if (o.protocol == Protocol::Scp || o.protocol == Protocol::Sftp)
+    d->DSTMode = o.adjustDst ? dstmUnix : dstmWin;
   d->Timeout = std::max(5, std::min(6000, o.timeout));
   d->PingType = (o.pingType == 1) ? ptNullPacket : (o.pingType == 2) ? ptDummyCommand : ptOff;
   d->PingInterval = std::max(1, std::min(3600, o.pingInterval));
