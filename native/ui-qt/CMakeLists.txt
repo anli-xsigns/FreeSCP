@@ -204,6 +204,8 @@ if(FREESCP_SYNC_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/display.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME shortcuts COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/keys.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME preferences COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/preferences.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME appearance COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/appearance.py" $<TARGET_FILE:test_sync_ui>)
   foreach(protocol local scp sftp)

@@ -165,6 +165,7 @@
 #endif
 #include "appearance.h"
 #include "preferencesearch.h"
+#include "preferencefile.h"
 #include "secrets.h"
 
 #ifndef FREESCP_VERSION
@@ -5104,6 +5105,8 @@ int main(int argc, char ** argv)
     });
     mOptions->addSeparator();
     mOptions->addAction(appIcon("transfer"), FscText::tr("&Transfer Settings\xE2\x80\xA6"), [&]{ editTransferSettings(&window); showXferCaption(); });
+    mOptions->addAction(FscText::tr("Export preferences…"),[&]{ preferencefile::exportFile(&window); });
+    mOptions->addAction(FscText::tr("Import preferences…"),[&]{ preferencefile::importFile(&window); });
     actPrefs = mOptions->addAction(appIcon("settings"), FscText::tr("&Preferences\xE2\x80\xA6"), showPreferences);
 
     sideMenu(FscText::tr("&Remote"), right);
