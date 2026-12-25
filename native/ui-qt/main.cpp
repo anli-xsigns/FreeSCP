@@ -7,6 +7,8 @@
 // Directory / F8 Delete / ...). Both panels talk to the ported engine through enginebridge.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include "transfernotifications.h"
+#include <QTemporaryDir>
 #include <QScopeGuard>
 #include <cstdlib>
 #include <cstdio>
@@ -638,6 +640,30 @@ int main(int argc, char ** argv)
   queueDock->setWidget(queueWidget);
   window.addDockWidget(Qt::BottomDockWidgetArea, queueDock);
   queueDock->hide();
+  notices::Batches noticesByJob;
+#ifdef Q_OS_MACOS
+  auto revealQueue = [w = QPointer<QMainWindow>(&window), queueDock] {
+    if (!w) return;
+    if (w->isMinimized()) w->showNormal();
+    w->show();
+    queueDock->show();
+    queueDock->raise();
+    w->raise();
+    w->activateWindow();
+  };
+  notices::install(revealQueue);
+  bool notifySuccess = QSettings().value("notifications/success", false).toBool();
+  bool notifyError = QSettings().value("notifications/error", false).toBool();
+#endif
+  auto reportResult = [&](quint64 id, const QString & status) {
+    auto summary = noticesByJob.finish(id, status);
+#ifdef Q_OS_MACOS
+    if (summary && summary->send(app.applicationState() == Qt::ApplicationActive, notifySuccess, notifyError))
+      notices::post(*summary);
+#else
+    Q_UNUSED(summary);
+#endif
+  };
 
   auto fmtSpeed = [](qint64 cps) -> QString { return cps > 0 ? u8(engine::formatSize(cps)) + "/s" : QString(); };
   auto fmtEta = [](qint64 secs) -> QString {
@@ -875,6 +901,7 @@ int main(int argc, char ** argv)
     pendingTransfers.removeOne(id);
     parked.remove(id);
     running.remove(id);
+    reportResult(id, status);
     scheduleCleanup();
     saveQueue();
     totals.remove(id);
@@ -1443,6 +1470,7 @@ int main(int argc, char ** argv)
       if (row < 0) continue;
       records[id].cancelled->store(true);
       pendingTransfers.removeOne(id);
+      reportResult(id, "cancelled");
       records.remove(id);
       jobRows.remove(id);
       totals.remove(id);
@@ -1456,6 +1484,7 @@ int main(int argc, char ** argv)
     auto ids = allFailed ? jobRows.keys() : selectedIds();
     // Stable priority sorting must start in visible order, even for Retry all.
     std::sort(ids.begin(), ids.end(), [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
+    const auto retryBatch = nextJob + 1;
     for (const auto old : ids) {
       const auto status = statusOf(old);
       if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
@@ -1470,6 +1499,7 @@ int main(int argc, char ** argv)
       job.pause->ftp = ftp;
       job.pause->set(queuePaused);
       records.insert(job.id, job);
+      noticesByJob.add(retryBatch, job.id);
       jobRows.insert(job.id, jobRows.take(old));
       queueModel->item(row, 0)->setData(QVariant::fromValue(job.id));
       queueModel->item(row, 6)->setToolTip({});
@@ -1555,7 +1585,10 @@ int main(int argc, char ** argv)
     if (jobs.empty()) return;
     showTotals();
     queueDock->show();
-    for (const auto & job : jobs) pendingTransfers.append(job.id);
+    for (const auto & job : jobs) {
+      noticesByJob.add(jobs.front().id, job.id);
+      pendingTransfers.append(job.id);
+    }
     sortPending();
     refreshActions();
     if (!queuePaused) dispatch();
@@ -3510,6 +3543,51 @@ int main(int argc, char ** argv)
     mOptions->addSeparator();
     auto * queueAction = mOptions->addAction(appIcon("queue"), FscText::tr("Transfer &Queue"), [&]{ queueDock->setVisible(!queueDock->isVisible()); });
 #ifdef Q_OS_MACOS
+    auto * notificationSettings = mOptions->addAction(FscText::tr("Transfer Notifications…"), [&] {
+      QDialog dialog(&window);
+      dialog.setWindowTitle(FscText::tr("Transfer Notifications"));
+      auto * layout = new QVBoxLayout(&dialog);
+      layout->addWidget(new QLabel(FscText::tr("Notify me when FreeSCP is in the background")));
+      auto * success = new QCheckBox(FscText::tr("Successful transfers"));
+      auto * errors = new QCheckBox(FscText::tr("Failed or incomplete transfers"));
+      success->setChecked(notifySuccess);
+      errors->setChecked(notifyError);
+      layout->addWidget(success);
+      layout->addWidget(errors);
+      auto * info = new QLabel(FscText::tr("Checking macOS notification settings…"));
+      info->setWordWrap(true);
+      info->setMinimumWidth(350);
+      layout->addWidget(info);
+      auto * close = new QDialogButtonBox(QDialogButtonBox::Close);
+      layout->addWidget(close);
+      QObject::connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::accept);
+      int revision = 0;
+      auto refresh = [&](bool request) {
+        auto version = ++revision;
+        notices::permission(request, [label = QPointer<QLabel>(info), version, &revision](notices::Permission state) {
+          if (!label || version != revision) return;
+          using notices::Permission;
+          switch (state) {
+          case Permission::Undecided: label->setText(FscText::tr("Enable a notification above to request permission from macOS.")); break;
+          case Permission::Denied: label->setText(FscText::tr("Blocked by macOS. Allow FreeSCP in System Settings → Notifications.")); break;
+          case Permission::Quiet: label->setText(FscText::tr("Alerts are off. Check FreeSCP in System Settings → Notifications.")); break;
+          case Permission::Allowed: label->setText(FscText::tr("macOS allows alerts. Focus may silence them.")); break;
+          case Permission::Unavailable: label->setText(FscText::tr("Notifications unavailable. Open the signed FreeSCP app to try again.")); break;
+          }
+        });
+      };
+      refresh(false);
+      QObject::connect(success, &QCheckBox::toggled, &dialog, [&](bool on) {
+        QSettings().setValue("notifications/success", notifySuccess = on);
+        refresh(on);
+      });
+      QObject::connect(errors, &QCheckBox::toggled, &dialog, [&](bool on) {
+        QSettings().setValue("notifications/error", notifyError = on);
+        refresh(on);
+      });
+      dialog.exec();
+    });
+    notificationSettings->setObjectName("notificationSettings");
     // Qt maps physical Control to Meta and Command to Ctrl on macOS.
     queueAction->setShortcut(Qt::META | Qt::Key_Q);
 #else
@@ -3691,8 +3769,10 @@ int main(int argc, char ** argv)
     warning->setAttribute(Qt::WA_DeleteOnClose);
     warning->open();
   }
+  const auto restoredBatch = nextJob + 1;
   for (auto & job : recovered) {
     job.id = ++nextJob;
+    noticesByJob.add(restoredBatch, job.id);
     job.pause->set(true);
     records.insert(job.id, job);
     pendingTransfers.append(job.id);
@@ -3800,6 +3880,58 @@ int main(int argc, char ** argv)
   // WINSCP_UITEST="cmd;cmd;..." drives the UI without a human, after the optional auto-connect.
   // Commands are registered in uiCmd by the features they exercise; the generic ones are below.
   // Arguments are separated by '|'. Each command runs to completion before the next starts.
+#ifdef Q_OS_MACOS
+  // A self-contained acceptance run, only via the scripted UI with an isolated profile.
+  uiCmd["notification-demo"] = [&](const QStringList & args) {
+    if (qEnvironmentVariable("WINSCP_SETTINGS_ORG") != "FreeSCP-notification-test") return;
+    const bool interactive = args.value(0) == "interactive";
+    if (interactive) window.findChild<QAction *>("notificationSettings")->trigger();
+    else notifySuccess = notifyError = false;
+    QTemporaryDir dir;
+    if (!dir.isValid() || !QDir(dir.path()).mkdir("out")) qFatal("Missing test folder");
+    QStringList files;
+    for (const auto * name : {"one", "two"}) {
+      QFile file(dir.filePath(name));
+      if (!file.open(QIODevice::WriteOnly) || file.write("test") != 4) qFatal("Missing test input");
+      files.append(file.fileName());
+    }
+    for (int phase : {0, 1}) {
+      if (interactive) {
+        window.statusBar()->showMessage(phase ? FscText::tr("Error test: switch to another app within 15 seconds.")
+                                              : FscText::tr("Success test: switch to another app within 15 seconds."));
+        uiCmd.at("wait")({"15000"});
+      }
+      submit(phase ? QStringList{dir.filePath("missing")} : files, dir.filePath("out"), false, false, false);
+      uiCmd.at("waitidle")({});
+      if (interactive) {
+        queueDock->hide(); // Make the notification click observable.
+        uiCmd.at("wait")({"25000"});
+      }
+    }
+    if (interactive) return;
+    if (queueModel->rowCount() != 3 || queueModel->item(0, 6)->text() != "done" ||
+        queueModel->item(1, 6)->text() != "done" || !queueModel->item(2, 6)->text().startsWith("failed"))
+      qFatal("Unexpected notification fixture results");
+    qInfo("PASS notification fixture: two copies and one failed source");
+  };
+  uiCmd["notification-test"] = [&](const QStringList &) {
+    if (!notices::checkRequest()) qFatal("Invalid native request");
+    QEventLoop loop;
+    bool available = false;
+    notices::permission(false, [guard = QPointer<QEventLoop>(&loop), &available](notices::Permission state) {
+      if (!guard) return;
+      available = state != notices::Permission::Unavailable;
+      guard->quit();
+    });
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    if (!available) loop.exec();
+    if (!available) qFatal("Missing notification settings");
+    queueDock->hide();
+    revealQueue();
+    if (!queueDock->isVisible()) qFatal("Queue not visible");
+    qInfo("PASS macOS notification settings, native request and queue activation");
+  };
+#endif
   uiCmd["language-test"] = [&](const QStringList &) {
     const bool translated = qEnvironmentVariable("FREESCP_LANGUAGE") == "test";
     auto * files = window.findChild<QMenu *>("filesMenu");
