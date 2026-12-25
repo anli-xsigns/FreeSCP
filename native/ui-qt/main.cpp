@@ -62,6 +62,7 @@
 #include <QCloseEvent>
 #include <QDockWidget>
 #include <QCheckBox>
+#include <QProgressDialog>
 #include <QRadioButton>
 #include <QMenu>
 #include <QTimer>
@@ -1355,13 +1356,21 @@ int main(int argc, char ** argv)
     for (auto it = create.cbegin(); it != create.cend(); ++it)
       tabSessions[it.key()].siteId = settings.value("sites/" + it.value() + "/siteId").toString();
   };
-  auto restoreLayout = [&](const workspace::Layout & layout) {
+  auto restoreLayout = [&](const workspace::Layout & layout, QProgressDialog * progress = nullptr) {
     QStringList issues;
     int activeIndex = -1;
     secrets::askAgain();
+    int number = 0;
     for (const auto & t : layout) {
+      if (progress) {
+        progress->setValue(number);
+        progress->setLabelText(QString("Restoring tab %1 of %2").arg(number + 1).arg(layout.size()));
+        QApplication::processEvents();
+        if (progress->wasCanceled()) break;
+      }
+      ++number;
       const auto name = workspace::profileName(t.profile);
-      const auto prefix = QString("Tab %1 %2: ").arg(&t - layout.constData() + 1).arg(t.title.isEmpty() ? name : t.title);
+      const auto prefix = QString("Tab %1 %2: ").arg(number).arg(t.title.isEmpty() ? name : t.title);
       if (t.local) {
         addLocalTab();
         if (QFileInfo(t.left).isDir()) left->navigate(t.left);
@@ -1391,6 +1400,7 @@ int main(int argc, char ** argv)
       }
       if (t.active) activeIndex = curTab;
     }
+    if (progress) progress->hide();
     if (activeIndex >= 0) tabBar->setCurrentIndex(activeIndex);
     tabBar->update();
     if (!issues.isEmpty()) appMessage(&window, "Workspace", issues.join('\n'));
@@ -2376,6 +2386,10 @@ int main(int argc, char ** argv)
     auto * cbHidden = new QCheckBox("Show hidden files"); cbHidden->setChecked(gShowHidden);
     auto * cbDel = new QCheckBox("Confirm file deletion"); cbDel->setChecked(gConfirmDelete);
     auto * cbOvr = new QCheckBox("Confirm overwrites"); cbOvr->setChecked(gConfirmOverwrite);
+    auto * cbSession = new QCheckBox("Restore open tabs at startup (local tabs and saved connections)");
+    cbSession->setObjectName("restoreSession");
+    cbSession->setChecked(workspace::restoreEnabled());
+    envLay->addWidget(cbSession);
     auto * cbUpd = new QCheckBox("Check for new &versions at startup"); cbUpd->setChecked(updates::enabled());
     auto * updHint = new QLabel("Asks GitHub for the latest version number, at most once a day. Nothing about you "
                                 "or this computer is sent, and nothing is downloaded.");
@@ -2566,6 +2580,7 @@ int main(int argc, char ** argv)
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     gConfirmOverwrite = cbOvr->isChecked(); gParallelMax = spinPar->value(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
+    workspace::setRestoreEnabled(cbSession->isChecked());
     updates::setEnabled(cbUpd->isChecked());
     actHidden->setChecked(gShowHidden);
     QSettings s;
@@ -2890,11 +2905,27 @@ int main(int argc, char ** argv)
   window.installEventFilter(closeGuard);
   QObject::connect(&app, &QApplication::aboutToQuit, [] { removePrivateTemp(); });
 
+  const bool normalSession = qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") &&
+      qEnvironmentVariableIsEmpty("WINSCP_UITEST") && qEnvironmentVariableIsEmpty("WINSCP_SHOT") &&
+      qEnvironmentVariableIsEmpty("WINSCP_DIALOG_SHOTS") && qEnvironmentVariableIsEmpty("WINSCP_WELCOME_SHOT") &&
+      qEnvironmentVariableIsEmpty("WINSCP_AUTOCONNECT") && qEnvironmentVariableIsEmpty("WINSCP_AUTOCONNECT_SITE");
   // Persist window geometry + splitter on quit.
   QObject::connect(&app, &QApplication::aboutToQuit, [&]{
     if (curTab >= 0 && curTab < tabBar->count())
       rememberTab(curTab, left->path());
     QSettings s;
+    if (normalSession && workspace::restoreEnabled()) {
+      workspace::Layout layout;
+      int skipped = 0;
+      for (int i = 0; i < tabBar->count(); ++i) {
+        const auto t = describeTab(i);
+        if (!t.local && t.profile.isEmpty()) { ++skipped; continue; }
+        layout.append(t);
+      }
+      if (layout.isEmpty()) s.remove("lastSession/layout");
+      else s.setValue("lastSession/layout", workspace::encode(layout));
+      s.setValue("lastSession/skipped", skipped);
+    }
     s.setValue("win/geometry", window.saveGeometry());
     s.setValue("win/splitter", splitter->saveState());
   });
@@ -3304,14 +3335,41 @@ int main(int argc, char ** argv)
                           || (!scripted && !QSettings().value("ui/welcomeShown", false).toBool());
 
   // Offer the Login dialog on startup (like WinSCP), unless launched headless for a smoke test.
-  QMetaObject::invokeMethod(&window, [&, welcomeDue]{
+  auto startSession = [&, welcomeDue]{
     if (welcomeDue)
     {
       showWelcome(true);
       if (!qEnvironmentVariableIsEmpty("WINSCP_WELCOME_SHOT")) { app.quit(); return; }
       QSettings().setValue("ui/welcomeShown", true);
     }
-    if (qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") && qEnvironmentVariableIsEmpty("WINSCP_UITEST")) doConnect();
+    if (!qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") || !qEnvironmentVariableIsEmpty("WINSCP_UITEST")) return;
+    if (normalSession && workspace::restoreEnabled()) {
+      QSettings settings;
+      const auto layout = workspace::decode(settings.value("lastSession/layout").toByteArray());
+      const int skipped = settings.value("lastSession/skipped").toInt();
+      if (skipped > 0)
+        appMessage(&window, "Restore Session", QString("Skipped %1 unsaved connection(s). Save a profile to restore them.").arg(skipped));
+      if (!layout.isEmpty()) {
+        QProgressDialog progress("Restoring tabs…", "Stop restoring", 0, int(layout.size()), &window);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(0);
+        progress.setAutoReset(false);
+        progress.show();
+        restoreLayout(layout, &progress);
+        if (tabBar->count() || progress.wasCanceled()) return;
+      }
+    }
+    doConnect();
+  };
+  QMetaObject::invokeMethod(&window, [&] {
+#ifdef FREESCP_SYNC_TEST
+    if (qEnvironmentVariableIsSet("TEST_STARTUP")) {
+      tabTest::startup(&window, tabBar, left, right, startSession, addLocalTab, connectWith, closeTab);
+      app.quit();
+      return;
+    }
+#endif
+    startSession();
   }, Qt::QueuedConnection);
 
   // A newer version? (at most once a day, optional - see updatecheck.h). After the first-launch note.
