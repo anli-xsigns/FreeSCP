@@ -67,7 +67,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     auto until = [&](auto predicate) {
       QElapsedTimer elapsed;
       elapsed.start();
-      while (!predicate() && elapsed.elapsed() < 8000) delay(20);
+      while (!predicate() && elapsed.elapsed() < 22000) delay(20);
       require(predicate(), "waiting for pause checkpoint");
     };
     const auto remote = root + (ssh ? "/Slow/" : "/Slow/Slow/");
@@ -191,6 +191,78 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
       require(read((ssh ? remote : base + "/out/") + f) == f.toUtf8(), "priority transfer bytes");
     clear->click();
     qInfo("PASS priority and order");
+    if (!ssh) return;
+    limited.speedLimitKB = 512;
+    limited.resume = 0;
+    engine::setTransferSettings(limited);
+    for (const auto * error : {"Permission denied", "Authentication failed", "Host key changed", "No space", "No such file"})
+      require(!transfer::transient(QString("Connection lost: ") + error), "permanent error wins");
+    QList<qint64> waits;
+    qint64 scheduled = -1;
+    const auto trace = QObject::connect(model, &QStandardItemModel::dataChanged, [&](const QModelIndex & index) {
+      if (index.column() != 6) return;
+      const auto state = status(index.row());
+      if (state.startsWith("Retry ") && scheduled < 0) {
+        scheduled = clock.elapsed();
+        require(state.contains("/3 at ") && state.contains(" · "), "retry details");
+      } else if (state == "active" && scheduled >= 0) {
+        waits << clock.elapsed() - scheduled;
+        scheduled = -1;
+      }
+      qInfo() << "retry" << clock.elapsed() << state;
+    });
+    for (const QString name : {"retry-up.bin", "retry-down.bin", "denied.bin", "retry-move.bin", "retry-changed.bin",
+                               "retry-cancel.bin", "retry-remove.bin", "retry-forever.bin"}) {
+      if (engine::sessionLost()) require(engine::reconnect().ok, "reset fixture connection");
+      scheduled = -1;
+      waits.clear();
+      const bool down = name == "retry-down.bin";
+      const QString source = (down ? remote : base + "/one/") + name;
+      write(source, payload);
+      if (down) {
+        right->refresh();
+        left->onDropFiles(right, {name});
+      } else if (name == "retry-move.bin") submit({source}, right->path(), false, true, true);
+      else right->onDropExternal(right, {source});
+      if (name == "retry-changed.bin" || name == "retry-cancel.bin" || name == "retry-remove.bin") {
+        until([&] { return status(0).startsWith("Retry "); });
+        selectRows({0});
+        if (name == "retry-changed.bin") {
+          action("Pause");
+          delay(500);
+          require(status(0) == "paused" && waits.empty(), "no retry while paused");
+          write(source, "changed");
+          action("Resume");
+          wait();
+          require(status(0).contains("source missing or changed"), "reject changed source");
+        } else {
+          const bool remove = name == "retry-remove.bin";
+          action(remove ? "Remove" : "Cancel");
+          delay(450);
+          require(waits.empty() && (remove ? !model->rowCount() : status(0) == "cancelled"), "stop pending retry");
+        }
+        clear->click();
+        continue;
+      }
+      until([&] { return model->rowCount() && (status(0) == "done" || status(0).startsWith("failed")); });
+      wait();
+      if (name == "retry-forever.bin") {
+        qInfo() << "retry waits" << waits;
+        require(waits.size() == 3 && waits[0] >= 285 && waits[1] >= 570 && waits[2] >= 1140 &&
+                waits[0] < waits[1] && waits[1] < waits[2], "limited increasing retries");
+      } else require(waits.size() == int(down || name == "retry-up.bin"), "retry count");
+      if (down || name == "retry-up.bin")
+        require(status(0) == "done" && read((down ? base + "/out/" : remote) + name) == payload, "retry bytes");
+      else {
+        const QString expectedFailure = name == "denied.bin" ? "Permission denied" :
+            name == "retry-move.bin" ? "move outcome uncertain" : "retries: 3/3";
+        require(status(0).contains(expectedFailure) && read(source) == payload, "terminal failure");
+      }
+      clear->click();
+    }
+    QObject::disconnect(trace);
+    engine::setTransferSettings(original);
+    qInfo("PASS outage recovery");
   };
   auto settings = original;
   settings.fileNameCase = 1;

@@ -1,6 +1,7 @@
 #pragma once
 #include "enginebridge.h"
 #include <QFileInfo>
+#include <QDateTime>
 #include <QString>
 #include <atomic>
 #include <memory>
@@ -39,6 +40,21 @@ public:
   }
 };
 
+inline bool transient(const QString & reason)
+{
+  const auto text = reason.toLower();
+  for (const auto * permanent : {"permission", "denied", "authentication", "login", "host key",
+       "identity", "certificate", "disk full", "no space", "quota", "not found", "no such file",
+       "cancelled", "source unavailable", "session unavailable", "password", "access denied"})
+    if (text.contains(permanent)) return false;
+  for (const auto * temporary : {"connection reset", "connection lost", "connection closed",
+       "connection timed out", "connection refused", "network is unreachable", "network error",
+       "no route to host", "connection aborted", "broken pipe", "unexpectedly closed",
+       "lost connection", "server closed", "disconnected", "not connected", "connection was lost"})
+    if (text.contains(temporary)) return true;
+  return false;
+}
+
 struct Job {
   quint64 id = 0;
   int session = 0;
@@ -49,6 +65,15 @@ struct Job {
   std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
   qint64 size = -1;
   int priority = 1;
+  int retries = 0;
+  qint64 retryAt = 0, firstFailure = 0, modified = 0;
+  bool sftp = false;
+  QString reason;
+  QString retryLabel() const {
+    return QString("Retry %1/3 at %2 · %3 · %4").arg(retries)
+        .arg(QDateTime::fromMSecsSinceEpoch(retryAt).toString("hh:mm:ss"),
+             sftp && settings.mode == 0 && settings.resume != 2 ? "resume if possible" : "restart", reason);
+  }
 
   std::shared_ptr<Pause> pause = std::make_shared<Pause>();
 

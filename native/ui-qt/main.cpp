@@ -846,6 +846,35 @@ int main(int argc, char ** argv)
     queueCell(row, 5, {});
   };
   auto preflight = [&](const transfer::Job & job) {
+    if (job.retries) {
+      if (!gEndurance.reopenAuto || (gReopenTimeoutMs &&
+          QDateTime::currentMSecsSinceEpoch() - job.firstFailure > gReopenTimeoutMs))
+        return QString("failed: retry limit reached · ") + job.reason;
+      if (job.session != engine::activeSessionId()) return QString("failed: original session unavailable");
+      if (engine::sessionLost()) {
+        const auto result = connectShowing(connOpts, true);
+        if (result.cancelled) return QString("cancelled");
+        if (!result.ok) return "failed: " + u8(result.error);
+        const int tab = tabBar->currentIndex();
+        if (tab >= 0) {
+          tabSessions[tab].lost = false;
+          tabBar->refreshIcon(tab);
+          tabBar->setTabToolTip(tab, {});
+        }
+      }
+      bool unchanged = false;
+      const QFileInfo source(job.source);
+      if (job.download) {
+        std::string error;
+        const auto entries = engine::listRemoteDir(s8(source.path()), &error, true);
+        if (!error.empty()) return "failed: " + u8(error);
+        for (const auto & e : entries)
+          if (u8(e.name) == source.fileName() && !e.isDir && !e.isLink && e.size == job.size &&
+              e.mtimeSecs == job.modified) unchanged = true;
+      } else unchanged = source.isFile() && !source.isSymLink() && source.size() == job.size &&
+                         source.lastModified().toMSecsSinceEpoch() == job.modified;
+      if (!unchanged) return QString("failed: source missing or changed");
+    }
     if (job.download || job.upload) {
       if (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected())
         return QString("failed: original session unavailable");
@@ -857,7 +886,7 @@ int main(int argc, char ** argv)
         return QString("failed: invalid copy destination");
     }
     if (!job.download && !QFileInfo::exists(job.source)) return QString("failed: source unavailable");
-    if (!job.confirm || job.editor) return QString();
+    if ((!job.confirm && !job.retries) || job.editor) return QString();
     const QFileInfo dest(job.destination);
     bool exists = false;
     if (job.upload) {
@@ -882,6 +911,41 @@ int main(int argc, char ** argv)
   // Dispatch one wave at a time. Session switches remain locked until all
   // queued work drains. Only the GUI thread ever resolves ids to model rows.
   std::function<void()> dispatch;
+  auto completeAttempt = [&](quint64 id, QString status) {
+    if (!records.contains(id)) return;
+    auto & job = records[id];
+    if (job.cancelled->load() && status.startsWith("failed")) status = "cancelled";
+    const bool lost = status.startsWith("failed") && transfer::transient(status);
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    const auto delay = qint64(gEndurance.reopenAuto) * (1 << job.retries);
+    if (lost && job.move) status = "failed: move outcome uncertain, inspect both paths · " + status;
+    if (!lost || !job.session || job.editor || job.move || !job.modified || job.size < 0 ||
+        job.retries >= 3 || delay <= 0 || (gReopenTimeoutMs && now + delay >
+        (job.firstFailure ? job.firstFailure : now) + gReopenTimeoutMs)) {
+      if (job.retries && status.startsWith("failed")) status += QString(" · retries: %1/3").arg(job.retries);
+      finishJob(id, status);
+      return;
+    }
+    running.remove(id);
+    job.reason = status.mid(8);
+    if (!job.firstFailure) job.firstFailure = now;
+    job.retryAt = now + delay;
+    ++job.retries;
+    if (!pendingTransfers.contains(id)) pendingTransfers.append(id);
+    sortPending();
+    totals.pause(id);
+    showTotals();
+    const int row = rowOf(id);
+    queueCell(row, 4, {});
+    queueCell(row, 5, "unknown");
+    queueStatus(row, job.pause->pending() ? "paused" : job.retryLabel());
+    queueModel->item(row, 6)->setToolTip(Qt::convertFromPlainText(job.retryLabel()));
+    QTimer::singleShot(int(delay), Qt::PreciseTimer, &window, [&, id] {
+      if (!records.contains(id) || !pendingTransfers.contains(id)) return;
+      records[id].retryAt = 0;
+      if (!draining && !queuePaused && !records[id].pause->pending()) dispatch();
+    });
+  };
   bool scheduling = false;
   dispatch = [&] {
     if (scheduling) return;
@@ -905,14 +969,14 @@ int main(int argc, char ** argv)
       const auto waiting = pendingTransfers;
       for (const auto id : waiting) {
         const auto job = records.value(id);
-        if (!job.id || job.pause->pending() || job.cancelled->load()) continue;
+        if (!job.id || job.retryAt || job.pause->pending() || job.cancelled->load()) continue;
         if ((!jobs.empty() || !running.isEmpty()) && !parallelJob(job)) continue;
         if (!jobs.empty() && !parallelJob(jobs.front())) break;
         const auto key = job.destination.toCaseFolded();
         if (targets.contains(key)) continue;
         const auto rejection = preflight(job);
-        if (job.cancelled->load() || !records.contains(id)) continue;
-        if (!rejection.isEmpty()) { finishJob(id, rejection); continue; }
+        if (job.cancelled->load() || !records.contains(id) || job.pause->pending()) continue;
+        if (!rejection.isEmpty()) { completeAttempt(id, rejection); continue; }
         targets.insert(key);
         jobs.push_back(job);
         if (int(jobs.size()) == limit || !parallelJob(job)) break;
@@ -979,12 +1043,19 @@ int main(int argc, char ** argv)
             return checkpoint();
           };
           if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
+          engine::setQueueWorker(true);
           const auto status = job.execute(handle, checkpoint);
+          engine::setQueueWorker(false);
           if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
           QMetaObject::invokeMethod(&window, [&, id = job.id, status, handle] {
             afterEngine(&window, [&, id, status, handle] {
-              finishJob(id, status);
-              if (handle) availableHandles.append(handle);
+              completeAttempt(id, status);
+              // Do not give another job a connection which just failed.
+              if (handle && !status.startsWith("failed")) availableHandles.append(handle);
+              if (poolOpen && running.isEmpty() && availableHandles.isEmpty()) {
+                engine::closeParallelConnections();
+                poolOpen = false;
+              }
               dispatch();
             });
           }, Qt::QueuedConnection);
@@ -1000,9 +1071,16 @@ int main(int argc, char ** argv)
     draining = false;
     gTransferRunning = false;
     left->refresh();
-    if (engine::sessionLost()) offerReconnect(QString());
-    else right->refresh();
-    window.statusBar()->showMessage(pendingTransfers.empty() ? "Transfer queue finished" : "Transfers paused");
+    if (engine::sessionLost()) {
+      engine::acknowledgeLost();
+      const int tab = tabBar->currentIndex();
+      if (tab >= 0) {
+        tabSessions[tab].lost = true;
+        tabBar->refreshIcon(tab);
+        tabBar->setTabToolTip(tab, "Connection lost");
+      }
+    } else right->refresh();
+    window.statusBar()->showMessage(pendingTransfers.empty() ? "Transfer queue finished" : "Transfers pending");
   };
 
   auto * higher = new QAction("Move up", queueView);
@@ -1076,7 +1154,7 @@ int main(int argc, char ** argv)
   auto canRetry = [](const QString & status) {
     return status.startsWith("failed") || status == "cancelled";
   };
-  auto canCancel = [](const QString & status) { return status == "active" || status == "waiting" || status == "pause requested" || status == "paused"; };
+  auto canCancel = [](const QString & status) { return status.startsWith("Retry ") || status == "active" || status == "waiting" || status == "pause requested" || status == "paused"; };
   auto refreshActions = [&] {
     bool pause = false, resume = false;
     bool cancel = false, remove = false, retry = false, failed = false, completed = false;
@@ -1155,7 +1233,7 @@ int main(int argc, char ** argv)
       if (pause->pending() == requested) continue;
       pause->set(requested);
       queueStatus(rowOf(id), running.contains(id) ? (requested ? "pause requested" : "active")
-                                                 : (requested ? "paused" : "waiting"));
+                                                 : (requested ? "paused" : records[id].retryAt ? records[id].retryLabel() : QString("waiting")));
     }
     refreshActions();
     if (!draining && !queuePaused && !stop) dispatch();
@@ -1189,12 +1267,16 @@ int main(int argc, char ** argv)
     showTotals();
   });
   auto retry = [&](bool allFailed) {
-    const auto ids = allFailed ? jobRows.keys() : selectedIds();
+    auto ids = allFailed ? jobRows.keys() : selectedIds();
+    // Stable priority sorting must start in visible order, even for Retry all.
+    std::sort(ids.begin(), ids.end(), [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
     for (const auto old : ids) {
       const auto status = statusOf(old);
       if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
       const int row = rowOf(old);
       auto job = records.take(old);
+      job.retries = 0;
+      job.retryAt = job.firstFailure = 0;
       job.id = ++nextJob;  // never accept late samples from the previous attempt
       job.cancelled = std::make_shared<std::atomic<bool>>(false);
       const bool ftp = job.pause->ftp;
@@ -1252,14 +1334,18 @@ int main(int argc, char ** argv)
         for (const auto & e : right->entries()) if (u8(e.name) == file.fileName()) {
           folder = e.isDir;
           if (!folder) size = e.size;
+          if (!folder && !e.isLink) jobs.back().modified = e.mtimeSecs;
           break;
         }
       } else {
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
+        if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
       }
       jobs.back().size = size;
       const int current = tabBar->currentIndex();
+      jobs.back().sftp = (upload || download) && current >= 0 &&
+          current < int(tabSessions.size()) && tabSessions[current].endpoint.protocol == engine::Protocol::Sftp;
       jobs.back().pause->ftp = (upload || download) && current >= 0 &&
           current < int(tabSessions.size()) && tabSessions[current].endpoint.protocol == engine::Protocol::Ftp;
       jobs.back().pause->set(queuePaused);
@@ -3650,6 +3736,7 @@ int main(int argc, char ** argv)
 #ifdef FREESCP_SYNC_TEST
   uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith, idleTimer,
       [&] { startTransfer(right, left, {"probe.bin"}, false); });
+    if (a.value(0) == "ssh") gEndurance.reopenAuto = 300;
     if (a.value(0) == "jobs" || a.value(0) == "ssh")
       tabTest::jobs(a.value(0) == "ssh", left, right, queueModel, btnClear, submit);
   };
