@@ -1,6 +1,7 @@
 #pragma once
 #include "enginebridge.h"
 #include <QFileInfo>
+#include <QDir>
 #include <QDateTime>
 #include <QString>
 #include <atomic>
@@ -70,6 +71,23 @@ struct Job {
   bool sftp = false;
   QString site, endpoint;
   bool restored = false, interrupted = false, folder = false;
+  bool conflicts(const Job & other) const {
+    auto overlaps = [](const QString & path, const QString & otherPath) {
+      const auto a = QDir::cleanPath(path).toCaseFolded(), b = QDir::cleanPath(otherPath).toCaseFolded();
+      return a == b || a == b + ".filepart" || b == a + ".filepart" ||
+             a.startsWith(b + "/") || b.startsWith(a + "/");
+    };
+    const bool sameServer = session == other.session || endpoint.isEmpty() ||
+                            other.endpoint.isEmpty() || endpoint == other.endpoint;
+    auto sameSide = [&](bool remote, bool secondRemote) {
+      return remote == secondRemote && (!remote || sameServer);
+    };
+    return (sameSide(upload, other.upload) && overlaps(destination, other.destination)) ||
+           (sameSide(upload, other.download) && overlaps(destination, other.source)) ||
+           (sameSide(download, other.upload) && overlaps(source, other.destination)) ||
+           ((move || other.move) && sameSide(download, other.download) && overlaps(source, other.source));
+  }
+
   QString reason;
   QString retryLabel() const {
     return QString("Retry %1/3 at %2 · %3 · %4").arg(retries)

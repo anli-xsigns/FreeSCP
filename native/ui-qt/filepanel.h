@@ -77,6 +77,7 @@ inline QFont denseFont(const QFont & base)
 }
 
 inline bool gShowHidden = true;                         // WinSCP "Show hidden files" toggle (dotfiles)
+inline bool queueNavigation = false; // GUI thread only, worker owns a separate connection
 inline std::atomic<bool> gTransferRunning{false};       // a background transfer batch is in flight
 
 // A timestamp of a listing, the way WinSCP shows it: the system's short date (four-digit year) and
@@ -164,7 +165,7 @@ public:
   void treeExpand(const QModelIndex & ix) { if (auto * n = FTreeModel->itemFromIndex(ix)) populateTreeNode(n); }
   QStringList subdirsOf(const QString & path) {
     QStringList dirs;
-    if (FRemote && gTransferRunning.load()) return dirs;   // don't disturb the session mid-transfer
+    if (FRemote && gTransferRunning.load() && !queueNavigation) return dirs;   // don't disturb the session mid-transfer
     auto entries = FRemote ? engine::listRemoteDir(s8(path)) : engine::listLocalDir(s8(path));
     for (const auto & e : entries) if (e.isDir && !e.isParent && (gShowHidden || e.name.empty() || e.name[0] != '.')) dirs << u8(e.name);
     if (FRemote && path != FPath) engine::listRemoteDir(s8(FPath));  // restore session CWD + the panel's listing
@@ -432,7 +433,7 @@ public:
 
   void navigate(const QString & pathIn)
   {
-    if (FRemote && gTransferRunning.load()) return;   // engine busy with a transfer batch
+    if (FRemote && gTransferRunning.load() && !queueNavigation) return;   // engine busy with a transfer batch
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
     std::string listError;
     std::vector<engine::DirEntry> entries = FRemote ? engine::listRemoteDir(s8(path), &listError) : engine::listLocalDir(s8(path));
