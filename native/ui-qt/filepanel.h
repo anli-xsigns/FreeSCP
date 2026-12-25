@@ -493,6 +493,7 @@ public:
     for (const auto & e : FEntries) if (e.name == n) return e.isDir ? FDirSizes.value(name, 0) : (qint64)e.size;
     return 0;
   }
+  const std::vector<engine::DirEntry> & unfilteredEntries() const { return FAll; }
   // The current listing (for Compare Directories).
   const std::vector<engine::DirEntry> & entries() const { return FEntries; }
   // A calculated directory size ("Calculate Directory Sizes"): shown in the Size column until the

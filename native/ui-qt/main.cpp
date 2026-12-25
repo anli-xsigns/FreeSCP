@@ -120,6 +120,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#include "batchrename.h"
 #include "bookmarkbar.h"
 #include "directorypairs.h"
 #include "serverpair.h"
@@ -2927,6 +2928,7 @@ int main(int argc, char ** argv)
   auto doRename = [&] {
     if (busy()) return;
     QStringList sel = active->selectedItems();
+    if (sel.size()>1) { BatchRename(&window,active,sel).exec(); return; }
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select exactly one item to rename")); return; }
     bool okIn = !scriptedRename.isEmpty();
     QString nn = okIn ? scriptedRename : QInputDialog::getText(&window, "Rename", "New name:", QLineEdit::Normal, sel.first(), &okIn);
@@ -3842,7 +3844,7 @@ int main(int argc, char ** argv)
       add("duplicate", "Duplicate\xE2\x80\xA6\tShift+F5", [&]{ doCopyOrMoveWithin(false); }, any);
       add("move", "Move To\xE2\x80\xA6\tShift+F6", [&]{ doCopyOrMoveWithin(true); }, any);
       add("delete", "Delete\tF8", doDelete, any);
-      add("rename", "Rename\tF2", doRename, panel->selectedItems().size() == 1);
+      add("rename", "Rename\tF2", doRename, any);
       menu.addSeparator();
       QMenu * mNew = menu.addMenu(appIcon("newfile"), FscText::tr("New"));
       mNew->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), ctxNewFile);
@@ -5139,6 +5141,7 @@ int main(int argc, char ** argv)
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
+#include "tests/fileopsdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif

@@ -1,0 +1,63 @@
+  uiCmd["fileops-test"] = [&](const QStringList & args) {
+    using syncTest::require;
+    const bool shell=args.first()=="scp";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.user="test";
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
+    require(connectWith(o),"test connection");
+    left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/local");
+    for (auto * pane : {left,right}) {
+      pane->onActivated();
+      pane->selectNames({"item.txt","item2.txt","item3.txt"});
+      qInfo() << "selection" << pane->selectedItems();
+      QTimer::singleShot(0,&window,[&] {
+        auto * d=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        require(d && d->findChild<QTableWidget *>(),"preview");
+        d->reject();
+      });
+      doRename();
+      require(pane->entryNamed("item.txt"),"cancel");
+      QTimer::singleShot(0,&window,[&] {
+        auto * d=QApplication::activeModalWidget();
+        auto * rows=d->findChild<QTableWidget *>();
+        auto * apply=d->findChild<QPushButton *>("apply");
+        auto set=[&](QString key,QString value){ d->findChild<QLineEdit *>(key)->setText(value); };
+        set("prefix","../");
+        require(!apply->isEnabled() && rows->item(0,2)->text()=="Invalid name","invalid");
+        set("prefix","");
+        set("find","2");
+        require(!apply->isEnabled() && rows->item(0,2)->text()=="Duplicate","duplicate");
+        set("find","item");
+        set("replace","exists");
+        require(!apply->isEnabled() && rows->item(0,2)->text()=="Already exists","collision");
+        set("replace","file");
+        set("prefix","P-");
+        set("suffix","-");
+        d->findChild<QCheckBox *>("number")->click();
+        d->findChild<QSpinBox *>("start")->setValue(7);
+        d->findChild<QSpinBox *>("digits")->setValue(2);
+        require(apply->isEnabled() && rows->item(0,1)->text()=="P-file-07.txt","combined pattern");
+        const auto fixture=qEnvironmentVariable("SYNC_ROOT")+(pane==left ? "/local/" : "/right/");
+        QFile late(fixture+"P-file2-08.txt");
+        require(late.open(QIODevice::NewOnly|QIODevice::WriteOnly),"late target");
+        late.write("existing target");
+        late.close();
+        apply->click();
+        require(rows->item(0,2)->text()=="Done" && rows->item(1,2)->text()=="Failed" &&
+                rows->item(2,2)->text()=="Pending","separate states");
+        d->close();
+      });
+      doRename();
+      require(pane->entryNamed("P-file-07.txt") && pane->entryNamed("item2.txt") && pane->entryNamed("item3.txt"),"actual listing");
+      scriptedRename="test.txt";
+      pane->selectNames({"item3.txt"});
+      doRename();
+      require(pane->entryNamed("test.txt"),"single");
+      scriptedRename="item3.txt";
+      pane->selectNames({"test.txt"});
+      doRename();
+    }
+  };

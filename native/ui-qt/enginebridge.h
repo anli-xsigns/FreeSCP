@@ -308,6 +308,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
+bool exclusiveRenameSupported();
+bool exclusiveRename(const std::string & from, const std::string & to, std::string & error);
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8,
                   std::string * error = nullptr);
 

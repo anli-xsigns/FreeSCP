@@ -214,6 +214,7 @@ std::thread::id g_queryThread;         // the thread that installed the query ca
 // exists. Overwrite?"): the engine then skips the file without an error, which must not be reported
 // as done. Reset by the operations that check it.
 bool g_userDeclined = false;
+thread_local bool exclusiveNaming = false;
 struct UiInside
 {
   bool Prev;
@@ -969,6 +970,12 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
+        if (exclusiveNaming) {
+          g_userDeclined=true;
+          g_lastTransferError=ToU8(Query);
+          Answer=(Answers & qaAbort) ? qaAbort : (Answers & qaNo) ? qaNo : (Answers & qaSkip) ? qaSkip : qaCancel;
+          return;
+        }
         LogLine("  OnQueryUser type=" + std::to_string((int)Type) + " answers=" + std::to_string(Answers) + " msg='" + ToU8(Query) + "'");
         if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr)))
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
@@ -1710,6 +1717,18 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   }
   catch (Exception & E) { if (error) *error = ExceptionToU8(E); return false; }
   catch (...) { if (error) *error = "unknown error"; return false; }
+}
+
+bool exclusiveRenameSupported() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && !g_terminal->SessionData->UsePosixRename;
+}
+bool exclusiveRename(const std::string & from, const std::string & to, std::string & error) {
+  ENGINE_LOCK;
+  if (!exclusiveRenameSupported()) return false;
+  struct Restore { ~Restore() { exclusiveNaming=false; } } restore;
+  exclusiveNaming=true;
+  return remoteRename(from,to,&error);
 }
 
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8, std::string * error)
