@@ -58,6 +58,11 @@ target_link_libraries(winscp-qt PRIVATE
   neon expat libs3                        # Phase 4: WebDAV + S3 deps, on-demand
   winscpfilezilla                         # Phase 8: FTP backend
   OpenSSL::SSL OpenSSL::Crypto)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+  target_link_libraries(winscp-qt PRIVATE PkgConfig::LIBSECRET)
+endif()
 if(APPLE)
   enable_language(OBJCXX)
   target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm quicklook.mm)
@@ -221,6 +226,14 @@ if(FREESCP_SYNC_TESTS)
 endif()
 
 # Exercise the real Manage menu against a temporary settings profile.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_linuxsecret tests/linuxsecret.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp
+    syncadapters.cpp icons.cpp secrets.cpp keychain.cpp)
+  target_compile_definitions(test_linuxsecret PRIVATE FREESCP_SECRET_SITE_TEST)
+  target_link_libraries(test_linuxsecret PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+  target_link_options(test_linuxsecret PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+endif()
+
 add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
   icons.cpp secrets.cpp keychain.cpp)
 target_link_libraries(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)

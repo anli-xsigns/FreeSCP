@@ -9,7 +9,7 @@
 //   "off"      none (the passwords are stored as before)
 //   "default"  the login keychain, also in a scripted run (a manual check of the real thing)
 //   <path>     that keychain file (tests: `security create-keychain`), unlocked beforehand
-// Elsewhere than macOS: none, for now (Linux: libsecret later).
+// Linux uses libsecret with the default Secret Service collection. Scripted tests opt in with default.
 //---------------------------------------------------------------------------
 #ifndef WINSCP_UIQT_KEYCHAIN_H
 #define WINSCP_UIQT_KEYCHAIN_H

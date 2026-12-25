@@ -2,7 +2,7 @@
 // secrets.h — where the passwords of saved sites (also tunnel and proxy passwords) are kept:
 //   master password set   encrypted with a key derived from it, in the settings (the engine's
 //                         AES-256 scheme, as WinSCP)
-//   else, macOS Keychain  (the default on macOS) one keychain item per password - service
+//   else, system keychain (macOS Keychain or Linux Secret Service) one keychain item per password - service
 //                         "FreeSCP" / "FreeSCP proxy" / "FreeSCP tunnel", account = the site's name,
 //                         shown as "FreeSCP: <site> (user@host)" in Keychain Access
 //   else                  as typed, in the settings (a 0600 file on Linux)
@@ -28,6 +28,7 @@ namespace secrets {
 // Is a master password set (QSettings "security/masterVerifier")?
 bool masterEnabled();
 // Is there a keychain to use (macOS)?
+int plainPasswordCount();
 bool keychainAvailable();
 // The keychain is there and not turned off ("security/useKeychain", default on).
 bool keychainWanted();
