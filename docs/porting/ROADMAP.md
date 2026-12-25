@@ -46,6 +46,7 @@ jobs from panels and table rows. FSC-028 adds queue details and overall progress
 FSC-029 adds cancellation, removal and retry for selected transfers. FSC-030–FSC-033 add
 pause, priority, bounded retries and manual recovery after restart. FSC-035 and FSC-036
 enable navigation during isolated transfers and parallel jobs across servers.
+FSC-037 and FSC-038 add shared server limits and live bandwidth controls.
 FSC-095 provides Qt catalog checks, packaging and English fallback. FSC-034 covers
 verified VM package reuse for local signing. FSC-137 keeps the signed app in place
 after verified documentation-only merges. Only regular, non-executable Markdown
@@ -63,7 +64,7 @@ prerequisites. Phase numbers identify feature groups. Clock offsets precede conf
 
 | Phase | Tasks in priority order | Deliverables |
 |---|---|---|
-| 2 | FSC-037–FSC-041 | Concurrency and speed limits, detached jobs, notifications and safe quit |
+| 2 | FSC-039–FSC-041 | Detached jobs, notifications and safe quit |
 | 9 (early) | FSC-098 | Per-site clock offsets and DST handling before conflict comparisons, especially SCP and FTP without MLSD |
 | 3 | FSC-042–FSC-048 | Compare conflicts, overwrite, skip, rename or resume, presets, per-site settings, Finder folder drag-out, clipboard and history |
 | 4 | FSC-049–FSC-053 | Site-to-site copy, tab drops, dual remote panels, verified moves and synchronization |
@@ -124,7 +125,7 @@ prerequisites. Phase numbers identify feature groups. Clock offsets precede conf
 | FSC-149 | Duplicate detection and reviewed site merges |
 | FSC-150 | Encrypted site backup and restore |
 
-## Phase 14 — Extended disk usage analysis (drafts awaiting approval)
+## Phase 14 — Extended disk usage analysis (approved)
 
 Build on the on-demand analysis in FSC-065. Reuse measurements across views.
 History is opt-in. Thresholds evaluate fresh measurements without starting background scans.
