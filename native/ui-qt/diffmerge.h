@@ -2,6 +2,7 @@
 #include "diffview.h"
 #include "editor.h"
 #include "editguard.h"
+#include "fileversions.h"
 #include "textdiff.h"
 #include <QDialog>
 #include <QMessageBox>
@@ -50,6 +51,11 @@ struct Document {
       const auto action=editguard::decide(parent,side.target,side.session,baseline,expected,false);
       if (action==editguard::Action::Copy) editguard::preserve(parent,side.target,&out);
       if (action!=editguard::Action::Write) return false;
+      versions::Backup backup(side.session!=0);
+      if (!backup.take(side.target,expected)) {
+        appMessage(parent,FscText::tr("Save"),FscText::tr("Could not verify backup. Destination unchanged."));
+        return false;
+      }
       QTemporaryDir temp;
       if (side.session && !temp.isValid()) return false;
       const auto path=side.session ? temp.filePath(QFileInfo(side.target).fileName()) : side.target;
@@ -65,6 +71,7 @@ struct Document {
         appMessage(parent,FscText::tr("Save"),FscText::tr("Upload failed.")+" "+QString::fromStdString(error));
         return false;
       }
+      backup.finish();
       baseline=editguard::digest(out);
       return true;
     };

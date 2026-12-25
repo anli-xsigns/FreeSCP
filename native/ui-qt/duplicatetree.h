@@ -1,5 +1,6 @@
 #pragma once
 #include "overwrite.h"
+#include "fileversions.h"
 #include <QApplication>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -102,6 +103,8 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
     if (!unchanged()) return failed(to);
     const auto dir = QFileInfo(to).path().toStdString();
     const auto leaf = QFileInfo(to).fileName().toStdString();
+    versions::Backup backup(remote);
+    if (!src.folder && !backup.take(to)) return failed(to);
     if (src.folder) {
       if (!dst.exists) {
         if (remote) {
@@ -155,6 +158,7 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
       if (!file.isFile() || file.isSymLink() || file.size() != src.size || !unchanged() ||
           !engine::uploadToRemote(file.filePath().toStdString(), dir, &error, false, &binary)) return failed(to);
     }
+    backup.finish();
   }
   return skipped.empty() ? QString() : FscText::tr("Skipped entries or symbolic links") + "\n" + skipped.join("\n");
 }

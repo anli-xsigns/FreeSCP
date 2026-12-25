@@ -116,6 +116,7 @@
 #include "previewsource.h"
 #include "checksums.h"
 #include "editguard.h"
+#include "fileversions.h"
 #include "comparetools.h"
 #ifdef __APPLE__
 #include "quicklook.h"
@@ -977,7 +978,16 @@ int main(int argc, char ** argv)
     QByteArray digest;
   };
   QHash<quint64,EditorUpload> editUploads;
+  QHash<quint64,std::shared_ptr<versions::Backup>> backups;
   auto finishJob = [&](quint64 id, QString status) {
+    if (auto backup=backups.take(id); backup && status=="done") {
+      const auto &completed=records[id];
+      const int prior=engine::activeSession();
+      const int owner=completed.upload ? engine::sessionIndex(completed.session) : -1;
+      if (owner>=0 && owner!=prior) engine::switchSession(owner);
+      backup->finish();
+      if (owner>=0 && owner!=prior && prior>=0) engine::switchSession(prior);
+    }
     if (editUploads.contains(id)) {
       const auto copy=editUploads.take(id);
       const auto path=records.value(id).source;
@@ -1460,6 +1470,17 @@ int main(int argc, char ** argv)
           if (handle) availableHandles.insert(job.session, handle);
           if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
           continue;
+        }
+        auto backup=std::make_shared<versions::Backup>(job.upload);
+        if (backup->enabled() && !job.promised && !(job.relay.to && job.download)) {
+          const bool safe=job.folder ? backup->tree(job.source,job.destination,job.download,job.settings.fileNameCase) :
+              backup->take(job.destination,job.editorExpected);
+          if (!safe || job.cancelled->load()) {
+            if (handle) availableHandles.insert(job.session,handle);
+            finishJob(id,"failed: backup could not be verified, destination kept");
+            continue;
+          }
+          backups.insert(id,backup);
         }
         if (job.relay.move && job.upload) {
           job.relay.destination = job.destination;
@@ -3350,8 +3371,10 @@ int main(int argc, char ** argv)
       if (panel->isRemote())
       {
         std::string err;
+        versions::Backup backup(true);
+        if (!backup.take(QDir(tdir).filePath(nn))) { lastErr=FscText::tr("Unable to back up destination."); continue; }
         const bool r = move ? engine::remoteMoveTo(s8(n), s8(tdir), s8(nn), &err) : engine::remoteDuplicate(s8(n), s8(tdir), s8(nn), &err);
-        if (r) ++ok; else lastErr = u8(err);
+        if (r) { ++ok; backup.finish(); } else lastErr = u8(err);
       }
       else
       {
@@ -3660,15 +3683,22 @@ int main(int argc, char ** argv)
       if (action==editguard::Action::Copy) editguard::preserve(ed,target,&out);
       if (action==editguard::Action::Reload) ed->reloadConfirmed();
       if (action!=editguard::Action::Write || (remote && !sameSession("Save"))) return false;
+      versions::Backup backup(remote);
+      if (!backup.take(target,expected)) {
+        appMessage(ed,FscText::tr("Save"),FscText::tr("Backup could not be verified. The destination was kept."));
+        return false;
+      }
       // a local file is replaced in one step (a full disk must not leave half a file); the copy of a
       // remote file is ours alone
       QSaveFile o(localPath);
-      o.setDirectWriteFallback(true);       // a file in a directory we cannot create files in
-      if (!o.open(QIODevice::WriteOnly) || o.write(out) != out.size() || !o.commit())
+      o.setDirectWriteFallback(!backup.enabled());
+      if (!o.open(QIODevice::WriteOnly) || o.write(out) != out.size() ||
+          (!remote && backup.enabled() && editguard::version(target,false)!=expected) || !o.commit())
       { appMessage(&window, FscText::tr("Save"), FscText::tr("Cannot write the file:\n") + o.errorString()); return false; }
       if (!remote)
       {
         *baseline=editguard::digest(out);
+        backup.finish();
         window.statusBar()->showMessage(FscText::tr("Saved ") + f);
         for (FilePanel * p : { left, right }) if (!p->isRemote()) p->refresh();
         return true;
@@ -3688,6 +3718,7 @@ int main(int argc, char ** argv)
         return false;
       }
       *baseline=editguard::digest(out);
+      backup.finish();
       window.statusBar()->showMessage(FscText::tr("Uploaded ") + f);
       for (FilePanel * p : { left, right }) if (p->isRemote()) p->refresh();
       return true;
@@ -4862,6 +4893,15 @@ int main(int argc, char ** argv)
     mFiles->addAction(appIcon("duplicate"), FscText::tr("D&uplicate\xE2\x80\xA6\tShift+F5"), [&]{ doCopyOrMoveWithin(false); });
     mFiles->addAction(appIcon("move"), FscText::tr("&Move\xE2\x80\xA6\tF6"), doMove);
     mFiles->addAction(appIcon("move"), FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"), [&]{ doCopyOrMoveWithin(true); });
+    mFiles->addAction(FscText::tr("File versions…"),[&]{
+      if (busy()) return;
+      auto *panel=active;
+      gTransferRunning=true;
+      versions::manage(&window,panel->isRemote());
+      gTransferRunning=false;
+      panel->refresh();
+      dispatch();
+    });
     mFiles->addAction(FscText::tr("Server trash…"), manageTrash);
     mFiles->addAction(appIcon("delete"), FscText::tr("&Delete\tF8"), doDelete);
     mFiles->addAction(appIcon("rename"), FscText::tr("&Rename\tF2"), doRename);
@@ -5632,6 +5672,7 @@ int main(int argc, char ** argv)
 #include "tests/searchdriver.h"
 #include "tests/editordriver.h"
 #include "tests/editguarddriver.h"
+#include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"
 #include "tests/diffmergedriver.h"
 #include "tests/checksumdriver.h"
