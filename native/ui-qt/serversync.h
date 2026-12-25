@@ -1,5 +1,6 @@
 #pragma once
 #include "transfermetadata.h"
+#include "synclog.h"
 #include "syncfilters.h"
 #include "syncexclusions.h"
 #include "translations.h"
@@ -24,6 +25,9 @@ namespace serverSync {
 struct Remote { int session; QString label, root, identity, siteId; bool local=false; };
 using Tree = QMap<QString,QByteArray>;
 enum Action { Ignore, ToRight, ToLeft, DeleteLeft, DeleteRight };
+inline int loggedAction(Action a) {
+  return a==DeleteLeft ? 4 : a==DeleteRight ? 3 : int(a);
+}
 struct Change {
   QString path;
   QByteArray values[2];
@@ -341,6 +345,11 @@ class Preview : public QDialog {
         FscText::tr("Permanently delete %1 selected entries?").arg(deletes),
         QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel) != QMessageBox::Yes)) return;
     busy(true);
+    syncLog::Run record(syncLog::Manual,pair.left,pair.right,direction->currentIndex(),pair.name);
+    for (int i=0;i<plan.changes.size();++i) {
+      const auto &c=plan.changes[i];
+      if (!selected.contains(i)) record.add(c.path,loggedAction(c.action),c.conflict?syncLog::Conflict:syncLog::Skipped);
+    }
     int completed = 0;
     for (int r : selected) {
       if (plan.cancelled()) break;
@@ -348,9 +357,15 @@ class Preview : public QDialog {
         rows->item(r,3)->setText(stop ? FscText::tr("Stopped") : FscText::tr("Review again"));
         break;
       }
+      record.add(plan.changes[r].path,loggedAction(plan.changes[r].action),syncLog::Done);
       rows->item(r,3)->setText(FscText::tr("Done"));
       ++completed;
     }
+    for (int i=completed;i<selected.size();++i) {
+      const auto &c=plan.changes[selected[i]];
+      record.add(c.path,loggedAction(c.action),stop?syncLog::Cancelled:i==completed?syncLog::Failed:syncLog::Skipped);
+    }
+    record.save();
     busy(false);
     status->setText(completed == selected.size() ? FscText::tr("Selected actions completed. Compare again to refresh.") :
         FscText::tr("Stopped or changed since preview. Compare again and confirm remaining actions."));
