@@ -21,6 +21,7 @@
 #include <QHBoxLayout>
 #include <QWidget>
 #include <QLabel>
+#include <QScopedValueRollback>
 #include <QStatusBar>
 #include <QMenuBar>
 #include <QToolBar>
@@ -364,12 +365,21 @@ int main(int argc, char ** argv)
   centralLay->setContentsMargins(0, 0, 0, 0);
   centralLay->setSpacing(0);
   // Session tab bar (one tab per open connection); hidden until the first connect.
+  // Only the public endpoint is retained for an unsaved login. Never keep
+  // ConnectOptions in the closed-tab stack (passwords, keys, tokens).
+  struct Endpoint {
+    std::string host, user;
+    int port = 22;
+    engine::Protocol protocol = engine::Protocol::Sftp;
+    bool tls = false, explicitTls = true;
+  };
   struct TabInfo {
     int session;
     QString standardTitle;
     QString siteId;
     QString color;
     QString symbol;
+    Endpoint endpoint;
     bool lost = false;
   };
   class SessionTabs final : public QTabBar {
@@ -956,7 +966,8 @@ int main(int argc, char ** argv)
     int i = tabBar->addTab(label);
     QString symbol;
     const auto color = tabColor::saved(u8(o.siteId), symbol);
-    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol});
+    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol,
+                           {o.host, o.user, o.port, o.protocol, o.tls, o.ftpExplicitTls}});
     tabBar->refreshIcon(i);
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
@@ -1025,11 +1036,26 @@ int main(int argc, char ** argv)
     }
     tabSwitching = true; activateTab(i); tabSwitching = false;
   });
+  struct ClosedTab {
+    bool local;
+    QString siteId, title, color, leftPath, rightPath;
+    Endpoint endpoint;
+  };
+  std::vector<ClosedTab> closedTabs;
+  auto * reopen = new QAction("Reopen Closed Tab", &window);
+  reopen->setObjectName("reopenTab");
+  reopen->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+  reopen->setEnabled(false);
+  window.addAction(reopen);
   auto closeTab = [&](int i) {
     if (busy() || i < 0 || i >= tabBar->count()) return;
     const QStringList oldPaths = tabBar->tabData(i).toStringList();
     const bool localTab = tabSessions[i].session < 0;
     const QString oldLocal = (i == curTab) ? left->path() : (localTab ? oldPaths.value(0) : oldPaths.value(1));
+    const auto & tab = tabSessions[i];
+    const auto oldRight = i == curTab ? right->path() : oldPaths.value(localTab ? 1 : 0);
+    closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
+    reopen->setEnabled(true);
     if (!localTab) rememberTab(i, oldLocal);
     tabSwitching = true;
     const int closedSession = tabSessions[i].session;
@@ -1076,7 +1102,7 @@ int main(int argc, char ** argv)
     }
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
-    tabSessions.push_back({-1, "Local", {}, {}, {}});
+    tabSessions.push_back({-1, "Local", {}, {}, {}, {}});
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -1170,6 +1196,52 @@ int main(int argc, char ** argv)
     window.statusBar()->clearMessage();      // not "Connecting..." left behind
     return true;
   };
+  QObject::connect(reopen, &QAction::triggered, &window, [&] {
+    if (closedTabs.empty() || busy()) return;
+    static bool restoring = false;
+    if (restoring) return;
+    QScopedValueRollback<bool> guard(restoring, true);
+    const auto entry = closedTabs.back();
+    if (entry.local) {
+      addLocalTab();
+      if (QFileInfo(entry.leftPath).isDir()) left->navigate(entry.leftPath);
+      if (QFileInfo(entry.rightPath).isDir()) right->navigate(entry.rightPath);
+      tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+    } else {
+      engine::ConnectOptions o;
+      secrets::askAgain();
+      QString site;
+      if (!entry.siteId.isEmpty()) {
+        QSettings settings;
+        for (const auto & name : savedSiteNames())
+          if (settings.value("sites/" + name + "/siteId").toString() == entry.siteId) {
+            site = name;
+            break;
+          }
+      }
+      if (site.isEmpty()) {
+        const auto & e = entry.endpoint;
+        o.host = e.host;
+        o.user = e.user;
+        o.port = e.port;
+        o.protocol = e.protocol;
+        o.tls = e.tls;
+        o.ftpExplicitTls = e.explicitTls;
+        const auto login = showLoginDialog(&window, &o);
+        if (!login.ok || !login.sites.isEmpty() || login.o.host.empty()) return;
+        o = login.o;
+      } else if (!loadSite(site, o)) return;
+      o.localDir = s8(entry.leftPath);
+      o.remoteDir = s8(entry.rightPath);
+      if (!connectWith(o)) return;
+    }
+    tabBar->setTabText(curTab, entry.title);
+    tabSessions[curTab].color = entry.color;
+    tabBar->refreshIcon(curTab);
+    tabBar->update();
+    closedTabs.pop_back();
+    reopen->setEnabled(!closedTabs.empty());
+  });
   tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
   QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
     const int index = tabBar->tabAt(pos);
@@ -1200,6 +1272,7 @@ int main(int argc, char ** argv)
     });
     duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index].session));
     menu->addSeparator();
+    menu->addAction(reopen);
     auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
     auto * others = menu->addAction("Close Other Tabs", [&, index] {
       if (busy()) return;
@@ -2445,6 +2518,7 @@ int main(int argc, char ** argv)
     auto * mTabs = mb->addMenu("&Tabs");
     mTabs->addAction(appIcon("newtab"), "&New Tab\xE2\x80\xA6\tCtrl+N", doConnect);
     mTabs->addAction(appIcon("folder"), "New &Local Tab", addLocalTab);
+    mTabs->addAction(reopen);
     mTabs->addAction(appIcon("disconnect"), "&Close Tab (Disconnect)\tCtrl+Shift+W", doDisconnect);
     auto * mSites = mTabs->addMenu(appIcon("login"), "&Sites");
     QObject::connect(mSites, &QMenu::aboutToShow, [&, mSites]{

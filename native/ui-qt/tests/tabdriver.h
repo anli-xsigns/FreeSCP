@@ -217,6 +217,37 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     qInfo("PASS tab color defaults, independent changes, light/dark images, reconnect and reset");
     return;
   }
+  if (mode == "reopen") {
+    auto * action = tabs->window()->findChild<QAction *>("reopenTab");
+    require(action && !action->isEnabled() && action->shortcut() == QKeySequence("Ctrl+Shift+T"), "empty history");
+    rename(1, "Again");
+    command(1, "Close Tab");
+    command(0, "Reopen Closed Tab");
+    require(tabs->count() == 3 && tabs->currentIndex() == 2 && tabs->tabText(2) == "Again" &&
+            left->path() == root + "/Fast" && right->path() == "/Fast", "restore inactive connection");
+    command(0, "Close All Tabs");
+    require(!tabs->count() && action->isEnabled(), "last tab closed");
+    action->trigger();
+    require(tabs->count() == 1 && tabs->tabText(0) == "Again", "active closed last");
+    action->trigger();
+    require(tabs->count() == 2 && !right->isRemote(), "restore local");
+    action->trigger();
+    require(tabs->count() == 3 && right->path() == "/Slow" && !action->isEnabled(), "restore slow");
+    engine::ConnectOptions o;
+    require(loadSite("Fast", o), "fixture");
+    o.siteId.clear();
+    require(direct(o), "unsaved");
+    close(3);
+    QTimer::singleShot(0, [] {
+      auto * dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      require(dialog, "ask for missing credentials");
+      dialog->reject();
+    });
+    action->trigger();
+    require(action->isEnabled() && tabs->count() == 3, "cancel retains history");
+    qInfo("PASS reopen stack, paths, title, local, cancellation and empty history");
+    return;
+  }
   if (mode == "rename") {
     const auto original = tabs->tabText(1);
     rename(0, "Workspace", 4);
