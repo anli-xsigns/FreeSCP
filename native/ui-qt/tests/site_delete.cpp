@@ -99,6 +99,16 @@ static void exercise(bool reopen)
       CHECK(find(path));
       tree->setCurrentItem(find(path), 0, QItemSelectionModel::ClearAndSelect);
     };
+    auto favorite = [&](QString command) {
+      tree->scrollToItem(tree->currentItem());
+      tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
+      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      CHECK(menu);
+      menu->close();
+      for (auto * a : menu->actions())
+        if (a->isVisible() && a->text() == command) { a->trigger(); return; }
+      qFatal("favorite command");
+    };
     auto colors = [&](QString title = "Tab Color") {
       tree->scrollToItem(tree->currentItem());
       tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
@@ -167,6 +177,11 @@ static void exercise(bool reopen)
       choose("No color");
       CHECK(!QSettings().contains("sites/Visible/tabColor"));
       choose("Red");
+      search->clear();
+      select("A/Kunde/Visible");
+      find("B/Kunde/Other")->setSelected(true);
+      favorite("Add to Favorites");
+      CHECK(find("Favorites/Visible") && find("Favorites/Other"));
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -190,6 +205,18 @@ static void exercise(bool reopen)
             if (image.pixelColor(x, y).name() == "#e64852") ++red;
         CHECK(red >= 15);
       }
+    }
+    if (reopen) {
+      search->clear();
+      select("Favorites/Renamed");
+      CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
+      search->setText("Renamed");
+      CHECK(!find("Favorites/Renamed")->isHidden());
+      search->clear();
+      select("Favorites/Visible");
+      find("Favorites/Renamed")->setSelected(true);
+      favorite("Remove from Favorites");
+      CHECK(!find("Favorites") && find("A/Kunde/Visible") && find("B/Kunde/Renamed"));
     }
     qInfo("PASS color menu, profile, filtered selection, light/dark images%s", reopen ? " after restart" : "");
     dlg->reject();

@@ -155,6 +155,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     o.localDir = (root + "/" + name).toStdString();
     o.remoteDir = "/" + o.user;
     require(saveSite(name, o), "save fixture");
+    if (mode == "favorites" && i == 1) QSettings().setValue("sites/Fast/favorite", true);
     if (i == 1) QSettings().setValue("sites/Fast/symbol", "cloud");
     const QString path = folder ? (i ? "A/Group/Sub" : "A/Group") : (i ? "B" : "A");
     QSettings().setValue("sites/" + name + "/folder", path);
@@ -218,6 +219,11 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     }
     tree->clearSelection();
     for (const auto & name : names) tree->findItems(name, Qt::MatchRecursive | Qt::MatchExactly).first()->setSelected(true);
+    if (mode == "favorites") {
+      const auto fast = tree->findItems("Fast", Qt::MatchRecursive | Qt::MatchExactly);
+      require(fast.size() == 2 && fast.first()->parent()->text(0) == "Favorites", "favorite first");
+      fast.last()->setSelected(true);
+    }
     for (auto * button : dialog->findChildren<QPushButton *>()) {
       if (button->text() != "Login (4)") continue;
       if (mode == "enter") {
