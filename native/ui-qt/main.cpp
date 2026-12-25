@@ -99,6 +99,8 @@
 #include "logindialog.h"
 #include "workspace.h"
 #include "transferjob.h"
+#include "queuetotals.h"
+#include <QTextDocument>
 #include "batchlogin.h"
 #include "terminallogic.h"
 #include "transferdialog.h"
@@ -573,8 +575,7 @@ int main(int argc, char ** argv)
   logDock->hide();
   auto log = [&](const QString & s) { logView->appendPlainText(s); engine::logLine("[ui] " + s8(s)); };
 
-  // Transfer queue dock (WinSCP-style): a list of transfers with live progress. Processed
-  // sequentially on the UI thread (processEvents keeps it responsive) — visible like WinSCP's queue.
+  // The GUI receives absolute progress samples from transfer workers.
   auto * queueDock = new QDockWidget("Transfer queue", &window);
   auto * queueWidget = new QWidget;
   auto * queueLay = new QVBoxLayout(queueWidget);
@@ -583,9 +584,18 @@ int main(int argc, char ** argv)
   auto * btnCancel = new QPushButton("Cancel"); btnCancel->setEnabled(false);
   auto * btnClear = new QPushButton("Clear finished");
   queueBtns->addWidget(btnCancel); queueBtns->addWidget(btnClear); queueBtns->addStretch(1);
+  auto * copyPaths = new QPushButton("Copy paths");
+  auto * summary = new QLabel;
+  summary->setObjectName("queueSummary");
+  queueBtns->insertWidget(2, copyPaths);
+  queueBtns->addWidget(summary);
   auto * queueView = new QTableView;
-  auto * queueModel = new QStandardItemModel(0, 7, &window);
-  queueModel->setHorizontalHeaderLabels({ "Operation", "File", "Size", "Progress", "Speed", "Time left", "Status" });
+  queueView->setObjectName("transferQueue");
+  queueView->setSelectionBehavior(QAbstractItemView::SelectRows);
+  queueView->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  queueView->setContextMenuPolicy(Qt::CustomContextMenu);
+  auto * queueModel = new QStandardItemModel(0, 10, &window);
+  queueModel->setHorizontalHeaderLabels({ "Operation", "File", "Size", "Progress", "Speed", "Time left", "Status", "Source", "Destination", "Connection" });
   queueView->setModel(queueModel);
   queueView->verticalHeader()->setVisible(false);
   queueView->verticalHeader()->setDefaultSectionSize(20);   // compact rows (match the panels)
@@ -593,7 +603,31 @@ int main(int argc, char ** argv)
   queueView->setAlternatingRowColors(true);
   queueView->setEditTriggers(QAbstractItemView::NoEditTriggers);
   queueView->horizontalHeader()->setStretchLastSection(true);
-  queueView->setColumnWidth(1, 200);
+  queueView->setColumnWidth(1, 150);
+  for (int c : {7, 8, 9}) {
+    queueView->horizontalHeader()->moveSection(queueView->horizontalHeader()->visualIndex(c), c - 5);
+    queueView->setColumnWidth(c, 150);
+  }
+  copyPaths->setEnabled(false);
+  btnClear->setEnabled(false);
+  QObject::connect(queueView->selectionModel(), &QItemSelectionModel::selectionChanged, &window, [=] {
+    copyPaths->setEnabled(queueView->selectionModel()->hasSelection());
+  });
+  QObject::connect(copyPaths, &QPushButton::clicked, &window, [=] {
+    QStringList paths;
+    for (const auto & index : queueView->selectionModel()->selectedRows())
+      paths << queueModel->item(index.row(), 7)->text() + " → " + queueModel->item(index.row(), 8)->text();
+    if (!paths.isEmpty()) QApplication::clipboard()->setText(paths.join("\n"));
+  });
+  QObject::connect(queueView, &QTableView::customContextMenuRequested, &window, [=](QPoint point) {
+    const auto index = queueView->indexAt(point);
+    if (!index.isValid()) return;
+    if (!queueView->selectionModel()->isSelected(index)) queueView->selectRow(index.row());
+    auto * menu = new QMenu(queueView);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction("Copy paths", copyPaths, &QPushButton::click);
+    menu->popup(queueView->viewport()->mapToGlobal(point));
+  });
   queueLay->addLayout(queueBtns); queueLay->addWidget(queueView);
   queueDock->setWidget(queueWidget);
   window.addDockWidget(Qt::BottomDockWidgetArea, queueDock);
@@ -604,11 +638,42 @@ int main(int argc, char ** argv)
     if (secs <= 0) return QString();
     return QString::asprintf("%lld:%02lld", (long long)(secs / 60), (long long)(secs % 60));
   };
-  auto queueAdd = [&](const QString & op, const QString & file, qint64 size) -> int {
+  transfer::Totals totals;
+  auto showTotals = [&] {
+    QString remaining = u8(engine::formatSize(totals.remaining));
+    if (totals.unknown) remaining += QString(" + %1 unknown").arg(totals.unknown);
+    const auto seconds = totals.secondsLeft();
+    summary->setText(QString("Remaining: %1   Speed: %2   Time left: %3")
+        .arg(remaining, totals.rate ? fmtSpeed(totals.rate) : "0 B/s",
+             seconds < 0 ? QString("unknown") : seconds == 0 ? QString("0:00") : fmtEta(seconds)));
+  };
+  showTotals();
+  auto queueAdd = [&](const transfer::Job & job, qint64 size, bool folder) -> int {
+    const auto op = job.operation;
+    const auto file = QFileInfo(job.source).fileName();
+    QString connection = "Local";
+    QIcon symbol;
+    const int current = tabBar->currentIndex();
+    if (job.download || job.upload) {
+      connection = QString("Session %1").arg(job.session);
+      if (current >= 0 && current < int(tabSessions.size())) {
+        const auto name = workspace::profileName(tabSessions[current].siteId);
+        if (!name.isEmpty()) {
+          connection = name + " · " + connection;
+          symbol = tabColor::profileIcon(name);
+        }
+      }
+    }
     QList<QStandardItem *> row;
-    row << new QStandardItem(op) << new QStandardItem(file)
-        << new QStandardItem(size > 0 ? u8(engine::formatSize(size)) : QString())
-        << new QStandardItem("0%") << new QStandardItem() << new QStandardItem() << new QStandardItem("queued");
+    row << new QStandardItem(op) << new QStandardItem(appIcon(folder ? "folder" : "file"), file)
+        << new QStandardItem(size >= 0 ? u8(engine::formatSize(size)) : QString("unknown"))
+        << new QStandardItem(size < 0 ? "unknown" : "0%") << new QStandardItem() << new QStandardItem("unknown")
+        << new QStandardItem("queued")
+        << new QStandardItem((job.download ? "Remote: " : "Local: ") + job.source)
+        << new QStandardItem((job.upload ? "Remote: " : "Local: ") + job.destination)
+        << new QStandardItem(symbol, connection);
+    for (int c : {1, 7, 8, 9}) row[c]->setToolTip(Qt::convertFromPlainText(row[c]->text()));
+    totals.add(job.id, size);
     queueModel->appendRow(row);
     return queueModel->rowCount() - 1;
   };
@@ -629,6 +694,7 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage("Cancelling\xE2\x80\xA6");
   });
   QObject::connect(btnClear, &QPushButton::clicked, [&]{
+    btnClear->setEnabled(false);
     for (int r = queueModel->rowCount() - 1; r >= 0; --r) {
       QString st = queueModel->item(r, 6)->text();
       if (st == "done" || st == "skipped" || st.startsWith("failed") ||
@@ -740,7 +806,11 @@ int main(int argc, char ** argv)
   auto rowOf = [&](quint64 id) { return jobRows.value(id).row(); };
   auto finishJob = [&](quint64 id, const QString & status) {
     const int row = rowOf(id);
+    totals.remove(id);
+    showTotals();
+    btnClear->setEnabled(true);
     queueStatus(row, status);
+    if (row >= 0) queueModel->item(row, 6)->setToolTip(Qt::convertFromPlainText(status));
     if (status == "done" || status.startsWith("partial")) queueCell(row, 3, "100%");
     queueCell(row, 4, {});
     queueCell(row, 5, {});
@@ -832,14 +902,18 @@ int main(int argc, char ** argv)
           const int handle = handles.empty() ? 0 : handles[i];
           auto progress = [&, id = job.id, cancel](const engine::TransferProgress & tp) {
             const int percent = tp.total > 0 ? int(tp.transferred * 100 / tp.total) : 0;
+            const auto bytes = tp.transferred;
             const auto speed = tp.cps;
             const auto eta = speed > 0 ? (tp.total - tp.transferred) / speed : 0;
-            QMetaObject::invokeMethod(&window, [&, id, percent, speed, eta] {
+            QMetaObject::invokeMethod(&window, [&, id, percent, bytes, speed, eta] {
               const int row = rowOf(id);
               if (row < 0 || queueModel->item(row, 6)->text() != "active") return;
-              queueCell(row, 3, QString::number(percent) + "%");
+              totals.update(id, bytes, speed);
+              showTotals();
+              if (queueModel->item(row, 2)->text() != "unknown")
+                queueCell(row, 3, QString::number(qBound(0, percent, 99)) + "%");
               queueCell(row, 4, fmtSpeed(speed));
-              queueCell(row, 5, fmtEta(eta));
+              queueCell(row, 5, eta > 0 ? fmtEta(eta) : QString("unknown"));
             }, Qt::QueuedConnection);
             return cancel->load();
           };
@@ -888,13 +962,25 @@ int main(int argc, char ** argv)
       const QString op = editor ? "Edit-upload" : move ? "Move" : download ? "Download" : upload ? "Upload" : "Copy";
       const quint64 id = ++nextJob;
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, gConfirmOverwrite, settings});
-      const auto size = download ? right->sizeOf(file.fileName()) : file.isDir() ? 0 : file.size();
-      const int row = queueAdd(op, file.fileName(), size);
+      bool folder = false;
+      qint64 size = -1;
+      if (download) {
+        for (const auto & e : right->entries()) if (u8(e.name) == file.fileName()) {
+          folder = e.isDir;
+          if (!folder) size = e.size;
+          break;
+        }
+      } else {
+        folder = file.isDir();
+        if (!folder && file.exists()) size = file.size();
+      }
+      const int row = queueAdd(jobs.back(), size, folder);
       queueModel->item(row, 0)->setData(QVariant::fromValue(id));
       jobRows.insert(id, queueModel->index(row, 0));
       queueStatus(row, "waiting");
     }
     if (jobs.empty()) return;
+    showTotals();
     queueDock->show();
     pendingTransfers.push_back(std::move(jobs));
     if (!draining) dispatch();
