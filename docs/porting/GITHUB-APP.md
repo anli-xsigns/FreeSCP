@@ -130,7 +130,14 @@ replace either check or allow a different tree.
 
 The Code checkout must be clean on main, with the exact fork origin. The
 updater never stashes, cleans or resets it. Fast-forward refuses to overwrite
-ignored files. Builds use the pinned controller, VM driver, guest and offline
+ignored files. When the App verified the identical Git tree in two guests, the
+updater looks only in the directory for that check ID. It verifies the test merge,
+cleanup markers, manifest and SHA-256 of a private snapshot against the App proof
+before unpacking. A mismatch stops publication. A missing archive or non-VM
+check uses a fresh two-guest build. The installed result.json records source
+`pr` or `main`, both check IDs and the actual package hash.
+
+Fresh builds use the pinned controller, VM driver, guest and offline
 dependencies in a separate repository. No checkout build command or application
 test runs on the host. After both guests pass, the Mac signs the bundled plugins,
 frameworks and app with the configured personal identity. It checks the signature,

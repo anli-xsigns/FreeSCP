@@ -7,6 +7,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import stat
 import subprocess as sp
 import sys
 import tarfile
@@ -80,12 +81,13 @@ def check_proof(pr, checks, sha, parent, tree, lookup):
     require(len(fields) == 6 and re.fullmatch(SHA, fields[3])
             and fields[4] in ("vm", "docs", "linux", "hosted"), "Invalid proof")
     merge = fields[3]
-    verify(proof, APP_ID, NAME, head, f'pr:{pr["number"]}:{parent}:{merge}:{fields[4]}')
+    digest = verify(proof, APP_ID, NAME, head, f'pr:{pr["number"]}:{parent}:{merge}:{fields[4]}')
     test = lookup(merge)
     require(test["sha"] == merge and [p["sha"] for p in test["parents"]] == [parent, head]
             and test["tree"]["sha"] == tree, "Tested tree differs from main")
     return dict(pr=pr["number"], head=head, merge=merge, tree=tree,
-                required=gate["id"], verification=proof["id"])
+                required=gate["id"], verification=proof["id"],
+                vm_digest=digest if fields[4] == "vm" else None)
 
 
 def review(sha, token):
@@ -210,6 +212,54 @@ def publish(sha, previous, identity):
     link(candidate, APP)
 
 
+def checked_package(vm, evidence, private):
+    """Only the exact artifact of the successful App check can replace a fresh build."""
+    expected = evidence["vm_digest"]
+    if not expected:
+        return None
+    run = vm / ("check-" + str(evidence["verification"]))
+    build = run / "build"
+    archive = build / "FreeSCP-macOS-unsigned.tar"
+    require(not any(p.is_symlink() for p in (run, build, archive)), "Linked PR package")
+    try:
+        info = archive.lstat()
+    except FileNotFoundError:
+        return None
+    require(stat.S_ISREG(info.st_mode), "Invalid PR package")
+    require((build / "success").read_text().strip() == evidence["merge"] and
+            json.loads((build / "inputs.json").read_text())["commit"] == evidence["merge"],
+            "PR package merge mismatch")
+    require((build / "SHA256SUMS").read_text().split() == [expected, archive.name],
+            "PR manifest mismatch")
+    require((build / "removed").is_file() and (run / "independent/removed").is_file(),
+            "Incomplete VM cleanup")
+    # Hash a private snapshot and unpack that same file, never reopen the cache.
+    snapshot = private / archive.name
+    digest = hashlib.sha256()
+    with os.fdopen(os.open(archive, os.O_RDONLY | os.O_NOFOLLOW), "rb") as src, snapshot.open("xb") as dst:
+        for chunk in iter(lambda: src.read(1024 * 1024), b""):
+            dst.write(chunk)
+            digest.update(chunk)
+    require(digest.hexdigest() == expected, "PR package digest mismatch")
+    return snapshot
+
+
+def package_for_main(sha, vm, evidence, private):
+    archive = checked_package(vm, evidence, private)
+    if archive is not None:
+        print("Reusing verified PR package", sha, evidence["verification"], flush=True)
+        return archive, evidence["vm_digest"], "pr"
+    require(shutil.disk_usage(vm).free > 30 * 1024**3, "Less than 30 GiB free")
+    attempts = STATE / ("attempts-" + sha)
+    require(agent.reserve(attempts, int(time.time())), "Retry pending or exhausted for " + sha)
+    out = vm / ("check-main-" + sha + "-" + str(time.time_ns()))
+    out.mkdir()
+    (out / "automatic").touch()
+    print("Building", sha, flush=True)
+    digest = ctl.package(sha, vm, ROOT / "native/scripts", out)
+    return out / "build/FreeSCP-macOS-unsigned.tar", digest, "main"
+
+
 def update(code, vm, identity):
     previous = current()
     tip = git(ROOT, "ls-remote", "--exit-code", ORIGIN, "refs/heads/main").split()[0]
@@ -233,19 +283,13 @@ def update(code, vm, identity):
         advance(code, sha)
     dest = VERSIONS / sha
     if not dest.exists():
-        require(shutil.disk_usage(vm).free > 30 * 1024**3, "Less than 30 GiB free")
-        attempts = STATE / ("attempts-" + sha)
-        require(agent.reserve(attempts, int(time.time())), "Retry pending or exhausted for " + sha)
-        out = vm / ("check-main-" + sha + "-" + str(time.time_ns()))
-        out.mkdir()
-        (out / "automatic").touch()
-        print("Building", sha, flush=True)
-        digest = ctl.package(sha, vm, ROOT / "native/scripts", out)
-        archive = out / "build/FreeSCP-macOS-unsigned.tar"
         with tempfile.TemporaryDirectory(dir=VERSIONS) as tmp:
+            archive, digest, source = package_for_main(sha, vm, evidence, Path(tmp))
             app = unpack(archive, Path(tmp))
+            if source == "pr":
+                archive.unlink()
             sign(app, identity)
-            evidence.update(commit=sha, package=digest, signed=True)
+            evidence.update(commit=sha, package=digest, source=source, signed=True)
             (Path(tmp) / "result.json").write_text(json.dumps(evidence, indent=2) + "\n")
             Path(tmp).rename(dest)
     require(clean(code) == (head if head in queue else sha), "Checkout changed during build")

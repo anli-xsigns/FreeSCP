@@ -70,6 +70,9 @@ class LocalBuildTests(unittest.TestCase):
         def verify(checks, obj=test):
             return lb.check_proof(pr, checks, "main", "parent", "tree", lambda _: obj)
         self.assertEqual(verify([gate, proof])["pr"], 3)
+        self.assertEqual(verify([gate, proof])["vm_digest"], "f"*64)
+        docs = dict(proof, external_id=proof["external_id"].replace(":vm:", ":docs:"))
+        self.assertIsNone(verify([gate, docs])["vm_digest"])
         for checks in [[gate], [proof], [gate, dict(proof, head_sha="other")],
                        [gate, dict(proof, app=dict(id=1))], [dict(gate, conclusion="failure"), proof],
                        [gate, proof, dict(proof, id=15, conclusion="failure")]]:
@@ -78,6 +81,43 @@ class LocalBuildTests(unittest.TestCase):
         for obj in [dict(test, tree=dict(sha="wrong")), dict(test, parents=[])]:
             with self.assertRaises(ValueError):
                 verify([gate, proof], obj)
+
+    def test_reuse(self):
+        run = self.root / "check-14"
+        build = run / "build"
+        build.mkdir(parents=True)
+        (run / "independent").mkdir()
+        (run / "independent/removed").touch()
+        (build / "removed").touch()
+        (build / "success").write_text("test")
+        (build / "inputs.json").write_text('{"commit":"test"}')
+        archive = build / "FreeSCP-macOS-unsigned.tar"
+        archive.write_bytes(b"verified")
+        digest = lb.hashlib.sha256(b"verified").hexdigest()
+        (build / "SHA256SUMS").write_text(digest + "  " + archive.name)
+        evidence = dict(verification=14, merge="test", vm_digest=digest)
+        with patch.object(lb.ctl, "package", side_effect=AssertionError):
+            for wrong in (dict(evidence, merge="other"), dict(evidence, vm_digest="a"*64)):
+                with self.assertRaises(ValueError):
+                    lb.package_for_main("main", self.root, wrong, self.root)
+            snapshot, result, source = lb.package_for_main("main", self.root, evidence, self.root)
+            archive.write_bytes(b"modified")
+            self.assertEqual((snapshot.read_bytes(), result, source), (b"verified", digest, "pr"))
+            with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+                lb.package_for_main("main", self.root, evidence, Path(tmp))
+            archive.unlink()
+            archive.symlink_to(snapshot)
+            with self.assertRaises(ValueError):
+                lb.package_for_main("main", self.root, evidence, self.root)
+            self.assertIsNone(lb.checked_package(self.root, dict(evidence, vm_digest=None), self.root))
+
+    def test_missing_package_rebuilds(self):
+        with patch.object(lb, "STATE", self.root), patch.object(lb.shutil, "disk_usage") as space, \
+             patch.object(lb.ctl, "package", return_value="rebuilt") as build:
+            space.return_value.free = 50 * 1024**3
+            _, digest, source = lb.package_for_main("main", self.root, dict(verification=14, vm_digest="f"*64), self.root)
+            build.assert_called_once()
+            self.assertEqual((digest, source), ("rebuilt", "main"))
 
     def test_package_boundary(self):
         for i, (name, target) in enumerate([("../bad", ""), ("FreeSCP.app/../bad", ""),
