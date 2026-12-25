@@ -13,6 +13,7 @@
 #include <thread>
 #include <chrono>
 #include <QSaveFile>
+#include <QTemporaryDir>
 #include <filesystem>
 
 namespace transfer {
@@ -69,6 +70,13 @@ inline bool validTargetName(const QString & name) {
   return true;
 }
 
+struct ServerCopy {
+  int from = 0, to = 0;
+  QString connections, source, destination, server, site, endpoint;
+  bool ftp = false, sftp = false;
+  engine::TransferSettings settings;
+};
+
 struct Job {
   quint64 id = 0;
   int session = 0;
@@ -85,6 +93,8 @@ struct Job {
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
   bool promised = false, pasted = false;
+  ServerCopy relay;
+  std::shared_ptr<QTemporaryDir> staging;
   qint64 started = 0;
   int historyAttempts = 0;
   bool manualRetry = false;
