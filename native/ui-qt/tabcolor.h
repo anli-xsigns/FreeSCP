@@ -38,7 +38,7 @@ inline QIcon computer(const QString & value)
 {
   auto icon = appIcon("login");
   if (value.isEmpty()) return icon;
-  QPixmap pix = icon.pixmap(32, 32);
+  QPixmap pix = icon.pixmap(QSize(32,32),2.0);
   QPainter p(&pix);
   p.scale(pix.width() / (16.0 * pix.devicePixelRatio()), pix.height() / (16.0 * pix.devicePixelRatio()));
   p.fillRect(QRectF(2.4, 2.6, 11.2, 7.6), QColor(value));
@@ -74,10 +74,11 @@ inline QString symbol(const QString & name)
 inline QIcon icon(const QString & key, const QString & value, bool warning = false)
 {
   if (key.isEmpty() && !warning) return computer(value);
-  QPixmap pix(32, 32);
+  QPixmap pix(64, 64);
   pix.setDevicePixelRatio(2);
   pix.fill(Qt::transparent);
   QPainter p(&pix);
+  p.scale(2,2);
   p.setRenderHint(QPainter::Antialiasing);
   p.setBrush(QColor(value.isEmpty() ? QString("#547da6") : value));
   p.setPen(QPen(QColor("#334255"), 0.7));

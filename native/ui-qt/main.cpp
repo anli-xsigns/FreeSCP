@@ -159,6 +159,10 @@
 #include "externaleditor.h"
 #include "editor.h"
 #include "editorfont.h"
+#ifdef FREESCP_SYNC_TEST
+#include "folderstyle.h"
+#include <QTreeWidget>
+#endif
 #include "appearance.h"
 #include "secrets.h"
 
@@ -371,7 +375,7 @@ int main(int argc, char ** argv)
   auto * tb = window.addToolBar("Main");
   tb->setMovable(false);
   tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  tb->setIconSize(QSize(16, 16));   // WinSCP-style small toolbar icons
+  tb->setIconSize(iconsizes::tools());
   auto * newTabTool = new QToolButton; newTabTool->setText(FscText::tr("New Tab")); newTabTool->setIcon(appIcon("newtab"));
   newTabTool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabTool->setToolTip(FscText::tr("Open a remote or local tab"));
   auto * newTabMenu = new QMenu(newTabTool);
@@ -392,14 +396,13 @@ int main(int argc, char ** argv)
   auto * tbXfer   = tb->addAction(appIcon("transfer"), FscText::tr("Transfer Settings")); tbXfer->setToolTip(FscText::tr("How files are transferred: text/binary, timestamps, masks, speed limit"));
   auto * tbPrefs  = tb->addAction(appIcon("settings"), FscText::tr("Preferences"));
   auto * actTree = new QAction(appIcon("tree"), FscText::tr("Directory &tree"), &window); actTree->setCheckable(true);
-  // Keep every command reachable: size the window so the toolbar never collapses into Qt's
-  // hard-to-hover overflow popup at normal sizes (WinSCP keeps its toolbar fully visible).
-  window.setMinimumWidth(qMax(960, tb->sizeHint().width() + 16));
+  auto *mainTools=new ToolbarLayout(tb,"main",{"tab","disconnect","sync","compare","browse","terminal","queue","log","transfer","preferences"});
+  window.setMinimumWidth(960);
 
   // Panels.
   auto * splitter = new QSplitter(Qt::Horizontal);
   auto * left = new FilePanel;
-  auto * right = new FilePanel;
+  auto * right = new FilePanel(nullptr,false,"right");
   left->setLocal();
   right->setLocal();
   splitter->addWidget(left);
@@ -562,7 +565,7 @@ int main(int argc, char ** argv)
   auto * tabRowLay = new QHBoxLayout(tabRow);
   tabRowLay->setContentsMargins(0, 0, 0, 0); tabRowLay->setSpacing(0);
   auto * newTabBtn = new QToolButton; newTabBtn->setText(FscText::tr("New Tab")); newTabBtn->setIcon(appIcon("newtab"));
-  newTabBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabBtn->setIconSize(QSize(16, 16));
+  newTabBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabBtn->setIconSize(iconsizes::tools());
   newTabBtn->setToolTip(FscText::tr("New session (Ctrl+N)")); newTabBtn->setFocusPolicy(Qt::NoFocus);
   newTabBtn->setAutoRaise(true);
   tabRow->setStyleSheet(kFlatButtons);
@@ -682,7 +685,26 @@ int main(int argc, char ** argv)
   queueModel->setSortRole(Qt::UserRole + 2);
   queueView->setModel(queueModel);
   queueView->verticalHeader()->setVisible(false);
-  queueView->verticalHeader()->setDefaultSectionSize(20);   // compact rows (match the panels)
+  auto refreshStyles = [&] {
+    auto table = [](QTableView *view, const editorfont::Style &style, int minimum) {
+      style.apply(view);
+      view->verticalHeader()->setDefaultSectionSize(qMax(minimum,view->fontMetrics().height()+4));
+    };
+    const editorfont::Style lists("lists",denseFont(QApplication::font()));
+    const auto tools=iconsizes::tools();
+    mainTools->resizeIcons(tools);
+    newTabBtn->setIconSize(tools);
+    for (auto *button : fkeys->findChildren<QToolButton*>()) button->setIconSize(tools);
+    for (auto *panel : {left,right}) {
+      table(panel->view(),lists,18);
+      panel->updateIconSizes(tools,iconsizes::lists());
+    }
+    table(queueView,editorfont::Style("queue",QApplication::font()),20);
+    editorfont::Style("log",QApplication::font()).apply(logView);
+    for (auto *widget : QApplication::topLevelWidgets())
+      if (auto *editor=dynamic_cast<EditorWindow*>(widget)) editor->applyStyle();
+  };
+  refreshStyles();
   queueView->setShowGrid(false);
   queueView->setAlternatingRowColors(true);
   queueView->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -4568,6 +4590,8 @@ int main(int argc, char ** argv)
     themeLabel->setBuddy(theme);
     pnLay->addWidget(themeLabel);
     pnLay->addWidget(theme);
+    auto *iconSizes=new iconsizes::Settings;
+    pnLay->addWidget(iconSizes);
     auto * cbAlt = new QCheckBox(FscText::tr("Alternating row colors")); cbAlt->setChecked(gAltColors);
     auto * cmpBox = new QGroupBox(FscText::tr("Compare directories"));
     auto * cmpLay = new QVBoxLayout(cmpBox);
@@ -4627,8 +4651,8 @@ int main(int argc, char ** argv)
     auto * edHint = new QLabel(FscText::tr("F4 (Edit) opens a file in the first editor whose mask matches its name. A remote file opened "
                                "in an external editor is uploaded again each time it is saved."));
     edHint->setWordWrap(true); edHint->setStyleSheet("color: gray;");
-    auto *fontSettings=new editorfont::Settings;
-    edLay->addWidget(fontSettings);
+    auto *fontSettings=new editorfont::Settings(denseFont(QApplication::font()));
+    tabs->addTab(fontSettings,FscText::tr("Fonts and colors"));
     edLay->addWidget(edBox, 1); edLay->addWidget(edHint);
     tabs->addTab(edTab, FscText::tr("Editors"));
 
@@ -4704,18 +4728,21 @@ int main(int argc, char ** argv)
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(bb);
     QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
-      if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
+      if (!fontSettings->validate()) tabs->setCurrentWidget(fontSettings);
+      else if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
       else if (openSettings->validate(openMap)) d.accept();
       else tabs->setCurrentWidget(openSettings);
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
-    if (!comparisonSettings->validate(comparisonMap)) return;
+    if (!fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
     QSettings().setValue("comparison/tools",comparisonMap);
     fontSettings->save();
+    iconSizes->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     appearance.save(Appearance::Mode(theme->currentIndex()));
+    refreshStyles();
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());
@@ -4973,6 +5000,12 @@ int main(int argc, char ** argv)
     window.addAction(quitAction);
 
     auto * mOptions = mb->addMenu(FscText::tr("&Options"));
+    auto *custom=mOptions->addMenu(FscText::tr("Customize toolbar…"));
+    custom->addAction(FscText::tr("Main"),[&]{ mainTools->customize(); });
+    custom->addAction(FscText::tr("Left navigation"),[&]{ left->navigation->customize(); });
+    custom->addAction(FscText::tr("Right navigation"),[&]{ right->navigation->customize(); });
+    auto *all=mOptions->addMenu(FscText::tr("Main toolbar commands"));
+    QObject::connect(all,&QMenu::aboutToShow,&window,[&,all]{ mainTools->populate(all); });
     mOptions->addAction(actHidden);
     mOptions->addAction(toggleBookmarks);
     actTree->setText(FscText::tr("Directory &Tree in Both Panels\tCtrl+Alt+T"));
@@ -5031,7 +5064,7 @@ int main(int argc, char ** argv)
   //--- function-key bar buttons ------------------------------------------
   auto addFKey = [&](const QString & icon, const QString & text, const std::function<void()> & fn) {
     auto * b = new QToolButton;                      // flat, like WinSCP's bottom toolbar
-    b->setText(text); b->setIcon(appIcon(icon)); b->setIconSize(QSize(16, 16));
+    b->setText(text); b->setIcon(appIcon(icon)); b->setIconSize(iconsizes::tools());
     b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); b->setAutoRaise(true);
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     b->setFocusPolicy(Qt::NoFocus);
@@ -5683,6 +5716,7 @@ int main(int argc, char ** argv)
 #include "tests/searchdriver.h"
 #include "tests/editordriver.h"
 #include "tests/appearancedriver.h"
+#include "tests/toolbardriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"

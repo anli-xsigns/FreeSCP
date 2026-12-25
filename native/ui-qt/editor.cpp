@@ -49,12 +49,10 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto *editorText = new EditorText;
   FEdit = editorText;
   FEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
-  const auto baseFont=editorfont::standard();
-  auto zoom=[this,baseFont](int delta) {
-    auto font=baseFont;
-    if (delta) font.setPointSize(qBound(6,FEdit->font().pointSize()+delta,96));
-    FEdit->setFont(font);
-    static_cast<EditorText*>(FEdit)->metrics();
+  auto zoom=[this](int delta) {
+    const int base=editorfont::standard().pointSize();
+    zoomOffset=delta ? qBound(6,FEdit->font().pointSize()+delta,96)-base : 0;
+    applyStyle();
   };
   zoom(0);
   FEdit->setFrameShape(QFrame::NoFrame);
@@ -412,4 +410,11 @@ void EditorWindow::closeEvent(QCloseEvent * e)
     if (r == QMessageBox::Save && !save()) { e->ignore(); return; }
   }
   e->accept();
+}
+
+void EditorWindow::applyStyle() {
+  editorfont::Style style("editor",editorfont::system());
+  style.font.setPointSize(qBound(6,style.font.pointSize()+zoomOffset,96));
+  style.apply(FEdit);
+  static_cast<EditorText*>(FEdit)->metrics();
 }

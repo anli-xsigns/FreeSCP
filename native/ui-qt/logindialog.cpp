@@ -14,6 +14,7 @@
 #include "uicommon.h"
 #include <QRadioButton>
 #include "icons.h"
+#include "iconsizes.h"
 #include "secrets.h"
 
 #include <QCheckBox>
@@ -1114,7 +1115,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setRootIsDecorated(true);
   sites->setIndentation(14);
   sites->setContextMenuPolicy(Qt::CustomContextMenu);
-  sites->setIconSize(QSize(16, 16));
+  sites->setIconSize(iconsizes::lists());
   if (!status.isEmpty()) {
     sites->setColumnCount(2);
     sites->header()->setStretchLastSection(false);
