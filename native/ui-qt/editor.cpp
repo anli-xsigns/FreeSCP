@@ -299,7 +299,11 @@ bool EditorWindow::save()
   bool cancelled = false;
   const auto previous=FKind;
   const QByteArray bytes = encoded(&cancelled);
-  if (cancelled || !onSave || !onSave(bytes)) { FKind=previous; return false; }
+  if (cancelled || !onSave || !onSave(bytes)) {
+    FKind=previous;
+    if (FReloadConfirmed) { reload(); FReloadConfirmed=false; }
+    return false;
+  }
   FFormatChanged=false;
   FEdit->document()->setModified(false);
   updateTitle(); updateStatus();
@@ -309,13 +313,14 @@ bool EditorWindow::save()
 bool EditorWindow::reload(std::optional<Encoding> encoding)
 {
   if (!onReload) return false;
-  if (isModified() && appMessage(this, FscText::tr("Reload"), FscText::tr("Discard the changes and read the file again?"),
+  if (!FReloadConfirmed && isModified() && appMessage(this, FscText::tr("Reload"), FscText::tr("Discard the changes and read the file again?"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return false;
   QByteArray bytes; QString error;
   if (!onReload(bytes, &error)) { appMessage(this, FscText::tr("Reload"), FscText::tr("The file could not be read again:\n\n") + error); return false; }
   const int line = FEdit->textCursor().blockNumber() + 1;
   QString refusal;
   if (!load(bytes, &refusal, encoding)) { appMessage(this, FscText::tr("Reload"), refusal); return false; }
+  if (onLoaded) onLoaded(bytes);
   goToLine(line);
   statusBar()->showMessage(FscText::tr("Reloaded"), 3000);
   return true;

@@ -308,6 +308,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
+bool editorSftp();
+bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error);
 bool serverSha256Supported();
 std::string serverSha256(const std::string &path);
 bool exclusiveRenameSupported();

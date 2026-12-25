@@ -32,6 +32,8 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
+  void reloadConfirmed() { FReloadConfirmed=true; }
+  std::function<void(const QByteArray &)> onLoaded;
   bool reload(std::optional<editorlogic::Encoding> encoding = {});
   bool isModified() const;
   QString text() const;                       // with "\n" line ends
@@ -62,7 +64,7 @@ private:
   QCheckBox * FCase = nullptr;
   QLabel * FPos = nullptr, * FEnc = nullptr;
   editorlogic::FileKind FKind;
-  bool FFormatChanged = false;
+  bool FFormatChanged = false, FReloadConfirmed = false;
 };
 
 #endif
