@@ -51,6 +51,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QHeaderView>
+#include <QPlainTextEdit>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <functional>
@@ -688,6 +689,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
       || !store("tunnelPass", o.tunnelPassword, who(o.tunnelUser, o.tunnelHost), tunnelPass))
     return false;
   const QString folder = savedSiteFolder(from);
+  const auto note = s.value("sites/" + name + "/note").toString();
   const bool favorite = s.value("sites/" + name + "/favorite").toBool();
   const auto symbol = tabColor::symbol(from);
   // Copies get their own identity. Editing an existing profile retains its settings.
@@ -696,6 +698,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.beginGroup("sites/" + name);
   s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
   if (!folder.isEmpty()) s.setValue("folder", folder);
+  if (!note.isEmpty()) s.setValue("note", note);
   if (favorite) s.setValue("favorite", true);
   if (!symbol.isEmpty()) s.setValue("symbol", symbol);
   if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
@@ -773,6 +776,8 @@ bool renameSite(const QString & from, const QString & to)
   if (!loadSite(from, o)) return false;
   if (!saveSite(to, o, from)) return false;
   QSettings s;
+  const auto note = s.value("sites/" + from + "/note").toString();
+  if (!note.isEmpty()) s.setValue("sites/" + to + "/note", note);
   if (s.value("sites/" + from + "/favorite").toBool()) s.setValue("sites/" + to + "/favorite", true);
   s.setValue("sites/" + to + "/siteId", u8(o.siteId));
   s.remove("sites/" + from + "/siteId");
@@ -1197,12 +1202,21 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     color->addItem(tabColor::swatch(choice.value), choice.name, QString(choice.value));
   grid->addWidget(caption("Tab color:", color), 11, 0);
   grid->addWidget(color, 11, 1, 1, 2);
+  auto * notes = new QPlainTextEdit;
+  notes->setObjectName("siteNotes");
+  notes->setTabChangesFocus(true);
+  notes->setFixedHeight(notes->fontMetrics().lineSpacing() * 3 + 12);
+  grid->addWidget(caption("Notes:", notes), 12, 0);
+  grid->addWidget(notes, 12, 1, 1, 2);
+  auto * warning = new QLabel("Local plain text. Do not enter credentials here.");
+  warning->setWordWrap(true);
+  grid->addWidget(warning, 13, 0, 1, 3);
   auto * sessionBtns = new QHBoxLayout;
   sessionBtns->addWidget(saveBtn); sessionBtns->addStretch(1); sessionBtns->addWidget(advBtn);
-  grid->addLayout(sessionBtns, 12, 0, 1, 3);
+  grid->addLayout(sessionBtns, 14, 0, 1, 3);
   auto * advSummary = new QLabel; advSummary->setStyleSheet("color: gray;"); advSummary->setWordWrap(true);
-  grid->addWidget(advSummary, 13, 0, 1, 3);
-  grid->setRowStretch(14, 1);
+  grid->addWidget(advSummary, 15, 0, 1, 3);
+  grid->setRowStretch(16, 1);
   grid->setColumnStretch(0, 3); grid->setColumnStretch(1, 2); grid->setColumnStretch(2, 1);
   top->addWidget(session, 1);
 
@@ -1301,10 +1315,27 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return (advancedOnly || read("pass", o.password))
         && read("proxyPass", o.proxyPassword) && read("tunnelPass", o.tunnelPassword);
   };
+  // Notes are never part of ConnectOptions. Saving only a note must not
+  // resolve credentials, rewrite defaults or drop unrecognized profile keys.
+  bool formEdited = false;
+  auto edited = [&] { if (!loading) formEdited = true; };
+  for (auto * field : {host, user, pass, keyEdit})
+    QObject::connect(field, &QLineEdit::textChanged, &dlg, edited);
+  for (auto * box : {proto, enc, color})
+    QObject::connect(box, &QComboBox::currentIndexChanged, &dlg, edited);
+  QObject::connect(port, &QSpinBox::valueChanged, &dlg, edited);
   auto saveForm = [&](const QString & name) {
+    auto saveNote = [&] {
+      QSettings s;
+      const auto key = "sites/" + name + "/note";
+      if (notes->toPlainText().isEmpty()) s.remove(key); else s.setValue(key, notes->toPlainText());
+      s.sync();
+      return s.status() == QSettings::NoError;
+    };
+    if (name == sourceSite && !formEdited && !advancedEdited) return saveNote();
     auto o = getForm();
     if (name != sourceSite && !resolve(o, false)) return false;
-    return writeSite(name, o, sourceSite, unchangedFields());
+    return writeSite(name, o, sourceSite, unchangedFields()) && saveNote();
   };
   QObject::connect(advBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions tmp = getForm();
@@ -1329,6 +1360,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       if (readSite(n, o, false)) sourceSite = n;
     }
     setForm(o);
+    formEdited = false;
+    notes->setPlainText(sourceSite.isEmpty() ? QString() : QSettings().value("sites/" + sourceSite + "/note").toString());
     const bool saved = !sourceSite.isEmpty() && !QSettings().value("sites/" + sourceSite + "/pass").toString().isEmpty();
     pass->setPlaceholderText(saved ? "Saved password" : "password (or key passphrase)");
   });
@@ -1416,6 +1449,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
     actMove->setEnabled(count > 0);
     color->setEnabled(!multi && !folder);
+    notes->setEnabled(!multi && !folder);
     saveBtn->setEnabled(!multi);
     advBtn->setEnabled(!multi);
     actNewFolder->setEnabled(!multi);

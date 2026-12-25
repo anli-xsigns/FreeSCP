@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QInputDialog>
 #include <QMimeData>
 #include <QDropEvent>
@@ -132,8 +133,10 @@ static void exercise(bool reopen)
       }
       qFatal("symbol missing");
     };
-    if (!reopen) {
-      auto save = [&](QString name, bool cancel) {
+    auto * notes = dlg->findChild<QPlainTextEdit *>("siteNotes");
+    CHECK(notes);
+    const QString sample = "Grüße & <Text> / 雪\nZeile 2";
+    auto save = [&](QString name, bool cancel) {
         QTimer::singleShot(0, [=] {
           auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
           CHECK(prompt);
@@ -144,7 +147,17 @@ static void exercise(bool reopen)
           if (b->text().startsWith("&Save")) { b->click(); return; }
         qFatal("save button");
       };
+    if (!reopen) {
+      select("B/Kunde/Other");
+      QSettings().setValue("sites/Other/unknown", "protected");
+      const auto original = QSettings().value("sites/Other/pass");
+      notes->setPlainText(sample);
+      save("Other", true);
+      CHECK(!QSettings().contains("sites/Other/note"));
+      save("Other", false);
+      CHECK(QSettings().value("sites/Other/unknown") == "protected" && QSettings().value("sites/Other/pass") == original);
       select("A/Kunde/Visible");
+      CHECK(notes->toPlainText().isEmpty());
       CHECK(colors("Symbol")->actions().first()->isChecked());
       CHECK(!QSettings().contains("sites/Visible/symbol"));
       symbol("Terminal");
@@ -210,6 +223,10 @@ static void exercise(bool reopen)
       search->clear();
       select("Favorites/Renamed");
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
+      CHECK(notes->toPlainText() == sample);
+      notes->clear();
+      save("Renamed", false);
+      CHECK(!QSettings().contains("sites/Renamed/note"));
       search->setText("Renamed");
       CHECK(!find("Favorites/Renamed")->isHidden());
       search->clear();
