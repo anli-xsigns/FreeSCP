@@ -133,9 +133,19 @@ updater never stashes, cleans or resets it. Fast-forward refuses to overwrite
 ignored files. When the App verified the identical Git tree in two guests, the
 updater looks only in the directory for that check ID. It verifies the test merge,
 cleanup markers, manifest and SHA-256 of a private snapshot against the App proof
-before unpacking. A mismatch stops publication. A missing archive or non-VM
-check uses a fresh two-guest build. The installed result.json records source
+before unpacking. A mismatch stops publication. A missing VM archive or a Linux or
+hosted check uses a fresh two-guest build. The installed result.json records source
 `pr` or `main`, both check IDs and the actual package hash.
+
+For a verified docs check, every changed path must also be a regular,
+non-executable Markdown file at the repository root or under docs/. The
+updater validates the installed app and signing identity, advances Code and
+atomically records both the processed commit and the unchanged app commit in
+`last-doc.json`. No VM, signing, publication or restart prompt is needed.
+The status file tracks processed main. The managed app link identifies the
+actual build. A contradictory proof or an invalid app stops the update.
+The next code merge resumes from the processed commit and retains the real
+app as its fallback.
 
 Fresh builds use the pinned controller, VM driver, guest and offline
 dependencies in a separate repository. No checkout build command or application
