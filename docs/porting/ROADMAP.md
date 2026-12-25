@@ -59,6 +59,7 @@ and transfers between servers. FSC-054–FSC-076 extend panel navigation, disk u
 file management, preview, search and checksums. FSC-077–FSC-086 cover editor
 selection, encoding, syntax highlighting, change detection, comparisons and
 version backups. FSC-087–FSC-090 add appearance, fonts, toolbars and icon sizes.
+FSC-091 adds configurable shortcuts with context-aware conflict checks.
 
 Existing features include per-site ssh-agent settings and key selection via a public key file,
 macOS Keychain storage, optional master password protection, editor rules by mask,
@@ -72,7 +73,8 @@ prerequisites. Phase numbers identify feature groups. Clock offsets precede conf
 | Phase | Tasks in priority order | Deliverables |
 |---|---|---|
 | 2 | FSC-040 | Background notifications awaiting manual acceptance |
-| 8 | FSC-091–FSC-094, FSC-096–FSC-097 | Shortcuts, Explorer mode, searchable preferences, settings export/import, German translation and language selection |
+| Navigation | FSC-175 | Full breadcrumb names and clickable root |
+| 8 | FSC-092–FSC-094, FSC-096–FSC-097 | Explorer mode, searchable preferences, settings export/import, German translation and language selection |
 | 9 | FSC-099–FSC-107 | Agent key list and forwarding, proxy options, Linux libsecret, host key management, S3 settings and ACLs, GSSAPI and inactive-tab reconnect |
 | 10 | FSC-108–FSC-115 | Sync profiles, exclusions, existing files only, in-app schedules, logs, notifications, custom commands and project workflows |
 
@@ -145,7 +147,7 @@ History is opt-in. Thresholds evaluate fresh measurements without starting backg
 | FSC-160 | CSV and offline HTML reports |
 | FSC-161 | Incremental refresh after transfers and detected external changes |
 
-## Phase 15 — Server administration (drafts awaiting approval)
+## Phase 15 — Server administration (approved)
 
 | ID | Scope |
 |---|---|
@@ -160,7 +162,7 @@ History is opt-in. Thresholds evaluate fresh measurements without starting backg
 | FSC-173 | Preview and safely extract server archives |
 | FSC-174 | Browse and search archive entries without extraction |
 
-## Navigation fix (draft awaiting approval)
+## Navigation fix (approved, prioritized)
 
 FSC-175 keeps breadcrumb names intact in both panels. Keep `/` visible and clickable
 to open the panel's root directory. Move ancestor names into the overflow menu and
