@@ -106,6 +106,17 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto *menu = new QMenu(format);
   format->setMenu(menu);
   tb->addWidget(format);
+  auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
+  for (auto eol : {Eol::Lf,Eol::CrLf}) {
+    const QString name=eol==Eol::Lf ? "LF" : "CRLF";
+    lineEndings->addAction(name,[this,eol] {
+      if (!FKind.mixedEol && FKind.eol==eol) return;
+      FKind.eol=eol;
+      FFormatChanged=true;
+      updateTitle();
+      updateStatus();
+    })->setObjectName("eol-"+name);
+  }
   auto *read = menu->addMenu(FscText::tr("Reload with encoding"));
   auto *write = menu->addMenu(FscText::tr("Convert to encoding"));
   for (auto encoding : {Encoding::Utf8, Encoding::Utf8Bom, Encoding::Utf16LE, Encoding::Utf16BE, Encoding::Latin1}) {
@@ -241,8 +252,9 @@ QByteArray EditorWindow::encoded(bool * cancelled)
   if (FKind.mixedEol)
   {
     // the file had several kinds of line ending; the editor works with one
-    const auto r = appMessage(this, FscText::tr("Save"), QString("This file mixes different line endings. Saving writes %1 on every line.\n\nSave it?")
-                                              .arg(editorlogic::eolName(FKind.eol)), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
+    const auto r = QMessageBox::question(this,FscText::tr("Save"),
+        FscText::tr("This file mixes line endings. Convert all line endings to %1 and save?")
+          .arg(editorlogic::eolName(FKind.eol)),QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel);
     if (r != QMessageBox::Yes) { if (cancelled) *cancelled = true; return QByteArray(); }
     FKind.mixedEol = false;
   }
@@ -360,7 +372,7 @@ void EditorWindow::updateStatus()
     ch = QString("   Character: %1 (0x%2)").arg(cp).arg(QString::number(cp, 16).toUpper().rightJustified(2, QChar('0')));
   }
   FPos->setText(FscText::tr("Line: %1/%2   Column: %3%4").arg(c.blockNumber() + 1).arg(FEdit->blockCount()).arg(c.positionInBlock() + 1).arg(ch));
-  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? " (mixed)" : ""));
+  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString()));
 }
 
 void EditorWindow::closeEvent(QCloseEvent * e)

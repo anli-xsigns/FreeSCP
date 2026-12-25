@@ -32,3 +32,46 @@
     }
     qInfo() << "PASS all five encodings, binary, reload cancel and loss prevention";
   };
+
+  uiCmd["endings-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.user="test";
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"SFTP");
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    for (auto *pane : {left,right}) {
+      pane->onActivated();
+      pane->navigate(pane==right ? "/" : root+"/local");
+      for (QString name : {"untouched","mixed","windows","unix.txt"}) {
+        pane->selectNames({name});
+        editFile(true);
+        auto ed=lastEditor();
+        require(ed && !ed->isModified(),"open");
+        if (name!="untouched") {
+          auto text=ed->text();
+          auto action=ed->findChild<QAction*>(name=="windows" ? "eol-LF" : "eol-CRLF");
+          require(action!=nullptr,"line ending menu");
+          action->trigger();
+          require(ed->isModified() && ed->text()==text,"only format pending");
+          if (name=="mixed") {
+            auto answer=[&](bool yes) {
+              QTimer::singleShot(0,ed,[yes] {
+                auto box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                require(box && box->text().contains("CR/LF"),"mixed warning");
+                box->button(yes ? QMessageBox::Yes : QMessageBox::Cancel)->click();
+              });
+            };
+            answer(false);
+            require(!ed->save() && ed->text()==text && ed->isModified() && ed->kind().mixedEol,"cancel normalization");
+            answer(true);
+          }
+          require(ed->save() && !ed->isModified() && ed->text()==text && !ed->kind().mixedEol,"saved");
+        }
+        ed->close();
+      }
+    }
+    qInfo() << "PASS normalization, mixed cancellation, no implicit save";
+  };
