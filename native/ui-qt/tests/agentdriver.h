@@ -1,0 +1,42 @@
+  uiCmd["agent-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const auto phase=args.first();
+    const auto blob=qEnvironmentVariable("TEST_PUBLIC");
+    engine::ConnectOptions o,other;
+    o.host="127.0.0.1";
+    o.user="test";
+    if (phase=="select") require(saveSite("other",o),"second profile");
+    else require(loadSite("chosen",o) && u8(o.agentIdentity)==blob &&
+                 loadSite("other",other) && other.agentIdentity.empty(),"profile isolation");
+    QTimer::singleShot(0,&window,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      auto *keys=d->findChild<QComboBox*>("agentKeys");
+      auto *refresh=d->findChild<QPushButton*>("agentRefresh");
+      require(keys && refresh,"agent controls");
+      refresh->click();
+      auto *timer=new QTimer(d);
+      QObject::connect(timer,&QTimer::timeout,d,[&,keys,refresh,d,timer] {
+        if (!refresh->isEnabled()) return;
+        timer->stop();
+        const auto index=keys->findData(blob);
+        require(index>0 && keys->itemText(index).contains(qEnvironmentVariable("TEST_FP")),"fingerprint");
+        if (phase=="missing" || phase=="offline") {
+          auto state=d->findChild<QLabel*>("agentState")->text();
+          require(state.contains(phase=="missing" ? "missing" : "unavailable") &&
+                  keys->currentIndex()==index,"no silent fallback");
+          d->reject();
+          return;
+        }
+        require(keys->count()==3 && keys->itemText(index).contains("ssh-ed25519") &&
+                keys->itemText(index).contains("duplicate"),"public key list");
+        if (phase=="select") keys->setCurrentIndex(index);
+        else require(keys->currentIndex()==index,"reordered keys");
+        d->accept();
+      });
+      timer->start(10);
+    });
+    const bool accepted=testAdvancedTime(&window,o);
+    require(accepted==(phase!="missing" && phase!="offline") && u8(o.agentIdentity)==blob,"selection");
+    if (accepted) require(saveSite("chosen",o),"save public reference");
+    qInfo()<<"PASS agent"<<phase;
+  };

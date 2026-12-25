@@ -200,6 +200,30 @@
             <translation>Gilt für SFTP, SCP und SSH-Tunnel aller Verbindungen. Die Schlüssel des Agenten werden vor der privaten Schlüsseldatei und dem Passwort ausprobiert. Bricht der Server bei vielen Schlüsseln mit „Too many authentication failures“ ab, geben Sie die öffentliche Schlüsseldatei (.pub) als privaten Schlüssel der Verbindung an. Dann wird nur dieser Schlüssel beim Agenten angefordert.</translation>
         </message>
         <message>
+            <source>Refresh agent keys</source>
+            <translation>Agentenschlüssel aktualisieren</translation>
+        </message>
+        <message>
+            <source>Automatic selection</source>
+            <translation>Automatische Auswahl</translation>
+        </message>
+        <message>
+            <source>Selected key missing. Choose another key, refresh or cancel.</source>
+            <translation>Der gewählte Schlüssel fehlt. Anderen Schlüssel wählen, aktualisieren oder abbrechen.</translation>
+        </message>
+        <message>
+            <source>Reading agent keys…</source>
+            <translation>Agentenschlüssel werden gelesen…</translation>
+        </message>
+        <message>
+            <source>Agent unavailable. Check the socket and refresh or cancel.</source>
+            <translation>Agent nicht erreichbar. Socket prüfen und aktualisieren oder abbrechen.</translation>
+        </message>
+        <message>
+            <source>No keys in the agent.</source>
+            <translation>Keine Schlüssel im Agenten.</translation>
+        </message>
+        <message>
             <source>Authentication</source>
             <translation>Authentifizierung</translation>
         </message>
@@ -1125,6 +1149,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <message>
             <source>Open Terminal</source>
             <translation>Terminal öffnen</translation>
+        </message>
+        <message>
+            <source>The selected agent key is unavailable.</source>
+            <translation>Der ausgewählte Agentenschlüssel ist nicht verfügbar.</translation>
         </message>
         <message>
             <source>Cannot create the terminal script.</source>

@@ -103,6 +103,7 @@ struct ConnectOptions
                                   // that does not announce UTF8, needs "on" for non-ASCII names.)
   std::string keyFile;            // SSH private key; `password` is then its passphrase
                                   // A public key file (.pub) selects that key among the agent's.
+  std::string agentIdentity;       // base64 SSH public blob, empty for automatic selection
   bool useAgent = true;           // SSH: try the keys of the running ssh-agent first (also for the tunnel)
   // SSH tunnel (jump host): the session is opened through a local port forwarded by this SSH server.
   bool tunnel = false;
@@ -163,6 +164,8 @@ void setInformationCallback(const std::function<void(const std::string &)> & cb)
 void setAgentSocket(const std::string & path);
 // The agent socket in effect ("" = none), and whether something is there to talk to.
 std::string agentSocket();
+struct AgentKey { std::string type, identity, comment; };
+bool agentKeys(std::vector<AgentKey> &keys);
 bool agentAvailable();
 
 // The private key to give the system ssh client (Open Terminal) for `keyFile` (`passphrase` is its

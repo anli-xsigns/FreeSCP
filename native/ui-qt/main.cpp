@@ -2859,7 +2859,26 @@ int main(int argc, char ** argv)
       return true;
     };
     QString key, tunnelKey;
-    if (!keyFor(connOpts.keyFile, connOpts.password, "session", key) ||
+    if (connOpts.useAgent && !connOpts.agentIdentity.empty()) {
+      std::vector<engine::AgentKey> keys;
+      engine::agentKeys(keys);
+      const auto selected=std::find_if(keys.begin(),keys.end(),[&](const auto &k){
+        return k.identity==connOpts.agentIdentity;
+      });
+      QTemporaryFile pub(QDir::tempPath()+"/freescp-agent-XXXXXX.pub");
+      if (selected==keys.end() || !pub.open()) {
+        appMessage(&window,FscText::tr("Open Terminal"),FscText::tr("The selected agent key is unavailable."));
+        return;
+      }
+      const auto line=QByteArray::fromStdString(selected->type+" "+selected->identity+"\n");
+      if (pub.write(line)!=line.size() || !pub.flush()) {
+        appMessage(&window,FscText::tr("Open Terminal"),pub.errorString());
+        return;
+      }
+      pub.setAutoRemove(false);
+      temps << (key=pub.fileName());
+    }
+    if ((key.isEmpty() && !keyFor(connOpts.keyFile, connOpts.password, "session", key)) ||
         (connOpts.tunnel && !keyFor(connOpts.tunnelKeyFile, connOpts.tunnelPassword, "tunnel", tunnelKey)))
     { for (const QString & t : temps) QFile::remove(t); return; }
     terminallogic::SshTarget tg;
@@ -5840,6 +5859,7 @@ int main(int argc, char ** argv)
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
+#include "tests/agentdriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"
