@@ -581,7 +581,7 @@ int main(int argc, char ** argv)
   auto * queueLay = new QVBoxLayout(queueWidget);
   queueLay->setContentsMargins(0, 0, 0, 0); queueLay->setSpacing(2);
   auto * queueBtns = new QHBoxLayout; queueBtns->setContentsMargins(3, 2, 3, 0);
-  auto * btnCancel = new QPushButton("Cancel"); btnCancel->setEnabled(false);
+  auto * btnCancel = new QPushButton("Cancel active"); btnCancel->setEnabled(false);
   auto * btnClear = new QPushButton("Clear finished");
   queueBtns->addWidget(btnCancel); queueBtns->addWidget(btnClear); queueBtns->addStretch(1);
   auto * copyPaths = new QPushButton("Copy paths");
@@ -618,15 +618,6 @@ int main(int argc, char ** argv)
     for (const auto & index : queueView->selectionModel()->selectedRows())
       paths << queueModel->item(index.row(), 7)->text() + " → " + queueModel->item(index.row(), 8)->text();
     if (!paths.isEmpty()) QApplication::clipboard()->setText(paths.join("\n"));
-  });
-  QObject::connect(queueView, &QTableView::customContextMenuRequested, &window, [=](QPoint point) {
-    const auto index = queueView->indexAt(point);
-    if (!index.isValid()) return;
-    if (!queueView->selectionModel()->isSelected(index)) queueView->selectRow(index.row());
-    auto * menu = new QMenu(queueView);
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->addAction("Copy paths", copyPaths, &QPushButton::click);
-    menu->popup(queueView->viewport()->mapToGlobal(point));
   });
   queueLay->addLayout(queueBtns); queueLay->addWidget(queueView);
   queueDock->setWidget(queueWidget);
@@ -683,6 +674,7 @@ int main(int argc, char ** argv)
   using Jobs = std::deque<transfer::Job>;
   std::deque<Jobs> pendingTransfers;
   QHash<quint64, QPersistentModelIndex> jobRows;
+  QHash<quint64, transfer::Job> records;
   quint64 nextJob = 0;
   int queueSession = 0;
   bool draining = false;
@@ -691,6 +683,8 @@ int main(int argc, char ** argv)
   auto currentCancel = std::make_shared<std::shared_ptr<std::atomic<bool>>>();
   QObject::connect(btnCancel, &QPushButton::clicked, [&, currentCancel]{
     if (*currentCancel) (*currentCancel)->store(true);
+    for (auto it = records.cbegin(); it != records.cend(); ++it)
+      if (queueModel->item(jobRows.value(it.key()).row(), 6)->text() == "active") it->cancelled->store(true);
     window.statusBar()->showMessage("Cancelling\xE2\x80\xA6");
   });
   QObject::connect(btnClear, &QPushButton::clicked, [&]{
@@ -699,7 +693,9 @@ int main(int argc, char ** argv)
       QString st = queueModel->item(r, 6)->text();
       if (st == "done" || st == "skipped" || st.startsWith("failed") ||
           st.startsWith("partial") || st.startsWith("cancelled")) {
-        jobRows.remove(queueModel->item(r, 0)->data().toULongLong());
+        const auto id = queueModel->item(r, 0)->data().toULongLong();
+        records.remove(id);
+        jobRows.remove(id);
         queueModel->removeRow(r);
       }
     }
@@ -826,6 +822,7 @@ int main(int argc, char ** argv)
       if (src == dst || (!root.isEmpty() && (root == target || (src.isDir() && target.startsWith(root + "/")))))
         return QString("failed: invalid copy destination");
     }
+    if (!job.download && !QFileInfo::exists(job.source)) return QString("failed: source unavailable");
     if (!job.confirm || job.editor) return QString();
     const QFileInfo dest(job.destination);
     bool exists = false;
@@ -872,7 +869,9 @@ int main(int argc, char ** argv)
         targets.insert(key);
         const auto job = batch.front();
         batch.pop_front();
+        if (job.cancelled->load() || !records.contains(job.id)) continue;
         const auto rejection = preflight(job);
+        if (job.cancelled->load() || !records.contains(job.id)) continue;
         if (!rejection.isEmpty()) finishJob(job.id, rejection);
         else jobs.push_back(job);
       }
@@ -892,13 +891,12 @@ int main(int argc, char ** argv)
           jobs.resize(1);
         }
       }
-      auto cancel = std::make_shared<std::atomic<bool>>(false);
-      *currentCancel = cancel;
       btnCancel->setEnabled(true);
       for (const auto & job : jobs) queueStatus(rowOf(job.id), "active");
-      std::thread([&, jobs, handles, cancel] {
+      std::thread([&, jobs, handles] {
         auto worker = [&](size_t i) {
           const auto & job = jobs[i];
+          const auto cancel = job.cancelled;
           const int handle = handles.empty() ? 0 : handles[i];
           auto progress = [&, id = job.id, cancel](const engine::TransferProgress & tp) {
             const int percent = tp.total > 0 ? int(tp.transferred * 100 / tp.total) : 0;
@@ -944,6 +942,114 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage("Transfer queue finished");
   };
 
+  auto * cancelSelected = new QAction("Cancel", queueView);
+  auto * removeSelected = new QAction("Remove", queueView);
+  auto * retrySelected = new QAction("Retry", queueView);
+  auto * retryFailed = new QAction("Retry all failed", queueView);
+  const QList<QAction *> selectionActions{cancelSelected, removeSelected, retrySelected};
+  auto * controls = new QHBoxLayout;
+  for (auto * action : {cancelSelected, removeSelected, retrySelected, retryFailed}) {
+    auto * tool = new QToolButton;
+    tool->setDefaultAction(action);
+    controls->addWidget(tool);
+  }
+  controls->addStretch();
+  queueLay->insertLayout(1, controls);
+  auto statusOf = [&](quint64 id) {
+    const int row = rowOf(id);
+    return row < 0 ? QString() : queueModel->item(row, 6)->text();
+  };
+  auto selectedIds = [&] {
+    QList<quint64> ids;
+    for (auto index : queueView->selectionModel()->selectedRows())
+      ids.append(queueModel->item(index.row(), 0)->data().toULongLong());
+    return ids;
+  };
+  auto canRetry = [](const QString & status) {
+    return status.startsWith("failed") || status == "cancelled";
+  };
+  auto canCancel = [](const QString & status) { return status == "active" || status == "waiting"; };
+  auto refreshActions = [&] {
+    bool cancel = false, remove = false, retry = false, failed = false, completed = false;
+    for (const auto id : selectedIds()) {
+      const auto status = statusOf(id);
+      cancel |= canCancel(status);
+      remove |= status != "active" && status != "cancelling";
+      retry |= canRetry(status);
+    }
+    for (auto it = jobRows.cbegin(); it != jobRows.cend(); ++it) {
+      const auto status = statusOf(it.key());
+      failed |= status.startsWith("failed");
+      completed |= !canCancel(status) && status != "cancelling";
+      if (failed && completed) break;
+    }
+    cancelSelected->setEnabled(cancel);
+    removeSelected->setEnabled(remove);
+    retrySelected->setEnabled(retry);
+    retryFailed->setEnabled(failed);
+    btnClear->setEnabled(completed);
+  };
+  QObject::connect(queueView->selectionModel(), &QItemSelectionModel::selectionChanged, &window, refreshActions);
+  QObject::connect(queueModel, &QStandardItemModel::rowsRemoved, &window, refreshActions);
+  QObject::connect(queueModel, &QStandardItemModel::dataChanged, &window,
+                   [&](const QModelIndex & index) { if (index.column() == 6) refreshActions(); });
+  refreshActions();
+  QObject::connect(cancelSelected, &QAction::triggered, &window, [&] {
+    for (const auto id : selectedIds()) {
+      const auto status = statusOf(id);
+      if (!canCancel(status)) continue;
+      records[id].cancelled->store(true);
+      if (status == "waiting") finishJob(id, "cancelled");
+      else queueStatus(rowOf(id), "cancelling");
+    }
+  });
+  QObject::connect(removeSelected, &QAction::triggered, &window, [&] {
+    for (const auto id : selectedIds()) {
+      if (statusOf(id) == "active" || statusOf(id) == "cancelling") continue;
+      const int row = rowOf(id);
+      if (row < 0) continue;
+      records[id].cancelled->store(true);
+      records.remove(id);
+      jobRows.remove(id);
+      totals.remove(id);
+      queueModel->removeRow(row);
+    }
+    showTotals();
+  });
+  auto retry = [&](bool allFailed) {
+    const auto ids = allFailed ? jobRows.keys() : selectedIds();
+    for (const auto old : ids) {
+      const auto status = statusOf(old);
+      if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
+      const int row = rowOf(old);
+      auto job = records.take(old);
+      job.id = ++nextJob;  // never accept late samples from the previous attempt
+      job.cancelled = std::make_shared<std::atomic<bool>>(false);
+      records.insert(job.id, job);
+      jobRows.insert(job.id, jobRows.take(old));
+      queueModel->item(row, 0)->setData(QVariant::fromValue(job.id));
+      queueModel->item(row, 6)->setToolTip({});
+      queueCell(row, 3, job.size < 0 ? "unknown" : "0%");
+      totals.add(job.id, job.size);
+      queueStatus(row, "waiting");
+      // Retries can span different sessions and directions. Dispatch independently.
+      pendingTransfers.push_back(Jobs{job});
+    }
+    showTotals();
+    if (!draining) dispatch();
+  };
+  QObject::connect(retrySelected, &QAction::triggered, &window, [&] { retry(false); });
+  QObject::connect(retryFailed, &QAction::triggered, &window, [&] { retry(true); });
+  QObject::connect(queueView, &QTableView::customContextMenuRequested, &window, [=](QPoint point) {
+    const auto index = queueView->indexAt(point);
+    if (!index.isValid()) return;
+    if (!queueView->selectionModel()->isSelected(index)) queueView->selectRow(index.row());
+    auto * menu = new QMenu(queueView);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction("Copy paths", copyPaths, &QPushButton::click);
+    for (auto * action : selectionActions) if (action->isEnabled()) menu->addAction(action);
+    menu->popup(queueView->viewport()->mapToGlobal(point));
+  });
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
                     bool move, bool editor = false, int session = 0) {
     if (paths.isEmpty()) return;
@@ -974,6 +1080,8 @@ int main(int argc, char ** argv)
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
       }
+      jobs.back().size = size;
+      records.insert(id, jobs.back());
       const int row = queueAdd(jobs.back(), size, folder);
       queueModel->item(row, 0)->setData(QVariant::fromValue(id));
       jobRows.insert(id, queueModel->index(row, 0));

@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QString>
 #include <atomic>
+#include <memory>
 
 namespace transfer {
 struct Job {
@@ -12,6 +13,8 @@ struct Job {
   bool download = false, upload = false, move = false, editor = false;
   bool confirm = true;
   engine::TransferSettings settings;
+  std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
+  qint64 size = -1;
 
   QString execute(int handle, const std::atomic<bool> & cancel) const {
     if (cancel.load()) return "cancelled";

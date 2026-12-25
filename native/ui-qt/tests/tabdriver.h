@@ -40,6 +40,19 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     if (gTransferRunning.load()) loop.exec();
     require(!gTransferRunning.load(), "queue drained");
   };
+  auto selectRows = [&](QList<int> rows) {
+    view->clearSelection();
+    for (int row : rows)
+      view->selectionModel()->select(model->index(row, 0), QItemSelectionModel::Rows | QItemSelectionModel::Select);
+  };
+  auto action = [&](QString title, bool enabled = true) {
+    for (auto * a : view->findChildren<QAction *>()) if (a->text() == title) {
+      require(a->isEnabled() == enabled, "queue action enabled");
+      if (enabled) a->trigger();
+      return;
+    }
+    qFatal("missing queue action");
+  };
   auto status = [&](int i) { return model->item(i, 6)->text(); };
   for (auto dir : {"/one", "/two", "/out", "/other", "/one/sub"}) require(QDir().mkpath(base + dir), "job dirs");
   left->navigate(base + "/out");
@@ -58,6 +71,18 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     left->onDropFiles(right, {"A.DAT", "B.DAT"});
     wait();
     require(read(base + "/out/A.DAT") == "first" && read(base + "/out/B.DAT") == "second", "parallel download");
+    clear->click();
+    write(base + "/one/stop.bin", QByteArray(4 * 1024 * 1024, 'x'));
+    write(base + "/two/finish.bin", QByteArray(512 * 1024, 'y'));
+    right->onDropExternal(right, {base + "/one/stop.bin", base + "/two/finish.bin"});
+    require(status(0) == "active" && status(1) == "active", "two active uploads");
+    selectRows({0});
+    action("Remove", false);
+    action("Cancel");
+    wait();
+    require(status(0) == "cancelled" && status(1) == "done" &&
+            read(root + "/Slow/finish.bin") == QByteArray(512 * 1024, 'y'), "independent parallel cancellation");
+    qInfo("PASS independent SFTP cancellation");
     qInfo("PASS parallel SFTP jobs, paths and settings");
     return;
   }
@@ -125,6 +150,37 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
           read(base + "/one/keep") == "retain" && status(6).startsWith("failed"), "move safety");
   require(status(7).startsWith("partial") && read(base + "/other/REMOVAL.BIN") == "copy only", "partial move");
   require(status(8).startsWith("failed: original session"), "no session substitution");
+  selectRows({7});
+  action("Retry", false);
+  require(QDir().mkpath(base + "/absent"), "repair destination");
+  const auto failedId = model->item(6, 0)->data();
+  const auto cancelledId = model->item(3, 0)->data();
+  action("Retry all failed");
+  wait();
+  require(status(6) == "done" && model->item(6, 0)->data() != failedId &&
+          status(3) == "cancelled" && model->item(3, 0)->data() == cancelledId &&
+          read(base + "/absent/keep") == "retain" && status(7).startsWith("partial"), "retry failed only");
+  clear->click();
+  left->onDropFiles(right, {"defer.bin"});
+  left->onDropExternal(left, {base + "/one/same", base + "/one/conflict", base + "/one/sub"});
+  selectRows({1, 2});
+  action("Cancel");
+  selectRows({3});
+  action("Remove");
+  wait();
+  require(model->rowCount() == 3 && status(1) == "cancelled" && status(2) == "cancelled" &&
+          !QFileInfo::exists(base + "/other/sub") && read(base + "/one/sub/inside") == "folder",
+          "cancel waiting and remove without touching files");
+  selectRows({2});
+  action("Retry");
+  action("Retry", false);
+  wait();
+  require(model->rowCount() == 3 && status(2) == "done" && read(base + "/other/conflict") == "new",
+          "retry once");
+  selectRows({0, 1, 2});
+  action("Remove");
+  require(!model->rowCount() && read(base + "/other/conflict") == "new", "remove only records");
+  qInfo("PASS queue cancel, remove and retry");
   qInfo("PASS delayed FTP, external drops, row removal, settings, folders, moves and conflicts");
 }
 
