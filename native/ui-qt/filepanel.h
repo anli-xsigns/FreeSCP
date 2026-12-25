@@ -353,6 +353,28 @@ public:
                      [this] { updateStatus(); if (onStatusChanged) onStatusChanged(); });
 
     auto * hh = FView->horizontalHeader();
+    hh->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(hh,&QHeaderView::customContextMenuRequested,this,[this,hh](QPoint pos) {
+      auto * menu = new QMenu(hh);
+      menu->setAttribute(Qt::WA_DeleteOnClose);
+      for (int i=0; i<int(FColumns.size()); ++i) {
+        auto * action = menu->addAction(columnTitle(FColumns[i]));
+        action->setCheckable(true);
+        action->setChecked(!hh->isSectionHidden(i));
+        action->setEnabled(FColumns[i] != ColName);
+        connect(action,&QAction::triggered,this,[this,i](bool visible) {
+          if (i >= int(FColumns.size()) || FColumns[i] == ColName) return;
+          QSettings().setValue(columnKey(FColumns[i]),visible);
+          applyVisibility();
+        });
+      }
+      menu->addSeparator();
+      menu->addAction(FscText::tr("Restore default columns"),this,[this] {
+        for (auto column : FColumns) QSettings().remove(columnKey(column));
+        applyVisibility();
+      });
+      menu->popup(hh->viewport()->mapToGlobal(pos));
+    });
     hh->setSectionsClickable(true);
     hh->setSectionsMovable(false);
     hh->setStretchLastSection(true);                 // last column fills leftover space
@@ -913,6 +935,18 @@ private:
       const int w = s.value(QString("panel/%1/width%2").arg(FRemote ? "remote" : "local").arg((int)FColumns[i]), defaultWidth(FColumns[i])).toInt();
       FView->setColumnWidth(i, qBound(30, w, 1200));
     }
+    applyVisibility();
+  }
+
+  QString columnKey(Column col) const {
+    return QString("panel/%1/visible%2").arg(FRemote ? "remote" : "local").arg(int(col));
+  }
+
+  void applyVisibility() {
+    FConfiguring = true;
+    QSettings settings;
+    for (int i=0; i<int(FColumns.size()); ++i)
+      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),true).toBool());
     FConfiguring = false;
   }
 

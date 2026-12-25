@@ -4930,6 +4930,7 @@ int main(int argc, char ** argv)
 #include "tests/servercopydriver.h"
 #include "tests/servermovedriver.h"
 #include "tests/serversyncdriver.h"
+#include "tests/paneldriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
