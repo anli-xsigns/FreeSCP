@@ -1,0 +1,42 @@
+"""Offscreen profile bookmarks between disposable SFTP roots."""
+import asyncio
+import os
+from pathlib import Path
+import sys
+import tempfile
+from sync_servers import backend
+
+
+async def run(root):
+    (root / ".sync-test").touch()
+    a, b = root / "a", root / "b"
+    src, dst = a / "right", b / "right"
+    for folder in (src, dst):
+        folder.mkdir(parents=True)
+        for name in ("plain", ".hidden"):
+            (folder / name).write_bytes(b"hello")
+        for name, size, stamp in [("alpha", 2, 1700000020), ("beta", 100, 1700000000)]:
+            (folder / name).write_bytes(b"x"*size)
+            os.utime(folder / name, (stamp, stamp))
+        for directory in ["global","common","first","second"]:
+            (folder / directory).mkdir()
+        (folder / ".link").symlink_to("plain")
+    async with backend("sftp", a) as first, backend("sftp", b) as second:
+        for phase in ("initial", "restart"):
+            env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
+                       FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
+                       WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="bookmark-test|" + phase,
+                       TEST_PASS=first.password + "," + second.password,
+                       TEST_PORTS=f"{first.port},{second.port}")
+            app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+            try:
+                assert await asyncio.wait_for(app.wait(), 90) == 0
+            finally:
+                if app.returncode is None:
+                    app.kill()
+                    await app.wait()
+    print("PASS profile isolation, global compatibility, menu, open dialog, move, rename, restart and replacement")
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    asyncio.run(run(Path(tmp).resolve()))

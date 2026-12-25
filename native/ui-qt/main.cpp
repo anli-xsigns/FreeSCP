@@ -2830,9 +2830,17 @@ int main(int argc, char ** argv)
   };
 
   // Open Directory (Ctrl+O): type a path or pick a bookmark / recent directory.
+  auto bookmarkScope = [&](FilePanel * pane) -> QString {
+    const auto id = transferSite();
+    if (workspace::profileName(id).isEmpty()) return {};
+    return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
+  };
   auto doOpenDir = [&] {
     QString chosen;
-    if (showOpenDirectoryDialog(&window, active->path(), active->recentDirs(), chosen)) active->navigate(chosen);
+    auto * pane = active;
+    const auto scope = bookmarkScope(pane);
+    if (showOpenDirectoryDialog(&window,pane->path(),pane->recentDirs(),chosen,scope,workspace::profileName(transferSite()))
+        && bookmarkScope(pane)==scope) pane->navigate(chosen);
   };
 
   // Create a new empty file (Shift+F4) — WinSCP's "New > File".
@@ -4094,9 +4102,17 @@ int main(int argc, char ** argv)
   };
 
   auto addBookmark = [&]{
-    QStringList bm = bookmarkList();
-    const QString p = active->path();
-    if (!bm.contains(p)) { bm << p; setBookmarkList(bm); }
+    const auto p = active->path();
+    auto scope = bookmarkScope(active);
+    if (!scope.isEmpty()) {
+      const QStringList options{FscText::tr("Global bookmarks"),FscText::tr("Profile: %1").arg(workspace::profileName(transferSite()))};
+      bool ok = false;
+      const auto selected = QInputDialog::getItem(&window,FscText::tr("Add bookmark"),p,options,0,false,&ok);
+      if (!ok || scope!=bookmarkScope(active)) return;
+      if (selected==options.first()) scope.clear();
+    }
+    auto bm = bookmarkList(scope);
+    if (!bm.contains(p)) { bm << p; setBookmarkList(bm,scope); }
     window.statusBar()->showMessage(FscText::tr("Bookmarked ") + p);
   };
   auto showXferCaption = [&] {
@@ -4134,16 +4150,29 @@ int main(int argc, char ** argv)
       m->addSeparator();
       m->addAction(appIcon("bookmark"), FscText::tr("&Add Path to Bookmarks\tCtrl+B"), on(addBookmark));
       auto * bm = m->addMenu(FscText::tr("&Bookmarks"));
+      bm->setObjectName(pn==left ? "bookmarksLeft" : "bookmarksRight");
       QObject::connect(bm, &QMenu::aboutToShow, [&, bm, pn]{
         bm->clear();
-        const QStringList list = bookmarkList();
-        for (const QString & p : list) bm->addAction(appIcon("bookmark"), p, [&, pn, p]{ pn->onActivated(); pn->navigate(p); });
-        if (list.isEmpty()) bm->addAction(FscText::tr("(no bookmarks)"))->setEnabled(false);
-        else
-        {
-          bm->addSeparator();
-          bm->addAction(FscText::tr("&Remove current directory"), [&, pn]{ QStringList b = bookmarkList(); b.removeAll(pn->path()); setBookmarkList(b); });
-        }
+        const auto profile = bookmarkScope(pn);
+        auto section = [&](const QString & title, const QString & scope) {
+          bm->addSection(title);
+          const auto paths = bookmarkList(scope);
+          for (auto path : paths) {
+            auto * item = bm->addAction(appIcon("bookmark"),QString(path).replace("&","&&"),[&,pn,path,profile] {
+              if (profile==bookmarkScope(pn)) { pn->onActivated(); pn->navigate(path); }
+            });
+            item->setData(path);
+          }
+          if (paths.isEmpty()) bm->addAction(FscText::tr("(no bookmarks)"))->setEnabled(false);
+          if (paths.contains(pn->path())) bm->addAction(FscText::tr("&Remove current directory"),[&,pn,scope,profile] {
+            if (profile!=bookmarkScope(pn)) return;
+            auto b=bookmarkList(scope);
+            b.removeAll(pn->path());
+            setBookmarkList(b,scope);
+          });
+        };
+        section(FscText::tr("Global bookmarks"),{});
+        if (!profile.isEmpty()) section(FscText::tr("Profile: %1").arg(workspace::profileName(transferSite())),profile);
       });
       m->addSeparator();
       m->addAction(appIcon("filter"), FscText::tr("&Filter\xE2\x80\xA6\tCtrl+Alt+I"), on(doFilter));
@@ -4938,6 +4967,7 @@ int main(int argc, char ** argv)
 #include "tests/serversyncdriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
+#include "tests/bookmarkdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
