@@ -4,6 +4,8 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QTimeZone>
+#include <QSet>
+#include <tuple>
 
 namespace transfer {
 // The engine exposes local wall-clock seconds. Never interpret these as
@@ -12,6 +14,11 @@ struct Metadata {
   bool exists = false, folder = false, link = false, precise = false;
   qint64 size = -1, wall = 0;
   bool partial = false;
+  qint64 changed = 0;
+  bool sameAs(const Metadata & other) const {
+    return std::tie(exists, folder, link, precise, size, wall, partial, changed) ==
+           std::tie(other.exists, other.folder, other.link, other.precise, other.size, other.wall, other.partial, other.changed);
+  }
   bool comparable() const {
     if (!exists || folder || link || !precise || !wall) return false;
     const auto parts = QDateTime::fromSecsSinceEpoch(wall, QTimeZone::utc());
@@ -25,7 +32,7 @@ struct Metadata {
   }
 };
 
-inline Metadata inspectPath(const QString & path, bool remote, std::string & error) {
+inline Metadata inspectPath(const QString & path, bool remote, std::string & error, QSet<QString> * siblings = nullptr) {
   const QFileInfo info(path);
   Metadata result;
   if (!remote) {
@@ -35,12 +42,14 @@ inline Metadata inspectPath(const QString & path, bool remote, std::string & err
     result.link = info.isSymLink();
     result.precise = date.isValid();
     result.size = info.size();
+    result.changed = info.metadataChangeTime().toMSecsSinceEpoch();
     if (result.precise) result.wall = QDateTime(date.date(), date.time(), QTimeZone::utc()).toSecsSinceEpoch();
     QFileInfo part(path + ".filepart");
     result.partial = part.exists() || part.isSymLink();
   } else {
     for (const auto & entry : engine::listRemoteDir(info.path().toStdString(), &error, true)) {
       auto name = QString::fromStdString(entry.name);
+      if (siblings) siblings->insert(name);
       if (name == info.fileName() + ".filepart") result.partial = true;
       if (name != info.fileName()) continue;
       result.exists = true;
