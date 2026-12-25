@@ -121,12 +121,16 @@ async def sftp_server(root):
         def open(self, path, flags, attrs):
             if getattr(server, "deny_fixture", False) and (root / ".deny").exists() and path.endswith(b"/blocked"):
                 raise asyncssh.SFTPPermissionDenied("fixture read denied")
+            if hasattr(server, "audit"):
+                server.audit("open", path)
             server.operations.append(("open", path))
             return super().open(path, flags, attrs)
 
         def read(self, handle, offset, size):
             self.record(handle, offset)
-            if getattr(server, "disconnect_fixture", False) and os.path.basename(handle.name) in ("drop", b"drop") and offset >= 131072:
+            if getattr(server, "disconnect_fixture", False) and (
+                    os.fsdecode(os.path.basename(handle.name)) == "offline" or
+                    (os.fsdecode(os.path.basename(handle.name)) == "drop" and offset >= 131072)):
                 self.connection.abort()
                 raise asyncssh.SFTPFailure("disconnected")
             data = super().read(handle, offset, size)
@@ -139,10 +143,14 @@ async def sftp_server(root):
             return super().write(handle, offset, data)
 
         def remove(self, path):
+            if hasattr(server, "audit"):
+                server.audit("remove", path)
             server.operations.append(("remove", path))
             return super().remove(path)
 
         def rmdir(self, path):
+            if hasattr(server, "audit"):
+                server.audit("rmdir", path)
             server.operations.append(("rmdir", path))
             return super().rmdir(path)
 

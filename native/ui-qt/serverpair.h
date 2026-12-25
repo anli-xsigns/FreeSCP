@@ -13,7 +13,7 @@ class ServerPair : public QDialog {
 public:
   struct Endpoint { int id; QString label, path; };
   using Resolve = std::function<int(int)>;
-  using Copy = std::function<void(FilePanel *, const QStringList &, int, int, const QString &)>;
+  using Copy = std::function<void(FilePanel *, const QStringList &, int, int, const QString &, bool)>;
 
   ServerPair(QWidget * parent, const QList<Endpoint> & endpoints, Resolve resolve, Copy copy)
     : QDialog(parent), resolve(std::move(resolve)), copy(std::move(copy)) {
@@ -45,6 +45,11 @@ public:
     sync = new QCheckBox(FscText::tr("Synchronized browsing"));
     footer->addWidget(sync);
     footer->addStretch();
+    auto * move = new QPushButton(FscText::tr("Move (F6)…"));
+    move->setAutoDefault(false);
+    move->setShortcut(Qt::Key_F6);
+    connect(move, &QPushButton::clicked, this, [this] { transfer(active, true); });
+    footer->addWidget(move);
     auto * close = new QPushButton(FscText::tr("Return to local view"));
     close->setAutoDefault(false);
     footer->addWidget(close);
@@ -88,13 +93,13 @@ private:
   int active = 0;
   bool refreshNeeded = false;
 
-  void transfer(int i) {
+  void transfer(int i, bool moving = false) {
     if (gTransferRunning.load() || resolve(id(i)) < 0 || resolve(id(1-i)) < 0 || id(i) == id(1-i)) {
       message->setText(FscText::tr("Choose two available connections and wait for the current transfer."));
       return;
     }
     auto * from = panel(i);
-    copy(from, from->selectedItems(), id(1-i), id(i), panel(1-i)->path());
+    copy(from, from->selectedItems(), id(1-i), id(i), panel(1-i)->path(), moving);
     refreshNeeded = gTransferRunning.load();
   }
   void select(int i) {

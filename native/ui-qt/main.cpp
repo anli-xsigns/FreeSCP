@@ -108,6 +108,7 @@
 #include "bandwidth.h"
 #include "queuestore.h"
 #include "transferhistory.h"
+#include "verifiedmove.h"
 #include "overwrite.h"
 #include "queuetotals.h"
 #include "queueview.h"
@@ -632,6 +633,7 @@ int main(int argc, char ** argv)
   queueLay->setContentsMargins(0, 0, 0, 0); queueLay->setSpacing(2);
   auto * queueBtns = new QHBoxLayout; queueBtns->setContentsMargins(3, 2, 3, 0);
   auto * btnCancel = new QPushButton(FscText::tr("Cancel active")); btnCancel->setEnabled(false);
+  transfer::VerifiedMove moves;
   transfer::History history;
   auto * btnHistory = new QPushButton(FscText::tr("History…"));
   queueBtns->addWidget(btnHistory);
@@ -960,7 +962,7 @@ int main(int argc, char ** argv)
       job.staging.reset();
       job.source = job.relay.source;
       if (job.download) job.destination = job.relay.destination;
-      job.operation = "Server copy";
+      job.operation = job.relay.move ? "Server move" : "Server copy";
     }
     if (row >= 0) history.finish(records.value(id), queueModel->item(row, 9)->text(), status);
     queueStatus(row, status);
@@ -1238,7 +1240,7 @@ int main(int argc, char ** argv)
         job.source = job.destination;
         job.destination = job.relay.destination;
         job.settings = job.relay.settings;
-        job.operation = "2/2 Upload";
+        job.operation = job.relay.move ? "2/3 Upload" : "2/2 Upload";
         job.modified = staged.lastModified().toMSecsSinceEpoch();
         const int row = rowOf(id);
         queueCell(row, 0, job.operation);
@@ -1250,6 +1252,11 @@ int main(int argc, char ** argv)
         queueStatus(row, queuePaused || job.pause->pending() ? "paused" : "waiting");
         return;
       }
+    }
+    if (job.relay.move && job.upload && status == "done") {
+      queueCell(rowOf(id), 0, FscText::tr("3/3 Verify"));
+      const auto frozen = job;
+      if (!moves.finish(frozen)) status = "partial: Copied, source not removed";
     }
     const bool lost = status.startsWith("failed") && transfer::transient(status);
     const auto now = QDateTime::currentMSecsSinceEpoch();
@@ -1313,6 +1320,8 @@ int main(int argc, char ** argv)
       for (const auto id : waiting) {
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.cancelled->load()) continue;
+        if ((!occupied.empty() && job.relay.move) ||
+            std::any_of(occupied.cbegin(), occupied.cend(), [](const auto & other) { return other.relay.move; })) continue;
         const int maxServer = gLimits.perServer(job.server);
         if (maxServer && counts.value(job.server) >= maxServer) continue;
         if (parked.contains(id)) {
@@ -1347,6 +1356,12 @@ int main(int argc, char ** argv)
         const auto rejection = preflight(job);
         if (job.cancelled->load() || !records.contains(id) || job.pause->pending()) continue;
         if (!rejection.isEmpty()) { completeAttempt(id, rejection); continue; }
+        if (job.relay.move && job.download && QFileInfo::exists(job.relay.journal)) {
+          queueCell(rowOf(id), 0, FscText::tr("Rechecking both servers"));
+          const bool removed = moves.finish(job);
+          finishJob(id, removed ? "done" : "partial: Copied, source not removed");
+          continue;
+        }
         int handle = 0;
         if (detached) {
           handle = availableHandles.take(job.session);
@@ -1374,6 +1389,16 @@ int main(int argc, char ** argv)
           if (handle) availableHandles.insert(job.session, handle);
           if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
           continue;
+        }
+        if (job.relay.move && job.upload) {
+          job.relay.destination = job.destination;
+          job.relay.journal = moves.receipt(job.relay);
+          records[id].relay = job.relay;
+          if (!moves.prepare(job)) {
+            if (handle) availableHandles.insert(job.session, handle);
+            finishJob(id, "failed: could not record move for verification");
+            continue;
+          }
         }
         if (job.restored) {
           if (job.upload || job.download) job.settings.resume = 2;
@@ -1843,7 +1868,11 @@ int main(int argc, char ** argv)
         job.relay.source = path;
         const auto mode = relay->settings.fileNameCase;
         job.relay.destination = QDir(directory).filePath(mode == 1 ? name.toUpper() : mode == 2 ? name.toLower() : name);
-        job.operation = "1/2 Download";
+        if (relay->move) {
+          job.relay.journal = moves.receipt(job.relay);
+          job.confirm = true;
+        }
+        job.operation = relay->move ? "1/3 Download" : "1/2 Download";
         job.staging = std::make_shared<QTemporaryDir>(QDir::tempPath() + "/freescp-relay-XXXXXX");
         job.destination = job.staging->isValid() ? job.staging->filePath(name) : QString();
         job.settings = engine::TransferSettings();
@@ -3351,7 +3380,7 @@ int main(int argc, char ** argv)
     return -1;
   };
   auto copyToServer = [&](FilePanel * panel, const QStringList & names, int targetId,
-                          int sourceId = 0, const QString & targetPath = {}) {
+                          int sourceId = 0, const QString & targetPath = {}, bool moving = false) {
     if (busy() || curTab < 0) return;
     const bool remote = panel->isRemote();
     const int owner = sourceId ? sessionTab(sourceId) : curTab;
@@ -3368,7 +3397,7 @@ int main(int argc, char ** argv)
     };
     const auto from = remote ? label(owner) : FscText::tr("Local");
     QDialog d(&window);
-    d.setWindowTitle(FscText::tr("Copy to another server"));
+    d.setWindowTitle(moving ? FscText::tr("Move to another server") : FscText::tr("Copy to another server"));
     d.setObjectName("serverCopy");
     auto * form = new QFormLayout(&d);
     auto addText = [&](const QString & caption, const QString & text) {
@@ -3404,13 +3433,18 @@ int main(int argc, char ** argv)
     path->setObjectName("targetDirectory");
     form->addRow(FscText::tr("Destination folder"), path);
     auto * summary = addText(FscText::tr("Upload settings"), {});
+    if (moving) addText(FscText::tr("Move"), FscText::tr("Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again."));
     auto * message = addText({}, {});
     auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    if (moving) {
+      buttons->button(QDialogButtonBox::Ok)->setText(FscText::tr("Move and verify"));
+      buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
+    }
     form->addRow(buttons);
     auto select = [&] {
       const int i = list->currentData().toInt();
       path->setText(targetPath.isEmpty() ? tabBar->tabData(i).toStringList().value(0) : targetPath);
-      summary->setText(transferSummary(profileTransfers(tabSessions[i].siteId)));
+      summary->setText(moving ? FscText::tr("Binary, all files, unchanged names") : transferSummary(profileTransfers(tabSessions[i].siteId)));
     };
     QObject::connect(list, &QComboBox::currentIndexChanged, &d, select);
     select();
@@ -3441,10 +3475,25 @@ int main(int argc, char ** argv)
       relay.sftp = target.endpoint.protocol == engine::Protocol::Sftp;
       relay.ftp = target.endpoint.protocol == engine::Protocol::Ftp;
       relay.settings = profileTransfers(target.siteId);
+      if (moving) {
+        if (directory.contains(QChar('\0')) || directory.contains("://") || sourceDirectory.contains("://") ||
+            sourceDirectory.contains('\n') || sourceDirectory.contains('\r')) {
+          message->setText(FscText::tr("Invalid server path."));
+          return;
+        }
+        relay.move = true;
+        relay.origin = transfer::endpointId(sourceTab.endpoint);
+        relay.settings.mode = 0;
+        relay.settings.fileMask.clear();
+        relay.settings.excludeHidden = relay.settings.newerOnly = false;
+        relay.settings.fileNameCase = 0;
+        relay.settings.resume = 2;
+      }
       paths.clear();
       for (const auto & name : names) {
         const auto * entry = panel->entryNamed(name);
-        if (!entry || entry->isLink || entry->isParent || name.contains('/') || name == "." || name == "..") {
+        if (!entry || entry->isLink || entry->isParent || name.contains('/') || name == "." || name == ".." ||
+            (moving && (name.contains('\\') || name.contains('\n') || name.contains('\r')))) {
           message->setText(FscText::tr("Invalid source or symbolic link."));
           return;
         }
@@ -3474,6 +3523,9 @@ int main(int argc, char ** argv)
     }
     else submit(paths, directory, false, true, false, false, 0, &relay.settings, {}, nullptr, {}, nullptr,
                 list->currentData().toInt());
+  };
+  auto serverMove = [&] {
+    if (right->isRemote() && active == right) copyToServer(right, right->selectedItems(), 0, 0, {}, true);
   };
   auto serverCopy = [&] {
     if (right->isRemote() && active == right) copyToServer(right, right->selectedItems(), 0);
@@ -3512,8 +3564,8 @@ int main(int argc, char ** argv)
     pairView = new ServerPair(&window, endpoints, [&](int id) {
       const int tab = sessionTab(id);
       return tab < 0 ? -1 : tabSessions[tab].session;
-    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path) {
-      copyToServer(from, names, to, source, path);
+    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move) {
+      copyToServer(from, names, to, source, path, move);
     });
     pairView->show();
   };
@@ -3627,7 +3679,10 @@ int main(int argc, char ** argv)
       menu.addSeparator();
       add(panel->isRemote() ? "download" : (other->isRemote() ? "upload" : "copy"),
           panel->isRemote() ? "Download\xE2\x80\xA6\tF5" : (other->isRemote() ? "Upload\xE2\x80\xA6\tF5" : "Copy\xE2\x80\xA6\tF5"), doCopy, any);
-      if (panel->isRemote()) add("copy", FscText::tr("Copy to another server…"), serverCopy, any);
+      if (panel->isRemote()) {
+        add("copy", FscText::tr("Copy to another server…"), serverCopy, any);
+        add("move", FscText::tr("Move to another server…"), serverMove, any);
+      }
       add("duplicate", "Duplicate\xE2\x80\xA6\tShift+F5", [&]{ doCopyOrMoveWithin(false); }, any);
       add("move", "Move To\xE2\x80\xA6\tShift+F6", [&]{ doCopyOrMoveWithin(true); }, any);
       add("delete", "Delete\tF8", doDelete, any);
@@ -4100,6 +4155,7 @@ int main(int argc, char ** argv)
     mFiles->addSeparator();
     mFiles->addAction(appIcon("copy"), FscText::tr("&Copy (Upload / Download)\xE2\x80\xA6\tF5"), doCopy);
     mFiles->addAction(appIcon("copy"), FscText::tr("Copy to another server…"), serverCopy);
+    mFiles->addAction(appIcon("move"), FscText::tr("Move to another server…"), serverMove);
     mFiles->addAction(appIcon("duplicate"), FscText::tr("D&uplicate\xE2\x80\xA6\tShift+F5"), [&]{ doCopyOrMoveWithin(false); });
     mFiles->addAction(appIcon("move"), FscText::tr("&Move\xE2\x80\xA6\tF6"), doMove);
     mFiles->addAction(appIcon("move"), FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"), [&]{ doCopyOrMoveWithin(true); });
@@ -4415,6 +4471,8 @@ int main(int argc, char ** argv)
   QList<transfer::Job> recovered;
   const auto queueError = store.load(queueDirectory, recovered);
   history.open(queueDirectory);
+  moves.open(queueDirectory);
+  if (moves.pending()) window.statusBar()->showMessage(FscText::tr("Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.").arg(moves.pending()));
   if (!queueError.isEmpty()) {
     auto * warning = new QMessageBox(QMessageBox::Warning, "Transfer queue", queueError, QMessageBox::Ok, &window);
     warning->setTextFormat(Qt::PlainText);
@@ -4845,6 +4903,7 @@ int main(int argc, char ** argv)
 #include "tests/clipboarddriver.h"
 #include "tests/historydriver.h"
 #include "tests/servercopydriver.h"
+#include "tests/servermovedriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
