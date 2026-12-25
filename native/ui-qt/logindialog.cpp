@@ -21,6 +21,9 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDropEvent>
+#include <QDrag>
+#include <QMimeData>
+#include <QPointer>
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -98,6 +101,7 @@ QWidget * keyRow(QWidget * dlg, QLineEdit * edit)
 class SitesTree final : public QTreeWidget
 {
   bool filtering = false;
+  bool filteringSelection = false;
 
   QList<QTreeWidgetItem *> matches()
   {
@@ -111,20 +115,51 @@ class SitesTree final : public QTreeWidget
   void reveal(QTreeWidgetItem * item)
   {
     for (auto * p = item ? item->parent() : nullptr; p; p = p->parent()) p->setExpanded(true);
-    setCurrentItem(item);
+    setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
     if (item) scrollToItem(item);
   }
 
 public:
   using QTreeWidget::QTreeWidget;
   std::function<void()> afterDrop;
+  std::function<void(const QStringList &, QTreeWidgetItem *)> moveSites;
   std::function<void()> login;
+
+  QStringList selectedSites() const
+  {
+    QStringList names;
+    for (auto * item : selectedItems())
+      if (item->data(0, kSiteTypeRole).toInt() == kSiteItem)
+        names.append(item->data(0, Qt::UserRole).toString());
+    return names;
+  }
+
+  void pruneSelection()
+  {
+    if (filteringSelection) return;
+    filteringSelection = true;
+    const auto items = selectedItems();
+    for (auto * item : items)
+    {
+      bool visible = !item->isHidden();
+      for (auto * p = item->parent(); p; p = p->parent())
+        visible = visible && p->isExpanded() && !p->isHidden();
+      if (!visible || (items.size() > 1 && item->data(0, kSiteTypeRole).toInt() != kSiteItem))
+        item->setSelected(false);
+    }
+    const auto remaining = selectedItems();
+    if (!remaining.isEmpty() && !remaining.contains(currentItem()))
+      setCurrentItem(remaining.first(), 0, QItemSelectionModel::NoUpdate);
+    filteringSelection = false;
+  }
 
   void filterSites(const QString & text)
   {
     const QString query = text.trimmed();
     const bool active = !query.isEmpty();
     if (!active && !filtering) return;
+    const auto previous = selectedItems();
+    filteringSelection = true;
     // Hide folders first, then reveal the full path of each match.
     for (QTreeWidgetItemIterator it(this); *it; ++it) {
       auto * item = *it;
@@ -144,7 +179,11 @@ public:
       }
     }
     filtering = active;
-    reveal(active ? matches().value(0) : topLevelItem(0));
+    filteringSelection = false;
+    for (auto * item : previous) if (item->isHidden()) item->setSelected(false);
+    pruneSelection();
+    if (previous.size() < 2 || selectedItems().isEmpty())
+      reveal(active ? matches().value(0) : topLevelItem(0));
   }
 
 protected:
@@ -188,8 +227,54 @@ protected:
     QTreeWidget::keyPressEvent(event);
   }
 
+  // A multi-site move updates only folder assignments. Keep Qt's default internal
+  // move (including its source-row deletion) for single items and folders.
+  mutable QPointer<QMimeData> batch;
+  QMimeData * mimeData(const QList<QTreeWidgetItem *> & items) const override
+  {
+    if (items.size() < 2) return QTreeWidget::mimeData(items);
+    batch = new QMimeData;
+    batch->setData("application/x-freescp-sites", "internal");
+    return batch;
+  }
+
+  void startDrag(Qt::DropActions actions) override
+  {
+    if (selectedSites().size() < 2) return QTreeWidget::startDrag(actions);
+    QDrag drag(this);
+    drag.setMimeData(mimeData(selectedItems()));
+    drag.exec(Qt::MoveAction);
+  }
+
+  bool batchDrop(QDropEvent * event)
+  {
+    if (!batch || (event->mimeData() != batch && event->source() != this)) return false;
+    auto * target = itemAt(event->position().toPoint());
+    if (!target || target->data(0, kSiteTypeRole).toInt() == kFolderItem || target == topLevelItem(0))
+    {
+      event->setDropAction(Qt::MoveAction);
+      event->accept();
+      if (event->type() == QEvent::Drop)
+        moveSites(selectedSites(), target == topLevelItem(0) ? nullptr : target);
+    }
+    else event->ignore();
+    return true;
+  }
+
+  void dragEnterEvent(QDragEnterEvent * event) override
+  {
+    if (batch && (event->mimeData() == batch || event->source() == this)) event->acceptProposedAction();
+    else QTreeWidget::dragEnterEvent(event);
+  }
+
+  void dragMoveEvent(QDragMoveEvent * event) override
+  {
+    if (!batchDrop(event)) QTreeWidget::dragMoveEvent(event);
+  }
+
   void dropEvent(QDropEvent * event) override
   {
+    if (batchDrop(event)) return;
     QTreeWidget::dropEvent(event);
     if (afterDrop) afterDrop();
   }
@@ -923,6 +1008,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * sites = new SitesTree;
   search->installEventFilter(sites);
   sites->login = [&dlg] { dlg.accept(); };
+  sites->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  QObject::connect(sites, &QTreeWidget::itemSelectionChanged, sites, &SitesTree::pruneSelection);
+  QObject::connect(sites, &QTreeWidget::itemCollapsed, sites, &SitesTree::pruneSelection);
   sites->setHeaderHidden(true);
   sites->setRootIsDecorated(true);
   sites->setIndentation(14);
@@ -1171,7 +1259,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     if (preset != nullptr) initial = *preset;
     setForm(initial);
   }
-  sites->setCurrentItem(newSite);
+  sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
 
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *) {
     sourceSite.clear();
@@ -1201,6 +1289,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actDuplicate = manageMenu->addAction("D&uplicate…");
   auto * actResetHistory = manageMenu->addAction("Reset sync history…");
   auto * actRename = manageMenu->addAction("&Rename\xE2\x80\xA6");
+  auto * actMove = manageMenu->addAction("&Move to…");
   auto * actDelete = manageMenu->addAction("&Delete");
   // Mac keyboards send Backspace for the key labelled Delete.
   actDelete->setShortcuts({Qt::SHIFT | Qt::Key_Delete, Qt::ALT | Qt::Key_Delete,
@@ -1232,7 +1321,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         {
           for (auto * folder = item->parent(); folder; folder = folder->parent())
             folder->setExpanded(true);
-          sites->setCurrentItem(item);
+          sites->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
           sites->scrollToItem(item);
           return true;
         }
@@ -1253,22 +1342,29 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   });
   auto updateActions = [&] {
     auto * item = sites->currentItem();
-    const bool saved = !currentSiteName().isEmpty();
+    const int count = sites->selectedSites().size();
+    const bool multi = count > 1;
+    const bool saved = count == 1 && !currentSiteName().isEmpty();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
-    actRename->setEnabled(saved || folder);
+    actMove->setEnabled(count > 0);
+    saveBtn->setEnabled(!multi);
+    advBtn->setEnabled(!multi);
+    actNewFolder->setEnabled(!multi);
+    actRename->setEnabled(!multi && (saved || folder));
     actDuplicate->setEnabled(saved);
-    actDelete->setEnabled(saved || folder);
+    actDelete->setEnabled(count > 0 || (folder && item->isSelected()));
   };
   updateActions();
+  QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateActions);
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
   QObject::connect(manageMenu, &QMenu::aboutToShow, &dlg, [&] {
     updateActions();
-    actResetHistory->setEnabled(directorySync::Profile::hasHistory(currentSyncKey()));
+    actResetHistory->setEnabled(sites->selectedSites().size() == 1 && directorySync::Profile::hasHistory(currentSyncKey()));
   });
   QObject::connect(sites, &QWidget::customContextMenuRequested, &dlg, [&](const QPoint & pos) {
     auto * item = sites->itemAt(pos);
     if (!item) return;
-    sites->setCurrentItem(item);
+    if (!item->isSelected()) sites->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
     manageMenu->popup(sites->viewport()->mapToGlobal(pos));
   });
   QObject::connect(actImportWebSsh, &QAction::triggered, &dlg, [&] { importWebSshJson(&dlg, reloadSites); });
@@ -1392,9 +1488,58 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     reloadSites();
     selectSite(name);
   });
+  auto folderTargets = [&] {
+    QMap<QString, QTreeWidgetItem *> targets;
+    for (QTreeWidgetItemIterator it(sites); *it; ++it)
+      if ((*it)->data(0, kSiteTypeRole).toInt() == kFolderItem)
+      {
+        const auto parent = actualFolderPath(*it);
+        targets.insert(parent.isEmpty() ? (*it)->text(0) : parent + "/" + (*it)->text(0), *it);
+      }
+    return targets;
+  };
+  sites->moveSites = [&](const QStringList & names, QTreeWidgetItem * folder) {
+    if (names.isEmpty()) return;
+    const auto targets = folderTargets();
+    const auto target = targets.key(folder);
+    if (folder && target.isEmpty()) return;
+    saveFolderPaths(targets.keys()); // Keep even implicit folders after their last site moves.
+    for (const auto & name : names) setSavedSiteFolder(name, target);
+    reloadSites();
+    selectSite(names.first());
+  };
+  QObject::connect(actMove, &QAction::triggered, &dlg, [&] {
+    const auto names = sites->selectedSites();
+    if (names.isEmpty()) return;
+    const auto targets = folderTargets();
+    QStringList choices{"Main list"};
+    for (const auto & path : targets.keys()) choices.append("/" + path);
+    bool ok = false;
+    const auto choice = QInputDialog::getItem(&dlg, "Move saved sites", "Destination folder:",
+                                              choices, 0, false, &ok);
+    if (ok && choices.contains(choice))
+      sites->moveSites(names, choice == choices.first() ? nullptr : targets.value(choice.mid(1)));
+  });
   QObject::connect(actDelete, &QAction::triggered, &dlg, [&] {
+    const auto selected = sites->selectedSites();
+    if (selected.size() > 1)
+    {
+      QMessageBox box(QMessageBox::Question, "Delete saved sites",
+                      QString("Delete %1 saved sites and their saved passwords and sync history?\n\n%2")
+                        .arg(selected.size()).arg(selected.join("\n")), QMessageBox::Cancel, &dlg);
+      box.setTextFormat(Qt::PlainText);
+      auto * remove = box.addButton("Delete sites", QMessageBox::DestructiveRole);
+      box.setDefaultButton(QMessageBox::Cancel);
+      box.exec();
+      if (box.clickedButton() != remove) return;
+      saveFolderPaths(folderTargets().keys());
+      for (const auto & site : selected) deleteSite(site);
+      reloadSites();
+      sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
+      return;
+    }
     auto * it = sites->currentItem();
-    if (!it || it == newSite) return;
+    if (!it || it == newSite || !it->isSelected()) return;
     const QString name = currentSiteName();
     const QString folder = currentFolder();
     const bool isFolder = it->data(0, kSiteTypeRole).toInt() == kFolderItem;
@@ -1483,7 +1628,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     }
     else deleteSite(name);
     reloadSites();
-    sites->setCurrentItem(newSite);
+    sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
   });
   btnRow->addStretch(1);
   auto * loginBtn = new QPushButton("Login"); loginBtn->setDefault(true);

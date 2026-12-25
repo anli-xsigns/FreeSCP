@@ -3,6 +3,10 @@
 #include "logindialog.h"
 #include <QApplication>
 #include <QLineEdit>
+#include <QInputDialog>
+#include <QMimeData>
+#include <QDropEvent>
+#include <memory>
 #include <QMenu>
 #include <QMessageBox>
 #include <QProcess>
@@ -17,6 +21,7 @@
 #define CHECK(expr) do { if (!(expr)) qFatal("line %d: %s", __LINE__, #expr); } while (0)
 
 static bool moving = false;
+static bool multi = false;
 static int accesses = 0;
 namespace keychain {
 bool available() { return true; }
@@ -41,7 +46,7 @@ static const QMap<QString, QString> sites = {
   {"Neighbour", "A/Kunde Alt"}, {"Other", "B/Kunde"}
 };
 
-static void verify(const QStringList & deleted, bool promoted = false)
+static void verify(const QStringList & deleted, bool promoted = false, bool relocated = false)
 {
   QSettings s;
   for (auto it = sites.begin(); it != sites.end(); ++it) {
@@ -56,6 +61,7 @@ static void verify(const QStringList & deleted, bool promoted = false)
       if (promoted && name == "Visible") folder.clear();
       if (promoted && name == "Hidden") folder = "Sub/Deep";
       if (promoted && name == "Neighbour") folder = "Kunde Alt";
+      if (relocated && (name == "Hidden" || name == "Other")) folder = "A/Kunde Alt";
       CHECK(s.value("sites/" + name + "/folder").toString() == folder);
       CHECK(s.value("sites/" + name + "/siteId") == s.value("ids/" + name));
       CHECK(s.value("sites/" + name + "/host") == "test.invalid");
@@ -84,12 +90,134 @@ static void exercise(bool reopen)
     }
     return node;
   };
+  if (multi) {
+    const QString hidden = "A/Kunde/Sub/Deep/Hidden", visible = "A/Kunde/Visible";
+    const QString neighbour = "A/Kunde Alt/Neighbour", other = "B/Kunde/Other";
+    if (!reopen) {
+      tree->expandAll();
+      auto click = [&](QString path, Qt::KeyboardModifiers mods = Qt::NoModifier,
+                       Qt::MouseButton button = Qt::LeftButton) {
+        auto * item = find(path);
+        CHECK(item);
+        tree->scrollToItem(item);
+        QTest::mouseClick(tree->viewport(), button, mods, tree->visualItemRect(item).center());
+      };
+      click(hidden);
+      click(other, Qt::ControlModifier);
+      CHECK(tree->selectedItems().size() == 2);
+      click(other, Qt::ControlModifier);
+      CHECK(tree->selectedItems() == QList<QTreeWidgetItem *>{find(hidden)});
+      click(hidden);
+      click(other, Qt::ShiftModifier);
+      CHECK(tree->selectedItems().size() >= 3);
+      for (auto * item : tree->selectedItems()) CHECK(!item->data(0, Qt::UserRole).toString().isEmpty());
+      click(hidden);
+      click(other, Qt::ControlModifier);
+      find("A/Kunde")->setExpanded(false);
+      CHECK(tree->selectedItems() == QList<QTreeWidgetItem *>{find(other)});
+      tree->expandAll();
+      click(hidden);
+      click(other, Qt::ControlModifier);
+      search->setText("Hidden");
+      CHECK(tree->selectedItems() == QList<QTreeWidgetItem *>{find(hidden)});
+      search->clear();
+      tree->expandAll();
+      click(hidden);
+      click(other, Qt::ControlModifier);
+      click(neighbour, Qt::ControlModifier);
+      click(hidden, Qt::NoModifier, Qt::RightButton);
+      tree->customContextMenuRequested(tree->visualItemRect(find(hidden)).center());
+      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      CHECK(menu && tree->selectedItems().size() == 3);
+      QAction * move = nullptr;
+      for (auto * a : menu->actions()) {
+        if (a->text().startsWith("&Move")) move = a;
+        if (a->text().startsWith("&Rename") || a->text().startsWith("D&uplicate")) CHECK(!a->isEnabled());
+      }
+      CHECK(move && move->isEnabled());
+      menu->close();
+      auto drag = [&](QString from, QString to) {
+        dlg->activateWindow();
+        tree->setFocus();
+        QApplication::processEvents();
+        auto * view = tree->viewport();
+        CHECK(find(from)->isSelected());
+        const auto end = tree->visualItemRect(find(to)).center();
+        auto * model = tree->model();
+        std::unique_ptr<QMimeData> data(model->mimeData(tree->selectionModel()->selectedIndexes()));
+        QDragEnterEvent enter(end, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view, &enter);
+        CHECK(enter.isAccepted());
+        QDropEvent drop(end, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view, &drop);
+        CHECK(drop.isAccepted());
+        tree->expandAll();
+      };
+      for (bool cancel : {true, false}) {
+        QTimer::singleShot(0, [cancel] {
+          auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+          CHECK(prompt);
+          prompt->setTextValue("/A/Kunde Alt");
+          if (cancel) prompt->reject(); else prompt->accept();
+        });
+        move->trigger();
+        verify({}, false, !cancel);
+      }
+      CHECK(accesses == 0);
+      tree->expandAll();
+      click("A/Kunde Alt/Hidden");
+      click("A/Kunde Alt/Other", Qt::ControlModifier);
+      drag("A/Kunde Alt/Hidden", "A/Kunde");
+      CHECK(find("A/Kunde/Hidden") && find("A/Kunde/Other"));
+      click("A/Kunde/Hidden");
+      click("A/Kunde/Other", Qt::ControlModifier);
+      drag("A/Kunde/Hidden", "New Site");
+      CHECK(find("Hidden") && find("Other"));
+      click("Hidden");
+      click("Other", Qt::ControlModifier);
+      drag("Hidden", "A/Kunde Alt");
+      verify({}, false, true);
+      tree->expandAll();
+      click(visible);
+      click("Single", Qt::ControlModifier);
+      for (int i = 0; i < 4; ++i) {
+        bool asked = false;
+        dlg->activateWindow();
+        tree->setFocus();
+        QApplication::processEvents();
+        QTimer::singleShot(0, [&] {
+          auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+          CHECK(box && box->defaultButton() == box->button(QMessageBox::Cancel));
+          for (auto text : {"2 saved sites", "Visible", "Single", "passwords", "sync history"})
+            CHECK(box->text().contains(text));
+          asked = true;
+          if (!i) box->defaultButton()->click();
+          else if (i == 1) QTest::keyClick(box, Qt::Key_Escape);
+          else if (i == 2) box->close();
+          else for (auto * b : box->buttons()) if (box->buttonRole(b) == QMessageBox::DestructiveRole) {
+            b->click();
+            break;
+          }
+        });
+        if (i == 1) QTest::keyClick(tree, Qt::Key_Backspace, Qt::ShiftModifier);
+        else action->trigger();
+        CHECK(asked);
+        if (i < 3) verify({}, false, true);
+      }
+    }
+    verify({"Single", "Visible"}, false, true);
+    CHECK(find("A/Kunde/Sub/Deep") && find("B/Kunde") && !find("Single") && !find(visible));
+    CHECK(find("A/Kunde Alt")->childCount() == 3 && find("A/Kunde Alt/Other") && find("A/Kunde Alt/Hidden"));
+    qInfo("PASS multi selection, move and delete%s", reopen ? " after restart" : "");
+    dlg->reject();
+    return;
+  }
   if (!reopen) {
     auto * folder = find("A/Kunde");
     CHECK(folder);
     tree->expandAll();
     folder->setExpanded(false);
-    tree->setCurrentItem(folder);
+    tree->setCurrentItem(folder, 0, QItemSelectionModel::ClearAndSelect);
     CHECK(action->isEnabled());
     tree->customContextMenuRequested(tree->visualItemRect(folder).center());
     auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
@@ -97,7 +225,7 @@ static void exercise(bool reopen)
     menu->close();
     search->setText("Visible");
     CHECK(find("A/Kunde/Sub/Deep/Hidden")->isHidden());
-    tree->setCurrentItem(folder);
+    tree->setCurrentItem(folder, 0, QItemSelectionModel::ClearAndSelect);
     const auto before = QSettings().value("siteFolders");
     enum Choice { Cancel, Escape, Close, Confirm, Move, Conflict, Root };
     auto attempt = [&](Choice choice, bool branch, bool shortcut = false) {
@@ -154,13 +282,13 @@ static void exercise(bool reopen)
       verify({});
       CHECK(QSettings().value("siteFolders") == before && find("A/Sub"));
       search->clear();
-      tree->setCurrentItem(find("A/Sub"));
+      tree->setCurrentItem(find("A/Sub"), 0, QItemSelectionModel::ClearAndSelect);
       attempt(Confirm, false);
       search->setText("Visible");
-      tree->setCurrentItem(find("A/Kunde"));
+      tree->setCurrentItem(find("A/Kunde"), 0, QItemSelectionModel::ClearAndSelect);
       attempt(Move, true);
       CHECK(find("A/Visible") && find("A/Sub/Deep/Hidden") && find("A/Leer") && !find("A/Kunde"));
-      tree->setCurrentItem(find("A"));
+      tree->setCurrentItem(find("A"), 0, QItemSelectionModel::ClearAndSelect);
       attempt(Root, true);
     } else {
       attempt(Confirm, true);
@@ -168,7 +296,7 @@ static void exercise(bool reopen)
       CHECK(!find("A/Kunde") && !action->isEnabled());
       for (auto path : {"Empty", "Single"}) {
         CHECK(find(path));
-        tree->setCurrentItem(find(path));
+        tree->setCurrentItem(find(path), 0, QItemSelectionModel::ClearAndSelect);
         attempt(Confirm, false);
       }
     }
@@ -198,7 +326,8 @@ int main(int argc, char ** argv)
   QApplication app(argc, argv);
   QTemporaryDir temp;
   CHECK(temp.isValid());
-  moving = qEnvironmentVariableIsSet("TEST_PROMOTE");
+  multi = qEnvironmentVariableIsSet("TEST_MULTI");
+  moving = !multi && qEnvironmentVariableIsSet("TEST_PROMOTE");
   const bool reopen = argc == 2;
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, reopen ? argv[1] : temp.path());
@@ -228,7 +357,10 @@ int main(int argc, char ** argv)
   CHECK(tested);
   if (!reopen) {
     CHECK(QProcess::execute(app.applicationFilePath(), {temp.path()}) == 0);
-    if (!moving) {
+    if (!moving && !multi) {
+      qputenv("TEST_MULTI", "1");
+      CHECK(QProcess::execute(app.applicationFilePath(), QStringList{}) == 0);
+      qunsetenv("TEST_MULTI");
       qputenv("TEST_PROMOTE", "1");
       CHECK(QProcess::execute(app.applicationFilePath(), QStringList{}) == 0);
     }
