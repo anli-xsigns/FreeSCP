@@ -2415,6 +2415,16 @@ int activeSession() { ENGINE_LOCK; return g_active; }
 int activeSessionId() { ENGINE_LOCK; return (g_active >= 0 && g_active < (int)g_sess.size()) ? g_sess[g_active]->id : 0; }
 std::string sessionLabel(int i) { ENGINE_LOCK; return (i >= 0 && i < (int)g_sess.size()) ? g_sess[i]->label : std::string(); }
 void switchSession(int i) { ENGINE_LOCK; if (i >= 0 && i < (int)g_sess.size()) g_active = i; }
+bool connectedSession(int index, ConnectOptions * options)
+{
+  ENGINE_LOCK;
+  if (index < 0 || index >= int(g_sess.size())) return false;
+  const auto & session = *g_sess[index];
+  if (!session.term || !session.term->Active || !session.params.valid) return false;
+  if (options) *options = session.params.o;
+  return true;
+}
+
 void closeSession(int i)
 {
   ENGINE_LOCK;

@@ -22,6 +22,11 @@ with tempfile.TemporaryDirectory() as tmp:
     class Handler(FTPHandler):
         authorizer = DummyAuthorizer()
 
+        def on_connect(self):
+            if (root / "reject").exists():
+                self.respond("421 Test server unavailable")
+                self.close_when_done()
+
         def ftp_RETR(self, file):
             time.sleep(0.6)
             return super().ftp_RETR(file)

@@ -417,6 +417,8 @@ int activeSession();                // index of the active session (-1 if none)
 // A number that identifies the active session for as long as its tab exists (the index changes when
 // another tab is closed; a reconnect keeps the id). 0 if there is no session.
 int activeSessionId();
+// Read an open session without switching the active terminal. Never persist this copy.
+bool connectedSession(int index, ConnectOptions * options = nullptr);
 std::string sessionLabel(int i);    // "user@host" for tab i
 void switchSession(int i);          // make session i active (subsequent remote calls target it)
 void closeSession(int i);           // close + remove session i
