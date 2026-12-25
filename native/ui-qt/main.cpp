@@ -392,14 +392,13 @@ int main(int argc, char ** argv)
   auto * tbXfer   = tb->addAction(appIcon("transfer"), FscText::tr("Transfer Settings")); tbXfer->setToolTip(FscText::tr("How files are transferred: text/binary, timestamps, masks, speed limit"));
   auto * tbPrefs  = tb->addAction(appIcon("settings"), FscText::tr("Preferences"));
   auto * actTree = new QAction(appIcon("tree"), FscText::tr("Directory &tree"), &window); actTree->setCheckable(true);
-  // Keep every command reachable: size the window so the toolbar never collapses into Qt's
-  // hard-to-hover overflow popup at normal sizes (WinSCP keeps its toolbar fully visible).
-  window.setMinimumWidth(qMax(960, tb->sizeHint().width() + 16));
+  auto *mainTools=new ToolbarLayout(tb,"main",{"tab","disconnect","sync","compare","browse","terminal","queue","log","transfer","preferences"});
+  window.setMinimumWidth(960);
 
   // Panels.
   auto * splitter = new QSplitter(Qt::Horizontal);
   auto * left = new FilePanel;
-  auto * right = new FilePanel;
+  auto * right = new FilePanel(nullptr,false,"right");
   left->setLocal();
   right->setLocal();
   splitter->addWidget(left);
@@ -4987,6 +4986,12 @@ int main(int argc, char ** argv)
     window.addAction(quitAction);
 
     auto * mOptions = mb->addMenu(FscText::tr("&Options"));
+    auto *custom=mOptions->addMenu(FscText::tr("Customize toolbar…"));
+    custom->addAction(FscText::tr("Main"),[&]{ mainTools->customize(); });
+    custom->addAction(FscText::tr("Left navigation"),[&]{ left->navigation->customize(); });
+    custom->addAction(FscText::tr("Right navigation"),[&]{ right->navigation->customize(); });
+    auto *all=mOptions->addMenu(FscText::tr("Main toolbar commands"));
+    QObject::connect(all,&QMenu::aboutToShow,&window,[&,all]{ mainTools->populate(all); });
     mOptions->addAction(actHidden);
     mOptions->addAction(toggleBookmarks);
     actTree->setText(FscText::tr("Directory &Tree in Both Panels\tCtrl+Alt+T"));
@@ -5697,6 +5702,7 @@ int main(int argc, char ** argv)
 #include "tests/searchdriver.h"
 #include "tests/editordriver.h"
 #include "tests/appearancedriver.h"
+#include "tests/toolbardriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"

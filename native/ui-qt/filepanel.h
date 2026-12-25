@@ -14,6 +14,7 @@
 #define WINSCP_UIQT_FILEPANEL_H
 
 #include "translations.h"
+#include "toolbars.h"
 #include <QApplication>
 #include <QScrollBar>
 #include <QComboBox>
@@ -222,7 +223,8 @@ public:
     return dirs;
   }
 
-  explicit FilePanel(QWidget * parent = nullptr, bool pair = false) : QWidget(parent)
+  ToolbarLayout *navigation;
+  explicit FilePanel(QWidget * parent = nullptr, bool pair = false, QString side = "left") : QWidget(parent)
   {
     auto * layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -261,7 +263,7 @@ public:
     auto * rfBtn = toolBtn("refresh", "Refresh (Ctrl+R)");
     auto * findBtn = toolBtn("find", "Find files (Ctrl+Alt+F)");
     FTreeBtn = toolBtn("tree", "Directory tree"); FTreeBtn->setCheckable(true);
-    navLay->addWidget(FDirCombo, 1); navLay->addWidget(openBtn); navLay->addWidget(FFilterBtn); navLay->addWidget(sep());
+    navLay->addWidget(FDirCombo, 1);
     FBackBtn->setObjectName("historyBack");
     FFwdBtn->setObjectName("historyForward");
     for (auto * button : {FBackBtn,FFwdBtn}) {
@@ -286,9 +288,23 @@ public:
         else menu->popup(button->mapToGlobal(pos));
       });
     }
-    navLay->addWidget(FBackBtn); navLay->addWidget(FFwdBtn); navLay->addWidget(sep());
-    navLay->addWidget(upBtn); navLay->addWidget(rootBtn); navLay->addWidget(homeBtn); navLay->addWidget(rfBtn); navLay->addWidget(sep());
-    navLay->addWidget(findBtn); navLay->addWidget(FTreeBtn); navLay->addStretch(1);
+    auto *buttons=new QToolBar;
+    buttons->setIconSize(QSize(16,16));
+    buttons->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
+    navLay->addWidget(buttons);
+    for (auto *button : {openBtn,FFilterBtn,FBackBtn,FFwdBtn,upBtn,rootBtn,homeBtn,rfBtn,findBtn,FTreeBtn}) {
+      buttons->addWidget(button);
+      if (button==FFilterBtn || button==FFwdBtn || button==rfBtn) buttons->addSeparator();
+    }
+    navigation=new ToolbarLayout(buttons,side,{"open","filter","back","forward","parent","root","home","refresh","find","tree"});
+    auto *more=new QToolButton;
+    more->setText("…");
+    more->setToolTip(FscText::tr("Navigation commands and toolbar settings"));
+    auto *popup=new QMenu(more);
+    more->setMenu(popup);
+    more->setPopupMode(QToolButton::InstantPopup);
+    connect(popup,&QMenu::aboutToShow,this,[this,popup]{ navigation->populate(popup); });
+    navLay->addWidget(more);
 
     // --- operations bar ---
     auto * ops = new QWidget;
