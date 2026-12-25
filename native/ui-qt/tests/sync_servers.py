@@ -119,6 +119,8 @@ async def sftp_server(root):
                 server.first_offsets.append((os.path.basename(os.fsdecode(handle.name)), offset))
 
         def open(self, path, flags, attrs):
+            if getattr(server, "deny_fixture", False) and (root / ".deny").exists() and path.endswith(b"/blocked"):
+                raise asyncssh.SFTPPermissionDenied("fixture read denied")
             server.operations.append(("open", path))
             return super().open(path, flags, attrs)
 

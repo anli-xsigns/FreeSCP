@@ -40,6 +40,7 @@
 #include <QInputDialog>
 #include <QFileDialog>
 #include <QClipboard>
+#include <QUuid>
 #include <QTreeView>
 #include <QTabBar>
 #include <QSplitter>
@@ -115,6 +116,10 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#ifdef Q_OS_MACOS
+#include "finderdrag.h"
+#include <QTemporaryDir>
+#endif
 #ifdef FREESCP_SYNC_TEST
 #include "tests/syncdriver.h"
 #include "tests/tabdriver.h"
@@ -711,7 +716,7 @@ int main(int argc, char ** argv)
       if (!running.contains(id) && !pendingTransfers.contains(id)) continue;
       auto j = records.value(id);
       if (j.cancelled->load() && !suspending.contains(id)) continue;
-      if (j.editor) {
+      if (j.editor || j.promised) {
         if (verify) return false;
         continue;
       }
@@ -902,7 +907,9 @@ int main(int argc, char ** argv)
     scheduleQuit(false);
     window.close();
   });
-  auto finishJob = [&](quint64 id, const QString & status) {
+  QHash<quint64, std::function<QString(QString)>> deliveries;
+  auto finishJob = [&](quint64 id, QString status) {
+    if (auto deliver = deliveries.take(id)) status = deliver(status);
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
     parked.remove(id);
@@ -955,7 +962,7 @@ int main(int argc, char ** argv)
     if (job.restored && (job.download || job.upload) &&
         (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected()))
       return QString("failed: original session unavailable");
-    if (job.restored || job.retries) {
+    if (job.restored || job.retries || job.pasted) {
       bool unchanged = false;
       const QFileInfo source(job.source);
       if (job.download) {
@@ -1491,11 +1498,11 @@ int main(int argc, char ** argv)
         pause |= !records.value(id).pause->individual;
         resume |= records.value(id).pause->individual;
       }
-      retry |= canRetry(status);
+      retry |= canRetry(status) && !records.value(id).promised;
     }
     for (auto it = jobRows.cbegin(); it != jobRows.cend(); ++it) {
       const auto status = statusOf(it.key());
-      failed |= status.startsWith("failed");
+      failed |= status.startsWith("failed") && !records.value(it.key()).promised;
       completed |= !canCancel(status) && status != "cancelling";
       if (failed && completed) break;
     }
@@ -1642,6 +1649,7 @@ int main(int argc, char ** argv)
     std::sort(ids.begin(), ids.end(), [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
     const auto retryBatch = nextJob + 1;
     for (const auto old : ids) {
+      if (records.value(old).promised) continue;
       const auto status = statusOf(old);
       if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
       const int row = rowOf(old);
@@ -1694,7 +1702,9 @@ int main(int argc, char ** argv)
   };
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
                     bool move, bool editor = false, int session = 0,
-                    const engine::TransferSettings * overrideSettings = nullptr) {
+                    const engine::TransferSettings * overrideSettings = nullptr,
+                    std::function<QString(QString)> deliver = {},
+                    const QMap<QString, engine::DirEntry> * copied = nullptr) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -1714,7 +1724,15 @@ int main(int argc, char ** argv)
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, gConfirmOverwrite, settings});
       bool folder = false;
       qint64 size = -1;
-      if (download) {
+      jobs.back().pasted = copied != nullptr;
+      if (download && copied) {
+        const auto e = copied->value(path);
+        folder = e.isDir;
+        if (!folder) {
+          size = e.size;
+          jobs.back().modified = e.mtimeSecs;
+        }
+      } else if (download) {
         for (const auto & e : right->entries()) if (u8(e.name) == file.fileName()) {
           folder = e.isDir;
           if (!folder) size = e.size;
@@ -1725,6 +1743,10 @@ int main(int argc, char ** argv)
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
         if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
+      }
+      if (deliver) {
+        jobs.back().promised = true;
+        deliveries.insert(id, deliver);
       }
       jobs.back().batch = jobs.front().id;
       jobs.back().rules = jobs.front().rules;
@@ -1769,6 +1791,38 @@ int main(int argc, char ** argv)
     submit(paths, dest->path(), false, dest->isRemote(), false);
   };
   left->onDropExternal = importFiles; right->onDropExternal = importFiles;
+#ifdef Q_OS_MACOS
+  auto finderDelivery = [&]() -> finder::Receive {
+    const auto session = visibleSession();
+    const auto source = right->path();
+    auto settings = profileTransfers(transferSite());
+    settings.fileNameCase = 0; // Finder has already chosen the destination names.
+    QPointer<QWidget> guard(&window);
+    return [&, guard, session, source, settings](QString name, QString dest, finder::Result result) {
+        if (!guard || session != visibleSession() || source != right->path() ||
+            !QDir::isAbsolutePath(dest) || name.isEmpty() || name == "." || name == ".." || name.contains('/')) {
+          result(false);
+          return;
+        }
+        // Stage beside the target. Publish the complete item atomically, without replacing a raced destination.
+        auto stage = std::make_shared<QTemporaryDir>(QFileInfo(dest).path() + "/.freescp-XXXXXX");
+        if (!stage->isValid()) { result(false); return; }
+        submit({u8(engine::joinPath(s8(source), s8(name)))}, stage->path(), true, false, false, false, 0, &settings,
+          [stage, name, dest, result](QString status) {
+            if (status == "done" && renamex_np(QFile::encodeName(stage->filePath(name)),
+                                               QFile::encodeName(dest), RENAME_EXCL) != 0)
+              status = "failed: " + FscText::tr("Finder destination unavailable");
+            result(status == "done");
+            return status;
+          });
+      };
+  };
+  right->onPromiseDrag = [&](const QStringList & names, std::function<void()> ended) {
+    QSet<QString> folders;
+    for (const auto & entry : right->entries()) if (entry.isDir) folders.insert(u8(entry.name));
+    return finder::drag(right, names, folders, finderDelivery(), std::move(ended));
+  };
+#endif
 
   // A remote directory that cannot be opened is an error the user sees (WinSCP does the same),
   // not an empty panel.
@@ -3171,6 +3225,98 @@ int main(int argc, char ** argv)
     return result;
   };
 
+  // Only an opaque nonce leaves the process. Never import clipboard paths or commands.
+  struct FileSelection {
+    QByteArray nonce;
+    int session = 0;
+    bool remote = false, cut = false;
+    QString directory;
+    QStringList paths;
+    QMap<QString, engine::DirEntry> entries;
+    QMap<QString, transfer::Metadata> local;
+  } selection;
+  auto * clipboard = QApplication::clipboard();
+  const QString selectionType = "application/x-freescp-selection";
+  auto ownsSelection = [&] {
+    if (selection.nonce.isEmpty()) return false;
+    const auto * mime = clipboard->mimeData();
+    return mime && mime->data(selectionType) == selection.nonce;
+  };
+  auto updateCut = [&] { left->markCutItems(); right->markCutItems(); };
+  QObject::connect(clipboard, &QClipboard::dataChanged, &window, [&] {
+    if (!selection.nonce.isEmpty() && !ownsSelection()) {
+      selection = {};
+      updateCut();
+    }
+  });
+  for (auto * panel : {left, right}) {
+    panel->cutItem = [&, panel](const QString & name) {
+      return selection.cut && selection.remote == panel->isRemote() &&
+        (!selection.remote || selection.session == visibleSession()) && selection.directory == panel->path() &&
+        selection.entries.contains(QDir(panel->path()).filePath(name));
+    };
+    panel->onClipboardCopy = [&, panel](bool cut) {
+      FileSelection next;
+      next.remote = panel->isRemote();
+      next.cut = cut;
+      next.session = next.remote ? visibleSession() : 0;
+      next.directory = panel->path();
+      for (const auto & name : panel->selectedItems()) {
+        const auto * entry = panel->entryNamed(name);
+        if (!entry || entry->isParent || entry->isLink || name.contains('/')) {
+          window.statusBar()->showMessage(FscText::tr("Cannot copy this selection or symbolic link."));
+          return;
+        }
+        const auto path = QDir(next.directory).filePath(name);
+        next.paths << path;
+        next.entries.insert(path, *entry);
+        if (!next.remote) {
+          std::string error;
+          next.local.insert(path, transfer::inspectPath(path, false, error));
+        }
+      }
+      if (next.paths.isEmpty()) return;
+      next.nonce = QUuid::createUuid().toRfc4122();
+      auto * mime = new QMimeData;
+      mime->setData(selectionType, next.nonce);
+      selection = std::move(next);
+      clipboard->setMimeData(mime);
+      updateCut();
+    };
+    panel->onClipboardPaste = [&, panel] {
+      if (!ownsSelection()) return;
+      const auto target = panel->path();
+      const auto source = selection;
+      if (source.remote && (panel->isRemote() || !source.session || source.session != visibleSession())) {
+        window.statusBar()->showMessage(FscText::tr("Paste into a local folder in the original session."));
+        return;
+      }
+      for (const auto & path : source.paths) {
+        if (source.remote) continue;
+        const QFileInfo file(path);
+        const auto root = file.canonicalFilePath();
+        const auto dir = panel->isRemote() ? QString() : QDir(target).canonicalPath();
+        const auto entry = source.entries.value(path);
+        std::string error;
+        if (!source.local.value(path).sameAs(transfer::inspectPath(path, false, error)) ||
+            root.isEmpty() || file.isSymLink() || file.isDir() != entry.isDir ||
+            (!entry.isDir && (!file.isFile() || file.size() != entry.size)) ||
+            (!panel->isRemote() && (dir.isEmpty() || dir == file.canonicalPath() ||
+              (file.isDir() && (dir == root || dir.startsWith(root + "/")))))) {
+          window.statusBar()->showMessage(FscText::tr("Source unavailable or invalid destination."));
+          return;
+        }
+      }
+      if (source.cut) {
+        selection = {};
+        clipboard->clear();
+        updateCut();
+      }
+      submit(source.paths, target, source.remote, panel->isRemote(), source.cut,
+             false, 0, nullptr, {}, &source.entries);
+    };
+  }
+
   // Right-click context menu on each panel (WinSCP-style).
   std::function<void()> ctxOpen, ctxEdit, ctxMove, ctxNewFile;   // set below, once those operations exist
   auto installContextMenu = [&](FilePanel * panel) {
@@ -3197,6 +3343,10 @@ int main(int argc, char ** argv)
       mNew->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), ctxNewFile);
       mNew->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), doMkdir);
       mNew->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
+      menu.addSeparator();
+      add("copy", FscText::tr("Copy"), [panel] { panel->onClipboardCopy(false); }, any)->setObjectName("files.copy");
+      add("move", FscText::tr("Cut"), [panel] { panel->onClipboardCopy(true); }, any)->setObjectName("files.cut");
+      add("copy", FscText::tr("Paste"), [panel] { panel->onClipboardPaste(); }, ownsSelection())->setObjectName("files.paste");
       menu.addSeparator();
       add("copy", "Copy Path to Clipboard\tCtrl+Shift+C", doCopyPath, any);
       add("compare", "Compare Files", [&]{ doCompareFiles(); }, panel->selectedFiles().size() == 1);
@@ -4389,6 +4539,10 @@ int main(int argc, char ** argv)
 #include "tests/recoverydriver.h"
 #include "tests/presetdriver.h"
 #include "tests/profiledriver.h"
+#include "tests/clipboarddriver.h"
+#ifdef Q_OS_MACOS
+#include "tests/finderdriver.h"
+#endif
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"

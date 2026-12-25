@@ -110,6 +110,18 @@ class FilePanel : public QWidget
 public:
   enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup };
 
+  std::function<void(bool)> onClipboardCopy;
+  std::function<void()> onClipboardPaste;
+  std::function<bool(const QString &)> cutItem;
+  void markCutItems() {
+    for (int r = 0; r < int(FEntries.size()); ++r) {
+      auto * item = FModel->item(r, 0);
+      if (!item) continue;
+      auto font = item->font();
+      font.setStrikeOut(cutItem && cutItem(u8(FEntries[r].name)));
+      item->setFont(font);
+    }
+  }
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -123,6 +135,7 @@ public:
   // A panel toolbar button: "transfer", "edit", "delete", "props", "newfile", "newdir", "newlink",
   // "selectmask", "unselectmask", "find", "filter", "opendir". The panel is active when it fires.
   std::function<void(const QString &)> onCommand;
+  std::function<bool(const QStringList &, std::function<void()>)> onPromiseDrag;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from
 
   // Mirror operations (used by synchronized browsing; navigate directly, no callbacks -> no loop).
@@ -546,6 +559,7 @@ public:
       }
       FModel->appendRow(row);
     }
+    if (cutItem) markCutItems();
     if (FModel->rowCount() > 0) FView->selectRow(0);
   }
 
@@ -731,6 +745,16 @@ protected:
     if (ev->type() == QEvent::KeyPress)
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
+      if (obj == FView && FView->hasFocus()) {
+        if (onClipboardCopy && (ke->matches(QKeySequence::Copy) || ke->matches(QKeySequence::Cut))) {
+          if (!ke->isAutoRepeat()) onClipboardCopy(ke->matches(QKeySequence::Cut));
+          return true;
+        }
+        if (onClipboardPaste && ke->matches(QKeySequence::Paste)) {
+          if (!ke->isAutoRepeat()) onClipboardPaste();
+          return true;
+        }
+      }
       if (ke->key() == Qt::Key_Backspace) { goUp(); return true; }
       if (ke->key() == Qt::Key_Tab) { if (onSwitchPanel) onSwitchPanel(); return true; }
       if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
@@ -767,6 +791,11 @@ protected:
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
           s_dragSource = this;
+          if (FRemote && onPromiseDrag) {
+            auto end = [this] { s_dragSource = nullptr; FDragItems.clear(); };
+            if (!onPromiseDrag(FDragItems, end)) end();
+            return true;
+          }
           auto * mime = new QMimeData; mime->setData(kFmt, "1");   // inter-panel marker
           // Also expose the files as URLs so they can be dropped on Finder/Nautilus (drag OUT).
           // Local: real paths (free). Remote: download the selected files to a temp dir first.
@@ -796,20 +825,20 @@ protected:
       else if (ev->type() == QEvent::DragEnter || ev->type() == QEvent::DragMove)
       {
         auto * de = static_cast<QDragMoveEvent *>(ev);
-        bool internal = de->mimeData()->hasFormat(kFmt) && s_dragSource && s_dragSource != this;
+        bool internal = s_dragSource && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt));
         bool external = !s_dragSource && de->mimeData()->hasUrls();
-        if (internal || external) { de->acceptProposedAction(); return true; }
+        if (internal || external) { de->setDropAction(Qt::CopyAction); de->accept(); return true; }
       }
       else if (ev->type() == QEvent::Drop)
       {
         auto * de = static_cast<QDropEvent *>(ev);
-        if (de->mimeData()->hasFormat(kFmt) && s_dragSource && s_dragSource != this)
+        if (s_dragSource && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt)))
         { FilePanel * src = s_dragSource; if (onDropFiles) onDropFiles(src, src->FDragItems); de->acceptProposedAction(); return true; }
         if (!s_dragSource && de->mimeData()->hasUrls())   // external (Finder) -> import the local files into this panel
         {
           QStringList paths;
-          for (const QUrl & u : de->mimeData()->urls()) if (u.isLocalFile()) paths << u.toLocalFile();
-          if (!paths.isEmpty() && onDropExternal) { onDropExternal(this, paths); de->acceptProposedAction(); return true; }
+          for (const QUrl & u : de->mimeData()->urls()) if (u.isLocalFile() && !u.toLocalFile().isEmpty()) paths << QDir::cleanPath(u.toLocalFile());
+          if (!paths.isEmpty() && onDropExternal && de->possibleActions().testFlag(Qt::CopyAction)) { onDropExternal(this, paths); de->setDropAction(Qt::CopyAction); de->accept(); return true; }
         }
       }
     }
