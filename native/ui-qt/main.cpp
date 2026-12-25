@@ -987,12 +987,45 @@ int main(int argc, char ** argv)
       actDisconnect->setEnabled(false); window.setWindowTitle("FreeSCP");
       readSessionStatus(); refreshPanelRoles();
     } else {
+      if (curTab != i)
+      {
+        if (i < curTab) --curTab;
+        tabBar->setCurrentIndex(curTab);
+        tabSwitching = false;
+        return;
+      }
       int ni = qMin(i, tabBar->count() - 1);
       tabBar->setCurrentIndex(ni); activateTab(ni);
     }
     tabSwitching = false;
   };
   QObject::connect(tabBar, &QTabBar::tabCloseRequested, [&](int i) { closeTab(i); });
+
+  tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
+  QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
+    const int index = tabBar->tabAt(pos);
+    if (index < 0) return;
+    auto * menu = new QMenu(tabBar);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
+    auto * others = menu->addAction("Close Other Tabs", [&, index] {
+      if (busy()) return;
+      tabBar->setCurrentIndex(index);
+      for (int i = tabBar->count() - 1; i >= 0; --i)
+        if (i != index) closeTab(i);
+    });
+    auto * all = menu->addAction("Close All Tabs", [&] {
+      if (busy()) return;
+      for (int i = tabBar->count() - 1; i >= 0; --i)
+        if (i != curTab) closeTab(i);
+      closeTab(curTab);
+    });
+    const bool idle = !gTransferRunning.load();
+    one->setEnabled(idle);
+    others->setEnabled(idle && tabBar->count() > 1);
+    all->setEnabled(idle);
+    menu->popup(tabBar->mapToGlobal(pos));
+  });
 
   auto addLocalTab = [&] {
     if (busy()) return;
@@ -2876,7 +2909,8 @@ int main(int argc, char ** argv)
     engine::ConnectOptions o; if (loadSite(a.value(0), o)) connectWith(o);
   };
 #ifdef FREESCP_SYNC_TEST
-  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab); };
+  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab,
+      [&] { startTransfer(right, left, {"probe.bin"}, false, {}); }); };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);
   };
