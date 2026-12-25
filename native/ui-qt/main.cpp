@@ -5520,6 +5520,7 @@ int main(int argc, char ** argv)
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"
 #include "tests/searchdriver.h"
+#include "tests/editordriver.h"
 #include "tests/checksumdriver.h"
 #ifdef __APPLE__
 #include "tests/quicklookdriver.h"
