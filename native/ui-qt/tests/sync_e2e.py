@@ -114,6 +114,29 @@ class Session:
             await self.dialog(action="save", delete=False)
             check(not (await self.dialog(action="save"))["delete"], "delete option remained on")
 
+    async def filters(self):
+        rules="*.log; node_modules/; ./folder/keep; ./folder/.hidden/; ./new/skip"
+        for mode,(src,dst) in enumerate([(self.left,self.right),(self.right,self.left)]):
+            if mode:
+                self.fresh_dirs()
+            for name in ("folder/keep","folder/.hidden/source","node_modules/file",
+                         "new/skip","new/ordinary","other/keep","log.log","folder/.a.log"):
+                put(src/name)
+            for name in ("folder/keep","folder/.hidden/dest","node_modules/dest",
+                         "folder/remove","ordinary.log"):
+                put(dst/name,b"retained",SUMMER)
+            original,expected=tree(src),tree(dst)
+            del expected["folder/remove"]
+            for name in ("new","new/ordinary","other","other/keep"):
+                expected[name]=original[name]
+            await self.dialog(action="save",mode=mode,delete=True,masks=rules)
+            seen=await self.dialog(confirm=True)
+            check(not any(row[1] in ("folder/keep","folder/.hidden","node_modules","new/skip")
+                          or row[1].endswith(".log") for row in seen["rows"]), "unsafe preview")
+            expect(src,original)
+            expect(dst,expected)
+        print("PASS hidden, relative and recursive exclusions with deletion in both directions")
+
     async def profiles(self):
         # Two different saved profiles for the same endpoint, or two local pairs.
         (self.server.root / "other").mkdir()
@@ -323,7 +346,7 @@ async def main():
     with tempfile.TemporaryDirectory(prefix="freescp-sync-") as temp:
         root = Path(temp).resolve()
         async with backend(PROTOCOL, root) as server:
-            scenarios = [Session.mirror, Session.profiles, Session.timestamps, Session.reset, Session.history]
+            scenarios = [Session.filters, Session.mirror, Session.profiles, Session.timestamps, Session.reset, Session.history]
             if PROTOCOL != "local":
                 scenarios.extend([Session.partial, Session.recovery])
             for scenario in scenarios:

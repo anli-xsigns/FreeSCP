@@ -4736,8 +4736,8 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>&amp;Ausschließen:</translation>
     </message>
     <message>
-        <source>Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/</source>
-        <translation>Namen auf allen Ebenen, getrennt mit ;  –  .DS_Store; *.tmp; node_modules/</translation>
+        <source>Separate rules with ;  —  *.log; node_modules/; ./src/cache/</source>
+        <translation>Regeln mit ; trennen  —  *.log; node_modules/; ./src/cache/</translation>
     </message>
     <message>
         <source>Delete files missing on the source</source>
@@ -5494,6 +5494,70 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Check the folders and exclusions and choose a unique profile name.</source>
         <translation>Prüfen Sie Ordner und Ausschlüsse und wählen Sie einen eindeutigen Profilnamen.</translation>
+    </message>
+    <message>
+        <source>Check both folder paths first.</source>
+        <translation>Prüfen Sie zuerst beide Ordnerpfade.</translation>
+    </message>
+    <message>
+        <source>Could not read all folders for the sample.</source>
+        <translation>Für die Stichprobe konnten nicht alle Ordner gelesen werden.</translation>
+    </message>
+    <message>
+        <source>No matching examples in the sample.</source>
+        <translation>Keine passenden Beispiele in der Stichprobe.</translation>
+    </message>
+    <message>
+        <source>Filter sets…</source>
+        <translation>Filtersätze…</translation>
+    </message>
+    <message>
+        <source>Filter sets</source>
+        <translation>Filtersätze</translation>
+    </message>
+    <message>
+        <source>New filter set</source>
+        <translation>Neuer Filtersatz</translation>
+    </message>
+    <message>
+        <source>Filter set name</source>
+        <translation>Name des Filtersatzes</translation>
+    </message>
+    <message>
+        <source>One rule per line. Use *.log for names, node_modules/ for folders and ./src/cache/ for a relative path.</source>
+        <translation>Eine Regel pro Zeile. Verwenden Sie *.log für Namen, node_modules/ für Ordner und ./src/cache/ für einen relativen Pfad.</translation>
+    </message>
+    <message>
+        <source>Examples</source>
+        <translation>Beispiele</translation>
+    </message>
+    <message>
+        <source>Save and use</source>
+        <translation>Speichern und verwenden</translation>
+    </message>
+    <message>
+        <source>Used by %1</source>
+        <translation>Verwendet von %1</translation>
+    </message>
+    <message>
+        <source>Line %1: invalid rule “%2”. Use one name per line or start a relative path with ./ and avoid .. and wildcards in parent folders.</source>
+        <translation>Ungültige Regel „%2“ in Zeile %1. Verwenden Sie einen Namen pro Zeile oder beginnen Sie relative Pfade mit ./ und vermeiden Sie .. und Platzhalter in übergeordneten Ordnern.</translation>
+    </message>
+    <message>
+        <source>Choose a unique filter set name.</source>
+        <translation>Wählen Sie einen eindeutigen Namen für den Filtersatz.</translation>
+    </message>
+    <message>
+        <source>Remove this set? Profiles keep copies of its rules.</source>
+        <translation>Filtersatz entfernen? Die Regeln bleiben als Kopien in den Profilen erhalten.</translation>
+    </message>
+    <message>
+        <source>Save these rules for the listed profiles?</source>
+        <translation>Diese Regeln für die aufgeführten Profile speichern?</translation>
+    </message>
+    <message>
+        <source>Could not save the filter set.</source>
+        <translation>Der Filtersatz konnte nicht gespeichert werden.</translation>
     </message>
 </context>
 </TS>

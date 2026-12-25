@@ -1,6 +1,6 @@
 #pragma once
 #include "transfermetadata.h"
-#include "syncprofiles.h"
+#include "syncfilters.h"
 #include "syncexclusions.h"
 #include "translations.h"
 #include <QCheckBox>
@@ -76,7 +76,7 @@ class Comparison {
       if (e.isParent) continue;
       const auto name = QString::fromStdString(e.name);
       const auto path = prefix + name;
-      if (exclusions.matches(QFile::encodeName(name).constData(),e.isDir)) continue;
+      if (!exclusions.rule(path,e.isDir).isEmpty()) continue;
       if (e.isLink || !valid(name) || trees[i].contains(path) || cancelled()) return false;
       if (e.isDir) {
         trees[i][path] = "dir";
@@ -210,13 +210,14 @@ class Preview : public QDialog {
   Comparison plan;
   directorySync::NamedPair pair;
   directorySync::ProfileBar *profiles;
+  directorySync::FilterButton *filters;
   QLineEdit *exclude=new QLineEdit;
   directorySync::NamedPair current() const {
     auto p=pair;
     p.options.direction=directorySync::Direction(direction->currentIndex());
     p.options.deleteOneWay=remove->isChecked();
     if (!p.options.setExclusions(exclude->text())) p.left.clear();
-    return p;
+    return filters->snapshot(p);
   }
   QTableWidget * rows = new QTableWidget;
   QComboBox * direction = new QComboBox;
@@ -239,7 +240,7 @@ class Preview : public QDialog {
   void busy(bool value) {
     working = value;
     stop = false;
-    for (auto * w : QList<QWidget *>{rows,direction,remove,compare,exclude,profiles}) w->setEnabled(!value);
+    for (auto * w : QList<QWidget *>{rows,direction,remove,compare,exclude,profiles,filters}) w->setEnabled(!value);
     cancel->setText(value ? FscText::tr("Stop") : FscText::tr("Close"));
     apply->setEnabled(false);
   }
@@ -329,6 +330,9 @@ public:
     layout->addWidget(exclude);
     connect(exclude,&QLineEdit::textChanged,this,&Preview::reset);
     profiles=new directorySync::ProfileBar(this);
+    filters=new directorySync::FilterButton(exclude,profiles,left.session,right.session);
+    filters->invalidate=[this] { reset(); };
+    layout->addWidget(filters);
     profiles->current=[this] { return current(); };
     profiles->load=[this,describe](const directorySync::NamedPair &p) {
       reset();
@@ -337,6 +341,7 @@ public:
       direction->setCurrentIndex(int(p.options.direction));
       remove->setChecked(p.options.deleteOneWay);
       exclude->setText(p.options.exclusions.join("; "));
+      filters->restore(p);
     };
     layout->addWidget(profiles);
     auto * options = new QHBoxLayout;

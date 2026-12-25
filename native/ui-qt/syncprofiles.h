@@ -20,12 +20,12 @@ struct NamedPair {
   QString left, right;
   QStringList refs; // ordered local markers or stable site IDs and endpoint fingerprints
   Options options;
-  QString id, name;
+  QString id, name, filterId, revision;
 
   QString scope() const {
     QJsonArray rules{int(options.direction),options.deleteOneWay,options.trackDeletes,
                      QJsonArray::fromStringList(options.exclusions),QJsonArray::fromStringList(refs)};
-    return id + "/" + QString::fromLatin1(QCryptographicHash::hash(
+    return id + "/" + revision + "/" + QString::fromLatin1(QCryptographicHash::hash(
       QJsonDocument(rules).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
   }
   QString kind() const {
@@ -50,6 +50,8 @@ inline QList<NamedPair> namedPairs()
     s.beginGroup(id);
     NamedPair p{s.value("left").toString(),s.value("right").toString(),s.value("refs").toStringList(),
                 loadOptions("syncProfiles/"+id),id,s.value("name").toString()};
+    p.filterId=s.value("filterId").toString();
+    p.revision=s.value("ruleRevision").toString();
     if (!p.name.isEmpty()) result.append(p);
     s.endGroup();
   }
@@ -72,6 +74,8 @@ inline bool savePair(NamedPair &pair, QString name)
   s.setValue("right",pair.right);
   s.setValue("refs",pair.refs);
   s.setValue("name",name);
+  s.setValue("filterId",pair.filterId);
+  s.setValue("ruleRevision",pair.revision);
   saveOptions(key,pair.options);
   s.sync();
   return s.status()==QSettings::NoError;

@@ -1,7 +1,7 @@
 #include "translations.h"
 #include "syncpreviewmodel.h"
 #include "syncdialog.h"
-#include "syncprofiles.h"
+#include "syncfilters.h"
 #include "directorypairsettings.h"
 #include "syncdialogmodel.h"
 #include <QSignalBlocker>
@@ -92,7 +92,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   exclude->setClearButtonEnabled(true);
   exclude->setPlaceholderText(FscText::tr("No exclusions"));
   form->addRow(FscText::tr("&Exclude:"), exclude);
-  auto * hint = new QLabel(FscText::tr("Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/"));
+  auto * hint = new QLabel(FscText::tr("Separate rules with ;  —  *.log; node_modules/; ./src/cache/"));
   hint->setWordWrap(true);
   form->addRow("", hint);
   auto * cbDel = new QCheckBox(FscText::tr("Delete files missing on the source"));
@@ -108,10 +108,12 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   deletionHint->setWordWrap(true);
   form->addRow("", deletionHint);
   auto *profiles=new ProfileBar(&dlg);
+  auto *filters=new FilterButton(exclude,profiles,0,local ? 0 : engine::activeSessionId());
+  form->addRow("",filters);
   profiles->current=[&] {
     NamedPair p{first,second,refs,options,loaded,{}};
     if (!model.valid()) p.left.clear();
-    return p;
+    return filters->snapshot(p);
   };
   auto historyKey=[&] {
     if (loaded.isEmpty()) return pairKey;
@@ -193,6 +195,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     deletionHint->setVisible(model.showFolderWarning());
   });
 
+  filters->invalidate=optionsChanged;
   profiles->load=[&](const NamedPair &p) {
     resetPreview();
     loaded=p.id;
@@ -203,6 +206,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     rightLabel->setText(second);
     dir->setCurrentIndex(int(p.options.direction));
     exclude->setText(p.options.exclusions.join("; "));
+    filters->restore(p);
     track->setChecked(p.options.trackDeletes);
     model.setDirection(Direction::Upload);
     model.setDeleteOneWay(p.options.deleteOneWay);

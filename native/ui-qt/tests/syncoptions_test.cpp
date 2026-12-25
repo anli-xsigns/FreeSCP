@@ -42,7 +42,8 @@ int main(int argc, char **argv)
   auto options = loadOptions(profile.key);
   CHECK(options.direction == Direction::Both && options.useHistory() && !options.mirrorDeletes());
   CHECK(options.setExclusions(".DS_Store; *.tmp; cache/"));
-  CHECK(!options.setExclusions("partial; invalid/path"));
+  for (const auto *bad : {"partial; invalid/path", "./../bad", "./a//file", "/absolute", "./*/x", "./.", "./a/../b"})
+    CHECK(!options.setExclusions(bad));
   CHECK(options.remoteMasks() == ".DS_Store; .DS_Store/; *.tmp; *.tmp/; cache/");
   options.direction = Direction::Download;
   saveOptions(profile.key, options);

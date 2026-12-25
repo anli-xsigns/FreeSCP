@@ -48,6 +48,9 @@ int main()
   const Removal single{"single", 1, 1}, a{"a", 1, 2, true}, b{"b", 1, 3, true};
   auto history = [&] { return History(left.view(), right.view(false), masks, data); };
 
+  auto adjusted=History(left.view(),right.view(false),{"./single", "./a/sample"},data);
+  CHECK(!adjusted.propose(single));
+  CHECK(adjusted.propose(a) && adjusted.folderEntries().empty());
   left.alias = "single";
   CHECK(!history().propose(single));
   left.alias.clear();
