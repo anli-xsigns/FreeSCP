@@ -48,7 +48,9 @@ pause, priority, bounded retries and manual recovery after restart. FSC-035 and 
 enable navigation during isolated transfers and parallel jobs across servers.
 FSC-095 provides Qt catalog checks, packaging and English fallback. FSC-034 covers
 verified VM package reuse for local signing. FSC-137 keeps the signed app in place
-after verified documentation-only merges.
+after verified documentation-only merges. Only regular, non-executable Markdown
+files at the repository root or under `docs/` qualify. The checkout advances
+while the installed app continues to identify its last verified code revision.
 
 Existing features include per-site ssh-agent settings and key selection via a public key file,
 macOS Keychain storage, optional master password protection, editor rules by mask,
