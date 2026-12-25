@@ -119,6 +119,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#include "serverpair.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -414,7 +415,7 @@ int main(int argc, char ** argv)
     std::vector<TabInfo> metadata;
     std::function<void(int, FilePanel *, QStringList)> dropFiles;
     bool eligible(int i) const {
-      return FilePanel::s_dragSource && i >= 0 && i < int(metadata.size()) && i != currentIndex() &&
+      return FilePanel::s_dragSource && !FilePanel::s_dragSource->sessionList && i >= 0 && i < int(metadata.size()) && i != currentIndex() &&
              metadata[i].session >= 0 && !metadata[i].lost && !gTransferRunning.load();
     }
     void dragEnterEvent(QDragEnterEvent * event) override {
@@ -3343,10 +3344,19 @@ int main(int argc, char ** argv)
     return result;
   };
 
-  auto copyToServer = [&](FilePanel * panel, const QStringList & names, int targetId) {
+  auto sessionTab = [&](int id) {
+    for (int i = 0; i < int(tabSessions.size()); ++i)
+      if (id && tabSessions[i].sessionId == id && !tabSessions[i].lost &&
+          engine::connectedSession(tabSessions[i].session)) return i;
+    return -1;
+  };
+  auto copyToServer = [&](FilePanel * panel, const QStringList & names, int targetId,
+                          int sourceId = 0, const QString & targetPath = {}) {
     if (busy() || curTab < 0) return;
     const bool remote = panel->isRemote();
-    const auto sourceTab = tabSessions[curTab];
+    const int owner = sourceId ? sessionTab(sourceId) : curTab;
+    if (owner < 0) return;
+    const auto sourceTab = tabSessions[owner];
     const auto sourceDirectory = panel->path();
     if (names.isEmpty()) return;
     auto label = [&](int i) {
@@ -3356,7 +3366,7 @@ int main(int argc, char ** argv)
       return QString("%1 · %2@%3:%4 · #%5").arg(protocol, u8(e.user), u8(e.host))
           .arg(e.port).arg(tab.sessionId);
     };
-    const auto from = remote ? label(curTab) : FscText::tr("Local");
+    const auto from = remote ? label(owner) : FscText::tr("Local");
     QDialog d(&window);
     d.setWindowTitle(FscText::tr("Copy to another server"));
     d.setObjectName("serverCopy");
@@ -3380,7 +3390,7 @@ int main(int argc, char ** argv)
     QMap<int, int> offered;
     for (int i = 0; i < int(tabSessions.size()); ++i) {
       const auto & entry = tabSessions[i];
-      if (i == curTab || entry.session < 0 || entry.lost || (targetId && entry.sessionId != targetId)) continue;
+      if (i == owner || entry.session < 0 || entry.lost || (targetId && entry.sessionId != targetId)) continue;
       list->addItem(label(i), i);
       offered.insert(i, entry.sessionId);
     }
@@ -3399,7 +3409,7 @@ int main(int argc, char ** argv)
     form->addRow(buttons);
     auto select = [&] {
       const int i = list->currentData().toInt();
-      path->setText(tabBar->tabData(i).toStringList().value(0));
+      path->setText(targetPath.isEmpty() ? tabBar->tabData(i).toStringList().value(0) : targetPath);
       summary->setText(transferSummary(profileTransfers(tabSessions[i].siteId)));
     };
     QObject::connect(list, &QComboBox::currentIndexChanged, &d, select);
@@ -3450,8 +3460,18 @@ int main(int argc, char ** argv)
       }
       d.accept();
     });
-    if (d.exec() != QDialog::Accepted || visibleSession() != relay.from || panel->path() != sourceDirectory) return;
-    if (remote) submit(paths, directory, true, false, false, false, 0, nullptr, {}, nullptr, {}, &relay);
+    if (d.exec() != QDialog::Accepted || panel->path() != sourceDirectory ||
+        (sourceId ? sessionTab(sourceId) != owner : visibleSession() != relay.from)) return;
+    if (remote) {
+      QMap<QString, engine::DirEntry> copied;
+      for (const auto & path : paths) {
+        const auto * entry = panel->entryNamed(QFileInfo(path).fileName());
+        if (!entry) return;
+        copied.insert(path, *entry);
+      }
+      const auto settings = profileTransfers(sourceTab.siteId);
+      submit(paths, directory, true, false, false, false, 0, &settings, {}, &copied, {}, &relay, owner);
+    }
     else submit(paths, directory, false, true, false, false, 0, &relay.settings, {}, nullptr, {}, nullptr,
                 list->currentData().toInt());
   };
@@ -3466,6 +3486,36 @@ int main(int argc, char ** argv)
       panel->selectNames(names);
       copyToServer(panel, names, target);
     });
+  };
+
+  QPointer<ServerPair> pairView;
+  auto showPair = [&] {
+    if (busy()) return;
+    if (pairView) {
+      pairView->raise();
+      pairView->activateWindow();
+      return;
+    }
+    QList<ServerPair::Endpoint> endpoints;
+    for (int i = 0; i < int(tabSessions.size()); ++i) {
+      const auto & t = tabSessions[i];
+      if (sessionTab(t.sessionId) < 0) continue;
+      const QString title = QString("%1 · %2:%3 · #%4").arg(tabBar->tabText(i), u8(t.endpoint.host))
+        .arg(t.endpoint.port).arg(t.sessionId);
+      ServerPair::Endpoint e{t.sessionId, title, i == curTab ? right->path() : tabBar->tabData(i).toStringList().value(0)};
+      if (i == curTab) endpoints.prepend(e); else endpoints.append(e);
+    }
+    if (endpoints.size() < 2) {
+      appMessage(&window, FscText::tr("Two remote folders"), FscText::tr("Open a second server connection first."));
+      return;
+    }
+    pairView = new ServerPair(&window, endpoints, [&](int id) {
+      const int tab = sessionTab(id);
+      return tab < 0 ? -1 : tabSessions[tab].session;
+    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path) {
+      copyToServer(from, names, to, source, path);
+    });
+    pairView->show();
   };
 
   // Only an opaque nonce leaves the process. Never import clipboard paths or commands.
@@ -4075,6 +4125,7 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("newtab"), FscText::tr("&New Tab\xE2\x80\xA6\tCtrl+N"), doConnect);
     mTabs->addAction(appIcon("folder"), FscText::tr("New &Local Tab"), addLocalTab);
     mTabs->addAction(reopen);
+    mTabs->addAction(FscText::tr("Two remote folders…"), showPair);
     auto * workspaces = mTabs->addMenu(FscText::tr("Workspaces"));
     workspaces->addAction(FscText::tr("Save Workspace…"), saveWorkspace)->setObjectName("saveWorkspace");
     workspaces->addAction(FscText::tr("Load Workspace…"), [&] { chooseWorkspace(false); })->setObjectName("loadWorkspace");

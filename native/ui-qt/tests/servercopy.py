@@ -31,6 +31,9 @@ async def run(root):
     (root / "local.bin").write_bytes(b"local")
     (root / "local-dir").mkdir()
     (root / "local-dir/child").write_bytes(b"child")
+    for server, item in [(a, "alpha"), (b, "beta")]:
+        (server / "right/same/sub").mkdir(parents=True)
+        (server / "right/same" / item).write_bytes(item.encode())
     password = secrets.token_hex(16)
     auth = DummyAuthorizer()
     auth.add_user("test", password, str(c / "right"), perm="elradfmwMT")
@@ -80,6 +83,10 @@ async def run(root):
     assert (other / "data").read_bytes() == files["data"]
     assert (other / "tree/sub/Grüße hier").read_bytes() == files["tree/sub/Grüße hier"]
     assert not (b / "right/received/local.bin").exists()
+    for server in [a, b]:
+        for item in ["alpha", "beta"]:
+            assert (server / "right/same" / item).read_bytes() == item.encode()
+    print("PASS two remote panels, original and copied bytes")
     print("PASS SFTP to SFTP, SFTP to FTP, FTP to SFTP, exact trees and bytes")
 
 

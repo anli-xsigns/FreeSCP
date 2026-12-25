@@ -147,5 +147,74 @@
     drag(left, {"local.bin", "local-dir"}, 1, "ok");
     drag(right, {"data", "tree"}, 1, "ok");
     qInfo() << "PASS mouse selection, hover, drop, escape, loss and confirmed target";
+    tabBar->setCurrentIndex(tabs[0]);
+    const auto local = left->path();
+    showPair();
+    require(pairView && pairView->id(0) == tabSessions[tabs[0]].sessionId &&
+            pairView->id(1) == tabSessions[tabs[1]].sessionId, "independent endpoints");
+    auto * a = pairView->panel(0);
+    auto * b = pairView->panel(1);
+    a->navigate("/same");
+    b->navigate("/same");
+    require(a->entryNamed("alpha") && !a->entryNamed("beta") &&
+            b->entryNamed("beta") && !b->entryNamed("alpha"), "independent contents");
+    b->selectNames({"beta"});
+    a->navigate("/same/sub");
+    a->goBack();
+    require(a->path() == "/same", "back");
+    a->goForward();
+    require(a->path() == "/same/sub" && b->path() == "/same" && b->selectedItems().contains("beta"), "forward");
+    a->goBack();
+    a->refresh();
+    const auto first = pairView->id(0), second = pairView->id(1);
+    tabBar->setCurrentIndex(tabs[2]);
+    tabBar->moveTab(tabs[1], tabs[0]);
+    tabBar->setTabText(tabs[0], "Renamed");
+    tabBar->setCurrentIndex(sessionTab(first));
+    require(pairView->id(0) == first && pairView->id(1) == second && a->path() == "/same" &&
+            b->path() == "/same" && a->entryNamed("alpha"), "retain pair across tab changes");
+    auto relayPair = [&](int i, QString name) {
+      auto * src = pairView->panel(i);
+      auto * dst = pairView->panel(1-i);
+      src->selectNames({name});
+      pairView->activateWindow();
+      src->view()->setFocus();
+      QApplication::processEvents();
+      const auto prior = nextJob;
+      QTimer::singleShot(0, &window, [&] {
+        auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        require(d && d->objectName() == "serverCopy", "pair confirmation");
+        auto * endpoints = d->findChild<QComboBox *>("targetServer");
+        require(endpoints->currentData().toInt() == sessionTab(pairView->id(1-i)) &&
+                d->findChild<QLineEdit *>("targetDirectory")->text() == dst->path(), "pair direction");
+        d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+      });
+      if (i == 0) {
+        QKeyEvent f5(QEvent::KeyPress, Qt::Key_F5, Qt::NoModifier);
+        QApplication::sendEvent(src->view(), &f5);
+      } else dst->onDropFiles(src, {name});
+      require(nextJob == prior + 1, "pair job count");
+      drain();
+      require(statusOf(nextJob) == "done", "pair result");
+      dst->refresh();
+      require(dst->entryNamed(name), "pair target bytes");
+    };
+    relayPair(0, "alpha");
+    relayPair(1, "beta");
+    const int secondTab = sessionTab(second);
+    tabSessions[secondTab].lost = true;
+    b->refresh();
+    a->navigate("/same/sub");
+    require(a->path() == "/same/sub" && pairView->id(1) == second, "loss isolation");
+    tabSessions[secondTab].lost = false;
+    closeTab(secondTab);
+    QApplication::processEvents();
+    require(sessionTab(second) < 0 && pairView->id(1) == second, "closed endpoint not replaced");
+    a->goBack();
+    require(a->entryNamed("alpha"), "remaining side after close");
+    pairView->close();
+    QApplication::processEvents();
+    require(left->path() == local && !left->isRemote() && visibleSession() == first, "return to local view");
+    qInfo() << "PASS independent navigation, F5, drag, tab changes, loss and local view";
     qInfo() << "PASS server copies, identities, rejection, reorder, cancellation and cleanup";
   };
