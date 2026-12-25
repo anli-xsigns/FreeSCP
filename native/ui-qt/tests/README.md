@@ -91,3 +91,15 @@ selection. The FTP jobs and close tests cover serial operation and tab guards.
 If a separate connection cannot be opened, the foreground session remains
 locked for that transfer. This also applies to moves, editor uploads and
 interactive authentication. A paused FTP socket pump cannot handle navigation.
+
+### Concurrent servers (FSC-036)
+
+The SFTP fixture runs separate loopback servers with distinct host keys,
+ports and accounts. It records the first and last nonzero payload offsets
+with a monotonic timestamp on each server. The Slow upload interval must
+overlap the Fast download interval. Both use nav.bin and identical tab
+captions, with different payloads and destinations. Two more runs pause
+and cancel one side, then interrupt an upload and confirm its overwrite
+only after checking the session in the prompt. Both downloads must finish
+byte-for-byte. FTP data transfers stay serialized. An interactive challenge
+answer cannot be reused for a detached connection.
