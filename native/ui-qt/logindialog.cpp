@@ -10,6 +10,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "syncdialog.h"
+#include "transferdialog.h"
 #include "uicommon.h"
 #include <QRadioButton>
 #include "icons.h"
@@ -1071,7 +1072,10 @@ void deleteSite(const QString & name)
   secrets::forgetSite(name);                 // its keychain items
   QSettings s;
   const QString id = s.value("sites/" + name + "/siteId").toString();
-  if (!QUuid(id).isNull()) s.remove("sync/sites/" + id);
+  if (!QUuid(id).isNull()) {
+    s.remove("sync/sites/" + id);
+    s.remove("transferProfiles/" + id);
+  }
   s.remove("sites/" + name);
   s.sync();
 }
@@ -1451,6 +1455,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   manageMenu->addSeparator();
   auto * actNewFolder = manageMenu->addAction(FscText::tr("New &Folder\xE2\x80\xA6"));
   auto * actDuplicate = manageMenu->addAction(FscText::tr("D&uplicate…"));
+  auto * actTransfers = manageMenu->addAction(FscText::tr("Transfer defaults…"));
   auto * actResetHistory = manageMenu->addAction(FscText::tr("Reset sync history…"));
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
@@ -1511,6 +1516,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const auto id = QSettings().value("sites/" + name + "/siteId").toString();
     return QUuid(id).isNull() ? QString() : "sync/sites/" + id;
   };
+  QObject::connect(actTransfers, &QAction::triggered, &dlg, [&] {
+    engine::ConnectOptions site;
+    if (readSite(currentSiteName(), site, false)) editProfileTransfers(&dlg, u8(site.siteId));
+  });
   QObject::connect(actResetHistory, &QAction::triggered, &dlg, [&] {
     directorySync::confirmReset(&dlg, currentSyncKey(), QString("all folder pairs of “%1”").arg(currentSiteName()));
   });
@@ -1520,6 +1529,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const bool multi = count > 1;
     const bool saved = count == 1 && !currentSiteName().isEmpty();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
+    actTransfers->setEnabled(saved);
     actMove->setEnabled(count > 0);
     color->setEnabled(!multi && !folder);
     notes->setEnabled(!multi && !folder);
