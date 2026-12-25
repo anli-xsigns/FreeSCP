@@ -9,6 +9,8 @@
 #include <condition_variable>
 #include "../filezilla/compat/transferpause.h"
 #include <mutex>
+#include <thread>
+#include <chrono>
 #include <QSaveFile>
 #include <filesystem>
 
@@ -95,11 +97,15 @@ struct Job {
              sftp && settings.mode == 0 && settings.resume != 2 ? "resume if possible" : "restart", reason);
   }
 
+  std::shared_ptr<std::atomic<unsigned long>> rate = std::make_shared<std::atomic<unsigned long>>(0);
   std::shared_ptr<Pause> pause = std::make_shared<Pause>();
 
   bool copyLocal(const std::function<bool()> & checkpoint, std::string & error) const {
     namespace fs = std::filesystem;
     const fs::path from(source.toStdString()), to(destination.toStdString());
+    using Clock = std::chrono::steady_clock;
+    auto tick = Clock::now();
+    double credit = 0;
     auto copy = [&](const fs::path & src, const fs::path & dst) {
       if (checkpoint()) return false;
       if (fs::is_symlink(src)) {
@@ -118,7 +124,20 @@ struct Job {
       QByteArray block(256 * 1024, 0);
       for (;;) {
         if (checkpoint()) return false;
-        const auto n = input.read(block.data(), block.size());
+        qint64 amount = block.size();
+        while (const auto bps = rate->load()) {
+          const auto now = Clock::now();
+          credit = std::min(credit + std::chrono::duration<double>(now - tick).count() * bps, double(bps));
+          tick = now;
+          if (credit >= 1) {
+            amount = std::min(amount, qint64(credit));
+            credit -= amount;
+            break;
+          }
+          std::this_thread::sleep_for(std::chrono::milliseconds(20));
+          if (checkpoint()) return false;
+        }
+        const auto n = input.read(block.data(), amount);
         if (n < 0 || output.write(block.constData(), n) != n) return false;
         if (!n) return !checkpoint() && output.commit();
       }
