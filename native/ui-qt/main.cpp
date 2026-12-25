@@ -110,6 +110,7 @@
 #include "transferhistory.h"
 #include "verifiedmove.h"
 #include "overwrite.h"
+#include "duplicatetree.h"
 #include "queuetotals.h"
 #include "queueview.h"
 #include <QTextDocument>
@@ -3264,6 +3265,30 @@ int main(int argc, char ** argv)
     FilePanel * panel = active;
     const QStringList sel = panel->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
+    if (!move) {
+      for (const auto & name : sel) {
+        const auto * entry = panel->entryNamed(name);
+        if (!entry || entry->isLink) {
+          appMessage(&window, FscText::tr("Duplicate"), FscText::tr("Invalid source or symbolic link."));
+          return;
+        }
+        if (!entry->isDir) continue;
+        if (sel.size() != 1) {
+          appMessage(&window, FscText::tr("Duplicate"), FscText::tr("Select one folder to duplicate."));
+          return;
+        }
+        const auto source = QDir(panel->path()).filePath(name);
+        QString directory = panel->path(), proposed = FscText::tr("%1 copy").arg(name);
+        const auto session = visibleSession();
+        if (!showRemoteCopyDialog(&window, false, {source}, directory, proposed) ||
+            session != visibleSession() || busy()) return;
+        const auto result = duplicateTree(&window, source, resolveTarget(panel, directory), proposed, panel->isRemote());
+        panel->refresh();
+        if (!result.isEmpty()) appMessage(&window, FscText::tr("Incomplete duplicate"), result);
+        else window.statusBar()->showMessage(FscText::tr("Duplicated %1").arg(source));
+        return;
+      }
+    }
     if (panel->isRemote() && !engine::remoteCapable(move ? engine::Capability::RemoteMove : engine::Capability::RemoteCopy))
     { appMessage(&window, move ? "Move" : "Duplicate", move ? "The server does not support moving files." : "The server does not support duplicating files."); return; }
     QString targetDir = panel->path(), newName = sel.size() == 1 ? sel.first() : QString();
@@ -5305,6 +5330,7 @@ int main(int argc, char ** argv)
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
+#include "tests/duplicatedriver.h"
 #include "tests/fileopsdriver.h"
 #include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS

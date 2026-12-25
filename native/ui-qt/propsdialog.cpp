@@ -340,18 +340,14 @@ bool showRemoteCopyDialog(QWidget * parent, bool move, const QStringList & names
 {
   QDialog d(parent); d.setWindowTitle(move ? FscText::tr("Move") : FscText::tr("Duplicate"));
   auto * lay = new QVBoxLayout(&d);
-  const QString what = names.size() == 1 ? QString("file \"%1\"").arg(names.first()) : QString("%1 files").arg(names.size());
-  lay->addWidget(new QLabel(FscText::tr("%1 %2 to remote directory:").arg(move ? "Move" : "Duplicate", what)));
+  const QString what = names.size() == 1 ? QString("\"%1\"").arg(names.first()) : QString("%1 files").arg(names.size());
+  lay->addWidget(new QLabel(FscText::tr("%1 %2 to directory:").arg(move ? "Move" : "Duplicate", what)));
   auto * dirEdit = new QLineEdit(targetDir); dirEdit->setObjectName("target"); dirEdit->setMinimumWidth(400);
   lay->addWidget(dirEdit);
   auto * nameEdit = new QLineEdit(newName); nameEdit->setObjectName("name");
   auto * nameLabel = new QLabel(FscText::tr("&New name:")); nameLabel->setBuddy(nameEdit);
   lay->addWidget(nameLabel); lay->addWidget(nameEdit);
   nameLabel->setVisible(names.size() == 1); nameEdit->setVisible(names.size() == 1);
-  auto * hint = new QLabel(move ? "The files are moved on the server."
-                                : "The files are copied on the server; nothing is downloaded.");
-  hint->setStyleSheet("color: gray;");
-  lay->addWidget(hint);
   auto * bb = okCancel(d, move ? "Move" : "Duplicate");
   lay->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
