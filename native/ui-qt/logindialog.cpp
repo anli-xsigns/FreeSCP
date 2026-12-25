@@ -50,6 +50,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QHeaderView>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <functional>
@@ -989,7 +990,8 @@ void deleteSite(const QString & name)
 
 //--- the dialog ---------------------------------------------------------------
 
-LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset)
+LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * preset,
+                            const QMap<QString, QString> & status)
 {
   LoginParams p;
   engine::ConnectOptions adv;   // advanced settings of the site being edited (proxy / tunnel / FTP mode)
@@ -1021,8 +1023,14 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setIndentation(14);
   sites->setContextMenuPolicy(Qt::CustomContextMenu);
   sites->setIconSize(QSize(16, 16));
-  sites->setMaximumWidth(230);
-  sites->setMinimumWidth(190);
+  if (!status.isEmpty()) {
+    sites->setColumnCount(2);
+    sites->header()->setStretchLastSection(false);
+    sites->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    sites->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  }
+  sites->setMaximumWidth(status.isEmpty() ? 230 : 385);
+  sites->setMinimumWidth(status.isEmpty() ? 190 : 330);
   sites->setDragEnabled(true);
   sites->setAcceptDrops(true);
   sites->setDropIndicatorShown(true);
@@ -1068,6 +1076,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
                          : new QTreeWidgetItem(sites, QStringList(name));
       it->setIcon(0, tabColor::profileIcon(name));
+      const auto state = status.value(settings.value("sites/" + name + "/siteId").toString());
+      if (!state.isEmpty()) {
+        it->setText(1, state);
+        it->setToolTip(0, name + " — " + state);
+      }
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));

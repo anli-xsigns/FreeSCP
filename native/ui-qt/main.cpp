@@ -453,6 +453,23 @@ int main(int argc, char ** argv)
   tabBar->setMovable(true);
   // Only the presentation order changes. A local tab has no engine session.
   auto & tabSessions = tabBar->metadata;
+  auto siteStatus = [&] {
+    struct Count { int connected = 0, total = 0; };
+    QMap<QString, Count> counts;
+    for (const auto & tab : tabSessions) {
+      if (tab.session < 0 || tab.siteId.isEmpty()) continue;
+      auto & count = counts[tab.siteId];
+      ++count.total;
+      if (!tab.lost && engine::connectedSession(tab.session)) ++count.connected;
+    }
+    QMap<QString, QString> descriptions;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+      const auto & c = it.value();
+      descriptions[it.key()] = c.total == 1 ? (c.connected ? "Connected" : "Disconnected")
+          : QString("%1 of %2 connected").arg(c.connected).arg(c.total);
+    }
+    return descriptions;
+  };
   auto rememberTab = [&](int i, const QString & path) {
     const auto & tab = tabSessions.at(i);
     if (tab.session >= 0) rememberSiteLocalDir(tab.standardTitle, path, tab.siteId);
@@ -1263,7 +1280,7 @@ int main(int argc, char ** argv)
         o.protocol = e.protocol;
         o.tls = e.tls;
         o.ftpExplicitTls = e.explicitTls;
-        const auto login = showLoginDialog(&window, &o);
+        const auto login = showLoginDialog(&window, &o, siteStatus());
         if (!login.ok || !login.sites.isEmpty() || login.o.host.empty()) return;
         o = login.o;
       } else if (!loadSite(site, o)) return;
@@ -1496,7 +1513,7 @@ int main(int argc, char ** argv)
   };
   auto doConnect = [&] {
     if (busy()) return;
-    LoginParams lp = showLoginDialog(&window);
+    LoginParams lp = showLoginDialog(&window, nullptr, siteStatus());
     if (!lp.ok) return;
     if (!lp.sites.isEmpty()) { connectSites(lp.sites); return; }
     if (lp.o.host.empty()) { appMessage(&window, "Login", "Please enter a host name."); return; }
@@ -3097,7 +3114,7 @@ int main(int argc, char ** argv)
   // The Login dialog pre-filled from the WINSCP_AUTOCONNECT / WINSCP_AC_* variables; connects if accepted.
   uiCmd["loginpreset"] = [&](const QStringList &) {
     engine::ConnectOptions o; optionsFromEnv(o);
-    LoginParams lp = showLoginDialog(&window, &o);
+    LoginParams lp = showLoginDialog(&window, &o, siteStatus());
     if (lp.ok && !lp.sites.isEmpty()) connectSites(lp.sites);
     else if (lp.ok) connectWith(lp.o);
   };

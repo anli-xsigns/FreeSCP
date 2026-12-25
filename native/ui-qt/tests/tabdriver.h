@@ -285,6 +285,41 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     command(index, "Rename Tab…");
     require(tabs->tabText(index) == (response >= 1 && response <= 3 ? previous : title), "rename response");
   };
+  if (mode == "status") {
+    engine::ConnectOptions o;
+    require(loadSite("Fast", o) && saveSite("Twin", o), "same endpoint");
+    auto inspect = [&](QString expected) {
+      QTimer::singleShot(0, [expected] {
+        auto * dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto * tree = dlg->findChild<QTreeWidget *>();
+        auto item = [&](QString name) { return tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive).first(); };
+        require(item("Fast")->text(1) == expected && !item("Fast")->icon(0).isNull() &&
+                item("Twin")->text(1).isEmpty() && item("Slow")->text(1) == "Connected", "status by profile");
+        dlg->reject();
+      });
+      login();
+    };
+    inspect("Connected");
+    command(1, "Duplicate Connection");
+    rename(3, "Different");
+    drag(3, 2);
+    inspect("2 of 2 connected");
+    engine::debugDropConnection();
+    tabs->setCurrentIndex(0);
+    QMetaObject::invokeMethod(idleTimer, "timeout");
+    inspect("1 of 2 connected");
+    qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
+    tabs->setCurrentIndex(2);
+    QApplication::processEvents();
+    qunsetenv("WINSCP_QUERY_ANSWER");
+    inspect("2 of 2 connected");
+    close(2);
+    inspect("Connected");
+    close(1);
+    inspect({});
+    qInfo("PASS profile status, counts, reconnect and last close");
+    return;
+  }
   if (mode == "workspace") {
     rename(1, "Pinned");
     command(1, "Pin Tab");
