@@ -2,6 +2,7 @@
 // editor.cpp — see editor.h.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include "shortcuts.h"
 #include "editor.h"
 #include "editorfont.h"
 #include "editorsyntax.h"
@@ -49,12 +50,10 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto *editorText = new EditorText;
   FEdit = editorText;
   FEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
-  const auto baseFont=editorfont::standard();
-  auto zoom=[this,baseFont](int delta) {
-    auto font=baseFont;
-    if (delta) font.setPointSize(qBound(6,FEdit->font().pointSize()+delta,96));
-    FEdit->setFont(font);
-    static_cast<EditorText*>(FEdit)->metrics();
+  auto zoom=[this](int delta) {
+    const int base=editorfont::standard().pointSize();
+    zoomOffset=delta ? qBound(6,FEdit->font().pointSize()+delta,96)-base : 0;
+    applyStyle();
   };
   zoom(0);
   FEdit->setFrameShape(QFrame::NoFrame);
@@ -105,11 +104,12 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto add = [&](const QString & icon, const QString & text, const QKeySequence & key, const std::function<void()> & fn, bool showText = false) {
     QAction * a = tb->addAction(appIcon(icon), text);
     if (!key.isEmpty()) { a->setShortcut(key); a->setToolTip(text + " (" + key.toString(QKeySequence::NativeText) + ")"); }
+    if (shortcuts::commands.value(icon).scope==shortcuts::Editor) shortcuts::attach(icon,a);
     if (!showText) a->setPriority(QAction::LowPriority);      // icon only
     connect(a, &QAction::triggered, this, fn);
     return a;
   };
-  add("save", "Save", QKeySequence::Save, [this] { save(); }, true);
+  add("save", FscText::tr("Save"), QKeySequence::Save, [this] { save(); }, true);
   new EditorSyntax(FEdit,tb,title);
   auto *format = new QToolButton;
   format->setText(FscText::tr("Format"));
@@ -126,6 +126,9 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto *reset=menu->addAction(FscText::tr("Reset zoom"),[zoom]{zoom(0);});
   reset->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_0));
   reset->setObjectName("resetZoom");
+  shortcuts::attach("larger",larger);
+  shortcuts::attach("smaller",smaller);
+  shortcuts::attach("resetZoom",reset);
   addActions({larger,smaller,reset});
   editorText->configure(menu);
   auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
@@ -154,30 +157,30 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
       updateStatus();
     })->setObjectName("convert-"+name);
   }
-  add("refresh", "Reload", QKeySequence(Qt::CTRL | Qt::Key_R), [this] { reload(); });
+  add("refresh", FscText::tr("Reload"), QKeySequence(Qt::CTRL | Qt::Key_R), [this] { reload(); });
   tb->addSeparator();
-  add("cut", "Cut", QKeySequence::Cut, [this] { FEdit->cut(); });
-  add("copy", "Copy", QKeySequence::Copy, [this] { FEdit->copy(); });
-  add("paste", "Paste", QKeySequence::Paste, [this] { FEdit->paste(); });
+  add("cut", FscText::tr("Cut"), QKeySequence::Cut, [this] { FEdit->cut(); });
+  add("copy", FscText::tr("Copy"), QKeySequence::Copy, [this] { FEdit->copy(); });
+  add("paste", FscText::tr("Paste"), QKeySequence::Paste, [this] { FEdit->paste(); });
   tb->addSeparator();
-  QAction * undo = add("undo", "Undo", QKeySequence::Undo, [this] { FEdit->undo(); });
-  QAction * redo = add("redo", "Redo", QKeySequence::Redo, [this] { FEdit->redo(); });
+  QAction * undo = add("undo", FscText::tr("Undo"), QKeySequence::Undo, [this] { FEdit->undo(); });
+  QAction * redo = add("redo", FscText::tr("Redo"), QKeySequence::Redo, [this] { FEdit->redo(); });
   undo->setEnabled(false); redo->setEnabled(false);
   connect(FEdit, &QPlainTextEdit::undoAvailable, undo, &QAction::setEnabled);
   connect(FEdit, &QPlainTextEdit::redoAvailable, redo, &QAction::setEnabled);
   tb->addSeparator();
-  add("find", "Find", QKeySequence::Find, [this] { showFindBar(false); }, true);
+  add("find", FscText::tr("Find"), QKeySequence::Find, [this] { showFindBar(false); }, true);
 #ifdef Q_OS_MACOS
   const QKeySequence replaceKey(Qt::CTRL | Qt::ALT | Qt::Key_F);     // Cmd+H hides the application
 #else
   const QKeySequence replaceKey(Qt::CTRL | Qt::Key_H);
 #endif
-  add("replace", "Replace", replaceKey, [this] { showFindBar(true); });
-  add("forward", "Find Next", QKeySequence(Qt::Key_F3), [this, notFound] {
+  add("replace", FscText::tr("Replace"), replaceKey, [this] { showFindBar(true); });
+  add("forward", FscText::tr("Find Next"), QKeySequence(Qt::Key_F3), [this, notFound] {
     if (FFindEdit->text().isEmpty()) showFindBar(false);
     else if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text());
   });
-  add("goto", "Go to Line", QKeySequence(Qt::CTRL | Qt::Key_G), [this] {
+  add("goto", FscText::tr("Go to Line"), QKeySequence(Qt::CTRL | Qt::Key_G), [this] {
     bool ok = false;
     const int n = QInputDialog::getInt(this, "Go to line", "Line number:", FEdit->textCursor().blockNumber() + 1, 1, qMax(1, FEdit->blockCount()), 1, &ok);
     if (ok) goToLine(n);
@@ -265,8 +268,8 @@ QByteArray EditorWindow::encoded(bool * cancelled)
     if (!fits)
     {
       // typed or pasted text the file's encoding cannot hold
-      const auto r = appMessage(this, FscText::tr("Save"), "The file is encoded in ISO-8859-1, but the text now contains characters that encoding "
-                                              "does not have.\n\nSave it as UTF-8 instead?", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+      const auto r = appMessage(this, FscText::tr("Save"), FscText::tr("The file is encoded in ISO-8859-1, but the text now contains characters that encoding "
+                                              "does not have.\n\nSave it as UTF-8 instead?"), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
       if (r != QMessageBox::Yes) { if (cancelled) *cancelled = true; return QByteArray(); }
       FKind.encoding = Encoding::Utf8;
     }
@@ -299,7 +302,11 @@ bool EditorWindow::save()
   bool cancelled = false;
   const auto previous=FKind;
   const QByteArray bytes = encoded(&cancelled);
-  if (cancelled || !onSave || !onSave(bytes)) { FKind=previous; return false; }
+  if (cancelled || !onSave || !onSave(bytes)) {
+    FKind=previous;
+    if (FReloadConfirmed) { reload(); FReloadConfirmed=false; }
+    return false;
+  }
   FFormatChanged=false;
   FEdit->document()->setModified(false);
   updateTitle(); updateStatus();
@@ -309,13 +316,14 @@ bool EditorWindow::save()
 bool EditorWindow::reload(std::optional<Encoding> encoding)
 {
   if (!onReload) return false;
-  if (isModified() && appMessage(this, FscText::tr("Reload"), FscText::tr("Discard the changes and read the file again?"),
+  if (!FReloadConfirmed && isModified() && appMessage(this, FscText::tr("Reload"), FscText::tr("Discard the changes and read the file again?"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return false;
   QByteArray bytes; QString error;
   if (!onReload(bytes, &error)) { appMessage(this, FscText::tr("Reload"), FscText::tr("The file could not be read again:\n\n") + error); return false; }
   const int line = FEdit->textCursor().blockNumber() + 1;
   QString refusal;
   if (!load(bytes, &refusal, encoding)) { appMessage(this, FscText::tr("Reload"), refusal); return false; }
+  if (onLoaded) onLoaded(bytes);
   goToLine(line);
   statusBar()->showMessage(FscText::tr("Reloaded"), 3000);
   return true;
@@ -391,7 +399,7 @@ void EditorWindow::updateStatus()
   if (c.positionInBlock() < block.size())
   {
     const uint cp = block.at(c.positionInBlock()).unicode();
-    ch = QString("   Character: %1 (0x%2)").arg(cp).arg(QString::number(cp, 16).toUpper().rightJustified(2, QChar('0')));
+    ch = FscText::tr("   Character: %1 (0x%2)").arg(cp).arg(QString::number(cp, 16).toUpper().rightJustified(2, QChar('0')));
   }
   FPos->setText(FscText::tr("Line: %1/%2   Column: %3%4").arg(c.blockNumber() + 1).arg(FEdit->blockCount()).arg(c.positionInBlock() + 1).arg(ch));
   FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString()));
@@ -407,4 +415,11 @@ void EditorWindow::closeEvent(QCloseEvent * e)
     if (r == QMessageBox::Save && !save()) { e->ignore(); return; }
   }
   e->accept();
+}
+
+void EditorWindow::applyStyle() {
+  editorfont::Style style("editor",editorfont::system());
+  style.font.setPointSize(qBound(6,style.font.pointSize()+zoomOffset,96));
+  style.apply(FEdit);
+  static_cast<EditorText*>(FEdit)->metrics();
 }

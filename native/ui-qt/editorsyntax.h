@@ -1,4 +1,5 @@
 #pragma once
+#include "editorfont.h"
 #include "translations.h"
 #include <QComboBox>
 #include <QFileInfo>
@@ -50,9 +51,20 @@ protected:
   void highlightBlock(const QString &s) override {
     setCurrentBlockState(0);
     if (mode.isEmpty()) return;
-    const bool dark=edit->palette().color(QPalette::Base).lightness()<128;
-    const QColor keyword(dark?"#93bcff":"#174da6"), literal(dark?"#fbcaa0":"#914009"),
-                 comment(dark?"#92d7a3":"#29633e"), number(dark?"#eab4ff":"#802395");
+    const auto bg=editorfont::Style::luminance(edit->palette().color(QPalette::Base));
+    const bool dark=bg<.18;
+    auto readable=[bg,dark](QColor c) {
+      for (int i=0;i<9;++i) {
+        double y=editorfont::Style::luminance(c);
+        if (qMax(y,bg)+.05 >= 4.5*(qMin(y,bg)+.05)) return c;
+        c=dark ? c.lighter(115) : c.darker(115);
+      }
+      return QColor(dark ? Qt::white : Qt::black);
+    };
+    const auto keyword=readable(QColor(dark?"#93bcff":"#174da6"));
+    const auto literal=readable(QColor(dark?"#fbcaa0":"#914009"));
+    const auto comment=readable(QColor(dark?"#92d7a3":"#29633e"));
+    const auto number=readable(QColor(dark?"#eab4ff":"#802395"));
     int state=qMax(0,previousBlockState()), pos=0;
     while (pos<s.size() || state) {
       int start=pos;

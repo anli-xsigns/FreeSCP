@@ -75,7 +75,7 @@ public:
     localRow->addWidget(FLocal, 1); localRow->addWidget(browse);
     lay->addLayout(localRow);
     if (auto * l = qobject_cast<QLabel *>(lay->itemAt(0)->widget())) l->setBuddy(FLocal);
-    auto * remoteLabel = new QLabel("\xE2\x80\xA6" "and automatically reflect them on the &remote directory:");
+    auto * remoteLabel = new QLabel(FscText::tr("…and automatically reflect them on the &remote directory:"));
     FRemote = new QLineEdit(ctx.remoteDir); FRemote->setObjectName("remote");
     remoteLabel->setBuddy(FRemote);
     lay->addWidget(remoteLabel); lay->addWidget(FRemote);

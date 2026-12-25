@@ -121,7 +121,7 @@ static bool agent_wait(int fd, short events, const struct timespec *deadline)
     }
 }
 
-static int agent_open(void)
+static int agent_open(const char *bound_path)
 {
     struct sockaddr_un addr;
     struct timespec deadline;
@@ -129,7 +129,10 @@ static int agent_open(void)
 
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
-    if (!agent_socket_path(addr.sun_path, sizeof(addr.sun_path)))
+    if (bound_path) {
+        if (!*bound_path || strlen(bound_path) >= sizeof(addr.sun_path)) return -1;
+        strcpy(addr.sun_path, bound_path);
+    } else if (!agent_socket_path(addr.sun_path, sizeof(addr.sun_path)))
         return -1;
 
     fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -160,16 +163,26 @@ agent_pending_query *agent_query(
     strbuf *query, void **out, int *outlen,
     void (*callback)(void *, void *, int), void *callback_ctx, struct callback_set *callback_set)
 {
+    (void)callback; (void)callback_ctx; (void)callback_set;
+    extern agent_pending_query *winscp_socket_query(const char *, strbuf *, void **, int *);
+    return winscp_socket_query(NULL, query, out, outlen);
+}
+
+/* Forwarding is synchronous like authentication and pinned to the socket
+ * chosen at channel negotiation. Never proxy agent management operations. */
+agent_pending_query *winscp_socket_query(const char *path, strbuf *query, void **out, int *outlen)
+{
     struct timespec deadline;
     unsigned char *reply = NULL;
     size_t done, have = 0, want = 4, size = 0;
     int fd;
-    (void)callback; (void)callback_ctx; (void)callback_set;
 
     *out = NULL;
     *outlen = 0;
 
-    fd = agent_open();
+    if (path && (query->len <= 4 || (query->u[4] != 11 && query->u[4] != SSH2_AGENTC_SIGN_REQUEST_)))
+        return NULL;
+    fd = agent_open(path);
     if (fd < 0)
         return NULL;
 
@@ -230,9 +243,54 @@ agent_pending_query *agent_query(
 /* Queries complete inside agent_query(), so there is never one pending to cancel. */
 void agent_cancel_query(agent_pending_query *q) { (void)q; }
 
-/* A stream connection to the agent, for agent forwarding. Not offered on this port (the session
- * option is never set); the caller treats a failed socket as "no stream" and falls back. */
+/* Each blocking login observes its own main-channel response. Channel
+ * authorization itself lives on that channel, never in this status flag. */
+static _Thread_local bool forwarding_accepted;
+void winscp_forwarding_reply(bool accepted) { forwarding_accepted = accepted; }
+bool winscp_forwarding_accepted(void) { return forwarding_accepted; }
+
+/* Never offer an unfiltered raw agent stream on Unix. */
 Socket *agent_connect(Plug *plug)
 {
     return new_error_socket_fmt(plug, "Agent forwarding is not supported");
+}
+
+/* Enumerate public identities only. Never interpret the comment as an identifier. */
+bool winscp_agent_keys(void *ctx, void (*visit)(void *, const char *, const char *, const void *, size_t))
+{
+    strbuf *request = strbuf_new_for_agent_query();
+    put_byte(request, 11); /* SSH2_AGENTC_REQUEST_IDENTITIES */
+    void *reply;
+    int len;
+    agent_query(request, &reply, &len, NULL, NULL, NULL);
+    strbuf_free(request);
+    if (!reply) return false;
+    BinarySource src[1];
+    BinarySource_BARE_INIT(src, (char *)reply + 4, len - 4);
+    bool valid = get_byte(src) == 12; /* SSH2_AGENT_IDENTITIES_ANSWER */
+    unsigned count = get_uint32(src);
+    valid = valid && count <= 4096;
+    for (unsigned i = 0; valid && i < count; i++) {
+        ptrlen blob = get_string(src);
+        ptrlen comment = get_string(src);
+        BinarySource key[1];
+        BinarySource_BARE_INIT_PL(key, blob);
+        ptrlen type = get_string(key);
+        for (size_t j = 0; j < type.len; j++) {
+            unsigned char ch = ((const unsigned char *)type.ptr)[j];
+            if (ch <= 32 || ch >= 127) valid = false;
+        }
+        if (!valid || get_err(src) || get_err(key) || !type.len || type.len > 128 || !get_avail(key)) {
+            valid = false;
+            break;
+        }
+        strbuf *encoded = base64_encode_sb(blob, 0);
+        char *name = mkstr(type);
+        visit(ctx, name, encoded->s, comment.ptr, comment.len);
+        sfree(name);
+        strbuf_free(encoded);
+    }
+    valid = valid && !get_err(src) && !get_avail(src);
+    sfree(reply);
+    return valid;
 }

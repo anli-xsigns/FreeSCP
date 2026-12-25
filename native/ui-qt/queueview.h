@@ -1,4 +1,6 @@
 #pragma once
+#include <QStyledItemDelegate>
+#include "translations.h"
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QMimeData>
@@ -7,6 +9,36 @@
 #include <functional>
 
 namespace transfer {
+// Keep the queue state machine and persisted identifiers language independent.
+class QueueLabel final : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  QString displayText(const QVariant &value,const QLocale &locale) const override {
+    const auto text=value.toString();
+    if (text=="active") return FscText::tr("active");
+    if (text=="paused") return FscText::tr("paused");
+    if (text=="waiting") return FscText::tr("waiting");
+    if (text=="cancelled") return FscText::tr("cancelled");
+    if (text=="done") return FscText::tr("done");
+    if (text=="skipped") return FscText::tr("skipped");
+    if (text=="cancelling") return FscText::tr("cancelling");
+    if (text=="pause requested") return FscText::tr("pause requested");
+    if (text=="failed") return FscText::tr("failed");
+    if (text=="interrupted") return FscText::tr("interrupted");
+    if (text=="Restored · interrupted") return FscText::tr("Restored · interrupted");
+    if (text=="Restored · connect and resume") return FscText::tr("Restored · connect and resume");
+    if (text=="Edit-upload") return FscText::tr("Edit-upload");
+    if (text=="Move") return FscText::tr("Move");
+    if (text=="Download") return FscText::tr("Download");
+    if (text=="Upload") return FscText::tr("Upload");
+    if (text=="Copy") return FscText::tr("Copy");
+    if (text=="High") return FscText::tr("High");
+    if (text=="Normal") return FscText::tr("Normal");
+    if (text=="Low") return FscText::tr("Low");
+    if (text.startsWith("failed: ")) return FscText::tr("Failed: %1").arg(text.mid(8));
+    return QStyledItemDelegate::displayText(value,locale);
+  }
+};
 class QueueView final : public QTableView {
   QList<quint64> dragged;
   quint64 target(const QPoint & point) const {

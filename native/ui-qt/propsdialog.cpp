@@ -3,6 +3,7 @@
 //---------------------------------------------------------------------------
 #include "translations.h"
 #include "propsdialog.h"
+#include "s3acl.h"
 
 #include <QCompleter>
 #include <QSignalBlocker>
@@ -75,6 +76,12 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   auto * tabs = new QTabWidget; outer->addWidget(tabs);
   auto * page = new QWidget; tabs->addTab(page, FscText::tr("Common"));
   auto * lay = new QVBoxLayout(page);
+  if (rq.s3Object && single && rq.remote && !rq.anyDirectory) {
+    auto *acl=new QPushButton(FscText::tr("S3 object ACL"));
+    acl->setObjectName("openAcl");
+    QObject::connect(acl,&QPushButton::clicked,&d,[&]{ s3acl::show(&d,rq.names.first()); });
+    lay->addWidget(acl);
+  }
 
   // --- what it is ---
   auto * head = new QHBoxLayout;
@@ -525,7 +532,7 @@ void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & 
   auto * tabs = new QTabWidget; lay->addWidget(tabs, 1);
 
   auto makeTable = [](const std::vector<engine::InfoRow> & rows) {
-    auto * t = new QTreeWidget; t->setRootIsDecorated(false); t->setHeaderLabels({ "Item", "Value" });
+    auto * t = new QTreeWidget; t->setRootIsDecorated(false); t->setHeaderLabels({ FscText::tr("Item"), FscText::tr("Value") });
     t->setAlternatingRowColors(true); t->setUniformRowHeights(true);
     for (const auto & r : rows) new QTreeWidgetItem(t, QStringList{ u8(r.label), u8(r.value) });
     t->header()->setStretchLastSection(true);
@@ -550,7 +557,7 @@ void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & 
   auto * pathLabel = new QLabel(FscText::tr("&Path:")); pathLabel->setBuddy(pathEdit);
   pathRow->addWidget(pathLabel); pathRow->addWidget(pathEdit, 1); pathRow->addWidget(check);
   spLay->addLayout(pathRow);
-  auto * spaceTable = new QTreeWidget; spaceTable->setRootIsDecorated(false); spaceTable->setHeaderLabels({ "Item", "Value" });
+  auto * spaceTable = new QTreeWidget; spaceTable->setRootIsDecorated(false); spaceTable->setHeaderLabels({ FscText::tr("Item"), FscText::tr("Value") });
   spaceTable->setColumnWidth(0, 250);
   spLay->addWidget(spaceTable, 1);
   auto fill = [&] {

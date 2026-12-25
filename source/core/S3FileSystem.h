@@ -39,6 +39,9 @@ enum S3Permission { };
 class TS3FileSystem : public TCustomFileSystem
 {
 public:
+#ifndef _WIN32
+  RawByteString NativeObjectAcl(const TRemoteFile * File, const RawByteString & Body, const char * Digest);
+#endif
   explicit TS3FileSystem(TTerminal * ATerminal);
   virtual __fastcall ~TS3FileSystem();
 

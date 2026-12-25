@@ -90,6 +90,8 @@ struct ConnectOptions
   std::string host; int port = 22;
   std::string user, password;
   Protocol protocol = Protocol::Sftp;
+  std::string s3Region="us-east-1", s3Token; // transient token, never saved
+  bool s3Virtual=false;
   bool tls = false;               // WebDAV/S3: HTTPS. FTP: TLS (see ftpExplicitTls)
   bool ftpExplicitTls = true;     // FTP + tls: explicit (AUTH TLS, port 21) vs implicit (port 990)
   int serverOffsetMinutes = 0; // added to server wall time, never to UTC timestamps
@@ -103,13 +105,18 @@ struct ConnectOptions
                                   // that does not announce UTF8, needs "on" for non-ASCII names.)
   std::string keyFile;            // SSH private key; `password` is then its passphrase
                                   // A public key file (.pub) selects that key among the agent's.
+  bool forwardAgent = false;      // direct interactive SSH session only
+  std::string agentIdentity;       // base64 SSH public blob, empty for automatic selection
   bool useAgent = true;           // SSH: try the keys of the running ssh-agent first (also for the tunnel)
   // SSH tunnel (jump host): the session is opened through a local port forwarded by this SSH server.
   bool tunnel = false;
   std::string tunnelHost; int tunnelPort = 22;
   std::string tunnelUser, tunnelPassword, tunnelKeyFile;   // tunnelPassword = key passphrase if a key is set
-  // Proxy. method: 0 = none, 1 = SOCKS4, 2 = SOCKS5, 3 = HTTP (CONNECT).
+  // Proxy. method: 0 = none, 1 = SOCKS4, 2 = SOCKS5, 3 = HTTP (CONNECT), 4 = Telnet, 5 = local executable.
   int proxyMethod = 0;
+  std::string proxyExceptions, proxyProgram;
+  bool proxyLocalhost = false;
+  bool proxyProgramApproved = false; // never accepted from imported site settings
   std::string proxyHost; int proxyPort = 0;
   std::string proxyUser, proxyPassword;
   // Directories the session opens in (WinSCP's Environment > Directories); empty = the home
@@ -163,7 +170,16 @@ void setInformationCallback(const std::function<void(const std::string &)> & cb)
 void setAgentSocket(const std::string & path);
 // The agent socket in effect ("" = none), and whether something is there to talk to.
 std::string agentSocket();
+struct HostEntry { std::string name, value; };
+bool hostEntries(std::vector<HostEntry> &entries);
+bool updateHostEntry(const HostEntry &expected, const std::string &newValue);
+std::string hostKeyFromOpenSSH(const std::string &line);
+
+struct AgentKey { std::string type, identity, comment; };
+bool agentKeys(std::vector<AgentKey> &keys);
 bool agentAvailable();
+bool validS3Options(const ConnectOptions &o);
+bool proxyBypassed(const ConnectOptions &o);
 
 // The private key to give the system ssh client (Open Terminal) for `keyFile` (`passphrase` is its
 // passphrase). OpenSSH cannot read .ppk keys: those are converted to a temporary OpenSSH file
@@ -308,6 +324,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
+bool editorSftp();
+bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error);
 bool serverSha256Supported();
 std::string serverSha256(const std::string &path);
 bool exclusiveRenameSupported();
@@ -445,6 +463,8 @@ int activeSession();                // index of the active session (-1 if none)
 // A number that identifies the active session for as long as its tab exists (the index changes when
 // another tab is closed; a reconnect keeps the id). 0 if there is no session.
 int activeSessionId();
+bool objectAcl(int session,const std::string &folder,const std::string &name,
+               std::string &result,std::string &error,const std::string &body={},const std::string &digest={});
 int sessionIndex(int id);
 bool canDetachTransfer();
 // Read an open session without switching the active terminal. Never persist this copy.

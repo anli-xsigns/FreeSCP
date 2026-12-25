@@ -9,6 +9,8 @@
 #include "CoreMain.h"         // engine globals (Configuration, ApplicationLog, ...)
 #include "PuttyTools.h"       // KeyType/LoadKey/SaveKey (OpenSSH -> .ppk conversion)
 #include "Configuration.h"
+#include "HierarchicalStorage.h"
+extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include "SessionData.h"
 #include "Terminal.h"
 #include <winscp/SyncRetry.h>
@@ -16,6 +18,7 @@
 #include "Interface.h"
 #include "RemoteFiles.h"
 #include "FileSystems.h"
+#include "S3FileSystem.h"
 #include "Exceptions.h"
 #include "TextsCore.h"        // TUNNEL_INSTRUCTION2 (recognizing prompts asked by the tunnel)
 #include "Cryptography.h"     // AES256EncyptWithMAC & co. (master password)
@@ -40,6 +43,9 @@ extern "C" {
 void winscp_agent_set_socket(const char * path);
 char * winscp_agent_socket(void);       // malloc'ed, or NULL
 bool agent_exists(void);
+void winscp_forwarding_reply(bool);
+bool winscp_forwarding_accepted(void);
+bool winscp_agent_keys(void *, void (*)(void *, const char *, const char *, const void *, size_t));
 // native/putty/src/uxkeyexport.c
 int freescp_ppk_to_openssh(const char * in, const char * out, const char * passphrase);
 }
@@ -533,6 +539,21 @@ UnicodeString PrepareKey(const std::string & keyFile, UnicodeString & passphrase
 }
 
 // Session settings shared by the primary connection and the parallel-transfer connections.
+// Exact, case-insensitive names only. No DNS lookups or implicit suffix matches.
+bool directTarget(const engine::ConnectOptions &o)
+{
+  const auto &host=o.tunnel ? o.tunnelHost : o.host;
+  const auto &list=o.proxyExceptions;
+  size_t start=0;
+  while ((start=list.find_first_not_of(",; \t\r\n",start))!=std::string::npos) {
+    const auto end=list.find_first_of(",; \t\r\n",start);
+    const auto entry=list.substr(start,end-start);
+    if (host.size()==entry.size() && !strncasecmp(host.data(),entry.data(),host.size())) return true;
+    start=end;
+  }
+  return false;
+}
+
 void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, std::vector<std::string> & temps)
 {
   using engine::Protocol;
@@ -547,7 +568,12 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
                            d->Ftps = o.tls ? ftpsImplicit : ftpsNone; break;
     case Protocol::S3:     d->FSProtocol = fsS3;
                            d->Ftps = o.tls ? ftpsImplicit : ftpsNone;
-                           d->S3UrlStyle = s3usPath; d->S3DefaultRegion = L"us-east-1"; break;
+                           if (!engine::validS3Options(o))
+                             throw Exception(UnicodeString(L"Invalid S3 endpoint, port, region, addressing or token."));
+                           d->S3UrlStyle=o.s3Virtual ? s3usVirtualHost : s3usPath;
+                           d->S3DefaultRegion=FromU8(o.s3Region);
+                           d->S3SessionToken=FromU8(o.s3Token);
+                           break;
     case Protocol::Ftp:    d->FSProtocol = fsFTP;
                            d->Ftps = !o.tls ? ftpsNone : (o.ftpExplicitTls ? ftpsExplicitTls : ftpsImplicit);
                            d->FtpPasvMode = o.ftpPassive; break;
@@ -568,8 +594,27 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
   d->FtpPingInterval = std::max(1, std::min(3600, o.ftpPingInterval));
   const bool ssh = (o.protocol == Protocol::Sftp || o.protocol == Protocol::Scp);
   d->TryAgent = o.useAgent;     // the tunnel's session takes it from here (TSessionData::CreateTunnelData)
-  d->AgentFwd = false;          // no stream connection to the agent on this port (uxagent.c)
-  if (ssh && !o.keyFile.empty())   // public-key auth: the password field is the key passphrase
+  d->AgentFwd = ssh && o.forwardAgent && !o.tunnel;
+  if (ssh && o.useAgent && !o.agentIdentity.empty())
+  {
+    std::vector<engine::AgentKey> keys;
+    if (!engine::agentKeys(keys))
+      throw Exception(UnicodeString(L"SSH agent unavailable. Check Authentication or cancel."));
+    const auto it = std::find_if(keys.begin(),keys.end(),[&](const auto &key){ return key.identity==o.agentIdentity; });
+    if (it==keys.end())
+      throw Exception(UnicodeString(L"Selected SSH agent key unavailable. Choose a key in Authentication or cancel."));
+    // Reuse PuTTY's public-file filter. Only data returned by the agent goes into the file.
+    const auto line=it->type+" "+it->identity+"\n";
+    char path[]="/tmp/.freescp-agent-XXXXXX";
+    const int fd=mkstemp(path);
+    if (fd<0) throw Exception(UnicodeString(L"Cannot prepare agent key"));
+    temps.push_back(path);
+    const auto written=write(fd,line.data(),line.size());
+    if (close(fd)!=0 || written!=static_cast<ssize_t>(line.size()))
+      throw Exception(UnicodeString(L"Cannot write agent public key"));
+    d->PublicKeyFile=FromU8(path);
+  }
+  else if (ssh && !o.keyFile.empty())   // public-key auth: the password field is the key passphrase
   {
     UnicodeString passphrase = FromU8(o.password);
     d->PublicKeyFile = PrepareKey(o.keyFile, passphrase, temps);
@@ -596,13 +641,33 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
       d->TunnelPassword = FromU8(o.tunnelPassword);
     }
   }
-  if (o.proxyMethod != 0 && !o.proxyHost.empty())
+  if (o.proxyMethod!=0)
   {
-    d->ProxyMethod = (o.proxyMethod == 1) ? pmSocks4 : (o.proxyMethod == 2) ? pmSocks5 : pmHTTP;
-    d->ProxyHost = FromU8(o.proxyHost);
-    d->ProxyPort = o.proxyPort;
-    d->ProxyUsername = FromU8(o.proxyUser);
-    d->ProxyPassword = FromU8(o.proxyPassword);
+    if (o.proxyMethod<0 || o.proxyMethod>5 || (o.proxyMethod>=4 && (!ssh || o.tunnel)))
+      throw Exception(UnicodeString(L"Unsupported proxy configuration. Select a supported proxy."));
+    if (o.proxyMethod==5 && (!o.proxyProgramApproved || o.proxyProgram.empty() ||
+        o.proxyProgram.front()!='/' || o.proxyProgram.find('\0')!=std::string::npos))
+      throw Exception(UnicodeString(L"Choose and approve the local proxy program in Advanced settings."));
+    if (o.proxyMethod!=5 && (o.proxyHost.empty() || o.proxyPort<1 || o.proxyPort>65535))
+      throw Exception(UnicodeString(L"Invalid proxy address or port."));
+    if (o.proxyMethod>=4 && (o.host.find_first_of("\r\n")!=std::string::npos ||
+        o.host.find('\0')!=std::string::npos || (o.proxyMethod==4 && o.host.find_first_of(" \t")!=std::string::npos)))
+      throw Exception(UnicodeString(L"Invalid proxy target name."));
+    if (!engine::proxyBypassed(o)) {
+      static const TProxyMethod methods[]={pmNone,pmSocks4,pmSocks5,pmHTTP,pmTelnet,pmCmd};
+      d->ProxyMethod=methods[o.proxyMethod];
+      d->ProxyLocalhost=o.proxyLocalhost;
+      d->ProxyHost=FromU8(o.proxyHost);
+      d->ProxyPort=o.proxyPort;
+      if (o.proxyMethod<=3) {
+        d->ProxyUsername=FromU8(o.proxyUser);
+        d->ProxyPassword=FromU8(o.proxyPassword);
+      } else {
+        d->ProxyDNS=asOn;
+        if (o.proxyMethod==5) d->ProxyLocalCommand=FromU8(o.proxyProgram);
+        else d->ProxyTelnetCommand=L"connect %host %port\\n";
+      }
+    }
   }
   if (o.serverCrLf) d->EOLType = eolCRLF;
   if (o.utf8Names == 1) d->NotUtf = asOff;        // "UTF-8 encoding for filenames: On"
@@ -685,6 +750,60 @@ std::string homeDir()
   return ToU8(h.IsEmpty() ? UnicodeString(L"/") : h);
 }
 
+// Use the same storage and lock as TSecureShell. Never write a UI snapshot
+// back over keys which a connection has changed while the dialog was open.
+bool hostEntries(std::vector<HostEntry> &entries)
+{
+  ENGINE_LOCK;
+  entries.clear();
+  try {
+    EnsureEngineInited();
+    TGuard guard(PuttyStorageSection.get());
+    std::unique_ptr<THierarchicalStorage> storage(Configuration->CreateConfigStorage());
+    storage->AccessMode=smRead;
+    if (!storage->OpenSubKey(Configuration->SshHostKeysSubKey,false)) return true;
+    TStringList names;
+    storage->GetValueNames(&names);
+    for (int i=0;i<names.Count;++i) {
+      UnicodeString name=names.Strings[i];
+      entries.push_back({ToU8(name),ToU8(storage->ReadStringRaw(name,UnicodeString()))});
+    }
+    storage->CloseSubKey();
+    return true;
+  } catch (...) { entries.clear(); return false; }
+}
+
+bool updateHostEntry(const HostEntry &expected,const std::string &newValue)
+{
+  ENGINE_LOCK;
+  try {
+    EnsureEngineInited();
+    TGuard guard(PuttyStorageSection.get());
+    std::unique_ptr<THierarchicalStorage> storage(Configuration->CreateConfigStorage());
+    storage->AccessMode=smReadWrite;
+    if (!storage->OpenSubKey(Configuration->SshHostKeysSubKey,false)) return false;
+    const auto name=FromU8(expected.name);
+    if (expected.value.empty() || ToU8(storage->ReadStringRaw(name,UnicodeString()))!=expected.value)
+      return false;
+    if (newValue.empty()) {
+      if (!storage->DeleteValue(name)) return false;
+    } else storage->WriteStringRaw(name,FromU8(newValue));
+    storage->CloseSubKey();
+    storage->Flush();
+    return true;
+  } catch (...) { return false; }
+}
+
+std::string hostKeyFromOpenSSH(const std::string &line)
+{
+  ENGINE_LOCK;
+  try {
+    EnsureEngineInited();
+    const ssh_keyalg *alg=nullptr;
+    return ToU8(ParseOpenSshPubLine(FromU8(line),alg));
+  } catch (...) { return {}; }
+}
+
 //--- SSH agent (native/putty/src/uxagent.c) ---
 void setAgentSocket(const std::string & path)
 {
@@ -706,6 +825,38 @@ std::string agentSocket()
 }
 
 bool agentAvailable() { return agent_exists(); }
+
+bool validS3Options(const ConnectOptions &o)
+{
+  if (o.protocol!=Protocol::S3) return true;
+  const auto &region=o.s3Region;
+  if (o.host.empty() || o.host.size()>253 || o.port<1 || o.port>65535 ||
+      o.host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")!=std::string::npos ||
+      o.host.front()=='.' || o.host.back()=='.' || o.host.find("..")!=std::string::npos ||
+      region.empty() || region.size()>32 || region.front()=='-' || region.back()=='-' ||
+      region.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos) return false;
+  if (o.s3Virtual && (o.tunnel || o.host.find_first_not_of("0123456789.")==std::string::npos)) return false;
+  return o.s3Token.size()<=6144 && std::all_of(o.s3Token.begin(),o.s3Token.end(),
+    [](unsigned char c){ return c>32 && c<127; });
+}
+
+bool proxyBypassed(const ConnectOptions &o)
+{
+  if (directTarget(o)) return true;
+  const auto &target=o.tunnel ? o.tunnelHost : o.host;
+  return !o.proxyLocalhost && (o.tunnel || o.protocol==Protocol::Sftp || o.protocol==Protocol::Scp) &&
+         (target=="localhost" || target=="127.0.0.1" || target=="::1");
+}
+
+bool agentKeys(std::vector<AgentKey> &keys)
+{
+  keys.clear();
+  if (winscp_agent_keys(&keys, [](void *ctx, const char *type, const char *id, const void *comment, size_t len) {
+    static_cast<std::vector<AgentKey> *>(ctx)->push_back({type,id,std::string(static_cast<const char *>(comment),len)});
+  })) return true;
+  keys.clear();
+  return false;
+}
 
 std::string parentDir(const std::string & utf8Path)
 {
@@ -889,9 +1040,20 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
           (o.proxyMethod ? " proxy=" + std::to_string(o.proxyMethod) + ":" + o.proxyHost + ":" + std::to_string(o.proxyPort) : std::string()) + ") ...");
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex);
   ConnectResult r;
+  if (o.forwardAgent) {
+    if (o.tunnel || (o.protocol!=Protocol::Sftp && o.protocol!=Protocol::Scp)) {
+      r.error="Agent forwarding requires a direct SFTP or SCP connection.";
+      return r;
+    }
+    std::vector<AgentKey> keys;
+    if (!agentKeys(keys)) {
+      r.error="Cannot forward the SSH agent. No agent is available.";
+      return r;
+    }
+  }
   if (o.host.empty()) { r.error = "Host name is empty."; LogLine("  connect: empty host"); return r; }   // engine produces a garbage message for an empty host
   if (o.tunnel && o.tunnelHost.empty()) { r.error = "SSH tunnel host name is empty."; return r; }
-  if (o.proxyMethod != 0 && o.proxyHost.empty()) { r.error = "Proxy host name is empty."; return r; }
+  if (o.proxyMethod != 0 && o.proxyMethod!=5 && o.proxyHost.empty()) { r.error = "Proxy host name is empty."; return r; }
   try
   {
     EnsureEngineInited();
@@ -1052,7 +1214,13 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
     g_connectCancelled = false;
     g_connecting = true;
     openingTerminal = self->term.get();
+    winscp_forwarding_reply(false);
     self->term->Open();
+    // The open main channel owns the permission now. A cloned command
+    // terminal or internal background reconnect must not inherit it.
+    if (o.forwardAgent) self->term->SessionData->AgentFwd=false;
+    if (o.forwardAgent && !winscp_forwarding_accepted())
+      throw Exception(UnicodeString(L"SSH agent forwarding refused or unsupported. Disable forwarding to connect."));
     openingTerminal = nullptr;
     g_connecting = false;
     if (!lock.owns_lock()) lock.lock();
@@ -1067,6 +1235,8 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
   {
     g_connecting = false;
     r.error = ExceptionToU8(E);
+    if (!o.s3Token.empty() && r.error.find(o.s3Token)!=std::string::npos)
+      r.error="S3 session token rejected.";
     if (g_connectCancelled) { r.cancelled = true; r.error = "The connection was cancelled."; }
     // The usual cause with an agent: it holds more keys than the server lets a client try.
     if (o.useAgent && agent_exists() && (r.error.find("Too many authentication failures") != std::string::npos))
@@ -1090,7 +1260,9 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
   auto pending = std::make_shared<PendingSession>();
   struct Reset { ~Reset() { workerLogin = nullptr; } } reset;
   workerLogin = &callbacks;
-  result = prepareSession(o, *pending);
+  auto batch=o;
+  batch.forwardAgent=false;
+  result = prepareSession(batch, *pending);
   return result.ok ? pending : nullptr;
 }
 
@@ -1420,6 +1592,7 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     auto c = std::make_unique<ParConn>();
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;
+    po.forwardAgent=false; // parallel transfers, probes and background sessions
     if (probe) po.timeout = 4;   // includes a password typed at the login prompt
     ConfigureSessionData(c->data.get(), po, c->tempKeys);
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
@@ -1719,6 +1892,28 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
+bool editorSftp() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP;
+}
+
+bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {
+  ENGINE_LOCK;
+  if (!editorSftp() || from==to || UnixExtractFilePath(FromU8(from))!=UnixExtractFilePath(FromU8(to))) return false;
+  try {
+    auto *fs=g_terminal->GetFileSystemForCapability(fcRename);
+    if (!fs) return false;
+    const bool previous=g_terminal->SessionData->UsePosixRename;
+    g_terminal->SessionData->UsePosixRename=replace;
+    try { fs->RenameFile(FromU8(from),nullptr,FromU8(to),replace); }
+    catch (...) { g_terminal->SessionData->UsePosixRename=previous; throw; }
+    g_terminal->SessionData->UsePosixRename=previous;
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+  catch (...) { error="Could not publish editor file"; }
+  return false;
+}
+
 bool serverSha256Supported() {
   ENGINE_LOCK;
   try {
@@ -1797,7 +1992,8 @@ std::string remoteFileOctal(const std::string & nameUtf8)
 {
   ENGINE_LOCK;
   if (!remoteConnected()) return std::string();
-  TRemoteFile * rf = FindInListing(FromU8(nameUtf8));
+  std::unique_ptr<TRemoteFileList> owner;
+  TRemoteFile * rf = !nameUtf8.empty() && nameUtf8.front()=='/' ? queuedFile(nameUtf8,owner) : FindInListing(FromU8(nameUtf8));
   if ((rf == nullptr) || (rf->Rights == nullptr)) return std::string();
   return ToU8(rf->Rights->Octal);
 }
@@ -1991,6 +2187,29 @@ OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
   }
   catch (...) {}
   return r;
+}
+
+bool objectAcl(int session,const std::string &folder,const std::string &name,
+               std::string &result,std::string &error,const std::string &body,const std::string &digest)
+{
+  ENGINE_LOCK;
+  result.clear();
+  error="The S3 object is no longer selected.";
+  if (!remoteConnected() || AS().id!=session || AS().params.o.protocol!=Protocol::S3 ||
+      ToU8(g_terminal->CurrentDirectory)!=folder || name.empty() || name.find('/')!=std::string::npos)
+    return false;
+  try {
+    auto *file=FindInListing(FromU8(name));
+    if (!file || file->IsDirectory || ToU8(file->FileName)!=name) return false;
+    auto *fs=dynamic_cast<TS3FileSystem*>(g_terminal->GetFileSystemForCapability(fcAclChangingFiles));
+    if (!fs) return false;
+    const auto xml=fs->NativeObjectAcl(file,RawByteString(body.c_str()),digest.empty()?nullptr:digest.c_str());
+    result.assign(xml.c_str(),xml.Length());
+    error.clear();
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+    catch (...) { error="Cannot access object ACL."; }
+  return false;
 }
 
 bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, std::string * error)

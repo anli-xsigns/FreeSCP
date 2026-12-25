@@ -14,6 +14,9 @@
 #define WINSCP_UIQT_FILEPANEL_H
 
 #include "translations.h"
+#include "shortcuts.h"
+#include "toolbars.h"
+#include "iconsizes.h"
 #include <QApplication>
 #include <QScrollBar>
 #include <QComboBox>
@@ -184,7 +187,46 @@ public:
   void upOne() { navigate(u8(engine::parentDir(s8(FPath)))); }
 
   //--- directory tree (lazy, click-to-navigate) ---
-  void setTreeVisible(bool v) { FTree->setVisible(v); FTreeBtn->setChecked(v); if (v && FTreeModel->rowCount() == 0) treeReload(); }
+  // The Explorer tree follows the listing without issuing extra requests for
+  // every ancestor. Existing subfolders load lazily when the user expands one.
+  void followListing() {
+    if (!explorerTree || FPath.isEmpty()) return;
+    FTreePopulating=true;
+    FTreeModel->clear();
+    auto *node=FTreeModel->invisibleRootItem();
+    for (const auto &step : panellogic::pathHierarchy(s8(FPath))) {
+      auto *child=makeTreeNode(u8(step.label),u8(step.path));
+      child->setData(true,Qt::UserRole+2);
+      node->appendRow(child);
+      node=child;
+    }
+    for (const auto &entry : FAll) {
+      if (!entry.isDir || entry.isParent || entry.name.empty() ||
+          (!gShowHidden && entry.name[0]=='.')) continue;
+      auto *child=makeTreeNode(u8(entry.name),u8(engine::joinPath(s8(FPath),entry.name)));
+      child->appendRow(new QStandardItem);
+      node->appendRow(child);
+    }
+    for (auto *item=node;item;item=item->parent()) FTree->expand(item->index());
+    FTree->setCurrentIndex(node->index());
+    FTree->scrollTo(node->index());
+    FTreePopulating=false;
+  }
+  void setExplorerTree(bool enabled) {
+    if (enabled==explorerTree) return;
+    explorerTree=enabled;
+    FTreeBtn->setEnabled(!enabled);
+    if (enabled) {
+      previousTree=treeVisible();
+      followListing();
+      FTree->show();
+      FTreeBtn->setChecked(true);
+    } else {
+      FTreeModel->clear();
+      setTreeVisible(previousTree);
+    }
+  }
+  void setTreeVisible(bool v) { if (explorerTree) return; FTree->setVisible(v); FTreeBtn->setChecked(v); if (v && FTreeModel->rowCount() == 0) treeReload(); }
   bool treeVisible() const { return !FTree->isHidden(); }
   void treeReload() {
     FTreePopulating = true;
@@ -222,7 +264,8 @@ public:
     return dirs;
   }
 
-  explicit FilePanel(QWidget * parent = nullptr, bool pair = false) : QWidget(parent)
+  ToolbarLayout *navigation;
+  explicit FilePanel(QWidget * parent = nullptr, bool pair = false, QString side = "left") : QWidget(parent)
   {
     auto * layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -231,7 +274,8 @@ public:
     auto toolBtn = [this](const QString & icon, const QString & tip, const QString & text = QString()) {
       auto * b = new QToolButton;
       b->setIcon(appIcon(icon)); b->setToolTip(tip); b->setAutoRaise(true); b->setFocusPolicy(Qt::NoFocus);
-      b->setIconSize(QSize(16, 16));
+      b->setProperty("panelTool",true);
+      b->setIconSize(iconsizes::tools());
       if (!text.isEmpty()) { b->setText(text); b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); }
       return b;
     };
@@ -251,17 +295,17 @@ public:
     FDirCombo->setMinimumContentsLength(14);
     FDirCombo->setMaximumWidth(230);
     FDirCombo->setToolTip(FscText::tr("Current directory: its parent directories and the directories visited recently"));
-    auto * openBtn = toolBtn("opendir", "Open directory / bookmark (Ctrl+O)");
-    FFilterBtn = toolBtn("filter", "Filter: show only the files matching a mask"); FFilterBtn->setCheckable(true);
-    FBackBtn = toolBtn("back", "Back (Alt+Left)");
-    FFwdBtn = toolBtn("forward", "Forward (Alt+Right)");
-    auto * upBtn = toolBtn("parent", "Parent directory (Backspace)");
-    auto * rootBtn = toolBtn("root", "Root directory (Ctrl+\\)");
-    auto * homeBtn = toolBtn("home", "Home directory");
-    auto * rfBtn = toolBtn("refresh", "Refresh (Ctrl+R)");
-    auto * findBtn = toolBtn("find", "Find files (Ctrl+Alt+F)");
-    FTreeBtn = toolBtn("tree", "Directory tree"); FTreeBtn->setCheckable(true);
-    navLay->addWidget(FDirCombo, 1); navLay->addWidget(openBtn); navLay->addWidget(FFilterBtn); navLay->addWidget(sep());
+    auto * openBtn = toolBtn("opendir", FscText::tr("Open directory / bookmark (Ctrl+O)"));
+    FFilterBtn = toolBtn("filter", FscText::tr("Filter: show only the files matching a mask")); FFilterBtn->setCheckable(true);
+    FBackBtn = toolBtn("back", FscText::tr("Back (Alt+Left)"));
+    FFwdBtn = toolBtn("forward", FscText::tr("Forward (Alt+Right)"));
+    auto * upBtn = toolBtn("parent", FscText::tr("Parent directory (Backspace)"));
+    auto * rootBtn = toolBtn("root", FscText::tr("Root directory (Ctrl+\\)"));
+    auto * homeBtn = toolBtn("home", FscText::tr("Home directory"));
+    auto * rfBtn = toolBtn("refresh", FscText::tr("Refresh (Ctrl+R)"));
+    auto * findBtn = toolBtn("find", FscText::tr("Find files (Ctrl+Alt+F)"));
+    FTreeBtn = toolBtn("tree", FscText::tr("Directory tree")); FTreeBtn->setCheckable(true);
+    navLay->addWidget(FDirCombo, 1);
     FBackBtn->setObjectName("historyBack");
     FFwdBtn->setObjectName("historyForward");
     for (auto * button : {FBackBtn,FFwdBtn}) {
@@ -286,29 +330,43 @@ public:
         else menu->popup(button->mapToGlobal(pos));
       });
     }
-    navLay->addWidget(FBackBtn); navLay->addWidget(FFwdBtn); navLay->addWidget(sep());
-    navLay->addWidget(upBtn); navLay->addWidget(rootBtn); navLay->addWidget(homeBtn); navLay->addWidget(rfBtn); navLay->addWidget(sep());
-    navLay->addWidget(findBtn); navLay->addWidget(FTreeBtn); navLay->addStretch(1);
+    auto *buttons=new QToolBar;
+    buttons->setIconSize(iconsizes::tools());
+    buttons->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
+    navLay->addWidget(buttons);
+    for (auto *button : {openBtn,FFilterBtn,FBackBtn,FFwdBtn,upBtn,rootBtn,homeBtn,rfBtn,findBtn,FTreeBtn}) {
+      buttons->addWidget(button);
+      if (button==FFilterBtn || button==FFwdBtn || button==rfBtn) buttons->addSeparator();
+    }
+    navigation=new ToolbarLayout(buttons,side,{"open","filter","back","forward","parent","root","home","refresh","find","tree"});
+    auto *more=new QToolButton;
+    more->setText("…");
+    more->setToolTip(FscText::tr("Navigation commands and toolbar settings"));
+    auto *popup=new QMenu(more);
+    more->setMenu(popup);
+    more->setPopupMode(QToolButton::InstantPopup);
+    connect(popup,&QMenu::aboutToShow,this,[this,popup]{ navigation->populate(popup); });
+    navLay->addWidget(more);
 
     // --- operations bar ---
     auto * ops = new QWidget;
     auto * opsLay = new QHBoxLayout(ops);
     opsLay->setContentsMargins(2, 0, 2, 2); opsLay->setSpacing(1);
     ops->setStyleSheet(kFlatButtons);
-    FTransferBtn = toolBtn("upload", "Copy the selected files to the other panel (F5)", "Upload");
-    auto * editBtn = toolBtn("edit", "Edit the selected file (F4)", "Edit");
-    auto * delBtn = toolBtn("delete", "Delete the selected files (F8)");
-    auto * propsBtn = toolBtn("properties", "Properties of the selected files (F9)", "Properties");
-    auto * newBtn = toolBtn("newfile", "Create a file, a directory or a link", "New \xE2\x96\xBE");
+    FTransferBtn = toolBtn("upload", FscText::tr("Copy the selected files to the other panel (F5)"), FscText::tr("Upload"));
+    auto * editBtn = toolBtn("edit", FscText::tr("Edit the selected file (F4)"), FscText::tr("Edit"));
+    auto * delBtn = toolBtn("delete", FscText::tr("Delete the selected files (F8)"));
+    auto * propsBtn = toolBtn("properties", FscText::tr("Properties of the selected files (F9)"), FscText::tr("Properties"));
+    auto * newBtn = toolBtn("newfile", FscText::tr("Create a file, a directory or a link"), FscText::tr("New \xE2\x96\xBE"));
     newBtn->setPopupMode(QToolButton::InstantPopup);
     auto * newMenu = new QMenu(newBtn);
     newMenu->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), [this] { activateSelf(); if (onCommand) onCommand("newfile"); });
     newMenu->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), [this] { activateSelf(); if (onCommand) onCommand("newdir"); });
     FNewLinkAct = newMenu->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), [this] { activateSelf(); if (onCommand) onCommand("newlink"); });
     newBtn->setMenu(newMenu);
-    auto * selBtn = toolBtn("select", "Select files by mask (Ctrl++)");
-    auto * unselBtn = toolBtn("unselect", "Unselect files by mask (Ctrl+-)");
-    auto * allBtn = toolBtn("selectall", "Select all (Ctrl+A)");
+    auto * selBtn = toolBtn("select", FscText::tr("Select files by mask (Ctrl++)"));
+    auto * unselBtn = toolBtn("unselect", FscText::tr("Unselect files by mask (Ctrl+-)"));
+    auto * allBtn = toolBtn("selectall", FscText::tr("Select all (Ctrl+A)"));
     opsLay->addWidget(FTransferBtn); opsLay->addWidget(editBtn); opsLay->addWidget(delBtn); opsLay->addWidget(propsBtn);
     opsLay->addWidget(newBtn); opsLay->addWidget(sep());
     opsLay->addWidget(selBtn); opsLay->addWidget(unselBtn); opsLay->addWidget(allBtn); opsLay->addStretch(1);
@@ -355,7 +413,7 @@ public:
     FView->verticalHeader()->setVisible(false);
     FView->verticalHeader()->setMinimumSectionSize(1);
     FView->verticalHeader()->setDefaultSectionSize(qMax(18, FView->fontMetrics().height() + 4));   // compact rows, like WinSCP
-    FView->setIconSize(QSize(16, 16));
+    FView->setIconSize(iconsizes::lists());
     FView->installEventFilter(this);
     FView->viewport()->installEventFilter(this);     // drag start + drop target
     FView->viewport()->setAcceptDrops(true);
@@ -389,7 +447,7 @@ public:
     QObject::connect(FTree, &QTreeView::clicked, this, [this](const QModelIndex & ix){
       if (FTreePopulating) return;
       QString p = ix.data(Qt::UserRole + 1).toString();
-      if (!p.isEmpty() && p != FPath) navigate(p);
+      if (!p.isEmpty() && p != FPath && !navigate(p)) followListing();
     });
     auto * split = new QSplitter(Qt::Horizontal);
     split->addWidget(FTree); split->addWidget(FView);
@@ -485,6 +543,16 @@ public:
   }
 
   QString path() const { return FPath; }
+  void updateIconSizes(QSize tools,QSize lists) {
+    FView->setIconSize(lists);
+    FTree->setIconSize(lists);
+    FDirCombo->setIconSize(lists);
+    for (auto *button : findChildren<QToolButton*>())
+      if (button->property("panelTool").toBool()) button->setIconSize(tools);
+    navigation->resizeIcons(tools);
+    auto *rows=FView->verticalHeader();
+    rows->setDefaultSectionSize(qMax(lists.height()+2,FView->fontMetrics().height()+4));
+  }
   QTableView * view() const { return FView; }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.
@@ -622,6 +690,7 @@ public:
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
     FAll = entries;
+    followListing();
     applyFilters();
     if (listError.empty()) addRecent(FPath);
     fillDirCombo();
@@ -816,8 +885,8 @@ public:
   QString statusRightText() const
   {
     QStringList parts;
-    if (!FFilter.isEmpty()) parts << QString("%1 filtered (%2)").arg(FFilteredCount).arg(FFilter);
-    if (FHiddenCount > 0) parts << QString("%1 hidden").arg(FHiddenCount);
+    if (!FFilter.isEmpty()) parts << FscText::tr("%1 filtered (%2)").arg(FFilteredCount).arg(FFilter);
+    if (FHiddenCount > 0) parts << FscText::tr("%1 hidden").arg(FHiddenCount);
     return parts.join("   ");
   }
   void updateStatus() {
@@ -942,14 +1011,14 @@ public:
   }
   // The "Type" column: what kind of file this is, from its name.
   static QString typeOf(const engine::DirEntry & e) {
-    if (e.isParent) return "Parent directory";
-    if (e.isLink) return e.isDir ? "Link to folder" : "Symbolic link";
-    if (e.isDir) return "File folder";
+    if (e.isParent) return FscText::tr("Parent directory");
+    if (e.isLink) return e.isDir ? FscText::tr("Link to folder") : FscText::tr("Symbolic link");
+    if (e.isDir) return FscText::tr("File folder");
     static QMimeDatabase db;
     static QHash<QString, QString> byExt;
     const QString n = u8(e.name); const int dot = n.lastIndexOf('.');
     const QString ext = (dot > 0) ? n.mid(dot + 1).toLower() : QString();
-    if (ext.isEmpty()) return "File";
+    if (ext.isEmpty()) return FscText::tr("File");
     auto it = byExt.find(ext);
     if (it != byExt.end()) return it.value();
     const QMimeType mt = db.mimeTypeForFile("x." + ext, QMimeDatabase::MatchExtension);
@@ -984,20 +1053,20 @@ protected:
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
       if (obj == FView && FView->hasFocus()) {
-        if (onClipboardCopy && (ke->matches(QKeySequence::Copy) || ke->matches(QKeySequence::Cut))) {
-          if (!ke->isAutoRepeat()) onClipboardCopy(ke->matches(QKeySequence::Cut));
+        if (onClipboardCopy && (shortcuts::matches("copyFiles",ke,QKeySequence::Copy) || shortcuts::matches("cutFiles",ke,QKeySequence::Cut))) {
+          if (!ke->isAutoRepeat()) onClipboardCopy(shortcuts::matches("cutFiles",ke,QKeySequence::Cut));
           return true;
         }
-        if (onClipboardPaste && ke->matches(QKeySequence::Paste)) {
+        if (onClipboardPaste && shortcuts::matches("pasteFiles",ke,QKeySequence::Paste)) {
           if (!ke->isAutoRepeat()) onClipboardPaste();
           return true;
         }
       }
-      if (ke->key() == Qt::Key_Backspace) { goUp(); return true; }
+      if (shortcuts::saved.contains("parent") ? shortcuts::keys("parent",shortcuts::saved).contains(QKeySequence(ke->keyCombination())) : ke->key() == Qt::Key_Backspace) { goUp(); return true; }
       if (ke->key() == Qt::Key_Tab) { if (onSwitchPanel) onSwitchPanel(); return true; }
       if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
       { activate(FView->currentIndex().row()); return true; }
-      if (ke->matches(QKeySequence::SelectAll)) { selectAll(); return true; }   // never the ".." row
+      if (shortcuts::matches("selectAll",ke,QKeySequence::SelectAll)) { selectAll(); return true; }   // never the ".." row
     }
     // --- drag & drop between panels ---
     if (obj == FView->viewport())
@@ -1111,8 +1180,8 @@ private:
 
   static QString columnTitle(Column c)
   {
-    switch (c) { case ColName: return "Name"; case ColSize: return "Size"; case ColType: return "Type";
-                 case ColChanged: return "Changed"; case ColRights: return "Rights"; case ColOwner: return "Owner"; case ColGroup: return "Group"; case ColUsage: return FscText::tr("Storage share"); }
+    switch (c) { case ColName: return FscText::tr("Name"); case ColSize: return FscText::tr("Size"); case ColType: return FscText::tr("Type");
+                 case ColChanged: return FscText::tr("Changed"); case ColRights: return FscText::tr("Rights"); case ColOwner: return FscText::tr("Owner"); case ColGroup: return FscText::tr("Group"); case ColUsage: return FscText::tr("Storage share"); }
     return QString();
   }
   static int defaultWidth(Column c)
@@ -1294,6 +1363,7 @@ private:
   QTreeView * FTree = nullptr;
   QStandardItemModel * FTreeModel = nullptr;
   bool FTreePopulating = false;
+  bool explorerTree=false, previousTree=false;
   QString FPath, FLabel, FFilter;
   bool FRemote = false;
   bool FActive = false;

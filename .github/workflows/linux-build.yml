@@ -26,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang lld cmake ninja-build python3 qt6-base-dev libpoppler-cpp-dev libqt6svg6-dev qt6-qpa-plugins libssl-dev \
+            clang lld cmake ninja-build python3 qt6-base-dev libsecret-1-dev gnome-keyring dbus-x11 libpoppler-cpp-dev libqt6svg6-dev qt6-qpa-plugins libssl-dev \
             nasm autoconf automake libtool pkg-config zlib1g-dev libgl1-mesa-dev \
             openssh-server xvfb file desktop-file-utils libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0
@@ -102,9 +102,14 @@ jobs:
           test "$(cat /tmp/dlq/hello.txt)" = hello
           test "$(cat /tmp/dlq/testdir/nested.txt)" = n
 
+      - name: Verify Secret Service migration and packaged SSH login
+        run: |
+          bash native/ui-qt/tests/linuxsecret.sh native/build-linux/ui-qt/test_linuxsecret \
+            ./FreeSCP-Linux-${{ matrix.arch }}.AppImage
+
       - name: Test the embedded Qt catalog and English fallback in the AppImage
         run: |
-          for language in test en_US zz_ZZ; do
+          for language in test de_DE en_US zz_ZZ; do
             xvfb-run -a env FREESCP_LANGUAGE="$language" FREESCP_KEYCHAIN=off WINSCP_UITEST=language-test \
               ./FreeSCP-Linux-${{ matrix.arch }}.AppImage --appimage-extract-and-run 2>&1 | tee /tmp/language.log
             grep -F 'PASS catalog' /tmp/language.log

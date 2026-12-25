@@ -908,6 +908,11 @@ void __fastcall TSessionLog::CheckSize(__int64 Addition)
 void __fastcall TSessionLog::DoAdd(TLogLineType Type, UnicodeString Line,
   void __fastcall (__closure *f)(TLogLineType Type, const UnicodeString & Line))
 {
+#ifndef _WIN32
+  // Native HTTP diagnostics may include complete request headers.
+  if (FSessionData && !FSessionData->S3SessionToken.IsEmpty() &&
+      Line.Pos(FSessionData->S3SessionToken)>0) return;
+#endif
   UnicodeString Prefix;
 
   if (!FName.IsEmpty())
@@ -1426,7 +1431,11 @@ void __fastcall TSessionLog::DoAddStartupInfo(TSessionData * Data)
       }
       if (!Data->S3SessionToken.IsEmpty())
       {
+#ifndef _WIN32
+        ADF(L"S3: Session token: %s", (UnicodeString(L"[hidden]")));
+#else
         ADF(L"S3: Session token: %s", (Data->S3SessionToken));
+#endif
       }
       if (!Data->S3RoleArn.IsEmpty())
       {

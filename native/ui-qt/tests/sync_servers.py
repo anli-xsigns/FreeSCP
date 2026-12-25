@@ -170,6 +170,10 @@ async def sftp_server(root):
                 server.first_offsets.append((os.path.basename(os.fsdecode(handle.name)), offset))
 
         def open(self, path, flags, attrs):
+            if getattr(server,"edit_fixture",False) and (root/".read-fail").exists():
+                raise asyncssh.SFTPPermissionDenied("cannot verify")
+            if getattr(server,"edit_fixture",False) and (root/".write-fail").exists() and flags & asyncssh.FXF_WRITE:
+                raise asyncssh.SFTPPermissionDenied("cannot upload")
             if getattr(server, "deny_fixture", False) and (root / ".deny").exists() and path.endswith(b"/blocked"):
                 raise asyncssh.SFTPPermissionDenied("fixture read denied")
             if hasattr(server, "audit"):
@@ -189,6 +193,9 @@ async def sftp_server(root):
             return data
 
         def write(self, handle, offset, data):
+            if getattr(server,"edit_fixture",False) and (root/".race").exists():
+                (root/"right"/"note.txt").write_bytes(b"concurrent")
+                (root/".race").unlink()
             self.record(handle, offset)
             server.operations.append(("upload", len(data)))
             return super().write(handle, offset, data)

@@ -1,0 +1,117 @@
+  uiCmd["toolbar-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    auto mouse=[](QWidget *w) {
+      syncTest::require(w!=nullptr,"missing widget");
+      auto p=w->rect().center();
+      for (auto type : {QEvent::MouseButtonPress,QEvent::MouseButtonRelease}) {
+        QMouseEvent e(type,QPointF(p),QPointF(w->mapToGlobal(p)),Qt::LeftButton,
+                      type==QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton,Qt::NoModifier);
+        QApplication::sendEvent(w,&e);
+      }
+    };
+    auto change=[&](ToolbarLayout *layout,bool reset,bool accept) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d!=nullptr,"customization");
+        auto click=[&](QString id){ mouse(d->findChild<QPushButton*>(id)); };
+        if (reset) click("defaults");
+        else {
+          auto *list=d->findChild<QListWidget*>("layoutOrder");
+          list->setCurrentRow(list->count()-1);
+          click("up");
+          click("insert");
+          require(list->currentItem()->data(Qt::UserRole)=="-","separator");
+          click("remove");
+          list->setCurrentRow(0);
+          click("remove");
+        }
+        if (accept) d->accept(); else d->reject();
+      });
+      layout->customize();
+    };
+    if (args.first()=="initial") {
+      const auto old=tb->actions();
+      change(mainTools,false,false);
+      require(tb->actions()==old,"cancel");
+      change(mainTools,false,true);
+      change(left->navigation,false,true);
+    }
+    require(tb->actions().first()==actDisconnect && !actDisconnect->isEnabled() &&
+            tb->actions().last()==tbXfer && tb->actions().at(tb->actions().size()-2)==tbPrefs,"main order");
+    auto *nav=left->findChild<QToolBar*>("leftToolbar");
+    auto *other=right->findChild<QToolBar*>("rightToolbar");
+    require(nav && other && nav->actions().first()->objectName()=="left.filter" &&
+            other->actions().first()->objectName()=="right.open","separate order");
+    auto *tree=nav->actions().at(nav->actions().size()-2);
+    require(tree->objectName()=="left.tree" && !tree->icon().isNull(),"moved icon");
+    const bool before=left->treeVisible(), unchanged=right->treeVisible();
+    mouse(nav->widgetForAction(tree));
+    require(left->treeVisible()!=before && right->treeVisible()==unchanged,"target panel");
+    QMenu overflow;
+    left->navigation->populate(&overflow);
+    overflow.actions().at(nav->actions().size()-2)->trigger();
+    require(left->treeVisible()==before,"overflow");
+    if (args.first()=="restart") {
+      change(mainTools,true,true);
+      require(tb->actions().first()->objectName()=="main.tab" &&
+              nav->actions().first()->objectName()=="left.filter","independent defaults");
+    }
+    qInfo()<<"PASS toolbar actions, mouse, overflow and persistence"<<args;
+  };
+
+  uiCmd["icons-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const int scale=qEnvironmentVariableIntValue("QT_SCALE_FACTOR");
+    auto select=[&](int n,bool accept) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d!=nullptr,"preferences");
+        for (QString key : {QString("lists"),QString("tools")}) {
+          if (n<0) d->findChild<QPushButton*>(key+"IconReset")->click();
+          else d->findChild<QComboBox*>(key+"Icons")->setCurrentIndex(key=="lists"?n:2-n);
+        }
+        if (accept) d->accept(); else d->reject();
+      });
+      showPreferences();
+    };
+    auto check=[&](int list,int tools) {
+      QApplication::processEvents();
+      auto *view=left->view();
+      require(view->iconSize().width()==list && right->view()->iconSize().width()==list &&
+              view->verticalHeader()->defaultSectionSize()>=list+2,"row size");
+      require(tb->iconSize().width()==tools && newTabTool->iconSize().width()==tools &&
+              left->findChild<QToolButton*>("historyBack")->iconSize().width()==tools,"toolbar size");
+      require(tb->actions().first()==actDisconnect,"order preserved");
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *sites=d->findChild<QTreeWidget*>();
+        require(sites && sites->iconSize().width()==list &&
+                sites->visualItemRect(sites->topLevelItem(0)).height()>=list,"site row");
+        d->reject();
+      });
+      showLoginDialog(&window);
+      const auto folder=folderStyle::icon("#cb5729","star");
+      const auto profile=tabColor::icon("server","#cb5729");
+      const auto base=folder.pixmap(QSize(list,list),scale).toImage();
+      const auto overlay=linkOverlayIcon(folder).pixmap(QSize(list,list),scale).toImage();
+      const auto server=profile.pixmap(QSize(list,list),scale).toImage();
+      require(base.width()==list*scale && overlay.size()==base.size() && server.size()==base.size(),"device size");
+      int diff=0, color=0;
+      for (int y=0;y<base.height();++y) for (int x=0;x<base.width();++x) {
+        if (x<base.width()/2 && y>=base.height()/2 && base.pixel(x,y)!=overlay.pixel(x,y)) ++diff;
+        if (server.pixelColor(x,y)==QColor("#cb5729")) ++color;
+      }
+      require(diff>5 && color>10,"link badge and profile color");
+      auto shot=view->viewport()->grab();
+      require(shot.devicePixelRatio()==scale && shot.save(qEnvironmentVariable("SYNC_ROOT")+
+              QString("/list-%1-%2.png").arg(scale).arg(list)),"scaled capture");
+    };
+    if (args.first()=="initial") {
+      select(2,false); check(16,16);
+      for (int i=0;i<3;++i) { select(i,true); check(16+8*i,32-8*i); }
+    } else {
+      check(32,16);
+      select(-1,true); check(16,16);
+    }
+    qInfo()<<"PASS toolbar and list icons, color, overlay, capture"<<scale<<args;
+  };

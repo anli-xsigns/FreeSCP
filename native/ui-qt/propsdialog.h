@@ -18,6 +18,7 @@ struct PropsRequest
 {
   QStringList names;            // the selected entries (one or more)
   QString location;             // directory they are in
+  bool s3Object=false;
   bool remote = true;
   bool anyDirectory = false;    // offers "recursively" / "add X to directories"
   QString sizeText;             // "1.2 KiB", or "3 files" style text

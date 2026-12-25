@@ -1,6 +1,6 @@
 # Qt 6 GUI. Dual-pane Commander; local panel backed by the ported engine via enginebridge.
 
-find_package(Qt6 COMPONENTS Widgets Network QUIET)
+find_package(Qt6 COMPONENTS Widgets Network Xml QUIET)
 
 if(NOT Qt6_FOUND)
   message(WARNING "Qt6 not found; skipping ui-qt target. brew install qt, then re-run cmake "
@@ -53,11 +53,16 @@ foreach(lib winscpcore winscp_harness puttycore puttyplatform)
   endif()
 endforeach()
 target_link_libraries(winscp-qt PRIVATE
-  Qt6::Widgets Qt6::Network enginebridge
+  Qt6::Widgets Qt6::Network Qt6::Xml enginebridge
   winscpcore winscp_harness puttycore puttyplatform rtlcompat
   neon expat libs3                        # Phase 4: WebDAV + S3 deps, on-demand
   winscpfilezilla                         # Phase 8: FTP backend
   OpenSSL::SSL OpenSSL::Crypto)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+  target_link_libraries(winscp-qt PRIVATE PkgConfig::LIBSECRET)
+endif()
 if(APPLE)
   enable_language(OBJCXX)
   target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm quicklook.mm)
@@ -203,6 +208,18 @@ if(FREESCP_SYNC_TESTS)
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
   set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  add_test(NAME display_settings COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/display.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME shortcuts COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/keys.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME preferences COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/preferences.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME language COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/language.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME german COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/german.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME appearance COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/appearance.py" $<TARGET_FILE:test_sync_ui>)
   foreach(protocol local scp sftp)
     add_test(NAME sync_${protocol} COMMAND "${FREESCP_SYNC_PYTHON}" -B
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/sync_e2e.py" $<TARGET_FILE:test_sync_ui> ${protocol})
@@ -212,6 +229,14 @@ if(FREESCP_SYNC_TESTS)
 endif()
 
 # Exercise the real Manage menu against a temporary settings profile.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_linuxsecret tests/linuxsecret.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp
+    syncadapters.cpp icons.cpp secrets.cpp keychain.cpp)
+  target_compile_definitions(test_linuxsecret PRIVATE FREESCP_SECRET_SITE_TEST)
+  target_link_libraries(test_linuxsecret PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+  target_link_options(test_linuxsecret PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+endif()
+
 add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
   icons.cpp secrets.cpp keychain.cpp)
 target_link_libraries(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)

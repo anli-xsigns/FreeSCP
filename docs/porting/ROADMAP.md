@@ -53,6 +53,14 @@ after verified documentation-only merges. Only regular, non-executable Markdown
 files at the repository root or under `docs/` qualify. The checkout advances
 while the installed app continues to identify its last verified code revision.
 
+FSC-039 and FSC-041 cover detached transfers and safe quit. FSC-042–FSC-053 and
+FSC-098 add clock offsets, conflict handling, transfer history, Finder integration
+and transfers between servers. FSC-054–FSC-076 extend panel navigation, disk usage,
+file management, preview, search and checksums. FSC-077–FSC-086 cover editor
+selection, encoding, syntax highlighting, change detection, comparisons and
+version backups. FSC-087–FSC-090 add appearance, fonts, toolbars and icon sizes.
+FSC-091 adds configurable shortcuts with context-aware conflict checks.
+
 Existing features include per-site ssh-agent settings and key selection via a public key file,
 macOS Keychain storage, optional master password protection, editor rules by mask,
 transfer reconnects and host-key pinning. The work below extends these features.
@@ -64,14 +72,9 @@ prerequisites. Phase numbers identify feature groups. Clock offsets precede conf
 
 | Phase | Tasks in priority order | Deliverables |
 |---|---|---|
-| 2 | FSC-039–FSC-041 | Detached jobs, notifications and safe quit |
-| 9 (early) | FSC-098 | Per-site clock offsets and DST handling before conflict comparisons, especially SCP and FTP without MLSD |
-| 3 | FSC-042–FSC-048 | Compare conflicts, overwrite, skip, rename or resume, presets, per-site settings, Finder folder drag-out, clipboard and history |
-| 4 | FSC-049–FSC-053 | Site-to-site copy, tab drops, dual remote panels, verified moves and synchronization |
-| 5 | FSC-054–FSC-065 | Columns, sorting, free space, selection totals, hidden files, bookmarks, path navigation and on-demand disk usage bars |
-| 6 | FSC-066–FSC-076 | Batch rename, default apps, timestamps, links, owners and groups, folder duplication, remote trash, preview, Quick Look, search and checksums |
-| 7 | FSC-077–FSC-086 | Editor choice, encoding, line endings, font, highlighting, editing aids, change detection, external diff, merge and backups |
-| 8 | FSC-087–FSC-094, FSC-096–FSC-097 | Themes, fonts, toolbars, shortcuts, Explorer mode, searchable preferences, settings export/import, German translation and language selection |
+| 2 | FSC-040 | Background notifications awaiting manual acceptance |
+| Navigation | FSC-175 | Full breadcrumb names and clickable root |
+| 8 | FSC-092–FSC-094, FSC-096–FSC-097 | Explorer mode, searchable preferences, settings export/import, German translation and language selection |
 | 9 | FSC-099–FSC-107 | Agent key list and forwarding, proxy options, Linux libsecret, host key management, S3 settings and ACLs, GSSAPI and inactive-tab reconnect |
 | 10 | FSC-108–FSC-115 | Sync profiles, exclusions, existing files only, in-app schedules, logs, notifications, custom commands and project workflows |
 
@@ -144,10 +147,31 @@ History is opt-in. Thresholds evaluate fresh measurements without starting backg
 | FSC-160 | CSV and offline HTML reports |
 | FSC-161 | Incremental refresh after transfers and detected external changes |
 
-## Ideas beyond phase 14
+## Phase 15 — Server administration (approved)
 
-Server administration, automation,
-Linux desktop integration and release readiness remain proposals. A scripting CLI, .NET assembly,
+| ID | Scope |
+|---|---|
+| FSC-165 | Embedded SSH terminal |
+| FSC-166 | Independent terminal tabs |
+| FSC-167 | Optional terminal and file panel directory linking |
+| FSC-168 | Reusable terminal appearance and scrollback profiles |
+| FSC-169 | On-demand operating system, uptime and resource details |
+| FSC-170 | Opt-in live server resource monitoring |
+| FSC-171 | Live remote log viewer with filtering and search |
+| FSC-172 | Create archives on the server |
+| FSC-173 | Preview and safely extract server archives |
+| FSC-174 | Browse and search archive entries without extraction |
+
+## Navigation fix (approved, prioritized)
+
+FSC-175 keeps breadcrumb names intact in both panels. Keep `/` visible and clickable
+to open the panel's root directory. Move ancestor names into the overflow menu and
+allow horizontal scrolling when the current name exceeds the available width.
+
+## Ideas beyond phase 15
+
+Automation, Linux desktop integration and release readiness remain proposals.
+A scripting CLI, .NET assembly,
 Nautilus extension and portable INI mode have no approved implementation scope.
 Finder actions and URL handling are approved in phase 12.
 

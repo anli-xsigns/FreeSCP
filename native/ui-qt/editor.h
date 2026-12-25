@@ -21,7 +21,9 @@ class QWidget;
 
 class EditorWindow : public QMainWindow
 {
+  int zoomOffset = 0;
 public:
+  void applyStyle();
   // Write the file (and, for a remote file, upload it). Returns true when the bytes are safe.
   std::function<bool(const QByteArray &)> onSave;
   // Read the file again (for a remote file: download it again). False + message on failure.
@@ -32,6 +34,8 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
+  void reloadConfirmed() { FReloadConfirmed=true; }
+  std::function<void(const QByteArray &)> onLoaded;
   bool reload(std::optional<editorlogic::Encoding> encoding = {});
   bool isModified() const;
   QString text() const;                       // with "\n" line ends
@@ -62,7 +66,7 @@ private:
   QCheckBox * FCase = nullptr;
   QLabel * FPos = nullptr, * FEnc = nullptr;
   editorlogic::FileKind FKind;
-  bool FFormatChanged = false;
+  bool FFormatChanged = false, FReloadConfirmed = false;
 };
 
 #endif
