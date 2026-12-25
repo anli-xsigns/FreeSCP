@@ -121,6 +121,7 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "batchrename.h"
+#include "openrules.h"
 #include <unistd.h>
 #include <QUuid>
 #include <fcntl.h>
@@ -3286,20 +3287,30 @@ int main(int argc, char ** argv)
   // The file to hand to another application: a remote file is downloaded to its own temporary
   // directory and watched - every save uploads it again. "" when the download failed (reported).
   auto fileForOutside = [&](const QString & f, const QString & what) -> QString {
-    if (!active->isRemote()) return active->path() + "/" + f;
+    if (!active->isRemote()) return QDir(active->path()).filePath(f);
+    const auto directory=active->path();
+    const int session=engine::activeSessionId();
     static int openSeq = 0;      // one directory per opened file: same-named files of two directories stay apart
     QString tmp = privateTempDir(QString("open/%1").arg(++openSeq));
     std::string err;
     window.statusBar()->showMessage(FscText::tr("Opening ") + f + "\xE2\x80\xA6");
     QApplication::processEvents();
-    if (!engine::downloadFromRemote(engine::joinPath(s8(active->path()), s8(f)), s8(tmp), &err, true))
+    if (tmp.isEmpty() || session!=engine::activeSessionId() || !active->isRemote() || active->path()!=directory) return {};
+    if (!engine::downloadFromRemote(engine::joinPath(s8(directory), s8(f)), s8(tmp), &err, true))
     { appMessage(&window, what, "Could not download: " + u8(err)); return QString(); }
     const QString localPath = tmp + "/" + f;
     // watch the temp copy: any save (this app's editor or an external one) re-uploads it
-    (*watchRemoteDir)[localPath] = active->path();
-    (*watchSession)[localPath] = engine::activeSessionId();
+    (*watchRemoteDir)[localPath] = directory;
+    (*watchSession)[localPath] = session;
     if (!watcher->files().contains(localPath)) watcher->addPath(localPath);
     return localPath;
+  };
+  std::function<bool(QString)> systemOpen=[](QString path) { return !uiScripted() && QDesktopServices::openUrl(QUrl::fromLocalFile(path)); };
+  std::function<QString(QString)> alternativeApp=[&](QString missing) {
+    if (appMessage(&window,FscText::tr("Application unavailable"),
+        FscText::tr("Cannot open with %1. Choose another application?").arg(missing),
+        QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return QString();
+    return QFileDialog::getOpenFileName(&window,FscText::tr("Choose application"));
   };
   auto doOpen = [&] {
     if (busy()) return;
@@ -3308,7 +3319,17 @@ int main(int argc, char ** argv)
     QString f = sel.first();
     const QString localPath = fileForOutside(f, "Open");
     if (localPath.isEmpty()) return;
-    QDesktopServices::openUrl(QUrl::fromLocalFile(localPath));
+    const auto program=openRules::program(f);
+    if (program.isEmpty()) {
+      if (!systemOpen(localPath)) return;
+    } else if (!openRules::launch(program,localPath)) {
+      const auto alternative=alternativeApp(program);
+      if (alternative.isEmpty()) return;
+      if (!openRules::launch(alternative,localPath)) {
+        appMessage(&window,FscText::tr("Open"),FscText::tr("Could not start the selected application."));
+        return;
+      }
+    }
     window.statusBar()->showMessage(active->isRemote() ? ("Opened " + f + " (auto-uploads on save)") : ("Opened " + f));
   };
   // F4 with an external editor or the associated application (Preferences > Editors).
@@ -3343,13 +3364,13 @@ int main(int argc, char ** argv)
   // Internal editor (F4): download a remote file to temp, edit it in the built-in text editor; Save
   // writes it back (and uploads it for a remote file). The file's encoding and line endings are kept.
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
-  auto doEdit = [&] {
+  auto editFile = [&](bool forceInternal) {
     if (busy()) return;
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
     // Preferences > Editors: the first editor whose mask matches (none: the internal one)
-    if (const exteditor::Editor * e = exteditor::forFile(gEditors, s8(f)); e != nullptr && e->kind != exteditor::Internal)
+    if (const exteditor::Editor * e = exteditor::forFile(gEditors, s8(f)); !forceInternal && e != nullptr && e->kind != exteditor::Internal)
     { editOutside(f, *e); return; }
     bool remote = active->isRemote();
     QString remoteDir = active->path();
@@ -3433,6 +3454,36 @@ int main(int argc, char ** argv)
     };
     editors.append(ed);
     ed->show();
+  };
+  auto doEdit = [&] { editFile(false); };
+  auto openWith = [&](QMenu * menu) {
+    menu->clear();
+    auto * pane=active;
+    const auto names=pane->selectedItems();
+    if (names.size()!=1 || pane->selectedFiles().size()!=1 || gTransferRunning.load()) {
+      menu->addAction(FscText::tr("Select one file"))->setEnabled(false);
+      return;
+    }
+    const auto name=names.first(),dir=pane->path();
+    const auto session=pane->history;
+    auto valid = [&,pane,session,dir,names] {
+      return !busy() && active==pane && pane->history==session && pane->path()==dir &&
+          pane->selectedItems()==names && pane->selectedFiles()==names;
+    };
+    menu->addAction(FscText::tr("Internal editor"),[&,valid] { if (valid()) editFile(true); });
+    auto app=openRules::program(name);
+    menu->addAction(app.isEmpty()?FscText::tr("System application"):FscText::tr("Application · %1").arg(QFileInfo(app).fileName()),
+                    [&,valid] { if (valid()) doOpen(); });
+    QSet<QString> seen;
+    for (const auto & editor : gEditors) {
+      if (editor.kind!=exteditor::External || editor.command.empty()) continue;
+      const auto command=u8(editor.command);
+      if (seen.contains(command)) continue;
+      seen.insert(command);
+      menu->addAction(QString(command).replace("&","&&"),[&,valid,editor,name] {
+        if (valid()) editOutside(name,editor);
+      });
+    }
   };
   auto doQuit = [&] { window.close(); };
 
@@ -3925,6 +3976,9 @@ int main(int argc, char ** argv)
         QAction * a = menu.addAction(appIcon(icon), text, fn); a->setEnabled(enabled); return a;
       };
       add("open", "Open\tF3", ctxOpen, panel->selectedFiles().size() == 1);
+      auto * once=menu.addMenu(FscText::tr("Open with…"));
+      openWith(once);
+      once->setEnabled(panel->selectedItems().size()==1 && panel->selectedFiles().size()==1);
       add("edit", "Edit\tF4", ctxEdit, panel->selectedFiles().size() == 1);
       menu.addSeparator();
       add(panel->isRemote() ? "download" : (other->isRemote() ? "upload" : "copy"),
@@ -4287,14 +4341,21 @@ int main(int argc, char ** argv)
     agLay->addLayout(agRow); agLay->addWidget(agHint);
     secLay->addSpacing(10); secLay->addWidget(agBox); secLay->addStretch(1);
     tabs->addTab(secTab, FscText::tr("Security"));
+    auto * openSettings=new openRules::Settings(tabs);
+    tabs->addTab(openSettings,FscText::tr("Open with"));
+    QVariantMap openMap;
     { bool okIdx = false; const int forced = qEnvironmentVariable("WINSCP_PREFS_TAB").toInt(&okIdx);   // dev: render a given page
       if (okIdx && forced >= 0 && forced < tabs->count()) tabs->setCurrentIndex(forced); }
 
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(bb);
-    QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+    QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
+      if (openSettings->validate(openMap)) d.accept();
+      else tabs->setCurrentWidget(openSettings);
+    });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-    if (execDialog(d, "preferences") != QDialog::Accepted) return;
+    if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
+    QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
@@ -4469,6 +4530,12 @@ int main(int argc, char ** argv)
     mNew->addAction(appIcon("link"), FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
     mFiles->addSeparator();
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);
+    auto * once=mFiles->addMenu(FscText::tr("Open with…"));
+    once->setObjectName("openWith");
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,once] {
+      once->setEnabled(active->selectedItems().size()==1 && active->selectedFiles().size()==1);
+    });
+    QObject::connect(once,&QMenu::aboutToShow,&window,[&,once] { openWith(once); });
     mFiles->addAction(appIcon("edit"), FscText::tr("&Edit\tF4"), doEdit);
     mFiles->addSeparator();
     mFiles->addAction(appIcon("copy"), FscText::tr("&Copy (Upload / Download)\xE2\x80\xA6\tF5"), doCopy);
@@ -4629,7 +4696,7 @@ int main(int argc, char ** argv)
   shortcut(Qt::Key_F3, doOpen);
   shortcut(Qt::Key_F4, doEdit);
   shortcut(Qt::Key_F5, doCopy);
-  left->onFileOpen = doEdit; right->onFileOpen = doEdit;   // double-click a file -> internal editor (F3 = OS editor)
+  left->onFileOpen = doOpen; right->onFileOpen = doOpen;
   shortcut(Qt::Key_F6, doMove);
   shortcut(Qt::Key_F7, doMkdir);
   shortcut(Qt::Key_F8, doDelete);
@@ -5239,6 +5306,7 @@ int main(int argc, char ** argv)
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
 #include "tests/fileopsdriver.h"
+#include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
