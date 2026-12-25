@@ -1401,7 +1401,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     if (!isFolder && name.isEmpty()) return;
     // Snapshot the whole branch, including implicit folders and filtered sites.
     QStringList names;
-    int subfolders = 0;
+    const QString destination = actualFolderPath(it);
+    const QString prefix = destination.isEmpty() ? QString() : destination + "/";
+    QStringList promotedFolders;
     if (isFolder)
     {
       if (folder.isEmpty()) return;
@@ -1411,7 +1413,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
           auto * child = parent->child(i);
           if (child->data(0, kSiteTypeRole).toInt() == kFolderItem)
           {
-            ++subfolders;
+            const QString path = actualFolderPath(child) + "/" + child->text(0);
+            const QString target = prefix + path.mid(folder.size() + 1);
+            promotedFolders.append(target);
             collect(child);
           }
           else names.append(child->data(0, Qt::UserRole).toString());
@@ -1419,23 +1423,45 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       };
       collect(it);
     }
-    const bool populated = subfolders || !names.isEmpty();
+    const bool populated = !promotedFolders.isEmpty() || !names.isEmpty();
     QString question = QString("Delete the saved site “%1” and its saved passwords?").arg(name);
     if (populated)
-      question = QString("Delete the folder “%1” and all its contents?\n\n"
-                         "Subfolders: %2\nSaved sites: %3\n\n"
-                         "Saved passwords and sync history for these sites will also be deleted.")
-                   .arg(folder, QString::number(subfolders), QString::number(names.size()));
+      question = QString("Remove folder “%1”?\nSubfolders: %2\nSaved sites: %3\n\n"
+                         "Move contents up to %4 to keep all sites and subfolders.\n"
+                         "Deleting the contents also deletes saved passwords and sync history.")
+                   .arg(folder, QString::number(promotedFolders.size()), QString::number(names.size()),
+                        destination.isEmpty() ? QString("the main list") : QString("“%1”").arg(destination));
     else if (isFolder)
       question = QString("Delete the empty folder “%1”?").arg(folder);
     QMessageBox confirm(QMessageBox::Question, isFolder ? "Delete folder" : "Delete site",
                         question, QMessageBox::Cancel, &dlg);
     confirm.setTextFormat(Qt::PlainText);
+    auto * move = populated ? confirm.addButton("Move contents up and delete folder", QMessageBox::AcceptRole)
+                            : nullptr;
     auto * remove = confirm.addButton(populated ? "Delete folder and contents" : "Delete",
                                       QMessageBox::DestructiveRole);
     confirm.setDefaultButton(QMessageBox::Cancel);
     confirm.exec();
-    if (confirm.clickedButton() != remove) return;
+    const bool promote = move && confirm.clickedButton() == move;
+    if (!promote && confirm.clickedButton() != remove) return;
+    if (promote)
+    {
+      // Compare live siblings, including hidden folders and changes made by drag and drop.
+      auto * parent = it->parent() ? it->parent() : sites->invisibleRootItem();
+      for (int i = 0; i < parent->childCount(); ++i)
+      {
+        auto * sibling = parent->child(i);
+        if (sibling == it || sibling->data(0, kSiteTypeRole).toInt() != kFolderItem) continue;
+        const QString target = prefix + sibling->text(0);
+        if (!promotedFolders.contains(target)) continue;
+        QMessageBox warning(QMessageBox::Warning, "Move contents",
+                            QString("Folder “%1” already exists. Nothing was moved.").arg(target),
+                            QMessageBox::Ok, &dlg);
+        warning.setTextFormat(Qt::PlainText);
+        warning.exec();
+        return;
+      }
+    }
     if (isFolder)
     {
       auto paths = savedFolderPaths();
@@ -1443,7 +1469,16 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         const auto clean = QDir::cleanPath(path);
         return clean == folder || clean.startsWith(folder + '/');
       });
-      for (const auto & site : names) deleteSite(site);
+      if (promote)
+      {
+        paths.append(promotedFolders);
+        for (const auto & site : names)
+        {
+          const auto from = savedSiteFolder(site);
+          setSavedSiteFolder(site, from == folder ? destination : prefix + from.mid(folder.size() + 1));
+        }
+      }
+      else for (const auto & site : names) deleteSite(site);
       saveFolderPaths(paths);
     }
     else deleteSite(name);
