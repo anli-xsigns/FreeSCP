@@ -25,9 +25,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
         def on_connect(self):
             attempts.append(self.remote_port)
+
+        def ftp_USER(self, line):
+            # Reject only once the connection thread has registered its socket.
             if (root / "reject").exists():
                 self.respond("421 Test server unavailable")
                 self.close_when_done()
+                return
+            super().ftp_USER(line)
 
         def ftp_RETR(self, file):
             time.sleep(0.6)

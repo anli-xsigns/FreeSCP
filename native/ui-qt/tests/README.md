@@ -53,3 +53,14 @@ For SCP, the test also changes a single byte without changing size or modificati
 The history scenario checks deletion of an empty file and an unchanged multi-block binary file. A change in the final byte with identical size and timestamp must restore the edited file to both sides. SCP and SFTP compute remote verification digests while receiving the data and reject incomplete streams or nonempty temporary files.
 
 The suite compares full directory trees and file contents. The SFTP server records file operations and byte counts. The SCP server has no SFTP subsystem and additionally verifies unchanged file metadata after a no-op sync. The history tests compare actual previews and confirm deletions only inside isolated fixtures.
+
+### Queue reconnects (FSC-032)
+
+Run \`python3 native/ui-qt/tests/tab_ssh.py native/build/ui-qt/test_sync_ui\`
+with the sync test dependencies. The isolated server drops SFTP traffic mid-file.
+Both directions must resume at a nonzero offset and finish byte-for-byte.
+The fixture shortens the retry interval to 300 ms, checks increasing waits and
+four connections at most per failing file, rejects a changed source, and checks
+pause, cancel, removal, permission failures and preservation of a move source.
+The queue uses the original session and checks file size and modification time.
+An interrupted move requires inspection of both paths before a manual retry.

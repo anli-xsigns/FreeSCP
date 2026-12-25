@@ -198,6 +198,8 @@ struct TransferProgress
 };
 // Register a transfer-progress sink. Return TRUE to request cancellation of the current transfer.
 // Pass an empty std::function to clear. Fired on the thread running the transfer.
+// Bound retries in the queue scheduler instead of nesting the engine countdown.
+void setQueueWorker(bool enabled);
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb);
 // A question the engine asks while a session is being opened: the server's identity (an SSH host key
 // that is not cached or does not match, a TLS certificate that is not trusted) and the few other

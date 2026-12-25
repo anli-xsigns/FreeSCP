@@ -10,6 +10,42 @@ import asyncssh
 async def run(root):
     fast = asyncio.Event()
 
+    drops = {}
+    offsets = {}
+
+    class Outage(asyncssh.SFTPServer):
+        def __init__(self, chan):
+            super().__init__(chan, chroot=os.fsencode(root))
+            self.conn = chan.get_connection()
+            self.dropped = False
+            self.seen = set()
+
+        def interrupt(self, handle, offset):
+            name = Path(os.fsdecode(handle.name)).name.removesuffix(".filepart")
+            if name.startswith("retry-") and name not in self.seen:
+                self.seen.add(name)
+                offsets.setdefault(name, []).append(offset)
+                print("retry offset", name, offset, flush=True)
+            if name == "denied.bin":
+                raise asyncssh.SFTPPermissionDenied("Permission denied")
+            if not name.startswith("retry-") or offset < (786432 if name == "retry-down.bin" else 131072):
+                return
+            if not self.dropped and (name not in drops or name == "retry-forever.bin"):
+                self.dropped = True
+                drops[name] = drops.get(name, 0) + 1
+                print("outage", name, offset, drops[name], flush=True)
+                self.conn.abort()
+            if self.dropped:
+                raise asyncssh.SFTPFailure("disconnected")
+
+        def read(self, handle, offset, size):
+            self.interrupt(handle, offset)
+            return super().read(handle, offset, size)
+
+        def write(self, handle, offset, data):
+            self.interrupt(handle, offset)
+            return super().write(handle, offset, data)
+
     class Login(asyncssh.SSHServer):
         def password_auth_supported(self):
             return True
@@ -36,7 +72,7 @@ async def run(root):
         (root / name).mkdir()
         server = await asyncssh.create_server(Login, "127.0.0.1", 0,
             server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
-            sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=os.fsencode(root)))
+            sftp_factory=Outage)
         servers.append(server)
     try:
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
@@ -46,13 +82,17 @@ async def run(root):
                    TEST_PORTS=",".join(str(s.get_port()) for s in servers))
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env, stderr=asyncio.subprocess.PIPE)
         try:
-            _, output = await asyncio.wait_for(app.communicate(), 65)
+            _, output = await asyncio.wait_for(app.communicate(), 120)
         finally:
             if app.returncode is None:
                 app.kill()
                 await app.wait()
         print(output.decode())
         assert app.returncode == 0 and fast.is_set()
+        assert drops == {"retry-up.bin": 1, "retry-down.bin": 1, "retry-move.bin": 1, "retry-forever.bin": 4,
+                         "retry-changed.bin": 1, "retry-cancel.bin": 1, "retry-remove.bin": 1}, drops
+        for name in ("retry-up.bin", "retry-down.bin"):
+            assert len(offsets[name]) == 2 and 0 < offsets[name][1] < 1048576, offsets
         for text in (b"[query] Fast", b"[query] Slow", b"[prompt] Fast"):
             assert text in output, text
         print("PASS individually attributed SFTP identity and password prompts")

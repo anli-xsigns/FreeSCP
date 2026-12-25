@@ -178,6 +178,7 @@ void DropActiveSession() {
 
 bool g_engineInited = false;
 std::function<bool(const engine::TransferProgress &)> g_progressCb;
+thread_local bool queueWorker = false;
 thread_local engine::ScpRetry * activeRetry = nullptr;
 std::function<bool()> g_opCancel;   // polled from the progress event of a running size calculation
 // Set by OnQueryUser / OnShowExtendedException so an operation can report the engine's message.
@@ -354,7 +355,7 @@ unsigned int AskServerQuery(const UnicodeString & Query, TStrings * MoreMessages
 unsigned int NoUserTimedAnswer(unsigned int Answers, const TQueryParams * Params)
 {
   const unsigned int GiveUp = (Answers & qaAbort) ? qaAbort : (Answers & qaCancel) ? qaCancel : qaNo;
-  if (Params->Timeout == 0) return GiveUp;
+  if (Params->Timeout == 0 || (queueWorker && Params->TimeoutAnswer == qaRetry)) return GiveUp;
   if (Params->TimeoutAnswer == qaRetry)
   {
     thread_local std::chrono::steady_clock::time_point First, Last;
@@ -1196,6 +1197,7 @@ bool matchFileMask(const std::string & mask, const std::vector<DirEntry> & entri
   catch (...) { if (error) *error = "invalid mask"; matches.assign(entries.size(), true); return false; }
 }
 
+void setQueueWorker(bool enabled) { queueWorker = enabled; }
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb) { g_progressCb = cb; }
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb) { g_queryCb = cb; g_queryThread = std::this_thread::get_id(); }
 void setGuiPump(const std::function<void()> & pump)
