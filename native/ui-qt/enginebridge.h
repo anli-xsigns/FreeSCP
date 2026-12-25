@@ -390,6 +390,12 @@ bool remoteMoveTo(const std::string & nameUtf8, const std::string & targetDirUtf
 enum class Capability { ChangeMode, ChangeOwner, ChangeGroup, SymbolicLink, HardLink, RemoteCopy, RemoteMove,
                         SpaceAvailable, Rename, AnyCommand, ChangeTime };
 bool remoteCapable(Capability capability);
+bool commandAvailable(int session);
+struct CommandResult {
+  int code=-1;
+  std::string output,errors;
+};
+CommandResult runCommand(int session,const std::string &directory,const std::vector<std::string> &argv);
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).
 // Read-only, non-following block accounting on an existing SCP shell.
