@@ -536,6 +536,21 @@ UnicodeString PrepareKey(const std::string & keyFile, UnicodeString & passphrase
 }
 
 // Session settings shared by the primary connection and the parallel-transfer connections.
+// Exact, case-insensitive names only. No DNS lookups or implicit suffix matches.
+bool directTarget(const engine::ConnectOptions &o)
+{
+  const auto &host=o.tunnel ? o.tunnelHost : o.host;
+  const auto &list=o.proxyExceptions;
+  size_t start=0;
+  while ((start=list.find_first_not_of(",; \t\r\n",start))!=std::string::npos) {
+    const auto end=list.find_first_of(",; \t\r\n",start);
+    const auto entry=list.substr(start,end-start);
+    if (host.size()==entry.size() && !strncasecmp(host.data(),entry.data(),host.size())) return true;
+    start=end;
+  }
+  return false;
+}
+
 void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, std::vector<std::string> & temps)
 {
   using engine::Protocol;
@@ -618,13 +633,33 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
       d->TunnelPassword = FromU8(o.tunnelPassword);
     }
   }
-  if (o.proxyMethod != 0 && !o.proxyHost.empty())
+  if (o.proxyMethod!=0)
   {
-    d->ProxyMethod = (o.proxyMethod == 1) ? pmSocks4 : (o.proxyMethod == 2) ? pmSocks5 : pmHTTP;
-    d->ProxyHost = FromU8(o.proxyHost);
-    d->ProxyPort = o.proxyPort;
-    d->ProxyUsername = FromU8(o.proxyUser);
-    d->ProxyPassword = FromU8(o.proxyPassword);
+    if (o.proxyMethod<0 || o.proxyMethod>5 || (o.proxyMethod>=4 && (!ssh || o.tunnel)))
+      throw Exception(UnicodeString(L"Unsupported proxy configuration. Select a supported proxy."));
+    if (o.proxyMethod==5 && (!o.proxyProgramApproved || o.proxyProgram.empty() ||
+        o.proxyProgram.front()!='/' || o.proxyProgram.find('\0')!=std::string::npos))
+      throw Exception(UnicodeString(L"Choose and approve the local proxy program in Advanced settings."));
+    if (o.proxyMethod!=5 && (o.proxyHost.empty() || o.proxyPort<1 || o.proxyPort>65535))
+      throw Exception(UnicodeString(L"Invalid proxy address or port."));
+    if (o.proxyMethod>=4 && (o.host.find_first_of("\r\n")!=std::string::npos ||
+        o.host.find('\0')!=std::string::npos || (o.proxyMethod==4 && o.host.find_first_of(" \t")!=std::string::npos)))
+      throw Exception(UnicodeString(L"Invalid proxy target name."));
+    if (!engine::proxyBypassed(o)) {
+      static const TProxyMethod methods[]={pmNone,pmSocks4,pmSocks5,pmHTTP,pmTelnet,pmCmd};
+      d->ProxyMethod=methods[o.proxyMethod];
+      d->ProxyLocalhost=o.proxyLocalhost;
+      d->ProxyHost=FromU8(o.proxyHost);
+      d->ProxyPort=o.proxyPort;
+      if (o.proxyMethod<=3) {
+        d->ProxyUsername=FromU8(o.proxyUser);
+        d->ProxyPassword=FromU8(o.proxyPassword);
+      } else {
+        d->ProxyDNS=asOn;
+        if (o.proxyMethod==5) d->ProxyLocalCommand=FromU8(o.proxyProgram);
+        else d->ProxyTelnetCommand=L"connect %host %port\\n";
+      }
+    }
   }
   if (o.serverCrLf) d->EOLType = eolCRLF;
   if (o.utf8Names == 1) d->NotUtf = asOff;        // "UTF-8 encoding for filenames: On"
@@ -728,6 +763,14 @@ std::string agentSocket()
 }
 
 bool agentAvailable() { return agent_exists(); }
+
+bool proxyBypassed(const ConnectOptions &o)
+{
+  if (directTarget(o)) return true;
+  const auto &target=o.tunnel ? o.tunnelHost : o.host;
+  return !o.proxyLocalhost && (o.tunnel || o.protocol==Protocol::Sftp || o.protocol==Protocol::Scp) &&
+         (target=="localhost" || target=="127.0.0.1" || target=="::1");
+}
 
 bool agentKeys(std::vector<AgentKey> &keys)
 {
@@ -934,7 +977,7 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
   }
   if (o.host.empty()) { r.error = "Host name is empty."; LogLine("  connect: empty host"); return r; }   // engine produces a garbage message for an empty host
   if (o.tunnel && o.tunnelHost.empty()) { r.error = "SSH tunnel host name is empty."; return r; }
-  if (o.proxyMethod != 0 && o.proxyHost.empty()) { r.error = "Proxy host name is empty."; return r; }
+  if (o.proxyMethod != 0 && o.proxyMethod!=5 && o.proxyHost.empty()) { r.error = "Proxy host name is empty."; return r; }
   try
   {
     EnsureEngineInited();

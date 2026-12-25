@@ -33,6 +33,7 @@
 #include <QPointer>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -425,7 +426,22 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   //--- Proxy ---
   auto * pxTab = new QWidget; auto * pxForm = new QFormLayout(pxTab);
   auto * pxType = new QComboBox; pxType->addItems({ FscText::tr("None"), "SOCKS4", "SOCKS5", "HTTP" });
-  pxType->setCurrentIndex(qBound(0, o.proxyMethod, 3));
+  pxType->setObjectName("proxyMethod");
+  if (isSsh(o.protocol) || o.proxyMethod>=4)
+    pxType->addItems({FscText::tr("Telnet proxy"),FscText::tr("Local program")});
+  pxType->setCurrentIndex(o.proxyMethod);
+  auto *pxExceptions=new QLineEdit(u8(o.proxyExceptions));
+  pxExceptions->setObjectName("proxyExceptions");
+  pxExceptions->setPlaceholderText(FscText::tr("Exact host names, separated by commas"));
+  auto *pxLocal=new QCheckBox(FscText::tr("Use the proxy for local SSH targets"));
+  pxLocal->setObjectName("proxyLocalhost");
+  pxLocal->setChecked(o.proxyLocalhost);
+  auto *program=new QLineEdit(u8(o.proxyProgram));
+  program->setObjectName("proxyProgram");
+  auto *approve=new QCheckBox(FscText::tr("Allow FreeSCP to run this program for this profile"));
+  approve->setObjectName("approveProxy");
+  approve->setChecked(o.proxyProgramApproved);
+  QObject::connect(program,&QLineEdit::textChanged,approve,[approve]{ approve->setChecked(false); });
   auto * pxHost = new QLineEdit(u8(o.proxyHost)); pxHost->setPlaceholderText(FscText::tr("proxy host name"));
   auto * pxPort = new QSpinBox; pxPort->setRange(1, 65535);
   pxPort->setValue(o.proxyPort > 0 ? o.proxyPort : defaultProxyPort(o.proxyMethod));
@@ -436,12 +452,28 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   pxForm->addRow(FscText::tr("Po&rt number:"), pxPort);
   pxForm->addRow(FscText::tr("&User name:"), pxUser);
   pxForm->addRow(FscText::tr("Pass&word:"), pxPass);
-  auto * pxHint = new QLabel(FscText::tr("SFTP and SCP connections to this computer (localhost) are never sent through the proxy."));
-  pxHint->setWordWrap(true); pxHint->setStyleSheet("color: gray;");
+  pxForm->addRow(FscText::tr("Connect directly to"),pxExceptions);
+  pxForm->addRow(pxLocal);
+  pxForm->addRow(FscText::tr("Absolute program path"),program);
+  pxForm->addRow(approve);
+  auto *pxHint=new QLabel;
+  pxHint->setWordWrap(true);
   pxForm->addRow(pxHint);
   auto syncProxy = [=] {
-    bool on = pxType->currentIndex() != 0;
-    for (QWidget * w : { (QWidget *)pxHost, (QWidget *)pxPort, (QWidget *)pxUser, (QWidget *)pxPass }) w->setEnabled(on);
+    const int method=pxType->currentIndex();
+    const bool remote=method>0 && method<5;
+    pxHost->setEnabled(remote);
+    pxPort->setEnabled(remote);
+    pxUser->setEnabled(remote && method<4);
+    pxPass->setEnabled(remote && method<4);
+    pxExceptions->setEnabled(method>0);
+    pxLocal->setEnabled(method>0 && isSsh(o.protocol));
+    pxForm->labelForField(program)->setVisible(method==5);
+    program->setVisible(method==5);
+    approve->setVisible(method==5);
+    pxHint->setText(method==5 ? FscText::tr("Only allow trusted executables. The program receives the host and port as separate arguments and uses standard input and output. No shell is started.") :
+                    method==4 ? FscText::tr("Sends connect HOST PORT followed by a newline. No proxy credentials are sent.") :
+                    FscText::tr("Local SSH targets normally bypass the proxy."));
   };
   QObject::connect(pxType, &QComboBox::currentIndexChanged, &d, [=](int i) {
     // follow the type's usual port unless the user chose their own
@@ -608,7 +640,20 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
-    if (pxType->currentIndex() != 0 && pxHost->text().trimmed().isEmpty())
+    if (pxType->currentIndex()<0 || (pxType->currentIndex()>=4 && (!isSsh(o.protocol) || tnOn->isChecked()))) {
+      tabs->setCurrentIndex(1);
+      appMessage(&d,FscText::tr("Proxy"),FscText::tr("Choose a supported proxy. Telnet and local programs require SFTP or SCP without a tunnel."));
+      return;
+    }
+    if (pxType->currentIndex()==5) {
+      const QFileInfo path(program->text());
+      if (!approve->isChecked() || !path.isAbsolute() || !path.isFile() || !path.isExecutable()) {
+        tabs->setCurrentIndex(1);
+        appMessage(&d,FscText::tr("Proxy"),FscText::tr("Enter an executable path and explicitly allow this program."));
+        return;
+      }
+    }
+    if (pxType->currentIndex() > 0 && pxType->currentIndex()<5 && pxHost->text().trimmed().isEmpty())
     { tabs->setCurrentIndex(1); appMessage(&d, FscText::tr("Proxy"), FscText::tr("Please enter the proxy host name.")); return; }
     if (tnOn->isChecked() && tnHost->text().trimmed().isEmpty())
     { tabs->setCurrentIndex(2); appMessage(&d, FscText::tr("Tunnel"), FscText::tr("Please enter the host name of the SSH server to tunnel through.")); return; }
@@ -630,6 +675,10 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
     else { o.pingType = t; o.pingInterval = kaSpin->value(); }
   }
   o.proxyMethod = pxType->currentIndex();
+  o.proxyExceptions=s8(pxExceptions->text());
+  o.proxyLocalhost=pxLocal->isChecked();
+  o.proxyProgram=o.proxyMethod==5 ? s8(program->text()) : std::string();
+  o.proxyProgramApproved=o.proxyMethod==5 && approve->isChecked();
   o.proxyHost = s8(pxHost->text().trimmed());
   o.proxyPort = pxPort->value();
   o.proxyUser = s8(pxUser->text());
@@ -670,10 +719,12 @@ QString routeSummary(const engine::ConnectOptions & o)
   QStringList parts;
   if (o.tunnel && !o.tunnelHost.empty())
     parts << FscText::tr("SSH tunnel via %1%2").arg(o.tunnelUser.empty() ? QString() : u8(o.tunnelUser) + "@", u8(o.tunnelHost));
-  if (o.proxyMethod != 0 && !o.proxyHost.empty())
+  if (o.proxyMethod>0 && engine::proxyBypassed(o)) parts << FscText::tr("Direct connection");
+  else if (o.proxyMethod==5) parts << FscText::tr("Local program");
+  else if (o.proxyMethod > 0 && !o.proxyHost.empty())
   {
-    static const char * names[] = { "", "SOCKS4", "SOCKS5", "HTTP" };
-    parts << QString("%1 proxy %2:%3").arg(names[qBound(0, o.proxyMethod, 3)], u8(o.proxyHost)).arg(o.proxyPort);
+    static const char * names[] = { "", "SOCKS4", "SOCKS5", "HTTP", "Telnet" };
+    parts << QString("%1 proxy %2:%3").arg(names[qBound(0, o.proxyMethod, 4)], u8(o.proxyHost)).arg(o.proxyPort);
   }
   if (o.protocol == engine::Protocol::Ftp && !o.ftpPassive) parts << FscText::tr("active mode");
   if (o.utf8Names == 1) parts << "UTF-8 names";
@@ -768,7 +819,15 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   o.ftpPassive = s.value("ftpPassive", true).toBool();
   o.serverCrLf = s.value("serverCrLf", false).toBool();
   o.utf8Names = qBound(0, s.value("utf8Names", 0).toInt(), 2);
-  o.proxyMethod = qBound(0, s.value("proxyMethod", 0).toInt(), 3);
+  bool validMethod=false;
+  o.proxyMethod=s.value("proxyMethod",0).toInt(&validMethod);
+  if (!validMethod) o.proxyMethod=-1;
+  o.proxyExceptions=s8(s.value("proxyExceptions").toString());
+  o.proxyLocalhost=s.value("proxyLocalhost",false).toBool();
+  o.proxyProgram=s8(s.value("proxyProgram").toString());
+  // Local execution grants are never read from imported site data.
+  o.proxyProgramApproved=o.proxyMethod==5 && !o.proxyProgram.empty() &&
+      QSettings().value("trustedProxyPrograms/"+id).toString()==u8(o.proxyProgram);
   o.proxyHost = s8(s.value("proxyHost").toString());
   o.proxyPort = s.value("proxyPort", 0).toInt();
   o.proxyUser = s8(s.value("proxyUser").toString());
@@ -869,6 +928,10 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("serverCrLf", o.serverCrLf);
   s.setValue("utf8Names", o.utf8Names);
   s.setValue("proxyMethod", o.proxyMethod);
+  s.setValue("proxyExceptions",u8(o.proxyExceptions));
+  s.setValue("proxyLocalhost",o.proxyLocalhost);
+  s.setValue("proxyProgram",u8(o.proxyProgram));
+  const QString grant="trustedProxyPrograms/"+s.value("siteId").toString();
   s.setValue("proxyHost", u8(o.proxyHost));
   s.setValue("proxyPort", o.proxyPort);
   s.setValue("proxyUser", u8(o.proxyUser));
@@ -889,6 +952,8 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   if (o.ftpPingType != defaults.ftpPingType) s.setValue("ftpPingType", o.ftpPingType);
   if (o.ftpPingInterval != defaults.ftpPingInterval) s.setValue("ftpPingInterval", o.ftpPingInterval);
   s.endGroup();
+  if (o.proxyMethod==5 && o.proxyProgramApproved) s.setValue(grant,u8(o.proxyProgram));
+  else s.remove(grant);
   s.sync();                                  // persist immediately (survives an abrupt close)
   return s.status() == QSettings::NoError;
 }
@@ -1439,8 +1504,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     o.port = port->value();
     o.user = s8(user->text());
     o.password = s8(pass->text());
-    if (o.host!=adv.host || o.port!=adv.port || o.user!=adv.user || o.protocol!=adv.protocol)
+    if (o.host!=adv.host || o.port!=adv.port || o.user!=adv.user || o.protocol!=adv.protocol) {
       o.forwardAgent=false;
+      o.proxyProgramApproved=false;
+    }
     o.keyFile = isSsh(o.protocol) ? s8(keyEdit->text().trimmed()) : std::string();
     o.tls = !isSsh(o.protocol) && currentTls();
     o.ftpExplicitTls = currentFtpExplicit();

@@ -95,15 +95,23 @@ int main(int argc, char ** argv)
     o.tunnelUser = arg(t, 2); o.tunnelPassword = arg(t, 3);
   }
   o.tunnelKeyFile = opt["tunnelkey"];
+  o.proxyLocalhost = opt["proxylocal"]=="1";
+  o.proxyExceptions = opt["except"];
+  if (opt.count("helper")) {
+    o.proxyMethod=5;
+    o.proxyProgram=opt["helper"];
+    o.proxyProgramApproved=opt["approved"]=="1";
+  }
   if (opt.count("proxy"))
   {
     auto p = split(opt["proxy"], ':');
-    o.proxyMethod = arg(p, 0) == "socks4" ? 1 : arg(p, 0) == "socks5" ? 2 : 3;
+    o.proxyMethod = arg(p, 0) == "socks4" ? 1 : arg(p, 0) == "socks5" ? 2 : arg(p,0)=="telnet" ? 4 : 3;
     o.proxyHost = arg(p, 1); o.proxyPort = std::atoi(arg(p, 2, "0").c_str());
     o.proxyUser = arg(p, 3); o.proxyPassword = arg(p, 4);
   }
 
   std::deque<std::string> answers;
+  if (auto secret=std::getenv("FREESCP_TEST_PROXY_PASSWORD")) o.proxyPassword=secret;
   if (opt.count("answers"))
   {
     for (const std::string & a : split(opt["answers"], '|')) answers.push_back(a);

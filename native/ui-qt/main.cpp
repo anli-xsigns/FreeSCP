@@ -5866,6 +5866,7 @@ int main(int argc, char ** argv)
 #include "tests/finderdriver.h"
 #endif
 #include "tests/agentdriver.h"
+#include "tests/proxydriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"

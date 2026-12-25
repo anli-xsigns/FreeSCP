@@ -110,8 +110,11 @@ struct ConnectOptions
   bool tunnel = false;
   std::string tunnelHost; int tunnelPort = 22;
   std::string tunnelUser, tunnelPassword, tunnelKeyFile;   // tunnelPassword = key passphrase if a key is set
-  // Proxy. method: 0 = none, 1 = SOCKS4, 2 = SOCKS5, 3 = HTTP (CONNECT).
+  // Proxy. method: 0 = none, 1 = SOCKS4, 2 = SOCKS5, 3 = HTTP (CONNECT), 4 = Telnet, 5 = local executable.
   int proxyMethod = 0;
+  std::string proxyExceptions, proxyProgram;
+  bool proxyLocalhost = false;
+  bool proxyProgramApproved = false; // never accepted from imported site settings
   std::string proxyHost; int proxyPort = 0;
   std::string proxyUser, proxyPassword;
   // Directories the session opens in (WinSCP's Environment > Directories); empty = the home
@@ -168,6 +171,7 @@ std::string agentSocket();
 struct AgentKey { std::string type, identity, comment; };
 bool agentKeys(std::vector<AgentKey> &keys);
 bool agentAvailable();
+bool proxyBypassed(const ConnectOptions &o);
 
 // The private key to give the system ssh client (Open Terminal) for `keyFile` (`passphrase` is its
 // passphrase). OpenSSH cannot read .ppk keys: those are converted to a temporary OpenSSH file

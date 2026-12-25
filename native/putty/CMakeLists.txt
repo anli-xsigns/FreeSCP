@@ -54,3 +54,7 @@ target_compile_definitions(puttyplatform PRIVATE WINSCP MPEXT NO_GSSAPI NDEBUG)
 target_include_directories(puttyplatform PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include ${PUTTY_DIR} ${LIBS_DIR}/openssl/include)
 target_compile_options(puttyplatform PRIVATE -include platform.h -std=gnu11 -w -Wno-everything -fexceptions)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set_property(SOURCE src/uxnet.c APPEND PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE)
+endif()
