@@ -10,12 +10,15 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QWheelEvent>
+#include <QFontMetricsF>
+#include <cmath>
 #include <QStackedWidget>
 #include <functional>
 #include "panellogic.h"
 #include "uicommon.h"
 
-// Keep each destination with its rectangle. Labels can repeat or be elided.
+// Keep each destination with its rectangle. Labels can repeat. Only the current label scrolls.
 class PathCaption : public QStackedWidget
 {
   struct Part { QRect rect; QString text, path; };
@@ -25,6 +28,7 @@ class PathCaption : public QStackedWidget
   QList<Part> parts;
   QStringList hidden;
   int hover = -1;
+  int offset = 0, limit = 0;
   bool active = false;
   quint64 revision = 0;
   static constexpr int arrow = 16;
@@ -52,17 +56,17 @@ class PathCaption : public QStackedWidget
   {
     parts.clear(); hidden.clear(); hover = -1;
     const auto steps = panellogic::pathHierarchy(s8(path));
-    const QFontMetrics fm(bar->font());
+    const QFontMetricsF fm(bar->font(), bar);
     const int gap = 10, h = bar->height(), w = bar->width();
     int total = 0;
     for (const auto & step : steps) {
       const QString label = u8(step.label);
-      const int width = fm.horizontalAdvance(label) + gap + arrow;
+      const int width = int(std::ceil(fm.horizontalAdvance(label))) + gap + arrow;
       parts.append(Part{QRect(0, 0, width, h), label, u8(step.path)});
       total += width;
     }
     if (total > w && parts.size() > 1) {
-      const int more = fm.horizontalAdvance("…") + gap;
+      const int more = int(std::ceil(fm.horizontalAdvance("…"))) + gap;
       while (parts.size() > 2 && total + more > w) {
         total -= parts[1].rect.width();
         hidden << parts.takeAt(1).path;
@@ -70,14 +74,19 @@ class PathCaption : public QStackedWidget
       if (!hidden.isEmpty()) parts.insert(1, Part{QRect(0, 0, more, h), "…", {}});
     }
     int x = 0;
-    for (auto & part : parts) {
+    for (auto &part : parts) {
       part.rect.moveLeft(x);
-      if (&part == &parts.last()) {
-        part.rect.setWidth(qMin(part.rect.width(), qMax(gap + arrow, w - x)));
-        part.text = fm.elidedText(part.text, Qt::ElideMiddle, part.rect.width() - gap - arrow);
-      }
       x += part.rect.width();
     }
+    limit = parts.size()>1 ? qMax(0,x-w) : 0;
+    if (limit) parts.last().rect.setRight(w-1);
+    offset = qMin(offset,limit);
+    bar->update();
+  }
+
+  void scrollText(int position)
+  {
+    offset = qBound(0,position,limit);
     bar->update();
   }
 
@@ -141,7 +150,7 @@ public:
     });
   }
 
-  void setPath(const QString & p) { invalidate(); path = p; bar->setToolTip(path); layoutPath(); }
+  void setPath(const QString & p) { invalidate(); if (path!=p) offset=0; path = p; bar->setToolTip(path); layoutPath(); }
   void setActive(bool a) { active = a; bar->update(); }
   void startEdit() { edit->setText(path); setCurrentWidget(edit); edit->setFocus(); edit->selectAll(); }
   bool editing() const { return currentWidget() == edit; }
@@ -178,6 +187,28 @@ protected:
       return false;
     }
     if (ev->type() == QEvent::Resize || ev->type() == QEvent::FontChange) layoutPath();
+    if (limit && ev->type()==QEvent::Wheel) {
+      auto *wheel=static_cast<QWheelEvent*>(ev);
+      const auto pixels=wheel->pixelDelta();
+      const auto angle=wheel->angleDelta();
+      auto mainAxis=[](QPoint delta){ return delta.x() ? delta.x() : delta.y(); };
+      const int distance=pixels.isNull() ? mainAxis(angle)*bar->fontMetrics().height()/60 : mainAxis(pixels);
+      scrollText(offset-distance);
+      wheel->accept();
+      return true;
+    }
+    if (limit && ev->type()==QEvent::KeyPress) {
+      auto *key=static_cast<QKeyEvent*>(ev);
+      if (key->modifiers()==Qt::NoModifier) {
+        switch (key->key()) {
+          case Qt::Key_Left: scrollText(offset-bar->fontMetrics().height()); return true;
+          case Qt::Key_Right: scrollText(offset+bar->fontMetrics().height()); return true;
+          case Qt::Key_Home: scrollText(0); return true;
+          case Qt::Key_End: scrollText(limit); return true;
+          default: break;
+        }
+      }
+    }
     if (ev->type() == QEvent::Paint) {
       QPainter painter(bar);
       painter.fillRect(bar->rect(), palette().brush(active ? QPalette::Highlight : QPalette::Mid));
@@ -190,20 +221,35 @@ protected:
           label.adjust(0,0,-arrow,0);
           painter.drawText(p.rect.adjusted(p.rect.width()-arrow,0,0,0),Qt::AlignCenter,"›");
         }
-        painter.drawText(label, Qt::AlignCenter | Qt::TextSingleLine, p.text);
+        painter.save();
+        painter.setClipRect(label);
+        if (limit && i==parts.size()-1) {
+          auto full=label.adjusted(-offset,0,limit-offset,0);
+          painter.drawText(full,Qt::AlignCenter | Qt::TextSingleLine,p.text);
+          // A position indicator stays entirely within the scrollable label.
+          const int thumb=qMax(2,label.width()*label.width()/qMax(1,full.width()));
+          const int x=label.left()+qRound(double(offset)*(label.width()-thumb)/limit);
+          painter.fillRect(x,label.bottom()-1,thumb,2,painter.pen().color());
+        } else painter.drawText(label, Qt::AlignCenter | Qt::TextSingleLine, p.text);
+        painter.restore();
       }
       return true;
     }
     if (ev->type() == QEvent::MouseMove || ev->type() == QEvent::Leave) {
       hover = ev->type() == QEvent::Leave ? -1 : hit(static_cast<QMouseEvent *>(ev)->position().toPoint());
-      bar->setCursor(hover >= 0 && (hover < parts.size()-1 || ev->type()==QEvent::MouseMove && static_cast<QMouseEvent *>(ev)->position().x()>parts[hover].rect.right()-arrow) ? Qt::PointingHandCursor : Qt::IBeamCursor);
+      const bool link = hover>=0 && (hover<parts.size()-1 ||
+        static_cast<QMouseEvent *>(ev)->position().toPoint().x()>parts[hover].rect.right()-arrow);
+      bar->setCursor(link ? Qt::PointingHandCursor : Qt::IBeamCursor);
       bar->update();
     }
     if (ev->type() == QEvent::MouseButtonRelease) {
       auto * mouse = static_cast<QMouseEvent *>(ev);
       if (mouse->button() != Qt::LeftButton) return false;
       const int i = hit(mouse->position().toPoint());
-      if (i>=0 && !parts[i].path.isEmpty() && mouse->position().x()>parts[i].rect.right()-arrow) {
+      const int x=mouse->position().toPoint().x();
+      if (i==0 && path!="/" && x<=parts.first().rect.right()-arrow) {
+        visit("/");
+      } else if (i>=0 && !parts[i].path.isEmpty() && x>parts[i].rect.right()-arrow) {
         const auto version = revision;
         const auto parent = parts[i].path;
         if (onClicked) onClicked();
