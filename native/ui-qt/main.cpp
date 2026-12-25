@@ -13,6 +13,7 @@
 #include <QScreen>
 #include <QGuiApplication>
 #include <QApplication>
+#include <QTextBlock>
 #include <QMainWindow>
 #include <QSplitter>
 #include <QTableView>

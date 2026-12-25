@@ -121,3 +121,53 @@
     }
     qInfo() << "PASS font, zoom and persistence" << initial;
   };
+
+  uiCmd["syntax-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    const QMap<QString,QString> examples{
+      {"php","echo 'value'; // comment"},{"html","<img src=\"https://invalid/\">"},
+      {"css","body { color: #123; }"},{"js","const value = 'a';"},
+      {"json","{\"test\":true}"},{"xml","<a id=\"b\"/>"},{"sh","echo 'abc' # comment"}};
+    for (auto ext : examples.keys()) {
+      QString refusal;
+      auto bytes=examples[ext].toUtf8();
+      std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"fixture."+ext+"  —  /data",bytes,&refusal));
+      auto edit=ed->findChild<QPlainTextEdit*>();
+      auto list=ed->findChild<QComboBox*>("syntax");
+      require(list && list->currentIndex()>0,"suffix mode");
+      ed->findChild<QAction*>("larger")->trigger();
+      const auto font=edit->font();
+      require(ed->findNext(examples[ext].left(2),true,false),"search");
+      auto selection=edit->textCursor().selectedText();
+      for (bool dark : {true,false}) {
+        auto palette=edit->palette();
+        palette.setColor(QPalette::Base,dark ? Qt::black : Qt::white);
+        edit->setPalette(palette);
+        QApplication::processEvents();
+        QSet<QRgb> colors;
+        for (auto range : edit->document()->firstBlock().layout()->formats()) {
+          auto color=range.format.foreground().color();
+          require((color.lightness()>128)==dark,"palette");
+          colors.insert(color.rgb());
+        }
+        require(colors.size()>=2,"syntax categories");
+      }
+      const int index=list->currentIndex();
+      list->setCurrentIndex(0);
+      require(edit->document()->firstBlock().layout()->formats().isEmpty(),"disabled");
+      list->setCurrentIndex(index);
+      require(!ed->isModified() && !edit->document()->isUndoAvailable() && edit->font()==font &&
+              edit->textCursor().selectedText()==selection && ed->text().toUtf8()==bytes,"presentation only");
+    }
+    QString refusal;
+    std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"fixture.unknown","/*\nabc\n*/",&refusal));
+    auto list=ed->findChild<QComboBox*>("syntax");
+    require(list->currentIndex()==0,"unknown");
+    list->setCurrentText("JavaScript");
+    auto edit=ed->findChild<QPlainTextEdit*>();
+    require(!edit->document()->findBlockByNumber(1).layout()->formats().isEmpty(),"continuation");
+    ed->setText("x\nabc\n*/");
+    QApplication::processEvents();
+    require(edit->document()->findBlockByNumber(1).layout()->formats().isEmpty(),"removed continuation");
+    qInfo() << "PASS syntax in seven languages, both palettes, selection, zoom, continuation, no undo";
+  };

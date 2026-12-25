@@ -4,6 +4,7 @@
 #include "translations.h"
 #include "editor.h"
 #include "editorfont.h"
+#include "editorsyntax.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -107,6 +108,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
     return a;
   };
   add("save", "Save", QKeySequence::Save, [this] { save(); }, true);
+  new EditorSyntax(FEdit,tb,title);
   auto *format = new QToolButton;
   format->setText(FscText::tr("Format"));
   format->setPopupMode(QToolButton::InstantPopup);
