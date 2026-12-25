@@ -109,7 +109,10 @@ async def run(root):
         assert drops == {"retry-up.bin": 1, "retry-down.bin": 1, "retry-move.bin": 1, "retry-forever.bin": 4,
                          "retry-peer.bin": 1, "retry-changed.bin": 1, "retry-cancel.bin": 1, "retry-remove.bin": 1}, drops
         for name in ("retry-up.bin", "retry-down.bin"):
-            assert len(offsets[name]) == 2 and 0 < offsets[name][1] < 1048576, offsets
+            # Initial transfer, read-only prefix verification from byte zero,
+            # then a new worker connection continuing at the checked offset.
+            assert len(offsets[name]) == 3 and offsets[name][:2] == [0, 0], offsets
+            assert 0 < offsets[name][2] < 1048576, offsets
         for text in (b"[query] Fast", b"[query] Slow", b"[prompt] Fast"):
             assert text in output, text
         print("PASS individually attributed SFTP identity and password prompts")

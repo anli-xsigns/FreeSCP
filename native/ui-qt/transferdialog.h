@@ -6,9 +6,27 @@
 #define WINSCP_UIQT_TRANSFERDIALOG_H
 
 #include <QString>
+#include <QMap>
 #include "enginebridge.h"
 
 class QWidget;
+class QVBoxLayout;
+
+struct TransferPreset {
+  QString name;
+  engine::TransferSettings settings;
+};
+using TransferPresets = QMap<QString, TransferPreset>; // stable ID -> display name and values
+TransferPresets loadTransferPresets();
+bool saveTransferPresets(const TransferPresets & presets);
+QString presetNameError(const TransferPresets & presets, const QString & name, const QString & except = {});
+
+struct TransferChoice {
+  TransferPresets presets = loadTransferPresets();
+  engine::TransferSettings settings = engine::transferSettings();
+  bool dirty = false;
+  void addControls(QWidget * parent, QVBoxLayout * layout);
+};
 
 // Edit `settings` in a dialog; returns true if the user confirmed (settings then hold the result).
 bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & settings);

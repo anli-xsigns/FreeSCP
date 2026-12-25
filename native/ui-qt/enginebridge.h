@@ -278,6 +278,7 @@ struct TransferSettings
   std::string fileMask;            // include/exclude mask ("*.jpg; *.png | *.tmp"), empty = everything
   bool newerOnly = false;          // transfer only files newer than the target
   bool excludeHidden = false;      // skip hidden (dot) files
+  std::string targetName;          // literal top-level rename for one queue item only
 };
 void setTransferSettings(const TransferSettings & settings);
 TransferSettings transferSettings();
@@ -452,6 +453,7 @@ bool shutdown(int timeoutMs);
 
 //--- directory synchronization (TSynchronizeChecklist) ---
 using SyncItem = directorySync::SyncItem;
+bool readSftpPrefix(const std::string & path, std::int64_t bytes, const directorySync::VerificationSink & sink);
 bool syncReadRemoteFile(const std::string & path, const std::string & tempDir, std::string & error,
                         const directorySync::VerificationSink & sink = {});
 bool syncCanStreamVerification();

@@ -110,17 +110,26 @@ async def sftp_server(root):
         def validate_password(self, username, password):
             return username == "test" and password == server.password
 
+    server.first_offsets = []
+
     class Audit(asyncssh.SFTPServer):
+        def record(self, handle, offset):
+            if not hasattr(handle, "_first_offset"):
+                handle._first_offset = offset
+                server.first_offsets.append((os.path.basename(os.fsdecode(handle.name)), offset))
+
         def open(self, path, flags, attrs):
             server.operations.append(("open", path))
             return super().open(path, flags, attrs)
 
         def read(self, handle, offset, size):
+            self.record(handle, offset)
             data = super().read(handle, offset, size)
             server.operations.append(("download", len(data)))
             return data
 
         def write(self, handle, offset, data):
+            self.record(handle, offset)
             server.operations.append(("upload", len(data)))
             return super().write(handle, offset, data)
 

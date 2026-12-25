@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QString>
 #include <atomic>
 #include <memory>
@@ -58,6 +59,16 @@ inline bool transient(const QString & reason)
   return false;
 }
 
+enum class Decision { Ask, Overwrite, Skip, Cancel, Rename, Newer, Resume };
+struct ConflictRules { Decision files = Decision::Ask, folders = Decision::Ask; };
+
+inline bool validTargetName(const QString & name) {
+  if (name.trimmed().isEmpty() || name == "." || name.endsWith('.') || name.trimmed() != name) return false;
+  for (auto c : name)
+    if (c.unicode() < 32 || QString("/\\*?").contains(c)) return false;
+  return true;
+}
+
 struct Job {
   quint64 id = 0;
   int session = 0;
@@ -73,6 +84,7 @@ struct Job {
   bool sftp = false;
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
+  std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;
   quint64 localTab = 0; // process-local, never restored from disk
@@ -102,6 +114,23 @@ struct Job {
 
   std::shared_ptr<std::atomic<unsigned long>> rate = std::make_shared<std::atomic<unsigned long>>(0);
   std::shared_ptr<Pause> pause = std::make_shared<Pause>();
+
+  bool included(const QString & path, bool directory, qint64 bytes, qint64 stamp, std::string & error) const {
+    const auto name = QFileInfo(path).fileName();
+    if (settings.excludeHidden && name.startsWith('.')) return false;
+    if (settings.fileMask.empty()) return true;
+    engine::DirEntry entry;
+    entry.name = name.toStdString();
+    entry.isDir = directory;
+    entry.size = bytes;
+    if (download) entry.mtimeSecs = stamp;
+    else if (stamp) {
+      auto t = QDateTime::fromMSecsSinceEpoch(stamp).toLocalTime();
+      entry.mtimeSecs = QDateTime(t.date(), t.time(), QTimeZone::utc()).toSecsSinceEpoch() + 25569LL * 86400LL;
+    }
+    std::vector<bool> matches;
+    return engine::matchFileMask(settings.fileMask, {entry}, matches, &error) && matches.front();
+  }
 
   bool copyLocal(const std::function<bool()> & checkpoint, std::string & error) const {
     namespace fs = std::filesystem;
@@ -148,8 +177,18 @@ struct Job {
     try {
       if (!copy(from, to)) return false;
       if (fs::is_directory(from) && !fs::is_symlink(from))
-        for (const auto & entry : fs::recursive_directory_iterator(from))
-          if (!copy(entry.path(), to / entry.path().lexically_relative(from))) return false;
+        for (auto it = fs::recursive_directory_iterator(from); it != fs::recursive_directory_iterator(); ++it) {
+          const auto & path = it->path();
+          if (!settings.fileMask.empty() || settings.excludeHidden) {
+            const QFileInfo info(QString::fromStdString(path.string()));
+            if (!included(info.filePath(), info.isDir(), info.size(), info.lastModified().toMSecsSinceEpoch(), error)) {
+              if (!error.empty()) return false;
+              if (info.isDir()) it.disable_recursion_pending();
+              continue;
+            }
+          }
+          if (!copy(path, to / path.lexically_relative(from))) return false;
+        }
       return true;
     } catch (const fs::filesystem_error & e) {
       error = e.code().message();
@@ -176,7 +215,7 @@ struct Job {
     if (!move) return "done";
     // The engine can report success after filtering out files. Do not remove
     // the original when the operation could have skipped part of the tree.
-    if ((download || upload) && (settings.newerOnly || settings.excludeHidden || !settings.fileMask.empty()))
+    if ((download || upload || folder) && (settings.newerOnly || settings.excludeHidden || !settings.fileMask.empty()))
       return "partial: filtered copy, source retained";
     const QFileInfo file(source);
     if (checkpoint()) return "cancelled";

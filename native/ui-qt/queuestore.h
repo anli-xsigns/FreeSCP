@@ -21,18 +21,20 @@ QString endpointId(const Endpoint & e)
 inline QJsonArray encode(const Job & j)
 {
   const auto & s = j.settings;
-  return {j.source, j.destination, j.download, j.upload, j.move, j.confirm,
+  QJsonArray row{j.source, j.destination, j.download, j.upload, j.move, j.confirm,
           j.size, j.modified, j.priority, j.retries, j.pause->individual,
           j.site, j.endpoint, j.interrupted, j.folder,
           s.mode, QString::fromStdString(s.textMask), s.preserveTime, s.setRights,
           QString::fromStdString(s.rightsOctal), s.fileNameCase, s.resume,
           qint64(s.resumeThresholdKB), s.speedLimitKB, QString::fromStdString(s.fileMask),
           s.newerOnly, s.excludeHidden};
+  if (!s.targetName.empty()) row.append(QString::fromStdString(s.targetName));
+  return row;
 }
 
 inline bool decode(const QJsonArray & a, Job & j)
 {
-  if (a.size() != 27) return false;
+  if (a.size() != 27 && a.size() != 28) return false;
   j.source = a[0].toString();
   j.destination = a[1].toString();
   j.download = a[2].toBool();
@@ -67,6 +69,11 @@ inline bool decode(const QJsonArray & a, Job & j)
   if (j.download || j.upload) {
     if (s.fileNameCase == 1) name = name.toUpper();
     if (s.fileNameCase == 2) name = name.toLower();
+  }
+  if (a.size() == 28) {
+    name = a[27].toString();
+    if (!validTargetName(name)) return false;
+    s.targetName = name.toStdString();
   }
   return encode(j) == a && !(j.download && j.upload) && j.priority >= 0 && j.priority <= 2 &&
          j.retries >= 0 && j.retries <= 3 && j.size >= -1 &&

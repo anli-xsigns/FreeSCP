@@ -640,6 +640,10 @@ void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * setting
     try { cp.Rights.Octal = FromU8(x.rightsOctal); } catch (...) { cp.PreserveRights = false; }
   }
   cp.FileNameCase = (x.fileNameCase == 1) ? ncUpperCase : (x.fileNameCase == 2) ? ncLowerCase : ncNoChange;
+  if (!x.targetName.empty()) {
+    cp.FileMask = FromU8(x.targetName);
+    cp.FileNameCase = ncNoChange;
+  }
   cp.ResumeSupport = (x.resume == 0) ? rsOn : (x.resume == 2) ? rsOff : rsSmart;
   cp.ResumeThreshold = (x.resumeThresholdKB > 0 ? x.resumeThresholdKB : 0) * 1024;
   cp.CPSLimit = queueRate ? queueRate->load() : (x.speedLimitKB > 0) ? static_cast<unsigned long>(x.speedLimitKB) * 1024UL : 0;
@@ -2168,6 +2172,32 @@ static std::unique_ptr<TRemoteFile> historyEntry(const UnicodeString & full)
   std::unique_ptr<TRemoteFileList> listing(g_terminal->CustomReadDirectoryListing(parent, false));
   auto * file = listing ? listing->FindFile(UnixExtractFileName(full)) : nullptr;
   return std::unique_ptr<TRemoteFile>(file ? file->Duplicate(true) : nullptr);
+}
+
+// Compare a partial transfer without creating or modifying any local destination.
+bool readSftpPrefix(const std::string & path, std::int64_t bytes, const directorySync::VerificationSink & sink)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || g_terminal->FSProtocol != cfsSFTP || bytes <= 0 || !sink) return false;
+  try {
+    const auto full = FromU8(path);
+    auto file = historyEntry(full);
+    if (!file || file->IsDirectory || file->IsSymLink || file->Size < bytes) return false;
+    std::unique_ptr<TStrings> files(new TStringList());
+    files->AddObject(full, file.get());
+    TCopyParamType cp;
+    FillPlainCopyParam(cp);
+    cp.TransferMode = tmBinary;
+    cp.PartOffset = 0;
+    cp.PartSize = bytes;
+    directorySync::VerificationStream stream(bytes, sink);
+    cp.OnTransferOut = [&](TObject *, const unsigned char * data, std::size_t size) {
+      stream(reinterpret_cast<const char *>(data), size);
+    };
+    g_lastTransferError.clear();
+    const bool ok = g_terminal->CopyToLocal(files.get(), L"/", &cp, cpNoConfirmation, nullptr);
+    return ok && g_lastTransferError.empty() && stream.complete();
+  } catch (...) { return false; }
 }
 
 // A directory is a single checklist item. Verify its children by their full paths.

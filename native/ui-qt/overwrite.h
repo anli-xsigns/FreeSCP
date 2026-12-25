@@ -1,5 +1,8 @@
 #pragma once
 #include "transfermetadata.h"
+#include "transferjob.h"
+#include <QCheckBox>
+#include <QFile>
 #include "translations.h"
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -10,10 +13,23 @@
 #include <QVBoxLayout>
 
 namespace transfer {
-enum class Decision { Overwrite, Skip, Cancel };
+inline bool verifiedPrefix(const Job & job, const Metadata & source, const Metadata & part) {
+  if (!job.sftp || job.settings.mode != 0 || job.folder || source.folder || source.link ||
+      !part.exists || part.folder || part.link || part.size <= 0 || part.size >= source.size) return false;
+  const auto path = job.destination + ".filepart";
+  QFile local(job.upload ? job.source : path);
+  if (!local.open(QIODevice::ReadOnly)) return false;
+  bool equal = true;
+  const bool read = engine::readSftpPrefix((job.upload ? path : job.source).toStdString(), part.size,
+      [&](const char * bytes, size_t n) {
+        if (equal && local.read(qint64(n)) != QByteArray::fromRawData(bytes, qsizetype(n))) equal = false;
+      });
+  return read && equal && local.pos() == part.size;
+}
+
 inline Decision compareFiles(QWidget * parent, const Metadata & source, const Metadata & target,
                              const QString & from, const QString & to, const QString & connection,
-                             bool upload, bool download, int index, int count, bool changed) {
+                             bool upload, bool download, int index, int count, bool changed, bool partial, bool canResume, bool & apply) {
   QDialog dialog(parent);
   dialog.setObjectName("overwrite");
   dialog.setWindowTitle(FscText::tr("Confirm overwrite"));
@@ -32,6 +48,9 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   if (changed) layout->addWidget(label(FscText::tr("The source or destination changed. Review the updated information.")));
   if (blocked) layout->addWidget(label(FscText::tr("Different file types or symbolic links. Overwriting is disabled.")));
   else if (source.folder) layout->addWidget(label(FscText::tr("Merging folders may replace files inside them.")));
+  if (partial) layout->addWidget(label(canResume
+      ? FscText::tr("The partial file matches the beginning of the source.")
+      : FscText::tr("Cannot verify this partial file. Choose a different name or skip it.")));
   auto * body = new QWidget;
   auto * grid = new QGridLayout(body);
   grid->setColumnStretch(1, 1);
@@ -68,13 +87,27 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   scroll->setWidget(body);
   layout->addWidget(scroll);
   layout->addWidget(label(FscText::tr("Matching sizes and times do not prove that file contents are identical.")));
+  auto * rest = new QCheckBox(FscText::tr("Apply to remaining matching conflicts in this transfer"));
+  rest->setObjectName("applyConflicts");
+  rest->setVisible(count > index && !blocked);
+  layout->addWidget(rest);
   auto * actions = new QDialogButtonBox(QDialogButtonBox::Cancel);
   auto * overwrite = actions->addButton(FscText::tr("Overwrite"), QDialogButtonBox::DestructiveRole);
   overwrite->setObjectName("overwriteButton");
-  overwrite->setEnabled(!blocked);
+  overwrite->setEnabled(!blocked && !partial);
   overwrite->setAutoDefault(false);
   auto * skip = actions->addButton(FscText::tr("Skip existing"), QDialogButtonBox::ActionRole);
   skip->setObjectName("skipButton");
+  auto add = [&](const QString & text, const QString & key, Decision decision) {
+    auto * button = actions->addButton(text, QDialogButtonBox::ActionRole);
+    button->setObjectName(key);
+    button->setAutoDefault(false);
+    QObject::connect(button, &QPushButton::clicked, &dialog, [&, decision] { dialog.done(int(decision) + 10); });
+    return button;
+  };
+  add(FscText::tr("Rename…"), "renameButton", Decision::Rename);
+  add(FscText::tr("Newer only"), "newerButton", Decision::Newer)->setEnabled(times && !blocked && !partial);
+  if (canResume) add(FscText::tr("Resume"), "resumeButton", Decision::Resume);
   auto * cancel = actions->button(QDialogButtonBox::Cancel);
   cancel->setDefault(true);
   cancel->setFocus();
@@ -84,7 +117,9 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   QObject::connect(skip, &QPushButton::clicked, &dialog, [&] { dialog.done(2); });
   dialog.resize(720, 370);
   const auto result = dialog.exec();
+  apply = rest->isChecked();
+  if (result >= 10) return Decision(result - 10);
   if (result == 2) return Decision::Skip;
-  return result == QDialog::Accepted && !blocked ? Decision::Overwrite : Decision::Cancel;
+  return result == QDialog::Accepted && !blocked && !partial ? Decision::Overwrite : Decision::Cancel;
 }
 }
