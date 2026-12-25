@@ -94,6 +94,7 @@
 #include "enginebridge.h"
 #include "uicommon.h"
 #include "logindialog.h"
+#include "batchlogin.h"
 #include "terminallogic.h"
 #include "transferdialog.h"
 #include "finddialog.h"
@@ -102,6 +103,7 @@
 #include "filepanel.h"
 #ifdef FREESCP_SYNC_TEST
 #include "tests/syncdriver.h"
+#include "tests/tabdriver.h"
 #endif
 #include "icons.h"
 #include "propsdialog.h"
@@ -1100,10 +1102,25 @@ int main(int argc, char ** argv)
     window.statusBar()->clearMessage();      // not "Connecting..." left behind
     return true;
   };
+  auto connectSites = [&](const QStringList & names) {
+    BatchLogin batch(&window);
+    batch.run(names, [&](const auto & options, const auto & result) {
+      if (curTab >= 0 && curTab < tabBar->count()) {
+        if (tabSessions[curTab] < 0) tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+        else saveRemotePaths();
+      }
+      sessionOpened(options, result);
+    }, [&](const QString & name, const QString & reason) {
+      log(name + " — " + reason);
+      logDock->show();
+      window.statusBar()->showMessage(name + " — " + reason);
+    });
+  };
   auto doConnect = [&] {
     if (busy()) return;
     LoginParams lp = showLoginDialog(&window);
     if (!lp.ok) return;
+    if (!lp.sites.isEmpty()) { connectSites(lp.sites); return; }
     if (lp.o.host.empty()) { appMessage(&window, "Login", "Please enter a host name."); return; }
     connectWith(lp.o);
   };
@@ -2677,7 +2694,8 @@ int main(int argc, char ** argv)
   uiCmd["loginpreset"] = [&](const QStringList &) {
     engine::ConnectOptions o; optionsFromEnv(o);
     LoginParams lp = showLoginDialog(&window, &o);
-    if (lp.ok) connectWith(lp.o);
+    if (lp.ok && !lp.sites.isEmpty()) connectSites(lp.sites);
+    else if (lp.ok) connectWith(lp.o);
   };
   // --- panels: layout, status, filter, selection ---
   auto side = [&](const QString & n) -> FilePanel * { return n == "right" ? right : left; };
@@ -2858,6 +2876,7 @@ int main(int argc, char ** argv)
     engine::ConnectOptions o; if (loadSite(a.value(0), o)) connectWith(o);
   };
 #ifdef FREESCP_SYNC_TEST
+  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab); };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);
   };

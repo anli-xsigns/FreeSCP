@@ -19,6 +19,7 @@
 #include <vector>
 #include <cstdint>
 #include <functional>
+#include <memory>
 
 namespace engine {
 
@@ -223,6 +224,18 @@ struct ServerQuery
   int pollMs = 0;                     // > 0: call poll() that often; true = the question is answered
   std::function<bool()> poll;         //       by itself - return -2 then
 };
+// Open off the UI thread without changing the active session. Only the UI
+// thread publishes a successful result, in the order the connections finish.
+struct LoginCallbacks
+{
+  std::function<int(const ServerQuery &)> query;
+  std::function<bool(const PromptRequest &, std::vector<std::string> &)> prompt;
+  std::function<bool()> cancelled;
+};
+struct PendingSession;
+std::shared_ptr<PendingSession> openSession(const ConnectOptions &, LoginCallbacks &, ConnectResult &);
+bool activateSession(const std::shared_ptr<PendingSession> &);
+
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb);
 // List the remote directory (empty path = current/home). Sorted dirs-first; includes "..".
 // On failure (cannot change to / read the directory) returns what could be read - usually nothing -

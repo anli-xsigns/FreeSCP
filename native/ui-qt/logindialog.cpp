@@ -1635,6 +1635,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [=](QTreeWidgetItem * item) {
     loginBtn->setEnabled(item != nullptr);
   });
+  auto updateLogin = [=] {
+    const auto count = sites->selectedSites().size();
+    loginBtn->setText(count > 1 ? QString("Login (%1)").arg(count) : QString("Login"));
+  };
+  QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateLogin);
   auto * closeBtn = new QPushButton("Close");
   btnRow->addWidget(loginBtn);
   btnRow->addWidget(closeBtn);
@@ -1655,6 +1660,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   { saveForm(qEnvironmentVariable("WINSCP_LOGIN_SAVE_AS")); }
   if (rc != QDialog::Accepted) return p;
 
+  const auto selected = sites->selectedSites();
+  if (selected.size() > 1) {
+    p.sites = selected;
+    p.ok = true;
+    return p;
+  }
   p.o = getForm();
   p.ok = resolve(p.o, false);
   return p;
