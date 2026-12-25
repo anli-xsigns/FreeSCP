@@ -100,6 +100,7 @@
 #include "workspace.h"
 #include "transferjob.h"
 #include "queuetotals.h"
+#include "queueview.h"
 #include <QTextDocument>
 #include "batchlogin.h"
 #include "terminallogic.h"
@@ -589,13 +590,14 @@ int main(int argc, char ** argv)
   summary->setObjectName("queueSummary");
   queueBtns->insertWidget(2, copyPaths);
   queueBtns->addWidget(summary);
-  auto * queueView = new QTableView;
+  auto * queueView = new transfer::QueueView;
   queueView->setObjectName("transferQueue");
   queueView->setSelectionBehavior(QAbstractItemView::SelectRows);
   queueView->setSelectionMode(QAbstractItemView::ExtendedSelection);
   queueView->setContextMenuPolicy(Qt::CustomContextMenu);
-  auto * queueModel = new QStandardItemModel(0, 10, &window);
-  queueModel->setHorizontalHeaderLabels({ "Operation", "File", "Size", "Progress", "Speed", "Time left", "Status", "Source", "Destination", "Connection" });
+  auto * queueModel = new QStandardItemModel(0, 11, &window);
+  queueModel->setHorizontalHeaderLabels({ "Operation", "File", "Size", "Progress", "Speed", "Time left", "Status", "Source", "Destination", "Connection", "Priority" });
+  queueModel->setSortRole(Qt::UserRole + 2);
   queueView->setModel(queueModel);
   queueView->verticalHeader()->setVisible(false);
   queueView->verticalHeader()->setDefaultSectionSize(20);   // compact rows (match the panels)
@@ -608,6 +610,7 @@ int main(int argc, char ** argv)
     queueView->horizontalHeader()->moveSection(queueView->horizontalHeader()->visualIndex(c), c - 5);
     queueView->setColumnWidth(c, 150);
   }
+  queueView->horizontalHeader()->moveSection(10, 1);
   copyPaths->setEnabled(false);
   btnClear->setEnabled(false);
   QObject::connect(queueView->selectionModel(), &QItemSelectionModel::selectionChanged, &window, [=] {
@@ -662,7 +665,7 @@ int main(int argc, char ** argv)
         << new QStandardItem("queued")
         << new QStandardItem((job.download ? "Remote: " : "Local: ") + job.source)
         << new QStandardItem((job.upload ? "Remote: " : "Local: ") + job.destination)
-        << new QStandardItem(symbol, connection);
+        << new QStandardItem(symbol, connection) << new QStandardItem("Normal");
     for (int c : {1, 7, 8, 9}) row[c]->setToolTip(Qt::convertFromPlainText(row[c]->text()));
     totals.add(job.id, size);
     queueModel->appendRow(row);
@@ -672,9 +675,34 @@ int main(int argc, char ** argv)
   auto queueStatus = [&](int r, const QString & s) { queueCell(r, 6, s); };
 
   using Jobs = std::deque<transfer::Job>;
-  std::deque<Jobs> pendingTransfers;
   QHash<quint64, QPersistentModelIndex> jobRows;
   QHash<quint64, transfer::Job> records;
+  QList<quint64> pendingTransfers;
+  const QStringList priorities{"High", "Normal", "Low"};
+  QList<int> availableHandles;
+  bool poolOpen = false;
+  auto displayOrder = [&] {
+    // Reorder only waiting slots. Qt keeps persistent indexes and selection
+    // attached to the corresponding records when sorting the model.
+    QList<int> slotsInView;
+    for (int row = 0; row < queueModel->rowCount(); ++row)
+      queueModel->item(row, 0)->setData(row, Qt::UserRole + 2);
+    for (const auto id : pendingTransfers) slotsInView << jobRows.value(id).row();
+    std::sort(slotsInView.begin(), slotsInView.end());
+    int i = 0;
+    for (const auto id : pendingTransfers) {
+      const int row = jobRows.value(id).row();
+      queueModel->item(row, 0)->setData(slotsInView[i++], Qt::UserRole + 2);
+      queueModel->item(row, 10)->setText(priorities.at(records.value(id).priority));
+    }
+    queueModel->sort(0);
+  };
+  auto sortPending = [&] {
+    std::stable_sort(pendingTransfers.begin(), pendingTransfers.end(), [&](quint64 a, quint64 b) {
+      return records[a].priority < records[b].priority;
+    });
+    displayOrder();
+  };
   quint64 nextJob = 0;
   int queueSession = 0;
   bool draining = false;
@@ -806,6 +834,7 @@ int main(int argc, char ** argv)
   auto rowOf = [&](quint64 id) { return jobRows.value(id).row(); };
   auto finishJob = [&](quint64 id, const QString & status) {
     const int row = rowOf(id);
+    pendingTransfers.removeOne(id);
     running.remove(id);
     totals.remove(id);
     showTotals();
@@ -853,66 +882,72 @@ int main(int argc, char ** argv)
   // Dispatch one wave at a time. Session switches remain locked until all
   // queued work drains. Only the GUI thread ever resolves ids to model rows.
   std::function<void()> dispatch;
+  bool scheduling = false;
   dispatch = [&] {
+    if (scheduling) return;
+    QScopedValueRollback<bool> guard(scheduling, true);
     if (!draining) {
       if (queuePaused || pendingTransfers.empty() || gTransferRunning.load()) return;
       queueSession = engine::activeSessionId();
       draining = true;
       gTransferRunning = true;
     }
-    auto eligible = [](const transfer::Job & j) { return j.cancelled->load() || !j.pause->pending(); };
-    while (!pendingTransfers.empty() && !queuePaused) {
-      auto group = std::find_if(pendingTransfers.begin(), pendingTransfers.end(), [&](const Jobs & batch) {
-        return std::any_of(batch.begin(), batch.end(), eligible);
-      });
-      if (group == pendingTransfers.end()) break;
-      auto & batch = *group;
-      const auto & first = batch.front();
-      const bool parallel = (first.download || first.upload) && !first.move && !first.editor &&
-                            batch.size() > 1 && engine::parallelSupported();
-      const int limit = parallel ? qBound(1, gParallelMax, 9) : 1;
-      Jobs jobs;
+    auto parallelJob = [&](const transfer::Job & job) {
+      return (job.download || job.upload) && !job.move && !job.editor &&
+             job.session == queueSession && engine::parallelSupported();
+    };
+    while (!pendingTransfers.isEmpty() && !queuePaused) {
+      if (poolOpen && availableHandles.isEmpty()) return;
       QSet<QString> targets;
-      while (!batch.empty() && int(jobs.size()) < limit) {
-        auto next = std::find_if(batch.begin(), batch.end(), eligible);
-        if (next == batch.end()) break;
-        const auto key = next->destination.toCaseFolded();
-        if (targets.contains(key)) break;
-        targets.insert(key);
-        const auto job = *next;
-        batch.erase(next);
-        if (job.cancelled->load() || !records.contains(job.id)) continue;
+      for (const auto id : running) targets.insert(records[id].destination.toCaseFolded());
+      Jobs jobs;
+      const int limit = poolOpen ? int(availableHandles.size()) : qBound(1, gParallelMax, 9);
+      const auto waiting = pendingTransfers;
+      for (const auto id : waiting) {
+        const auto job = records.value(id);
+        if (!job.id || job.pause->pending() || job.cancelled->load()) continue;
+        if ((!jobs.empty() || !running.isEmpty()) && !parallelJob(job)) continue;
+        if (!jobs.empty() && !parallelJob(jobs.front())) break;
+        const auto key = job.destination.toCaseFolded();
+        if (targets.contains(key)) continue;
         const auto rejection = preflight(job);
-        if (job.cancelled->load() || !records.contains(job.id)) continue;
-        if (!rejection.isEmpty()) finishJob(job.id, rejection);
-        else jobs.push_back(job);
+        if (job.cancelled->load() || !records.contains(id)) continue;
+        if (!rejection.isEmpty()) { finishJob(id, rejection); continue; }
+        targets.insert(key);
+        jobs.push_back(job);
+        if (int(jobs.size()) == limit || !parallelJob(job)) break;
       }
-      if (batch.empty()) pendingTransfers.erase(group);
-      if (jobs.empty()) continue;
-      std::vector<int> handles;
-      if (jobs.size() > 1) {
+      if (jobs.empty()) break;
+      if (!poolOpen && jobs.size() > 1) {
         for (size_t i = 0; i < jobs.size(); ++i) {
           int h = engine::openParallelConnection(nullptr);
           if (h <= 0) break;
-          handles.push_back(h);
+          availableHandles.append(h);
         }
-        if (handles.size() != jobs.size()) {
+        if (availableHandles.size() < 2) {
           engine::closeParallelConnections();
-          handles.clear();
-          pendingTransfers.emplace_front(jobs.begin() + 1, jobs.end());
+          availableHandles.clear();
           jobs.resize(1);
+        } else {
+          poolOpen = true;
+          jobs.resize(availableHandles.size());
         }
+      }
+      if (poolOpen && !parallelJob(jobs.front())) {
+        engine::closeParallelConnections();
+        availableHandles.clear();
+        poolOpen = false;
       }
       btnCancel->setEnabled(true);
       for (const auto & job : jobs) {
+        pendingTransfers.removeOne(job.id);
         running.insert(job.id);
         queueStatus(rowOf(job.id), "active");
       }
-      std::thread([&, jobs, handles] {
-        auto worker = [&](size_t i) {
-          const auto & job = jobs[i];
+      for (const auto & job : jobs) {
+        const int handle = poolOpen ? availableHandles.takeFirst() : 0;
+        std::thread([&, job, handle] {
           const auto cancel = job.cancelled;
-          const int handle = handles.empty() ? 0 : handles[i];
           auto checkpoint = [&, id = job.id, pause = job.pause, cancel] {
             pause->wait([&] {
               QMetaObject::invokeMethod(&window, [&, id, pause] {
@@ -946,22 +981,22 @@ int main(int argc, char ** argv)
           if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
           const auto status = job.execute(handle, checkpoint);
           if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
-          QMetaObject::invokeMethod(&window, [&, id = job.id, status] { finishJob(id, status); }, Qt::QueuedConnection);
-        };
-        if (handles.empty()) worker(0);
-        else {
-          std::vector<std::thread> workers;
-          for (size_t i = 0; i < jobs.size(); ++i) workers.emplace_back(worker, i);
-          for (auto & t : workers) t.join();
-        }
-        QMetaObject::invokeMethod(&window, [&] { afterEngine(&window, [&] {
-          engine::closeParallelConnections();
-          btnCancel->setEnabled(false);
-          dispatch();
-        }); }, Qt::QueuedConnection);
-      }).detach();
+          QMetaObject::invokeMethod(&window, [&, id = job.id, status, handle] {
+            afterEngine(&window, [&, id, status, handle] {
+              finishJob(id, status);
+              if (handle) availableHandles.append(handle);
+              dispatch();
+            });
+          }, Qt::QueuedConnection);
+        }).detach();
+      }
       return;
     }
+    if (!running.isEmpty()) return;
+    if (poolOpen) engine::closeParallelConnections();
+    availableHandles.clear();
+    poolOpen = false;
+    btnCancel->setEnabled(false);
     draining = false;
     gTransferRunning = false;
     left->refresh();
@@ -970,6 +1005,11 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage(pendingTransfers.empty() ? "Transfer queue finished" : "Transfers paused");
   };
 
+  auto * higher = new QAction("Move up", queueView);
+  auto * lower = new QAction("Move down", queueView);
+  auto * high = new QAction("High", queueView);
+  auto * normal = new QAction("Normal", queueView);
+  auto * low = new QAction("Low", queueView);
   auto * pauseSelected = new QAction("Pause", queueView);
   auto * resumeSelected = new QAction("Resume", queueView);
   auto * pauseAll = new QAction("Pause all", queueView);
@@ -978,12 +1018,24 @@ int main(int argc, char ** argv)
   auto * removeSelected = new QAction("Remove", queueView);
   auto * retrySelected = new QAction("Retry", queueView);
   auto * retryFailed = new QAction("Retry all failed", queueView);
-  const QList<QAction *> selectionActions{pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected};
+  const QList<QAction *> selectionActions{pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, higher, lower, high, normal, low};
   auto * controls = new QHBoxLayout;
   for (auto * action : {pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, retryFailed, pauseAll, resumeAll}) {
     auto * tool = new QToolButton;
     tool->setDefaultAction(action);
     controls->addWidget(tool);
+  }
+  auto * orderMenu = new QMenu(queueView);
+  orderMenu->addActions({high, normal, low});
+  auto * priorityButton = new QToolButton;
+  priorityButton->setText("Priority");
+  priorityButton->setMenu(orderMenu);
+  priorityButton->setPopupMode(QToolButton::InstantPopup);
+  controls->addWidget(priorityButton);
+  for (auto * a : {higher, lower}) {
+    auto * button = new QToolButton;
+    button->setDefaultAction(a);
+    controls->addWidget(button);
   }
   controls->addStretch();
   queueLay->insertLayout(1, controls);
@@ -996,6 +1048,30 @@ int main(int argc, char ** argv)
     for (auto index : queueView->selectionModel()->selectedRows())
       ids.append(queueModel->item(index.row(), 0)->data().toULongLong());
     return ids;
+  };
+  queueView->selectedWaiting = [&] {
+    const auto ids = selectedIds();
+    QList<quint64> result;
+    for (auto id : pendingTransfers) if (ids.contains(id)) result << id;
+    return result;
+  };
+  queueView->priority = [&](quint64 id) {
+    return pendingTransfers.contains(id) ? priorities.at(records[id].priority) : QString();
+  };
+  auto stepOrder = [&](int step, bool apply) {
+    auto order = pendingTransfers;
+    const auto ids = queueView->selectedWaiting();
+    bool changed = false;
+    for (int i = step < 0 ? 1 : int(order.size()) - 2; i >= 0 && i < order.size() && i + step >= 0 &&
+          i + step < order.size(); i -= step) {
+      if (ids.contains(order[i]) && !ids.contains(order[i + step]) &&
+          records[order[i]].priority == records[order[i + step]].priority) {
+        changed = true;
+        order.swapItemsAt(i, i + step);
+      }
+    }
+    if (apply) pendingTransfers = order;
+    return changed;
   };
   auto canRetry = [](const QString & status) {
     return status.startsWith("failed") || status == "cancelled";
@@ -1020,6 +1096,15 @@ int main(int argc, char ** argv)
       completed |= !canCancel(status) && status != "cancelling";
       if (failed && completed) break;
     }
+    const auto selected = queueView->selectedWaiting();
+    priorityButton->setEnabled(!selected.isEmpty());
+    int level = 0;
+    for (auto * a : {high, normal, low}) {
+      a->setEnabled(std::any_of(selected.begin(), selected.end(), [&](auto id) { return records[id].priority != level; }));
+      ++level;
+    }
+    higher->setEnabled(!selected.isEmpty() && stepOrder(-1, false));
+    lower->setEnabled(!selected.isEmpty() && stepOrder(1, false));
     pauseSelected->setEnabled(pause);
     resumeSelected->setEnabled(resume && !queuePaused);
     pauseAll->setEnabled(!queuePaused);
@@ -1035,6 +1120,30 @@ int main(int argc, char ** argv)
   QObject::connect(queueModel, &QStandardItemModel::dataChanged, &window,
                    [&](const QModelIndex & index) { if (index.column() == 6) refreshActions(); });
   refreshActions();
+  auto reorder = [&](QList<quint64> ids, int level, quint64 target, bool after) {
+    if (ids.isEmpty() || (target && (!pendingTransfers.contains(target) || ids.contains(target)))) return;
+    for (auto id : ids) if (!pendingTransfers.contains(id)) return;
+    for (auto id : ids) {
+      pendingTransfers.removeOne(id);
+      records[id].priority = level;
+    }
+    int at = target ? pendingTransfers.indexOf(target) + int(after) : pendingTransfers.size();
+    for (auto id : ids) pendingTransfers.insert(at++, id);
+    sortPending();
+    refreshActions();
+  };
+  queueView->reorder = [&](QList<quint64> ids, quint64 target, bool after) {
+    if (pendingTransfers.contains(target)) reorder(ids, records[target].priority, target, after);
+  };
+  for (auto * a : {high, normal, low})
+    QObject::connect(a, &QAction::triggered, &window, [&, a] {
+      reorder(queueView->selectedWaiting(), priorities.indexOf(a->text()), 0, false);
+    });
+  for (auto * a : {higher, lower})
+    QObject::connect(a, &QAction::triggered, &window, [&, a] {
+      if (stepOrder(a == higher ? -1 : 1, true)) displayOrder();
+      refreshActions();
+    });
   auto setPause = [&](bool all, bool stop) {
     if (all) queuePaused = stop;
     const auto ids = all ? jobRows.keys() : selectedIds();
@@ -1071,6 +1180,7 @@ int main(int argc, char ** argv)
       const int row = rowOf(id);
       if (row < 0) continue;
       records[id].cancelled->store(true);
+      pendingTransfers.removeOne(id);
       records.remove(id);
       jobRows.remove(id);
       totals.remove(id);
@@ -1099,8 +1209,10 @@ int main(int argc, char ** argv)
       totals.add(job.id, job.size);
       queueStatus(row, queuePaused ? "paused" : "waiting");
       // Retries can span different sessions and directions. Dispatch independently.
-      pendingTransfers.push_back(Jobs{job});
+      pendingTransfers.append(job.id);
     }
+    sortPending();
+    refreshActions();
     showTotals();
     if (!draining && !queuePaused) dispatch();
   };
@@ -1160,7 +1272,9 @@ int main(int argc, char ** argv)
     if (jobs.empty()) return;
     showTotals();
     queueDock->show();
-    pendingTransfers.push_back(std::move(jobs));
+    for (const auto & job : jobs) pendingTransfers.append(job.id);
+    sortPending();
+    refreshActions();
     if (!draining && !queuePaused) dispatch();
   };
   auto startTransfer = [&](FilePanel * from, FilePanel * to, const QStringList & files, bool move) {

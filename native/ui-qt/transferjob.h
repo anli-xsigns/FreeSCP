@@ -48,6 +48,7 @@ struct Job {
   engine::TransferSettings settings;
   std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
   qint64 size = -1;
+  int priority = 1;
 
   std::shared_ptr<Pause> pause = std::make_shared<Pause>();
 

@@ -21,7 +21,7 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   totals.update(2, 90, 40);
   require(totals.remaining == 60 && totals.rate == 10 && totals.secondsLeft() == 6, "ignore late updates");
   auto * view = left->window()->findChild<QTableView *>("transferQueue");
-  require(view && view->model() == model && model->columnCount() == 10, "queue columns");
+  require(view && view->model() == model && model->columnCount() == 11, "queue columns");
   auto write = [](QString path, QByteArray value) {
     QFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(value) == value.size(), "write fixture");
@@ -136,6 +136,61 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
     require(status(0) == "cancelled", "cancel paused");
     clear->click();
     qInfo("PASS pause and resume with measured bytes");
+    action("Pause all");
+    const QStringList files{"one.bin", "two.bin", "three.bin", "four.bin", "five.bin"};
+    QStringList sources;
+    for (const auto & f : files) {
+      sources << base + "/one/" + f;
+      write(sources.last(), f.toUtf8());
+    }
+    auto * queue = static_cast<transfer::QueueView *>(view);
+    auto names = [&] {
+      QStringList list;
+      for (int row = 0; row < model->rowCount(); ++row) list << model->item(row, 1)->text();
+      return list;
+    };
+    auto id = [&](int row) { return model->item(row, 0)->data().toULongLong(); };
+    if (ssh) right->onDropExternal(right, sources);
+    else left->onDropExternal(left, sources);
+    require(names() == files && queue->priority(id(1)) == "Normal", "initial FIFO");
+    selectRows({1, 3});
+    action("High");
+    require(names().mid(0, 2) == QStringList({"two.bin", "four.bin"}) &&
+            queue->selectedWaiting().size() == 2, "stable multi boost");
+    selectRows({2});
+    action("Low");
+    require(names().last() == "one.bin", "low priority last");
+    selectRows({1});
+    action("Move up");
+    require(names().first() == "four.bin", "within group");
+    action("Move down");
+    require(names().first() == "two.bin", "move back");
+    const auto beforeDrag = names();
+    selectRows({3});
+    const auto selected = queue->selectedWaiting();
+    require(queue->priority(id(0)) == "High" && names() == beforeDrag, "preview does not mutate");
+    queue->reorder(selected, id(0), true);
+    require(names() == QStringList({"two.bin", "five.bin", "four.bin", "three.bin", "one.bin"}) &&
+            queue->priority(id(1)) == "High" && status(1) == "paused", "drop adopts target priority");
+    const auto expected = names();
+    QStringList starts;
+    QElapsedTimer clock;
+    clock.start();
+    const auto changed = QObject::connect(model, &QStandardItemModel::dataChanged, [&](const QModelIndex & index) {
+      if (index.column() == 6 && status(index.row()) == "active") {
+        starts << model->item(index.row(), 1)->text();
+        qInfo() << "Queue start" << clock.elapsed() << starts.last();
+      }
+    });
+    action("Resume all");
+    require(status(0) == "active" && status(1) == (ssh ? "active" : "waiting"), "correct available slots");
+    wait();
+    QObject::disconnect(changed);
+    require(starts == expected, "visible order equals start log");
+    for (const auto & f : files)
+      require(read((ssh ? remote : base + "/out/") + f) == f.toUtf8(), "priority transfer bytes");
+    clear->click();
+    qInfo("PASS priority and order");
   };
   auto settings = original;
   settings.fileNameCase = 1;
