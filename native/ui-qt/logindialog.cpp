@@ -680,12 +680,14 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
       || !store("tunnelPass", o.tunnelPassword, who(o.tunnelUser, o.tunnelHost), tunnelPass))
     return false;
   const QString folder = savedSiteFolder(from);
+  const auto symbol = tabColor::symbol(from);
   // Copies get their own identity. Editing an existing profile retains its settings.
   const QString siteId = s.value("sites/" + name + "/siteId").toString();
   s.remove("sites/" + name);                 // no stale keys from an earlier version of the site
   s.beginGroup("sites/" + name);
   s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
   if (!folder.isEmpty()) s.setValue("folder", folder);
+  if (!symbol.isEmpty()) s.setValue("symbol", symbol);
   if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
   s.setValue("protocol", protocolIndex(o.protocol));
   s.setValue("host", u8(o.host));
@@ -1065,7 +1067,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       QTreeWidgetItem * parent = ensureFolder(savedSiteFolder(name));
       auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
                          : new QTreeWidgetItem(sites, QStringList(name));
-      it->setIcon(0, tabColor::computer(tabColor::valid(settings.value("sites/" + name + "/tabColor").toString())));
+      it->setIcon(0, tabColor::profileIcon(name));
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
@@ -1300,6 +1302,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actDuplicate = manageMenu->addAction("D&uplicate…");
   auto * actResetHistory = manageMenu->addAction("Reset sync history…");
   auto * actRename = manageMenu->addAction("&Rename\xE2\x80\xA6");
+  auto * symbols = manageMenu->addMenu("Symbol");
   auto * colorMenu = manageMenu->addMenu("Tab Color");
   auto * openFolder = manageMenu->addAction("Open all sites in tabs");
   openFolder->setVisible(false);
@@ -1382,6 +1385,31 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     auto * item = sites->currentItem();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
     const auto names = sites->selectedSites();
+    symbols->menuAction()->setVisible(!names.isEmpty());
+    symbols->clear();
+    if (!names.isEmpty()) {
+      QSet<QString> keys;
+      for (const auto & name : names) keys.insert(tabColor::symbol(name));
+      symbols->setTitle(keys.size() > 1 ? "Symbol (mixed)" : "Symbol");
+      auto apply = [sites, names](QString key) {
+        QSettings settings;
+        for (const auto & name : names) {
+          const auto path = "sites/" + name + "/symbol";
+          if (key.isEmpty()) settings.remove(path); else settings.setValue(path, key);
+        }
+        for (auto * node : sites->selectedItems()) {
+          const auto name = node->data(0, Qt::UserRole).toString();
+          if (names.contains(name)) node->setIcon(0, tabColor::profileIcon(name));
+        }
+      };
+      for (auto c : tabColor::symbols) {
+        auto * a = symbols->addAction(tabColor::icon(c.value, {}), c.name, [apply, c] { apply(c.value); });
+        a->setCheckable(true);
+        a->setChecked(keys.size() == 1 && keys.contains(c.value));
+      }
+      symbols->addSeparator();
+      symbols->addAction("Default Symbol", [apply] { apply({}); });
+    }
     colorMenu->menuAction()->setVisible(!names.isEmpty());
     if (!names.isEmpty()) {
       QSettings settings;
@@ -1397,7 +1425,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         s.sync();
         for (auto * node : sites->selectedItems())
           if (names.contains(node->data(0, Qt::UserRole).toString()))
-            node->setIcon(0, tabColor::computer(value));
+            node->setIcon(0, tabColor::profileIcon(node->data(0, Qt::UserRole).toString()));
         color->setCurrentIndex(color->findData(value));
       });
     }

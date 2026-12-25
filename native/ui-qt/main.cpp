@@ -369,10 +369,16 @@ int main(int argc, char ** argv)
     QString standardTitle;
     QString siteId;
     QString color;
+    QString symbol;
+    bool lost = false;
   };
   class SessionTabs final : public QTabBar {
   public:
     std::vector<TabInfo> metadata;
+    void refreshIcon(int index) {
+      const auto & t = metadata.at(index);
+      if (t.session >= 0) setTabIcon(index, tabColor::icon(t.symbol, t.color, t.lost));
+    }
     void paintEvent(QPaintEvent * event) override {
       QTabBar::paintEvent(event);
       QPainter paint(this);
@@ -634,7 +640,7 @@ int main(int argc, char ** argv)
       if (cr.ok)
       {
         log("Reconnected. Remote directory: " + u8(cr.currentDir));
-        if (tabBar->currentIndex() >= 0) { tabBar->setTabIcon(tabBar->currentIndex(), QIcon()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
+        if (tabBar->currentIndex() >= 0) { tabSessions.at(tabBar->currentIndex()).lost = false; tabBar->refreshIcon(tabBar->currentIndex()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
         readSessionStatus(); refreshPanelRoles();
         right->navigate(where.isEmpty() ? u8(cr.currentDir) : where);
         window.statusBar()->showMessage("Reconnected");
@@ -665,7 +671,8 @@ int main(int argc, char ** argv)
       if (l.active && tabBar->currentIndex() == index) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
       if (index >= 0 && index < tabBar->count())
       {
-        tabBar->setTabIcon(index, window.style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        tabSessions.at(index).lost = true;
+        tabBar->refreshIcon(index);
         tabBar->setTabToolTip(index, "The connection to the server was lost." + (l.reason.empty() ? QString() : "\n" + u8(l.reason)));
         log(QString("Session %1: the connection to the server was lost.").arg(tabBar->tabText(index)));
       }
@@ -947,7 +954,10 @@ int main(int argc, char ** argv)
   auto addSessionTab = [&](const QString & label, const engine::ConnectOptions & o) {
     tabSwitching = true;
     int i = tabBar->addTab(label);
-    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), tabColor::saved(u8(o.siteId))});
+    QString symbol;
+    const auto color = tabColor::saved(u8(o.siteId), symbol);
+    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol});
+    tabBar->refreshIcon(i);
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
     tabBar->setCurrentIndex(i);
@@ -1066,7 +1076,7 @@ int main(int argc, char ** argv)
     }
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
-    tabSessions.push_back({-1, "Local", {}, {}});
+    tabSessions.push_back({-1, "Local", {}, {}, {}});
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -1168,6 +1178,7 @@ int main(int argc, char ** argv)
     menu->setAttribute(Qt::WA_DeleteOnClose);
     tabColor::populate(menu->addMenu("Tab Color"), tabSessions[index].color, false, [&, index](QString value) {
       tabSessions[index].color = value;
+      tabBar->refreshIcon(index);
       tabBar->update();
     });
     menu->addAction("Rename Tab…", [&, index] {

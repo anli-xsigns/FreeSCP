@@ -25,6 +25,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     o.localDir = (root + "/" + name).toStdString();
     o.remoteDir = "/" + o.user;
     require(saveSite(name, o), "save fixture");
+    if (i == 1) QSettings().setValue("sites/Fast/symbol", "cloud");
     const QString path = folder ? (i ? "A/Group/Sub" : "A/Group") : (i ? "B" : "A");
     QSettings().setValue("sites/" + name + "/folder", path);
   }
@@ -173,6 +174,10 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
       const QImage image = tabs->grab(tabs->tabRect(i)).toImage();
       return image.pixelColor(image.width()/2, int(2 * image.devicePixelRatio())).name() == value;
     };
+    auto cloud = [&](int i, QString color, bool warning = false) {
+      return tabs->tabIcon(i).pixmap(32).toImage() == tabColor::icon("cloud", color, warning).pixmap(32).toImage();
+    };
+    require(cloud(1, "#3588ee"), "saved symbol");
     color(0, "No color", "Green");
     color(1, "Blue", "");
     color(1, "Blue", "Red");
@@ -197,14 +202,14 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     engine::debugDropConnection();
     tabs->setCurrentIndex(1);
     QMetaObject::invokeMethod(idleTimer, "timeout");
-    require(!tabs->tabIcon(0).isNull() && stripe(0, "#e64852"), "warning and color");
+    require(cloud(0, "#e64852", true) && stripe(0, "#e64852"), "warning and color");
     qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
     tabs->setCurrentIndex(0);
     QApplication::processEvents();
     qunsetenv("WINSCP_QUERY_ANSWER");
-    require(tabs->tabIcon(0).isNull() && stripe(0, "#e64852"), "color after reconnect");
+    require(cloud(0, "#e64852") && stripe(0, "#e64852"), "color after reconnect");
     color(0, "Red", "No color");
-    require(!stripe(0, "#e64852"), "stripe cleared");
+    require(cloud(0, {}) && !stripe(0, "#e64852"), "stripe cleared");
     close(0);
     engine::ConnectOptions o;
     require(loadSite("Fast", o) && direct(o), "fresh profile login");
@@ -270,12 +275,12 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     engine::debugDropConnection();
     tabs->setCurrentIndex(0);
     QMetaObject::invokeMethod(idleTimer, "timeout");
-    require(!tabs->tabIcon(1).isNull() && tabs->tabIcon(0).isNull(), "lost tab mapped");
+    require(!tabs->tabToolTip(1).isEmpty() && tabs->tabToolTip(0).isEmpty(), "lost tab mapped");
     qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
     tabs->setCurrentIndex(1);
     QApplication::processEvents();
     qunsetenv("WINSCP_QUERY_ANSWER");
-    require(tabs->currentIndex() == 1 && tabs->tabIcon(1).isNull() && right->path() == "/Fast" &&
+    require(tabs->currentIndex() == 1 && tabs->tabToolTip(1).isEmpty() && right->path() == "/Fast" &&
             engine::remoteConnected(), "reconnect in place");
     qInfo("PASS mouse reorder, session mapping, duplicate, close, lost marker and reconnect");
     return;
