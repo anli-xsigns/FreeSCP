@@ -15,7 +15,147 @@
       require(!gTransferRunning.load(), "restored transfer completed");
     };
     require(!engine::remoteConnected() && !gTransferRunning.load(), "offline startup");
-    if (phase == "corrupt") {
+    if (phase.startsWith("exit-")) {
+      app.setQuitOnLastWindowClosed(false);
+      auto chooseExit = [&](QString choice) {
+        QTimer::singleShot(0, &window, [choice] {
+          auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+          syncTest::require(box && box->defaultButton()->text() == "Keep working" &&
+              box->escapeButton() == box->defaultButton() && box->informativeText().contains("Paused:"),
+              "safe default and states");
+          if (choice.isEmpty()) { box->reject(); return; }
+          for (auto * action : box->buttons()) if (action->text() == choice) { action->click(); return; }
+          qFatal("missing quit action");
+        });
+      };
+      if (phase == "exit-upload") {
+        engine::ConnectOptions o;
+        o.host = "127.0.0.1";
+        o.port = qEnvironmentVariableIntValue("TEST_PORT");
+        o.user = "Fixture";
+        o.password = "do-not-store";
+        o.remoteDir = "/";
+        require(saveSite("Original", o) && loadSite("Original", o), "save profile");
+        o.password = "do-not-store";
+        require(connectWith(o), "login");
+        auto settings = engine::transferSettings();
+        settings.speedLimitKB = 512;
+        settings.resume = 0;
+        engine::setTransferSettings(settings);
+        submit({root + "/payload"}, "/", false, true, false);
+        uiCmd.at("wait")({"800"});
+        require(!running.isEmpty(), "active transfer");
+        QTimer::singleShot(0, &window, [] {
+          auto * msg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+          syncTest::require(msg, "background confirmation");
+          for (auto * button : msg->buttons())
+            if (button->text() == "Continue in background") { button->click(); return; }
+          qFatal("missing background action");
+        });
+        closeTab(tabBar->currentIndex());
+        require(!tabBar->count() && !running.isEmpty(), "hidden transfer");
+        const QString file = queueDirectory + "/queue-v1.json";
+        QTimer simulateFailure;
+        bool blocked = false;
+        QObject::connect(&simulateFailure, &QTimer::timeout, [&] {
+          if (!savingExit) return;
+          if (!blocked) {
+            require(QFile::rename(file, file + ".original") && QDir().mkdir(file), "block final write");
+            blocked = true;
+          }
+          auto * msg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+          if (!msg) return;
+          require(msg->text().contains("write access"), "final verification error");
+          simulateFailure.stop();
+          msg->accept();
+        });
+        simulateFailure.start(5);
+        chooseExit("Save for later and quit");
+        doQuit();
+        require(window.isVisible() && running.isEmpty() && queuePaused && pendingTransfers.size() == 1,
+                "interrupted job survives final verification failure");
+        require(QDir().rmdir(file) && QFile::rename(file + ".original", file), "restore snapshot");
+        chooseExit("Save for later and quit");
+        doQuit();
+        require(!window.isVisible() && running.isEmpty() && pendingTransfers.size() == 1, "controlled save");
+      } else if (phase == "exit-restore") {
+        restoreLayout({{{}, "Test", {}, root, root + "/out", true, false, true}});
+        uiCmd.at("wait")({"100"});
+        require(tabBar->count() == 1 && workspace::restoreEnabled() && queuePaused && pendingTransfers.size() == 1 &&
+                !QFileInfo::exists(root + "/out/three"), "manual resume with restore preference");
+        resumeAll->trigger();
+        wait();
+        require(status(0) == "done", "resume exactly once");
+        require(window.close(), "no prompt for empty queue");
+      } else {
+        pauseAll->trigger();
+        const auto input = phase == "exit-fail" ? "/missing" : phase == "exit-wait" ? "/four" : "/three";
+        submit({root + input}, root + "/out", false, false, false);
+        chooseExit({});
+        require(!window.close() && queuePaused && pendingTransfers.size() == 1, "escape");
+        chooseExit("Keep working");
+        QEvent quitEvent(QEvent::Quit);
+        QApplication::sendEvent(&app, &quitEvent);
+        require(!quitEvent.isAccepted(), "application quit vetoed");
+        require(window.isVisible() && !quitAfterQueue, "keep working");
+        chooseExit("Quit when finished");
+        doQuit();
+        uiCmd.at("wait")({"80"});
+        require(quitAfterQueue && queuePaused && stay->isVisible(), "wait preserves pause");
+        stay->click();
+        require(!quitAfterQueue, "withdraw scheduled quit");
+        if (phase == "exit-save") {
+          QString refusal;
+          auto * ed = EditorWindow::create(&window, "draft", "before", &refusal);
+          require(ed, "open editor");
+          editors.append(ed);
+          ed->show();
+          ed->setText("unsaved");
+          chooseExit("Save for later and quit");
+          QTimer::singleShot(30, &window, [] {
+            auto * msg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            syncTest::require(msg && msg->button(QMessageBox::Cancel), "editor prompt");
+            msg->button(QMessageBox::Cancel)->click();
+          });
+          const auto script = qgetenv("WINSCP_UITEST");
+          qunsetenv("WINSCP_UITEST");
+          qunsetenv("QT_QPA_PLATFORM");
+          doQuit();
+          qputenv("WINSCP_UITEST", script);
+          qputenv("QT_QPA_PLATFORM", "offscreen");
+          require(window.isVisible() && ed->isVisible() && ed->isModified() && pendingTransfers.size() == 1, "editor veto");
+          ed->onSave = [](const QByteArray &) { return true; };
+          require(ed->save() && ed->close(), "resolve editor");
+          const QString file = queueDirectory + "/queue-v1.json";
+          require(QFile::rename(file, file + ".old") && QDir().mkdir(file), "block atomic write");
+          chooseExit("Save for later and quit");
+          QTimer::singleShot(30, &window, [] {
+            auto * msg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            syncTest::require(msg && msg->text().contains("write access"), "visible storage failure");
+            msg->accept();
+          });
+          doQuit();
+          require(window.isVisible() && pendingTransfers.size() == 1, "preserve on save error");
+          require(QDir().rmdir(file) && QFile::rename(file + ".old", file), "unblock write");
+          workspace::setRestoreEnabled(true);
+          chooseExit("Save for later and quit");
+          require(window.close(), "successful retry");
+        } else {
+          chooseExit("Quit when finished");
+          doQuit();
+          const auto id = pendingTransfers.first();
+          records[id].retryAt = QDateTime::currentMSecsSinceEpoch() + 250;
+          resumeAll->trigger();
+          uiCmd.at("wait")({"300"});
+          require(window.isVisible() && quitAfterQueue && !running.contains(id), "wait through retry delay");
+          records[id].retryAt = 0;
+          dispatch();
+          wait();
+          uiCmd.at("wait")({"320"});
+          require(!quitAfterQueue && window.isVisible() == (phase == "exit-fail"), "only quit on success");
+        }
+      }
+    } else if (phase == "corrupt") {
       require(!queueError.isEmpty() && !queueModel->rowCount(), "corruption rejected");
     } else if (phase == "empty") {
       require(!queueModel->rowCount(), "no completed or removed rows");
