@@ -161,3 +161,48 @@
     }
     qInfo()<<"PASS settings file"<<stage;
   };
+
+  uiCmd["locale-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const bool german=args.at(0)=="de";
+    const int previous=args.at(1).toInt(), next=args.at(2).toInt();
+    const bool accept=args.at(3)=="ok";
+    const QString name="Büro %1";
+    QSettings settings;
+    if (args.last()=="seed") {
+      settings.setValue("sites/main/host",name);
+      settings.setValue("toolbars/main",QStringList{"tab","-","queue"});
+      settings.setValue(shortcuts::store,QVariantMap{{"sessionLog","F12"}});
+    } else {
+      require(tb->actions().size()==3 && tb->actions().last()==tbQueue &&
+              shortcuts::saved.value("sessionLog")=="F12","stable controls");
+    }
+    addLocalTab();
+    tabBar->setTabText(curTab,name);
+    const auto actions=tb->actions();
+    const auto ready=FscText::tr("Ready");
+    require(ready==(german ? "Bereit" : "Ready"),"startup language");
+    QTimer::singleShot(0,&window,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      require(d!=nullptr,"preferences");
+      auto *choice=d->findChild<QComboBox*>("language");
+      auto *notice=d->findChild<QLabel*>("languageNotice");
+      require(choice && choice->isVisible() && choice->currentIndex()==previous &&
+              choice->itemText(0)==(german ? "Systemsprache" : "System language") &&
+              choice->itemText(1)=="Deutsch" && choice->itemText(2)=="English","language selector");
+      choice->setCurrentIndex(next);
+      require(notice && notice->isVisible() && notice->text().contains(german ? "nächsten Start" : "next time"),
+              "restart notice");
+      if (accept) d->accept(); else d->reject();
+    });
+    showPreferences();
+    int saved=accept ? next : previous;
+    require(settings.contains(FscText::languageKey)==(saved!=0) &&
+            FscText::preference()==(saved==1 ? "de" : saved==2 ? "en" : ""),"saved choice");
+    require(FscText::tr("Ready")==ready && tabBar->tabText(curTab)==name &&
+            settings.value("sites/main/host")==name && tb->actions()==actions,"state");
+    const auto date=QDate(2026,12,25);
+    require(QLocale().toString(1234.5)==QLocale::system().toString(1234.5) &&
+            QLocale().toString(date)==QLocale::system().toString(date),"regional formats");
+    qInfo()<<"PASS language"<<args;
+  };

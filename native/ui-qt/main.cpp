@@ -307,11 +307,8 @@ int main(int argc, char ** argv)
 #ifdef FREESCP_SYNC_TEST
   // Scripted tests which locate controls by their English labels must be
   // independent of the host language. Locale tests opt in explicitly.
-  if (!qEnvironmentVariableIsSet("FREESCP_LANGUAGE")) qputenv("FREESCP_LANGUAGE","en_US");
-#endif
-  AppCatalog catalog;
-  FscText::install(catalog);
-#ifdef FREESCP_SYNC_TEST
+  if (!qEnvironmentVariableIsSet("FREESCP_LANGUAGE") &&
+      !qgetenv("WINSCP_UITEST").startsWith("locale-test|")) qputenv("FREESCP_LANGUAGE","en_US");
   syncTest::isolateSettings();
 #endif
   // QSettings scope. Headless/offscreen test runs use an ISOLATED org so they never read or wipe the
@@ -322,6 +319,8 @@ int main(int argc, char ** argv)
                                         : qgetenv("QT_QPA_PLATFORM") == "offscreen" ? QString("WinSCP-native-port-test")
                                                                                     : QString("WinSCP-native-port"));
   app.setApplicationName("WinSCP");
+  AppCatalog catalog;
+  FscText::install(catalog);
   app.setApplicationVersion(FREESCP_VERSION);
   app.setApplicationDisplayName("FreeSCP");   // stable app-menu name (avoids LaunchServices "FreeSCP 2")
 #ifndef Q_OS_MACOS
@@ -4580,6 +4579,20 @@ int main(int argc, char ** argv)
 
     // --- Environment ---
     auto * envTab = new QWidget; auto * envLay = new QVBoxLayout(envTab);
+    auto *language=new QComboBox;
+    language->setObjectName("language");
+    language->addItem(FscText::tr("System language"),QString());
+    language->addItem("Deutsch","de");
+    language->addItem("English","en");
+    language->setCurrentIndex(language->findData(FscText::preference()));
+    auto *languageLabel=new QLabel(FscText::tr("Language"));
+    languageLabel->setBuddy(language);
+    envLay->addWidget(languageLabel);
+    envLay->addWidget(language);
+    auto *languageNotice=new QLabel(FscText::tr("Language changes take effect the next time you start FreeSCP."));
+    languageNotice->setObjectName("languageNotice");
+    languageNotice->setWordWrap(true);
+    envLay->addWidget(languageNotice);
     auto * cbHidden = new QCheckBox(FscText::tr("Show hidden files")); cbHidden->setChecked(gShowHidden);
     auto * cbDel = new QCheckBox(FscText::tr("Confirm file deletion")); cbDel->setChecked(gConfirmDelete);
     auto * cbOvr = new QCheckBox(FscText::tr("Confirm overwrites")); cbOvr->setChecked(gConfirmOverwrite);
@@ -4807,6 +4820,8 @@ int main(int argc, char ** argv)
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
     if (!keySettings->validate() || !fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
+    if (language->currentIndex()==0) QSettings().remove(FscText::languageKey);
+    else QSettings().setValue(FscText::languageKey,language->currentData());
     QSettings().setValue("comparison/tools",comparisonMap);
     keySettings->save(&window);
     fontSettings->save();
