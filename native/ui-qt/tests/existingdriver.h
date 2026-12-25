@@ -34,5 +34,16 @@
       }
     });
     doKeepUpToDate();
+    bool updated=false,excluded=false;
+    for (const auto &id:syncLog::ids()) {
+      const auto run=syncLog::read(id);
+      require(run["source"].toInt()==syncLog::Watch,"watch trigger");
+      for (auto entry:run["rows"].toArray()) {
+        const auto row=entry.toArray();
+        updated|=row.at(0)=="sub/update" && row.at(2).toInt()==syncLog::Done;
+        excluded|=row.at(0)=="ignored.log" && row.at(2).toInt()==syncLog::Excluded;
+      }
+    }
+    require(updated && excluded,"watch log");
     qInfo()<<"PASS existing-only watcher"<<args.first();
   };

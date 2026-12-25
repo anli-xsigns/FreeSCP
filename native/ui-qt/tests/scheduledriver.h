@@ -72,6 +72,20 @@
       now+=600;
       scheduler.tick();
       require(Plan::load(p.id).status.contains("Missed") && Plan::load(p.id).due==now+60,"missed");
+      const auto prior=syncLog::ids().size();
+      file(a+"/manual.txt","private content");
+      QTimer::singleShot(0,&window,[&] {
+        auto *dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        dlg->findChild<QPushButton*>("syncCompare")->click();
+        require(syncLog::ids().size()==prior,"preview only");
+        auto *apply=dlg->findChild<QPushButton*>("syncApply");
+        require(apply->isEnabled(),"manual action");
+        apply->click();
+      });
+      showDialog(&window,a,b,true,Profile::local(a,b),"Local");
+      require(QFileInfo::exists(b+"/manual.txt") && syncLog::ids().size()==prior+1,"applied manual");
+      QFile::remove(a+"/manual.txt");
+      QFile::remove(b+"/manual.txt");
       qInfo()<<"PASS activation, exclusion, overlap, update, clock and sleep";
       return;
     }
@@ -79,6 +93,46 @@
     auto plan=Plan::load(p.id);
     if (args.first()=="paused") {
       require(!plan.enabled,"paused after restart");
+      bool manual=false,conflict=false,cancel=false,listing=false;
+      for (const auto &id:syncLog::ids()) {
+        const auto r=syncLog::read(id);
+        const auto day=QDate::currentDate();
+        if (r["source"].toInt()==syncLog::Manual)
+          manual=syncLog::matches(r,day.addDays(-1),day,{},syncLog::Done,"MANUAL.txt");
+        conflict|=syncLog::matches(r,day.addDays(-1),day,"local",syncLog::Conflict,"first");
+        cancel|=r["result"].toInt()==syncLog::Cancelled;
+        listing|=r["result"].toInt()==syncLog::Listing;
+        require(!syncLog::matches(r,day.addDays(1),day.addDays(2),{},-1,{}),"date");
+        require(!QJsonDocument(r).toJson().contains("private content"),"no contents");
+      }
+      require(manual && conflict && cancel && listing,"restart, triggers, outcomes and filters");
+      QTimer::singleShot(0,&window,[&] {
+        auto *dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *query=dlg->findChild<QLineEdit*>(QString(),Qt::FindDirectChildrenOnly);
+        query->setText("manual.txt");
+        require(dlg->findChild<QTableWidget*>("syncRuns")->rowCount()==1 &&
+          dlg->findChild<QTableWidget*>("syncDetails")->rowCount()>0,"visible filter and details");
+        dlg->reject();
+      });
+      syncLog::show(&window);
+      syncLog::Run secret(syncLog::Watch,"sftp://user:secret@host/x","/path?token=secret");
+      secret.add("token=secret",1,syncLog::Skipped);
+      secret.save();
+      require(!QJsonDocument(secret.data).toJson().contains("secret"),"redaction");
+      QSettings s;
+      auto snapshot=[&] {
+        QVariantMap values;
+        for (const auto &k:s.allKeys()) if (!k.startsWith("syncRuns/")) values.insert(k,s.value(k));
+        return values;
+      };
+      const auto before=snapshot();
+      syncLog::trim(2);
+      require(syncLog::ids().size()==2,"retention");
+      s.remove(syncLog::key(syncLog::ids().first()));
+      require(syncLog::ids().size()==1,"individual deletion");
+      syncLog::trim(0);
+      require(syncLog::ids().isEmpty() && before==snapshot() && QFileInfo::exists(b+"/first"),"clear isolated");
+      qInfo()<<"PASS log restart, retention, redaction, file search, preview and isolation";
       qInfo()<<"PASS pause persists";
       return;
     }

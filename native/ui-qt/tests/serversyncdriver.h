@@ -116,4 +116,12 @@
       click("stop");
     });
     pairView->synchronize();
+    bool deleted=false;
+    for (const auto &id:syncLog::ids()) {
+      for (auto entry:syncLog::read(id)["rows"].toArray()) {
+        const auto row=entry.toArray();
+        deleted|=row.at(0)=="extra" && row.at(1).toInt()==3 && row.at(2).toInt()==syncLog::Done;
+      }
+    }
+    require(deleted,"logged deletion");
   };

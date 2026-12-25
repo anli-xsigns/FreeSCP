@@ -5301,6 +5301,7 @@ int main(int argc, char ** argv)
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
+    mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
       if (!busy() && !attempt) scheduled::configure(&window,scheduler);
     });

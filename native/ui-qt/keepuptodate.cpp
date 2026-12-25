@@ -1,3 +1,4 @@
+#include "synclog.h"
 //---------------------------------------------------------------------------
 // keepuptodate.cpp — see keepuptodate.h.
 //
@@ -320,10 +321,11 @@ private:
     FStatus->setText(FscText::tr("Updating existing SFTP files…"));
     const directorySync::Exclusions exclude(FOptions.exclusions);
     std::thread([this,files,exclude] {
+      syncLog::Run record(syncLog::Watch,FRoot,FRemoteRoot);
       QStringList lines;
       int done=0,errors=0;
       for (const auto &[name,stamp] : files) {
-        if (FCancel) break;
+        if (FCancel) { record.add(u8(name),1,syncLog::Cancelled); continue; }
         if (stamp.isDir) continue;
         const auto path=u8(name);
         const auto parts=path.split('/');
@@ -333,7 +335,7 @@ private:
           prefix+=(i?"/":"")+parts[i];
           if (!exclude.rule(prefix,i+1<parts.size()).isEmpty()) { skip=true; break; }
         }
-        if (skip) continue;
+        if (skip) { record.add(path,1,syncLog::Excluded); continue; }
         const auto source=QDir(FRoot).filePath(path);
         const auto target=QDir(FRemoteRoot).filePath(path);
         int fd=::open(QFile::encodeName(FRoot).constData(),O_DIRECTORY|O_NOFOLLOW|O_RDONLY|O_CLOEXEC);
@@ -352,6 +354,8 @@ private:
         else if (!FCancel && !engine::updateExisting(FSession,s8(target),fd,stamp.size,changed,error) && error.empty())
           error="Target unavailable";
         if (fd>=0) ::close(fd);
+        record.add(path,1,!error.empty()?syncLog::Failed:changed?syncLog::Done:
+                   FCancel?syncLog::Cancelled:syncLog::Skipped);
         if (!error.empty()) {
           ++errors;
           lines<<FscText::tr("Skipped or failed: %1 — %2").arg(path,u8(error).section('\n',0,0));
@@ -360,6 +364,7 @@ private:
           lines<<FscText::tr("Updated %1").arg(path);
         }
       }
+      record.save();
       QMetaObject::invokeMethod(this,[this,lines,done,errors] {
         if (FCtx.release) FCtx.release();
         for (const auto &item : lines) line(item);
@@ -383,6 +388,7 @@ private:
     struct Result { QStringList lines; int done = 0, errors = 0; std::vector<std::string> failed; };
     auto result = std::make_shared<Result>();
     std::thread([this, roots, local, remote, del, subdirs, result] {
+      syncLog::Run record(syncLog::Watch,u8(local),u8(remote));
       for (const std::string & rel : roots)
       {
         const std::string l = rel.empty() ? local : local + "/" + rel;
@@ -410,17 +416,18 @@ private:
               child = anc; anc = keeplogic::parentOf(anc);
             }
             std::string upErr;
-            if (found && engine::uploadToRemote(local + "/" + child, ancRemote, &upErr)) { result->lines << "Upload  " + u8(child) + "/"; ++result->done; }
-            else { result->lines << "Error in " + where + ": " + u8(found ? upErr : probe).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); }
+            if (found && engine::uploadToRemote(local + "/" + child, ancRemote, &upErr)) { record.add(u8(child),1,syncLog::Done); result->lines << "Upload  " + u8(child) + "/"; ++result->done; }
+            else { record.add(u8(child),1,syncLog::Failed); result->lines << "Error in " + where + ": " + u8(found ? upErr : probe).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); }
             continue;
           }
         }
         const std::vector<engine::SyncItem> items = engine::synchronizeCollect(l, r, 0, del, &err, subdirs);
-        if (!err.empty()) { result->lines << "Error in " + (where.isEmpty() ? QString("the directory") : where) + ": " + u8(err).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); engine::synchronizeRelease(); continue; }
+        if (!err.empty()) { record.add(where,0,syncLog::Listing); result->lines << "Error in " + (where.isEmpty() ? QString("the directory") : where) + ": " + u8(err).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); engine::synchronizeRelease(); continue; }
         if (!items.empty())
         {
           std::string applyErr;
           const bool ok = engine::synchronizeApply(&applyErr);
+          record.batch(items,ok,where);
           for (const engine::SyncItem & it : items)
             result->lines << QString("%1  %2%3%4").arg(QString::fromUtf8(actionLabel(it.action, false)), where, u8(it.name), it.isDir ? "/" : "");
           if (ok) result->done += static_cast<int>(items.size());
@@ -428,6 +435,7 @@ private:
         }
         engine::synchronizeRelease();
       }
+      record.save();
       QMetaObject::invokeMethod(this, [this, result] {
         if (FCtx.release) FCtx.release();
         for (const QString & l : result->lines) line(l);

@@ -2423,6 +2423,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>&amp;Ordner vergleichen	Shift+F2</translation>
     </message>
     <message>
+        <source>Synchronization log</source>
+        <translation>Synchronisationsprotokoll</translation>
+    </message>
+    <message>
         <source>Synchronization schedules</source>
         <translation>Synchronisationszeitpläne</translation>
     </message>
@@ -5620,8 +5624,76 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Abgeschlossen</translation>
     </message>
     <message>
+        <source>Skipped</source>
+        <translation>Übersprungen</translation>
+    </message>
+    <message>
+        <source>Excluded</source>
+        <translation>Ausgeschlossen</translation>
+    </message>
+    <message>
+        <source>Incomplete comparison</source>
+        <translation>Vergleich unvollständig</translation>
+    </message>
+    <message>
+        <source>History update failed</source>
+        <translation>Aktualisierung der Vergleichsbasis fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Batch interrupted. Check the target.</source>
+        <translation>Abgleich unterbrochen. Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>Transfer or verification failed</source>
+        <translation>Übertragung oder Prüfung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>All profiles</source>
+        <translation>Alle Profile</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Dateiname</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Ende</translation>
+    </message>
+    <message>
+        <source>Trigger</source>
+        <translation>Auslöser</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
         <source>Schedule</source>
         <translation>Zeitplan</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>Manuell</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Überwachung</translation>
+    </message>
+    <message>
+        <source>Maximum runs</source>
+        <translation>Maximale Anzahl der Läufe</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>Auswahl entfernen</translation>
+    </message>
+    <message>
+        <source>Clear log</source>
+        <translation>Protokoll leeren</translation>
+    </message>
+    <message>
+        <source>Remove log entries permanently?</source>
+        <translation>Protokolleinträge endgültig entfernen?</translation>
     </message>
     <message>
         <source>Save a synchronization profile first.</source>

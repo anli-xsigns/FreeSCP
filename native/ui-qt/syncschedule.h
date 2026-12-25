@@ -116,6 +116,19 @@ inline QString execute(const NamedPair &p,Remote (&sides)[2],const std::function
     if (previous>=0) engine::switchSession(previous);
   });
   serverSync::Comparison plan(sides[0],sides[1]);
+  syncLog::Run record(syncLog::Schedule,p.left,p.right,int(p.options.direction),p.name);
+  int completed=0;
+  bool compared=false;
+  const auto finish=qScopeGuard([&] {
+    if (!compared) record.add(".",0,cancelled()?syncLog::Cancelled:syncLog::Listing);
+    else for (int i=completed;i<plan.changes.size();++i) {
+      const auto &c=plan.changes[i];
+      record.add(c.path,serverSync::loggedAction(c.action),cancelled()?syncLog::Cancelled:
+        (c.conflict || c.action==serverSync::DeleteLeft || c.action==serverSync::DeleteRight)?
+         syncLog::Conflict:syncLog::Skipped);
+    }
+    record.save();
+  });
   plan.scheduled=true;
   plan.cancelled=cancelled;
   const auto review=FscText::tr("Paused. Review the folders and connection before enabling again.");
@@ -133,11 +146,18 @@ inline QString execute(const NamedPair &p,Remote (&sides)[2],const std::function
       }
     }
     if (!plan.compare(int(p.options.direction),p.options.mirrorDeletes() || p.options.useHistory(),p)) return review;
+    compared=true;
     for (const auto &c:plan.changes)
       if (c.conflict || c.action==serverSync::DeleteLeft || c.action==serverSync::DeleteRight)
         return FscText::tr("Paused. Resolve conflicts or deletions in Synchronize.");
-    for (const auto &c:plan.changes)
-      if (c.action!=serverSync::Ignore && (cancelled() || !plan.apply(c))) return review;
+    for (const auto &c:plan.changes) {
+      const bool skip=c.action==serverSync::Ignore;
+      const bool ok=skip || (!cancelled() && plan.apply(c));
+      record.add(c.path,serverSync::loggedAction(c.action),skip?syncLog::Skipped:ok?syncLog::Done:
+                 cancelled()?syncLog::Cancelled:syncLog::Failed);
+      ++completed;
+      if (!ok) return review;
+    }
   } catch (...) { return review; }
   return {};
 }

@@ -1,3 +1,4 @@
+#include "synclog.h"
 #include "translations.h"
 #include "syncpreviewmodel.h"
 #include "syncdialog.h"
@@ -269,7 +270,21 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       if (confirmation == DialogModel::Confirmation::Mirror && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
           FscText::tr("Apply the preview with deletion enabled?"), QMessageBox::Yes | QMessageBox::Cancel,
           QMessageBox::Cancel) != QMessageBox::Yes) return;
-      session->apply(preview);
+      syncLog::Run record(syncLog::Manual,first,second,int(options.direction),loaded.isEmpty()?QString():QSettings().value("syncProfiles/"+loaded+"/name").toString());
+      try {
+        session->apply(preview);
+        record.batch(preview->items,true);
+      } catch (const HistoryUpdateError &) {
+        record.batch(preview->items,true);
+        record.result=syncLog::History;
+        record.save();
+        throw;
+      } catch (...) {
+        record.batch(preview->items,false);
+        record.save();
+        throw;
+      }
+      record.save();
       dlg.accept();
     } catch (const HistoryUpdateError & error) {
       const bool historyOnly = previewModel->rowCount() == 0;
