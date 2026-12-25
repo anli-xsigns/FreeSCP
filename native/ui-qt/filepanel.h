@@ -122,6 +122,10 @@ public:
       item->setFont(font);
     }
   }
+  std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
+  std::vector<engine::DirEntry> listRemote(const QString & path, std::string * error = nullptr) {
+    return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
+  }
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -136,6 +140,11 @@ public:
   // "selectmask", "unselectmask", "find", "filter", "opendir". The panel is active when it fires.
   std::function<void(const QString &)> onCommand;
   std::function<bool(const QStringList &, std::function<void()>)> onPromiseDrag;
+#ifdef FREESCP_SYNC_TEST
+  std::function<void()> testDrag;
+#endif
+  QStringList dragItems() const { return FDragItems; }
+  std::function<void(bool)> onDragging;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from
 
   // Mirror operations (used by synchronized browsing; navigate directly, no callbacks -> no loop).
@@ -179,13 +188,13 @@ public:
   QStringList subdirsOf(const QString & path) {
     QStringList dirs;
     if (FRemote && gTransferRunning.load() && !queueNavigation) return dirs;   // don't disturb the session mid-transfer
-    auto entries = FRemote ? engine::listRemoteDir(s8(path)) : engine::listLocalDir(s8(path));
+    auto entries = FRemote ? listRemote(path) : engine::listLocalDir(s8(path));
     for (const auto & e : entries) if (e.isDir && !e.isParent && (gShowHidden || e.name.empty() || e.name[0] != '.')) dirs << u8(e.name);
-    if (FRemote && path != FPath) engine::listRemoteDir(s8(FPath));  // restore session CWD + the panel's listing
+    if (FRemote && path != FPath) listRemote(FPath);  // restore session CWD + the panel's listing
     return dirs;
   }
 
-  explicit FilePanel(QWidget * parent = nullptr) : QWidget(parent)
+  explicit FilePanel(QWidget * parent = nullptr, bool pair = false) : QWidget(parent)
   {
     auto * layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -252,6 +261,10 @@ public:
     opsLay->addWidget(newBtn); opsLay->addWidget(sep());
     opsLay->addWidget(selBtn); opsLay->addWidget(unselBtn); opsLay->addWidget(allBtn); opsLay->addStretch(1);
 
+    if (pair) {
+      for (auto * button : {editBtn, delBtn, propsBtn, newBtn, selBtn, unselBtn, openBtn, findBtn, FFilterBtn})
+        button->hide();
+    }
     // --- path caption ---
     FCaption = new PathCaption;
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
@@ -449,12 +462,12 @@ public:
     if (FRemote && gTransferRunning.load() && !queueNavigation) return;   // engine busy with a transfer batch
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
     std::string listError;
-    std::vector<engine::DirEntry> entries = FRemote ? engine::listRemoteDir(s8(path), &listError) : engine::listLocalDir(s8(path));
+    std::vector<engine::DirEntry> entries = FRemote ? listRemote(path, &listError) : engine::listLocalDir(s8(path));
     if (!FRemote && (!QFileInfo(path).isDir() || !QDir(path).isReadable())) listError = s8(QString("Directory \"%1\" does not exist or cannot be read.").arg(path));
     if (!listError.empty())
     {
       // Restore the session CWD without changing the visible list or history.
-      if (FRemote && !FPath.isEmpty() && FPath != path) engine::listRemoteDir(s8(FPath));
+      if (FRemote && !FPath.isEmpty() && FPath != path) listRemote(FPath);
       if (onListError) onListError(u8(listError));
       if (!FPath.isEmpty()) return;
     }
@@ -791,8 +804,18 @@ protected:
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
           s_dragSource = this;
+          if (onDragging) onDragging(true);
+#ifdef FREESCP_SYNC_TEST
+          if (testDrag) {
+            testDrag();
+            s_dragSource = nullptr;
+            FDragItems.clear();
+            if (onDragging) onDragging(false);
+            return true;
+          }
+#endif
           if (FRemote && onPromiseDrag) {
-            auto end = [this] { s_dragSource = nullptr; FDragItems.clear(); };
+            auto end = [this] { s_dragSource = nullptr; FDragItems.clear(); if (onDragging) onDragging(false); };
             if (!onPromiseDrag(FDragItems, end)) end();
             return true;
           }
@@ -803,7 +826,7 @@ protected:
           QStringList selFiles = FRemote ? selectedFiles() : FDragItems;
           if (!FRemote) {
             for (const QString & f : selFiles) urls << QUrl::fromLocalFile(FPath + "/" + f);
-          } else if (!selFiles.isEmpty() && !gTransferRunning.load()) {
+          } else if (!sessionList && !selFiles.isEmpty() && !gTransferRunning.load()) {
             QString tmp = privateTempDir("dragout");
             QGuiApplication::setOverrideCursor(Qt::BusyCursor);
             for (const QString & f : selFiles) {
@@ -817,6 +840,7 @@ protected:
           auto * drag = new QDrag(this); drag->setMimeData(mime);
           drag->exec(Qt::CopyAction);
           s_dragSource = nullptr;
+          if (onDragging) onDragging(false);
           FDragItems.clear();
           drag->deleteLater();
           return true;
@@ -825,16 +849,16 @@ protected:
       else if (ev->type() == QEvent::DragEnter || ev->type() == QEvent::DragMove)
       {
         auto * de = static_cast<QDragMoveEvent *>(ev);
-        bool internal = s_dragSource && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt));
-        bool external = !s_dragSource && de->mimeData()->hasUrls();
+        bool internal = s_dragSource && s_dragSource->window() == window() && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt));
+        bool external = !sessionList && !s_dragSource && de->mimeData()->hasUrls();
         if (internal || external) { de->setDropAction(Qt::CopyAction); de->accept(); return true; }
       }
       else if (ev->type() == QEvent::Drop)
       {
         auto * de = static_cast<QDropEvent *>(ev);
-        if (s_dragSource && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt)))
+        if (s_dragSource && s_dragSource->window() == window() && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt)))
         { FilePanel * src = s_dragSource; if (onDropFiles) onDropFiles(src, src->FDragItems); de->acceptProposedAction(); return true; }
-        if (!s_dragSource && de->mimeData()->hasUrls())   // external (Finder) -> import the local files into this panel
+        if (!sessionList && !s_dragSource && de->mimeData()->hasUrls())   // external (Finder) -> import the local files into this panel
         {
           QStringList paths;
           for (const QUrl & u : de->mimeData()->urls()) if (u.isLocalFile() && !u.toLocalFile().isEmpty()) paths << QDir::cleanPath(u.toLocalFile());
