@@ -1,7 +1,8 @@
 # FreeSCP — WinSCP fidelity roadmap
 
-What WinSCP does that FreeSCP still needs, to pick up later. ✅ done · 🟡 partial · ⬜ todo.
-(Engine/protocol parity is essentially complete; this is mostly GUI/UX + auth fidelity.)
+Planning snapshot for `anli-xsigns/FreeSCP`. The shared planning file `Planung/PRD.md`
+outside this repository determines priority, dependencies and approval. Completed tasks
+have individual records in `Planung/archive/`. See [STATUS.md](STATUS.md) for technical history.
 
 ## Done (for reference)
 ✅ 5 protocols (SFTP/SCP/FTP/WebDAV/S3 + TLS) connect/list/transfer/ops · dual-pane Commander ·
@@ -17,7 +18,7 @@ toolbar · **signed + notarized macOS release** (v0.1.0) · public repo · **Git
 prompts** · **FTPS** explicit/implicit + FTP active mode · UTF-8 file names Auto/On/Off · **Transfer
 Settings** (text/binary/auto, preserve timestamp, permissions, name case, file mask, newer only,
 **resume**, **speed limit**) · **Find Files** · **Calculate Directory Sizes** · **Compare Directories** ·
-**Compare Files** (side-by-side local/remote diff) · correct time zones + preserved timestamps everywhere ·
+**Compare Files** (side-by-side local/remote diff) · timestamp preservation and time zone handling ·
 FTP time-outs + keep-alive · each session tab remembers its directories. (Released as **v0.3.0**.)
 
 ✅ Added 2026-11-25 (UI fidelity round, released as **v0.4.0**): panels laid out like WinSCP's Commander (per-panel navigation
@@ -36,78 +37,81 @@ that keeps the file's encoding / byte-order mark / line endings, with find & rep
 converted for OpenSSH) and jump host, in a single Terminal window · **Advanced Site Settings >
 Directories** (remote / local directory the session opens in).
 
-## High value, next
-- 🟡 **Drag OUT of folders** — drag-out works for files; remote *directories* aren't exported yet
-  (needs recursive temp download or macOS file promises).
-- ⬜ **Synchronize two local directories** (new in WinSCP 6.6; engine side merged, needs a native
-  replacement for the Windows shell copy/delete + UI).
-- 🟡 **Keep remote directory up to date**: done (delete files, subdirectories, synchronize on start).
-  Not there: "existing files only", minimising to the tray, beep on change.
+## Fork baseline
 
-## Auth / connection (fidelity gaps)
-- ⬜ **Time zone offset / DST mode** per site (SCP shows the server's clock; FTP servers without MLSD
-  need it for files across a DST change).
-- 🟡 Proxy: SOCKS4/5 + HTTP done; Telnet / local-command proxies and "proxy localhost too" not exposed.
-- 🟡 **ssh-agent**: done (keys of the running agent through `SSH_AUTH_SOCK`, per-site switch, socket setting,
-  a `.pub` file picks one key). Not there: agent forwarding, choosing among the agent's keys in a list.
-- ⬜ GSSAPI/Kerberos (engine has it stubbed: NO_GSSAPI).
-- ⬜ S3: region/endpoint/session-token/path-style UI; ACLs.
-- 🟡 **Master password**: done, opt-in (Preferences > Security). **macOS**: without it the
-  passwords are kept in the Keychain by default, one item per site (see STATUS, 2026-12-20). **Linux**: still stored as typed (file 0600) - libsecret is next. No "remember the
-  master password".
-- ⬜ Site folders, per-site color/notes.
+The fork supports local-to-local synchronization (see `native/ui-qt/tests/sync_e2e.py`),
+site folders, profile colors, icons and notes, breadcrumbs, multi-selection, tab management,
+workspaces, session restore and favorites (FSC-003–FSC-026). FSC-027 separates transfer
+jobs from panels and table rows. FSC-028 adds queue details and overall progress.
+FSC-029 adds cancellation, removal and retry for selected transfers. FSC-034 covers
+verified VM package reuse for local signing. FSC-137 keeps the signed app in place
+after verified documentation-only merges.
 
-## Transfer
-- 🟡 Transfer settings: done globally; **presets** and per-site / per-transfer settings still to do.
-- 🟡 Resume: automatic via `.filepart` (verified on SFTP); no explicit "Resume / Append" choice in the overwrite prompt; FTP REST untested.
-- 🟡 Speed limit: global setting done; no per-queue-item change while running.
-- ⬜ Queue: pause/resume per item, reorder, persist across restart.
-- ⬜ Background transfers + completion notification.
-- ⬜ Remote↔remote (site-to-site) transfer.
+Existing features include per-site ssh-agent settings and key selection via a public key file,
+macOS Keychain storage, optional master password protection, editor rules by mask,
+transfer reconnects and host-key pinning. The work below extends these features.
 
-## Navigation / panels
-- ⬜ **Explorer mode** (single pane + tree) — only Commander now.
-- ⬜ Workspaces (save/restore a set of tabs).
-- 🟡 Bookmarks: Open Directory dialog (Ctrl+O) and the Local / Remote > Bookmarks menus; no per-session
-  bookmarks and no bookmark toolbar.
-- 🟡 Columns: WinSCP's default sets, widths remembered; no add/remove/reorder, sort order not persisted.
+## Approved implementation order
 
-## Operations
-- 🟡 Owner / group: by name or id (SFTP-3 sends ids only: a name must be one the session has seen); no
-  drop-down of the server's users and groups.
-- ⬜ Edit an existing link's target; touch / set timestamps.
-- 🟡 Duplicate: files everywhere but FTP; a directory only where the server copies trees (SCP, WebDAV).
-  WinSCP falls back to a second shell session or a local temporary copy.
-- ⬜ Custom commands (run a command on the selection, local/remote).
-- 🟡 Internal editor: encodings detected (UTF-8 / BOM / UTF-16 / ISO-8859-1), not selectable; no
-  "save in another encoding", no colour / font options.
-- ✅ Editor list (0.6.0): Preferences > Editors as in WinSCP - internal editor, an external editor's
-  command (`!.!`, a macOS `.app` opened with `open -a`) or the associated application, chosen by
-  file mask; F4 uses the first match, a remote file is uploaded on every save. Not done: "Edit with"
-  menu, text-only editors, the external editor options (text mode, separate process).
-- 🟡 Compare Files: read-only side-by-side view done; no merge / external diff tool hook (WinSCP does this through extensions).
+Continue the active task first. Within each row follow the planning list and check integration
+prerequisites. Phase numbers identify feature groups. Two foundations move earlier in the queue.
 
-## UI / polish
-- ⬜ **Dark theme** (option) + font/color config.
-- 🟡 Toolbars: WinSCP's arrangement, own icons; not configurable, no bookmark bar.
-- 🟡 Icon overlays: symbolic links are marked; hidden files are not dimmed.
-- 🟡 Free space: in Server and Protocol Information (SFTP, WebDAV); not in the status bar.
-- ⬜ Full Preferences (WinSCP has ~15 pages: Storage, Logging, Integration, Editors list, presets…).
-- ✅ Reconnect (0.6.0): WinSCP's error with "Reconnect" pressed by itself, Preferences > Endurance
-  (during transfer / while idle / stalls / keep reconnecting for), server response timeout and
-  keepalives per site (Advanced > Connection), a broken transfer reconnects and continues, a lost
-  background tab is marked. Not done: "reconnect while inactive" (WinSCP's default is off).
-- ✅ Host keys (0.6.0): unknown / changed keys asked as in WinSCP and kept in `[SshHostKeys]`;
-  parallel connections and reconnects pinned to the verified key. Not done: the engine's
-  "Copy Key" / "Paste Key" buttons.
-- ✅ Connecting window with Cancel; the window keeps repainting while the engine waits (0.6.0).
-- ⬜ Translations / i18n.
+| Phase | Tasks in priority order | Deliverables |
+|---|---|---|
+| 1 | FSC-030–FSC-033 | Pause, ordering, automatic retries and recovery after restart |
+| 8 (early) | FSC-095 | Translation catalogs, checks and packaging before new background transfer UI |
+| 2 | FSC-035–FSC-041 | Responsive panels, parallel sessions, concurrency and speed limits, detached jobs, notifications and safe quit |
+| 9 (early) | FSC-098 | Per-site clock offsets and DST handling before conflict comparisons, especially SCP and FTP without MLSD |
+| 3 | FSC-042–FSC-048 | Compare conflicts, overwrite, skip, rename or resume, presets, per-site settings, Finder folder drag-out, clipboard and history |
+| 4 | FSC-049–FSC-053 | Site-to-site copy, tab drops, dual remote panels, verified moves and synchronization |
+| 5 | FSC-054–FSC-065 | Columns, sorting, free space, selection totals, hidden files, bookmarks, path navigation and on-demand disk usage bars |
+| 6 | FSC-066–FSC-076 | Batch rename, default apps, timestamps, links, owners and groups, folder duplication, remote trash, preview, Quick Look, search and checksums |
+| 7 | FSC-077–FSC-086 | Editor choice, encoding, line endings, font, highlighting, editing aids, change detection, external diff, merge and backups |
+| 8 | FSC-087–FSC-094, FSC-096–FSC-097 | Themes, fonts, toolbars, shortcuts, Explorer mode, searchable preferences, settings export/import, German translation and language selection |
+| 9 | FSC-099–FSC-107 | Agent key list and forwarding, proxy options, Linux libsecret, host key management, S3 settings and ACLs, GSSAPI and inactive-tab reconnect |
+| 10 | FSC-108–FSC-115 | Sync profiles, exclusions, existing files only, in-app schedules, logs, notifications, custom commands and project workflows |
 
-## Out of scope (for now)
-Scripting CLI (.com) + .NET assembly · Finder/Nautilus shell extension · `sftp://` URL handler ·
-portable INI mode.
+## Approved phases 11 and 12
 
-## Known deltas vs WinSCP (intentional/simplifications)
+### Phase 11 — Remaining feature gaps
+
+| ID | Scope |
+|---|---|
+| FSC-116 | Verify FTP/FTPS REST resume in both directions after interruption. Preserve tested SFTP partial-file behavior. |
+| FSC-117 | Offer explicit append separately from resume and prevent duplicate writes on retry. |
+| FSC-118 | Duplicate individual FTP/FTPS files through private local staging where server copy is unavailable. |
+| FSC-119 | Configure external editor text mode, separate instances and launch arguments. |
+| FSC-120 | Configure session logging, secret filtering, rotation and retention. |
+| FSC-121 | Preview incompatible target names, optional replacements and collisions. |
+| FSC-122 | Use native local file type names and standard icons on macOS and Linux. |
+| FSC-123 | Keep directory monitoring active after closing its dialog while the app runs. |
+| FSC-124 | Configure sounds for completion, errors and watched changes. |
+| FSC-125 | Require reauthorization for stored credentials after inactivity or screen lock. |
+
+### Phase 12 — Native macOS integration
+
+| ID | Scope |
+|---|---|
+| FSC-126 | Menu bar access to sites, workspaces and queue controls |
+| FSC-127 | Dock progress and active transfer count |
+| FSC-128 | Dock menu for connections, workspaces and queue |
+| FSC-129 | Finder contextual upload with destination preview |
+| FSC-130 | Finder service to open a local folder |
+| FSC-131 | Confirm SFTP and FTP links before connecting |
+| FSC-132 | Receive files through the macOS Share menu |
+| FSC-133 | Per-file Finder icons and optional local thumbnails on top of FSC-122 |
+| FSC-134 | Shortcuts actions for connections, upload previews and sync profiles |
+| FSC-135 | Optional background operation after the last window closes, preserving explicit quit safeguards |
+| FSC-136 | Optional launch at login with visible system approval state |
+
+## Ideas beyond the approved phases
+
+Further connection management, disk usage analysis, server administration, automation,
+Linux desktop integration and release readiness remain proposals. A scripting CLI, .NET assembly,
+Nautilus extension and portable INI mode have no approved implementation scope.
+Finder actions and URL handling are approved in phase 12.
+
+## Current differences from WinSCP
 - Updates: a notice that a newer version exists (0.3.1), with a link to the releases page. No
   in-app download or automatic install (WinSCP has both).
 - File names are transferred verbatim: no `%XX` replacement of the characters Windows forbids.
