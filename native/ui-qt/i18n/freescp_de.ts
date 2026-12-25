@@ -5255,5 +5255,85 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <source>the Linux Secret Service</source>
         <translation>dem Linux-Schlüsselbund</translation>
     </message>
+    <message>
+        <source>SSH host keys</source>
+        <translation>SSH-Hostschlüssel</translation>
+    </message>
+    <message>
+        <source>Search by host, port, type or fingerprint</source>
+        <translation>Nach Host, Port, Typ oder Fingerabdruck suchen</translation>
+    </message>
+    <message>
+        <source>Host</source>
+        <translation>Host</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Key type</source>
+        <translation>Schlüsseltyp</translation>
+    </message>
+    <message>
+        <source>Paste a SHA256 fingerprint or an OpenSSH public key to compare</source>
+        <translation>Zum Vergleichen SHA256-Fingerabdruck oder öffentlichen OpenSSH-Schlüssel einfügen</translation>
+    </message>
+    <message>
+        <source>Copy public key</source>
+        <translation>Öffentlichen Schlüssel kopieren</translation>
+    </message>
+    <message>
+        <source>Copy fingerprint</source>
+        <translation>Fingerabdruck kopieren</translation>
+    </message>
+    <message>
+        <source>Replace with pasted key…</source>
+        <translation>Durch eingefügten Schlüssel ersetzen…</translation>
+    </message>
+    <message>
+        <source>Remove…</source>
+        <translation>Entfernen…</translation>
+    </message>
+    <message>
+        <source>Invalid comparison value</source>
+        <translation>Ungültiger Vergleichswert</translation>
+    </message>
+    <message>
+        <source>Match</source>
+        <translation>Übereinstimmung</translation>
+    </message>
+    <message>
+        <source>Mismatch</source>
+        <translation>Abweichung</translation>
+    </message>
+    <message>
+        <source>Cannot read the SSH host key store.</source>
+        <translation>Der Speicher für SSH-Hostschlüssel kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Unknown format</source>
+        <translation>Unbekanntes Format</translation>
+    </message>
+    <message>
+        <source>Remove the trusted key for %1:%2 (%3)?
+%4</source>
+        <translation>Vertrauenswürdigen Schlüssel für %1:%2 (%3) entfernen?
+%4</translation>
+    </message>
+    <message>
+        <source>Replace the trusted key for %1:%2 (%3)?
+Current: %4
+New: %5
+Verify both fingerprints independently.</source>
+        <translation>Vertrauenswürdigen Schlüssel für %1:%2 (%3) ersetzen?
+Bisher: %4
+Neu: %5
+Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
+    </message>
+    <message>
+        <source>Could not update this key. Check the current entry and try again.</source>
+        <translation>Der Schlüssel konnte nicht aktualisiert werden. Prüfen Sie den aktuellen Eintrag und versuchen Sie es erneut.</translation>
+    </message>
 </context>
 </TS>

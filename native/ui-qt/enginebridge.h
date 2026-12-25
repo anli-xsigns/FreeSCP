@@ -168,6 +168,11 @@ void setInformationCallback(const std::function<void(const std::string &)> & cb)
 void setAgentSocket(const std::string & path);
 // The agent socket in effect ("" = none), and whether something is there to talk to.
 std::string agentSocket();
+struct HostEntry { std::string name, value; };
+bool hostEntries(std::vector<HostEntry> &entries);
+bool updateHostEntry(const HostEntry &expected, const std::string &newValue);
+std::string hostKeyFromOpenSSH(const std::string &line);
+
 struct AgentKey { std::string type, identity, comment; };
 bool agentKeys(std::vector<AgentKey> &keys);
 bool agentAvailable();
