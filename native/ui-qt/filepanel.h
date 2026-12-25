@@ -32,6 +32,8 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QMouseEvent>
@@ -104,6 +106,22 @@ inline int panelTimeWidth()
 }
 
 #include "pathcaption.h"
+
+class FileNameDelegate final : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  static constexpr int Hidden = Qt::UserRole + 81;
+  void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
+    const bool dim = index.data(Hidden).toBool() &&
+        !(option.state & (QStyle::State_Selected | QStyle::State_HasFocus));
+    if (dim) {
+      painter->save();
+      painter->setOpacity(painter->opacity() * 0.64);
+    }
+    QStyledItemDelegate::paint(painter,option,index);
+    if (dim) painter->restore();
+  }
+};
 
 class FilePanel : public QWidget
 {
@@ -272,6 +290,7 @@ public:
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
+    FView->setItemDelegateForColumn(0,new FileNameDelegate(FView));
     FModel = new QStandardItemModel(this);
     FView->setModel(FModel);
     FView->setFont(denseFont(FView->font()));
@@ -577,6 +596,7 @@ public:
         {
           case ColName:
             it = new QStandardItem(u8(e.name)); it->setIcon(iconFor(e));
+            if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
             if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
             break;
           case ColSize:
@@ -950,6 +970,10 @@ private:
     FConfiguring = false;
   }
 
+  static bool hiddenEntry(const engine::DirEntry & e) {
+    return !e.isParent && !e.name.empty() && e.name[0] == '.';
+  }
+
   // FAll -> FEntries: drop hidden files (when not shown) and the entries the filter excludes.
   void applyFilters()
   {
@@ -959,7 +983,7 @@ private:
     for (size_t i = 0; i < FAll.size(); ++i)
     {
       const engine::DirEntry & e = FAll[i];
-      if (!e.isParent && !e.name.empty() && e.name[0] == '.' && !gShowHidden) { ++FHiddenCount; continue; }
+      if (hiddenEntry(e) && !gShowHidden) { ++FHiddenCount; continue; }
       if (!e.isParent && !match[i]) { ++FFilteredCount; continue; }
       FEntries.push_back(e);
     }

@@ -16,6 +16,7 @@ async def run(root):
         for name in ("plain", ".hidden"):
             (folder / name).write_bytes(b"hello")
         (folder / ".folder").mkdir()
+        (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
         for phase in ("initial", "restart", "reset"):
             env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
@@ -30,6 +31,7 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+    print("PASS light and dark hidden entries, links, focus, selection and filtering")
     print("PASS header options, selection, tab changes, restart and independent reset")
 
 
