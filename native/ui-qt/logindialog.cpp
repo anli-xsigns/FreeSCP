@@ -1255,10 +1255,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     auto * item = sites->currentItem();
     const bool saved = !currentSiteName().isEmpty();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
-    const bool emptyFolder = folder && !item->childCount();
     actRename->setEnabled(saved || folder);
     actDuplicate->setEnabled(saved);
-    actDelete->setEnabled(saved || emptyFolder);
+    actDelete->setEnabled(saved || folder);
   };
   updateActions();
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
@@ -1395,24 +1394,56 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   });
   QObject::connect(actDelete, &QAction::triggered, &dlg, [&] {
     auto * it = sites->currentItem();
-    if (!it || it == newSite || it->childCount()) return;
+    if (!it || it == newSite) return;
     const QString name = currentSiteName();
     const QString folder = currentFolder();
     const bool isFolder = it->data(0, kSiteTypeRole).toInt() == kFolderItem;
     if (!isFolder && name.isEmpty()) return;
+    // Snapshot the whole branch, including implicit folders and filtered sites.
+    QStringList names;
+    int subfolders = 0;
+    if (isFolder)
+    {
+      if (folder.isEmpty()) return;
+      std::function<void(QTreeWidgetItem *)> collect = [&](QTreeWidgetItem * parent) {
+        for (int i = 0; i < parent->childCount(); ++i)
+        {
+          auto * child = parent->child(i);
+          if (child->data(0, kSiteTypeRole).toInt() == kFolderItem)
+          {
+            ++subfolders;
+            collect(child);
+          }
+          else names.append(child->data(0, Qt::UserRole).toString());
+        }
+      };
+      collect(it);
+    }
+    const bool populated = subfolders || !names.isEmpty();
+    QString question = QString("Delete the saved site “%1” and its saved passwords?").arg(name);
+    if (populated)
+      question = QString("Delete the folder “%1” and all its contents?\n\n"
+                         "Subfolders: %2\nSaved sites: %3\n\n"
+                         "Saved passwords and sync history for these sites will also be deleted.")
+                   .arg(folder, QString::number(subfolders), QString::number(names.size()));
+    else if (isFolder)
+      question = QString("Delete the empty folder “%1”?").arg(folder);
     QMessageBox confirm(QMessageBox::Question, isFolder ? "Delete folder" : "Delete site",
-      isFolder ? QString("Delete the empty folder “%1”?").arg(folder)
-               : QString("Delete the saved site “%1” and its saved passwords?").arg(name),
-      QMessageBox::Cancel, &dlg);
+                        question, QMessageBox::Cancel, &dlg);
     confirm.setTextFormat(Qt::PlainText);
-    auto * remove = confirm.addButton("Delete", QMessageBox::DestructiveRole);
+    auto * remove = confirm.addButton(populated ? "Delete folder and contents" : "Delete",
+                                      QMessageBox::DestructiveRole);
     confirm.setDefaultButton(QMessageBox::Cancel);
     confirm.exec();
     if (confirm.clickedButton() != remove) return;
     if (isFolder)
     {
       auto paths = savedFolderPaths();
-      paths.removeAll(folder);
+      paths.removeIf([&](const QString & path) {
+        const auto clean = QDir::cleanPath(path);
+        return clean == folder || clean.startsWith(folder + '/');
+      });
+      for (const auto & site : names) deleteSite(site);
       saveFolderPaths(paths);
     }
     else deleteSite(name);

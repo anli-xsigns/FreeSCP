@@ -208,3 +208,12 @@ if(FREESCP_PANEL_TESTS)
   target_link_options(test_paths PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
   target_link_libraries(test_paths PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
 endif()
+
+option(FREESCP_DELETE_TESTS "Build the isolated Qt site deletion test" OFF)
+if(FREESCP_DELETE_TESTS)
+  find_package(Qt6 REQUIRED COMPONENTS Test)
+  add_executable(test_site_delete tests/site_delete.cpp logindialog.cpp syncdialog.cpp syncadapters.cpp
+    icons.cpp secrets.cpp)
+  target_link_options(test_site_delete PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
+  target_link_libraries(test_site_delete PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
+endif()
