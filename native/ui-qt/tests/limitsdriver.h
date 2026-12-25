@@ -15,9 +15,85 @@
       require(!gLimits.save(0, server, 1) && !gLimits.save(10, server, 1) &&
               !gLimits.save(2, server, -1) && !gLimits.save(2, server, 10), "limits range");
       require(gLimits.save(3, server, 1), "store limits");
+      bandwidth.save(1000, "profile-A", 0, 600);
+    } else if (args.first() == "rates") {
+      require(bandwidth.global == 1000 && bandwidth.connection("profile-A", 0) == 600, "saved rates");
+      gLimits.save(3, server, 0);
+      auto settings = engine::transferSettings();
+      settings.resume = 2;
+      engine::setTransferSettings(settings);
+      pauseAll->trigger();
+      for (const QString user : {"a", "b"}) {
+        engine::ConnectOptions o;
+        o.host = a.host;
+        o.port = ports.at(user == "b").toInt();
+        o.user = user.toStdString();
+        o.password = "test-" + o.user;
+        o.remoteDir = "/";
+        o.siteId = ("profile-" + user.toUpper()).toStdString();
+        require(connectWith(o), "rate fixture login");
+        if (user == "a") submit({root + "/a1", root + "/a2"}, "/", false, true, false);
+        else submit({root + "/b1"}, "/", false, true, false);
+      }
+      tabBar->setCurrentIndex(tabBar->currentIndex() - 1);
+      queueView->selectRow(0);
+      const auto id = queueModel->item(0, 0)->data().toULongLong();
+      auto adjust = [&](int job, int total, int profile) {
+        QTimer::singleShot(0, [&] {
+          auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+          require(d, "speed dialog");
+          d->findChild<QSpinBox *>("jobKB")->setValue(job);
+          d->findChild<QSpinBox *>("totalKB")->setValue(total);
+          d->findChild<QSpinBox *>("profileKB")->setValue(profile);
+          d->accept();
+        });
+        limitsButton->click();
+        require(records.value(id).settings.speedLimitKB == job && records.value(id).settings.resume == 2 &&
+                records.value(id + 1).settings.speedLimitKB == 0, "stable job and settings");
+      };
+      auto sleep = [](int ms) {
+        QEventLoop loop;
+        QTimer::singleShot(ms, Qt::PreciseTimer, &loop, &QEventLoop::quit);
+        loop.exec();
+      };
+      auto measure = [&](int ms) {
+        sleep(2500);
+        const QStringList files{root + "/A/a1", root + "/A/a2", root + "/B/b1"};
+        QVector<double> kb;
+        QElapsedTimer clock;
+        clock.start();
+        for (const auto & f : files) kb.append(-double(QFileInfo(f).size()));
+        sleep(ms);
+        const auto elapsed = clock.elapsed();
+        for (int i = 0; i < files.size(); ++i)
+          kb[i] = (kb[i] + QFileInfo(files.at(i)).size()) * 1000.0 / (1024 * elapsed);
+        qInfo() << "Measured KB/s" << elapsed << kb;
+        return kb;
+      };
+      adjust(200, 1000, 600);
+      resumeAll->trigger();
+      require(running.size() == 3, "three active jobs");
+      const auto rates = measure(30000);
+      require(rates[0] > 120 && rates[0] <= 220 && rates[1] > 200 && rates[2] > 200 &&
+              rates[0] + rates[1] <= 660 && rates[0] + rates[1] + rates[2] <= 1100, "combined rates");
+      adjust(100, 1000, 600);
+      const auto lower = measure(6000);
+      require(lower[0] < 135 && lower[0] > 50, "live decrease");
+      adjust(600, 0, 0);
+      const auto higher = measure(6000);
+      require(higher[0] > 350 && higher[0] < 760, "live increase");
+      adjust(0, 0, 0);
+      const auto remaining = QFileInfo(root + "/a1").size() - QFileInfo(root + "/A/a1").size();
+      QElapsedTimer finish;
+      finish.start();
+      while (gTransferRunning.load() && finish.elapsed() < 12000) sleep(40);
+      qInfo() << "Unlimited bytes and ms" << remaining << finish.elapsed();
+      require(!gTransferRunning.load() && remaining > 0 &&
+              remaining > finish.elapsed() * 800 && queueModel->rowCount() == 3, "live unlimited");
     } else if (args.first() == "reset") {
       require(gLimits.global == 2 && !gLimits.perServer(server), "reset persists");
     } else {
+      bandwidth.save(0, "profile-A", 0, 0);
       require(gLimits.global == 3 && gLimits.perServer(server) == 1, "loaded limits");
       auto configure = [&](int global, int local) {
         QTimer::singleShot(0, [&] {

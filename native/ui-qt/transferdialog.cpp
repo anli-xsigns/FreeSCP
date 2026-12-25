@@ -169,7 +169,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   otherLay->addRow(FscText::tr("Transfer resume / to temporary file name for:"), resumeRow);
   auto * speed = new QSpinBox; speed->setRange(0, 10000000); speed->setSuffix(" KB/s"); speed->setSpecialValueText("Unlimited");
   speed->setSingleStep(128); speed->setValue(qMax(0, settings.speedLimitKB));
-  otherLay->addRow(FscText::tr("&Speed limit:"), speed);
+  otherLay->addRow(FscText::tr("Default &speed per transfer (KB/s):"), speed);
   outer->addWidget(otherBox);
 
   auto sync = [=] {

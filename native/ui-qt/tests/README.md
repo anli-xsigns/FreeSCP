@@ -113,3 +113,19 @@ application processes. It measures non-overlap on A and simultaneous writes
 on A and B, then changes limits in the queue dialog during the run.
 The paused b1 job must wait while b3 takes its slot. Each result is checked
 against its source. Zero in the server field clears that override.
+
+### Live bandwidth limits (FSC-038)
+
+Run `python3 native/ui-qt/tests/limits.py native/build/ui-qt/test_sync_ui --rates`
+with the sync test dependencies. Three concurrent 24 MiB uploads use two
+profiles. The test reads server file sizes for 30 seconds after startup,
+then lowers, raises and clears limits on the same job. It checks the
+original IDs and settings, and compares all three files byte-for-byte.
+Run recovery.py separately to check a restored job's individual speed.
+
+The queue and Preferences use KB/s (1024 bytes per second). Global and
+profile limits share the available budget among active jobs. A job with
+a lower cap leaves its spare share to the other jobs. Direct connections
+keep their own runtime limit. The transfer dialog supplies the default
+individual speed for new jobs. Changing one job in Limits does not change
+this default. Clearing a limit leaves all other levels intact.

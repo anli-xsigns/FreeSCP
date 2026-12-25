@@ -179,6 +179,7 @@ void DropActiveSession() {
 bool g_engineInited = false;
 std::function<bool(const engine::TransferProgress &)> g_progressCb;
 thread_local bool queueWorker = false;
+thread_local const std::atomic<unsigned long> * queueRate = nullptr;
 thread_local engine::ScpRetry * activeRetry = nullptr;
 std::function<bool()> g_opCancel;   // polled from the progress event of a running size calculation
 // Set by OnQueryUser / OnShowExtendedException so an operation can report the engine's message.
@@ -633,7 +634,7 @@ void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * setting
   cp.FileNameCase = (x.fileNameCase == 1) ? ncUpperCase : (x.fileNameCase == 2) ? ncLowerCase : ncNoChange;
   cp.ResumeSupport = (x.resume == 0) ? rsOn : (x.resume == 2) ? rsOff : rsSmart;
   cp.ResumeThreshold = (x.resumeThresholdKB > 0 ? x.resumeThresholdKB : 0) * 1024;
-  cp.CPSLimit = (x.speedLimitKB > 0) ? static_cast<unsigned long>(x.speedLimitKB) * 1024UL : 0;
+  cp.CPSLimit = queueRate ? queueRate->load() : (x.speedLimitKB > 0) ? static_cast<unsigned long>(x.speedLimitKB) * 1024UL : 0;
   if (!x.fileMask.empty())
   {
     try { cp.IncludeFileMask.Masks = FromU8(x.fileMask); } catch (...) { cp.IncludeFileMask.Masks = UnicodeString(); }
@@ -993,6 +994,7 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
       [](TFileOperationProgressType & P)
       {
         if (workerLogin) return;
+        if (queueRate) P.SetCPSLimit(queueRate->load());
         if (g_opCancel && g_opCancel()) P.SetCancel(csCancel);
         if (activeRetry && P.TransferSize > 0 && P.TransferredSize == 0 && !P.AsciiTransfer)
           activeRetry->started(P.Side == osRemote, ToU8(P.FullFileName), P.TransferSize);
@@ -1197,7 +1199,10 @@ bool matchFileMask(const std::string & mask, const std::vector<DirEntry> & entri
   catch (...) { if (error) *error = "invalid mask"; matches.assign(entries.size(), true); return false; }
 }
 
-void setQueueWorker(bool enabled) { queueWorker = enabled; }
+void setQueueWorker(bool enabled, const std::atomic<unsigned long> * rate) {
+  queueWorker = enabled;
+  queueRate = rate;
+}
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb) { g_progressCb = cb; }
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb) { g_queryCb = cb; g_queryThread = std::this_thread::get_id(); }
 void setGuiPump(const std::function<void()> & pump)
@@ -1413,7 +1418,8 @@ int openParallelConnection(std::string * error)
         else if (IsIdentityQuery(Params)) { g_lastTransferError = "The server's identity could not be verified."; Answer = AskServerQuery(Query, nullptr, Answers, Params, Type, false); }
         else Answer = (Answers & qaYes) ? qaYes : ((Answers & qaOK) ? qaOK : Answers); };
     c->term->OnProgress = [cp](TFileOperationProgressType & P)
-      { if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
+      { if (queueRate) P.SetCPSLimit(queueRate->load());
+        if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
     c->term->OnShowExtendedException = [](TTerminal *, Exception * E, void *)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
     try { c->term->Open(); } catch (...) { RemoveTempKeys(c->tempKeys); throw; }

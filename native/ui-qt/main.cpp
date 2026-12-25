@@ -102,6 +102,7 @@
 #include "workspace.h"
 #include "transferjob.h"
 #include "transferlimits.h"
+#include "bandwidth.h"
 #include "queuestore.h"
 #include "queuetotals.h"
 #include "queueview.h"
@@ -252,6 +253,7 @@ static void afterEngine(QObject * context, std::function<void()> fn)
 static bool gConfirmDelete = true;     // confirm before deleting
 static bool gConfirmOverwrite = true;  // confirm before overwriting (stored; enforcement TBD)
 static transfer::Limits gLimits;
+static transfer::Bandwidth bandwidth;
 static bool gAltColors = true;         // alternating row colors in panels
 static bool gCompareByTime = true;     // Compare Directories criteria (WinSCP defaults: time on, size off)
 static bool gCompareBySize = false;
@@ -302,6 +304,7 @@ int main(int argc, char ** argv)
     gConfirmDelete = s.value("prefs/confirmDelete", true).toBool();
     gConfirmOverwrite = s.value("prefs/confirmOverwrite", true).toBool();
     gLimits.load(s);
+    bandwidth.load(s);
     gAltColors = s.value("prefs/altColors", true).toBool();
     gCompareByTime = s.value("prefs/compareByTime", true).toBool();
     gCompareBySize = s.value("prefs/compareBySize", false).toBool();
@@ -694,7 +697,9 @@ int main(int argc, char ** argv)
   transfer::QueueStore store;
   QSet<quint64> running;
   QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
+  auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
   auto saveQueue = [&] {
+    redistribute();
     QJsonArray rows;
     for (int r = 0; r < queueModel->rowCount(); ++r) {
       const auto id = queueModel->item(r, 0)->data().toULongLong();
@@ -1040,6 +1045,7 @@ int main(int argc, char ** argv)
           parked.remove(id);
           pendingTransfers.removeOne(id);
           ++counts[job.server];
+          redistribute();
           job.pause->set(false);
           if (job.pause->ftp) queueNavigation = poolOpen;
           queueStatus(rowOf(id), "active");
@@ -1124,6 +1130,7 @@ int main(int argc, char ** argv)
                 queueCell(rowOf(id), 4, QString());
                 queueCell(rowOf(id), 5, "unknown");
                 parked.insert(id);
+                redistribute();
                 queueStatus(rowOf(id), "paused");
                 if (poolOpen) dispatch();
               }, Qt::QueuedConnection);
@@ -1148,7 +1155,7 @@ int main(int argc, char ** argv)
             return checkpoint();
           };
           if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
-          engine::setQueueWorker(true);
+          engine::setQueueWorker(true, job.rate.get());
           const auto status = job.execute(handle, checkpoint);
           engine::setQueueWorker(false);
           if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
@@ -3019,7 +3026,21 @@ int main(int argc, char ** argv)
     const auto key = transfer::serverKey(server);
     const auto label = protocolName(server.protocol) + " " + u8(server.host) + ":" + key.section(':', 1, 1);
     auto * local = gLimits.addServerField(form, key, label);
-    return [global, local, key] { return gLimits.save(global->value(), key, local->value()); };
+    const int index = tabBar->currentIndex();
+    const auto site = index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].siteId : QString();
+    const int session = visibleSession();
+    auto * total = transfer::Bandwidth::field(bandwidth.global, "totalKB");
+    auto * profile = transfer::Bandwidth::field(bandwidth.connection(site, session), "profileKB");
+    profile->setEnabled(session != 0);
+    form->addRow(FscText::tr("Total speed (KB/s):"), total);
+    form->addRow(site.isEmpty() ? FscText::tr("Current connection (KB/s):") :
+                                 FscText::tr("Current profile (KB/s):"), profile);
+    return [&, global, local, key, total, profile, site, session] {
+      if (!gLimits.save(global->value(), key, local->value())) return false;
+      bandwidth.save(total->value(), site, session, profile->value());
+      redistribute();
+      return true;
+    };
   };
   auto * limitsButton = new QPushButton(FscText::tr("Limits…"));
   limitsButton->setObjectName("transferLimits");
@@ -3029,11 +3050,22 @@ int main(int argc, char ** argv)
     dialog.setWindowTitle(FscText::tr("Transfer limits"));
     auto * form = new QFormLayout(&dialog);
     auto apply = limitFields(form);
+    const auto ids = selectedIds();
+    const auto id = ids.size() == 1 ? ids.first() : 0;
+    auto * speed = transfer::Bandwidth::field(records.value(id).settings.speedLimitKB, "jobKB");
+    speed->setEnabled(id && canCancel(statusOf(id)));
+    form->addRow(FscText::tr("Selected transfer (KB/s):"), speed);
     auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form->addRow(buttons);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() == QDialog::Accepted && apply()) dispatch();
+    if (dialog.exec() == QDialog::Accepted && apply()) {
+      if (id && records.contains(id) && speed->isEnabled() && canCancel(statusOf(id))) {
+        records[id].settings.speedLimitKB = speed->value();
+        saveQueue();
+      }
+      dispatch();
+    }
   });
   auto showPreferences = [&]{
     QDialog d(&window); d.setWindowTitle(FscText::tr("Preferences")); d.resize(540, 420);
