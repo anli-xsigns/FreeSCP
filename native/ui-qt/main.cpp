@@ -99,6 +99,7 @@
 #include <functional>
 #include <thread>
 #include <atomic>
+#include <future>
 #include <deque>
 
 #include "enginebridge.h"
@@ -434,6 +435,12 @@ int main(int argc, char ** argv)
     bool tls = false, explicitTls = true;
   };
   static quint64 nextTab = 0;
+  struct ReopenPlan {
+    QElapsedTimer elapsed;
+    qint64 due = 0;
+    bool paused = false;
+    bool dismissed = false;
+  };
   struct TabInfo {
     int session;
     QString standardTitle;
@@ -447,6 +454,8 @@ int main(int argc, char ** argv)
     quint64 identity = ++nextTab;
     FilePanel::History localHistory = std::make_shared<FilePanel::Navigation>();
     FilePanel::History otherHistory = std::make_shared<FilePanel::Navigation>();
+    ReopenPlan retry;
+    bool directoryChanged = false;
   };
   class SessionTabs final : public QTabBar {
   public:
@@ -517,6 +526,14 @@ int main(int argc, char ** argv)
         if (eligible(i)) {
           paint.setPen(QPen(palette().highlight().color(), 2));
           paint.drawRoundedRect(tabRect(i).adjusted(2,2,-2,-2), 4, 4);
+        }
+        if (metadata[i].retry.paused || metadata[i].directoryChanged) {
+          paint.setPen(Qt::NoPen);
+          paint.setBrush(QColor("#C65700"));
+          const auto dot=tabRect(i).bottomLeft()+QPoint(8,-8);
+          paint.drawEllipse(dot,6,6);
+          paint.setPen(Qt::white);
+          paint.drawText(QRect(dot-QPoint(6,7),QSize(12,14)),Qt::AlignCenter,"!");
         }
         if (metadata[i].color.isEmpty()) continue;
         auto strip = tabRect(i).adjusted(5, 1, -5, 0);
@@ -959,7 +976,9 @@ int main(int argc, char ** argv)
       q.buttons = QStringList{ "Reconnect", "OK" };
       q.cancelIndex = 1;
       const bool keepTrying = (gReopenTimeoutMs == 0) || (since.elapsed() < gReopenTimeoutMs);
-      if (gReopenAutoIdleMs > 0 && keepTrying) { q.timeoutMs = gReopenAutoIdleMs; q.timeoutIndex = 0; }
+      const int visible=tabBar->currentIndex();
+      const bool manual=visible>=0 && visible<int(tabSessions.size()) && tabSessions[visible].retry.paused;
+      if (!manual && gReopenAutoIdleMs > 0 && keepTrying) { q.timeoutMs = gReopenAutoIdleMs; q.timeoutIndex = 0; }
       else q.defaultIndex = 1;   // no countdown: Enter leaves the session disconnected
       const int answer = askQuery(&window, q);   // -3: the countdown ran out = "Reconnect" pressed by itself
       if ((answer != 0) && !(answer == -3 && q.timeoutIndex == 0)) { window.statusBar()->showMessage(FscText::tr("Disconnected")); break; }
@@ -968,7 +987,7 @@ int main(int argc, char ** argv)
       if (cr.ok)
       {
         log("Reconnected. Remote directory: " + u8(cr.currentDir));
-        if (tabBar->currentIndex() >= 0) { tabSessions.at(tabBar->currentIndex()).lost = false; tabBar->refreshIcon(tabBar->currentIndex()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
+        if (tabBar->currentIndex() >= 0) { tabSessions.at(tabBar->currentIndex()).retry={}; tabSessions.at(tabBar->currentIndex()).lost = false; tabBar->refreshIcon(tabBar->currentIndex()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
         readSessionStatus(); refreshPanelRoles();
         right->navigate(where.isEmpty() ? u8(cr.currentDir) : where);
         window.statusBar()->showMessage(FscText::tr("Reconnected"));
@@ -987,6 +1006,21 @@ int main(int argc, char ** argv)
   // from its idle handler): keepalives, and noticing a connection that was closed meanwhile. A lost
   // active session gets the Reconnect error at once; a lost session in another tab is marked and
   // offered again when its tab is opened. WINSCP_IDLE_MS changes the period (tests).
+  static bool tabSwitching = false;
+  bool reopenInactive = QSettings().value("endurance/inactiveTabs", false).toBool();
+  struct InactiveAttempt {
+    int id;
+    QString directory;
+    std::atomic<bool> cancelled{false};
+    bool attention = false;
+    engine::ConnectResult result;
+    std::shared_ptr<engine::PendingSession> pending;
+  };
+  std::shared_ptr<InactiveAttempt> attempt;
+  std::future<void> opening;
+  auto stopInactive = [&](int id) {
+    if (attempt && attempt->id == id) attempt->cancelled = true;
+  };
   auto * idleTimer = new QTimer(&window);
   QObject::connect(idleTimer, &QTimer::timeout, &window, [&] {
     if (engine::insideEngine() || gTransferRunning.load() || reconnecting || QApplication::activeModalWidget() != nullptr) return;
@@ -1000,10 +1034,87 @@ int main(int argc, char ** argv)
       if (index >= 0 && index < tabBar->count())
       {
         tabSessions.at(index).lost = true;
+        tabSessions.at(index).retry = {};
+        tabSessions.at(index).directoryChanged = false;
         tabBar->refreshIcon(index);
         tabBar->setTabToolTip(index, "The connection to the server was lost." + (l.reason.empty() ? QString() : "\n" + u8(l.reason)));
         log(QString("Session %1: the connection to the server was lost.").arg(tabBar->tabText(index)));
       }
+    }
+  });
+  // A single private login can run at a time. Only this UI callback may
+  // publish its result. Tab order and engine indices may change in flight.
+  QObject::connect(idleTimer, &QTimer::timeout, &window, [&] {
+    const auto blocked = [&](int id) {
+      for (auto it=records.cbegin(); it!=records.cend(); ++it) {
+        if (!pendingTransfers.contains(it.key()) && !running.contains(it.key())) continue;
+        if (it->session==id || it->relay.from==id || it->relay.to==id) return true;
+      }
+      return false;
+    };
+    if (attempt && (!reopenInactive || !gReopenAutoIdleMs || blocked(attempt->id)))
+      attempt->cancelled = true;
+    if (engine::insideEngine() || gTransferRunning.load() || reconnecting ||
+        QApplication::activeModalWidget() || tabSwitching) return;
+    auto pause = [&](int i, const QString &hint) {
+      tabSessions[i].retry.paused=true;
+      tabBar->setTabToolTip(i,hint);
+      tabBar->update();
+    };
+    if (attempt && opening.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+      auto done=std::move(attempt);
+      try { opening.get(); } catch (...) { done->attention=true; }
+      for (int i=0; i<int(tabSessions.size()); ++i) {
+        auto &tab=tabSessions[i];
+        if (done->cancelled || i==tabBar->currentIndex() || !tab.lost ||
+            tab.sessionId!=done->id || blocked(tab.sessionId)) continue;
+        if (done->pending && engine::replaceLostSession(done->id,done->pending)) {
+          tab.lost=false;
+          tab.retry={};
+          auto paths=tabBar->tabData(i).toStringList();
+          const auto actual=u8(done->result.currentDir);
+          tab.directoryChanged=!done->directory.isEmpty() && done->directory!=actual;
+          if (!paths.isEmpty()) { paths[0]=actual; tabBar->setTabData(i,paths); }
+          tabBar->setTabToolTip(i, tab.directoryChanged ?
+              FscText::tr("Reconnected in %1. The previous folder is unavailable.").arg(actual) : QString());
+          tabBar->refreshIcon(i);
+          tabBar->update();
+        } else if (done->attention || !transfer::transient(u8(done->result.error))) {
+          pause(i,FscText::tr("Reconnect paused. Open this tab to verify the server or sign in."));
+        } else {
+          tab.retry.due=tab.retry.elapsed.elapsed()+gReopenAutoIdleMs;
+          tabBar->setTabToolTip(i,FscText::tr("Connection lost. Waiting to retry."));
+        }
+      }
+    }
+    if (!reopenInactive || !gReopenAutoIdleMs) return;
+    for (int i=0; i<int(tabSessions.size()); ++i) {
+      auto &tab=tabSessions[i];
+      if (!tab.lost || !tab.sessionId || tab.retry.paused || tab.retry.dismissed ||
+          tabBar->currentIndex()==i) continue;
+      if (blocked(tab.sessionId)) {
+        tab.retry={}; // the queue owns recovery until it releases this session
+        continue;
+      }
+      auto &plan=tab.retry;
+      if (!plan.elapsed.isValid()) {
+        plan.elapsed.start();
+        plan.due=gReopenAutoIdleMs;
+      }
+      if (attempt && attempt->id==tab.sessionId) continue;
+      if (gReopenTimeoutMs && plan.elapsed.elapsed()>=gReopenTimeoutMs) {
+        pause(i,FscText::tr("Reconnect time limit reached. Open this tab to retry."));
+        continue;
+      }
+      if (attempt || plan.elapsed.elapsed()<plan.due) continue;
+      attempt=std::make_shared<InactiveAttempt>();
+      attempt->id=tab.sessionId;
+      attempt->directory=tabBar->tabData(i).toStringList().value(0);
+      tabBar->setTabToolTip(i,FscText::tr("Reconnecting…"));
+      opening=std::async(std::launch::async,[job=attempt] {
+        job->pending=engine::reopenInactive(job->id,s8(job->directory),
+            [&] { return job->cancelled.load(); },job->result,job->attention);
+      });
     }
   });
   idleTimer->start(qEnvironmentVariableIsEmpty("WINSCP_IDLE_MS") ? 1000 : qMax(50, qEnvironmentVariableIntValue("WINSCP_IDLE_MS")));
@@ -1125,6 +1236,7 @@ int main(int argc, char ** argv)
         for (int i = 0; i < int(tabSessions.size()); ++i)
           if (tabSessions[i].session == engine::activeSession()) tab = i;
         if (tab >= 0) {
+          tabSessions[tab].retry={};
           tabSessions[tab].lost = false;
           tabBar->refreshIcon(tab);
           tabBar->setTabToolTip(tab, {});
@@ -2224,7 +2336,6 @@ int main(int argc, char ** argv)
 
   //--- session tabs -------------------------------------------------------
   static int curTab = -1;        // previously-active tab (for save-on-switch)
-  static bool tabSwitching = false;
   QObject::connect(tabBar, &QTabBar::tabMoved, [&](int from, int to) {
     const auto session = tabSessions.at(from);
     tabSessions.erase(tabSessions.begin() + from);
@@ -2279,6 +2390,10 @@ int main(int argc, char ** argv)
       readSessionStatus(); refreshPanelRoles();
       return;
     }
+    stopInactive(tabSessions[i].sessionId);
+    if (tabSessions[i].directoryChanged) tabBar->setTabToolTip(i,{});
+    tabSessions[i].directoryChanged=false;
+    tabBar->update();
     engine::switchSession(session);
     right->setRemote(tabSessions[i].standardTitle);
     if (engine::sessionLost())
@@ -2287,9 +2402,15 @@ int main(int argc, char ** argv)
       // tab's own directory - listing it now would only fail
       if (st.size() >= 2 && !st[1].isEmpty()) left->navigate(st[1]);
       curTab = i;
+      tabSessions[i].retry.dismissed=true;
       readSessionStatus(); refreshPanelRoles();
       const QString dir = st.value(0);
-      QTimer::singleShot(0, &window, [&, dir] { afterEngine(&window, [&, dir] { offerReconnect(QString(), dir); }); });
+      const int id=tabSessions[i].sessionId;
+      QTimer::singleShot(0, &window, [&, dir, id] { afterEngine(&window, [&, dir, id] {
+        const int current=tabBar->currentIndex();
+        if (current>=0 && tabSessions.at(current).sessionId==id && engine::activeSessionId()==id)
+          offerReconnect(QString(), dir);
+      }); });
       return;
     }
     if (st.size() >= 1 && !st[0].isEmpty()) right->navigate(st[0]);
@@ -2402,6 +2523,7 @@ int main(int argc, char ** argv)
       else if (box.clickedButton() != run) return;
     }
     QScopedValueRollback<bool> guard(tabSwitching, true);
+    for (int id : sessions) stopInactive(id);
     backgroundSessions.unite(sessions);
     const auto historyStart = closedTabs.size();
     const int activeTab = curTab;
@@ -4686,6 +4808,12 @@ int main(int argc, char ** argv)
     };
     addPair(cbXfer, spXfer, "&Reconnect after:");
     addPair(cbIdle, spIdle, "Reco&nnect after:");
+    auto *cbInactive=new QCheckBox(FscText::tr("Reconnect inactive tabs"));
+    cbInactive->setObjectName("reopenInactiveTabs");
+    cbInactive->setChecked(reopenInactive);
+    cbInactive->setEnabled(cbIdle->isChecked());
+    QObject::connect(cbIdle,&QCheckBox::toggled,cbInactive,&QCheckBox::setEnabled);
+    enGrid->addWidget(cbInactive,row++,0,1,3);
     addPair(cbStall, spStall, "Re&connect after:");
     { auto * l = new QLabel(FscText::tr("&Keep reconnecting for:")); l->setBuddy(spKeep);
       enGrid->addWidget(l, row, 0, Qt::AlignRight); enGrid->addWidget(spKeep, row, 1); enGrid->addWidget(new QLabel(FscText::tr("seconds")), row++, 2); }
@@ -4913,6 +5041,16 @@ int main(int argc, char ** argv)
     gEndurance.reopenAuto = cbXfer->isChecked() ? spXfer->value() * 1000 : 0;
     gEndurance.reopenAutoStall = cbStall->isChecked() ? spStall->value() * 1000 : 0;
     gReopenAutoIdleMs = cbIdle->isChecked() ? spIdle->value() * 1000 : 0;
+    reopenInactive=cbInactive->isChecked();
+    s.setValue("endurance/inactiveTabs",reopenInactive);
+    if (attempt && (!reopenInactive || !gReopenAutoIdleMs)) attempt->cancelled=true;
+    for (int i=0; i<int(tabSessions.size()); ++i) {
+      auto &tab=tabSessions[i];
+      if (!tab.retry.paused && !tab.retry.dismissed) {
+        tab.retry={};
+        if (tab.lost) tabBar->setTabToolTip(i,FscText::tr("Connection lost"));
+      }
+    }
     gReopenTimeoutMs = spKeep->value() * 1000;
     gEndurance.reopenTimeout = gReopenTimeoutMs;
     engine::setEndurance(gEndurance);
@@ -5915,6 +6053,7 @@ int main(int argc, char ** argv)
 #include "tests/finderdriver.h"
 #endif
 #include "tests/agentdriver.h"
+#include "tests/inactivedriver.h"
 #include "tests/hostdriver.h"
 #include "tests/s3driver.h"
 #include "tests/acldriver.h"
@@ -6028,6 +6167,12 @@ int main(int argc, char ** argv)
   if (!welcomeDue) QTimer::singleShot(1200, &window, [&]{ updates::check(&window, false); });
 
   int rc = app.exec();
+  if (attempt) {
+    attempt->cancelled=true;
+    if (opening.wait_for(std::chrono::seconds(3))!=std::future_status::ready) std::_Exit(rc);
+    try { opening.get(); } catch (...) {}
+    attempt.reset();
+  }
 #ifdef __APPLE__
   endQuick();
 #endif
