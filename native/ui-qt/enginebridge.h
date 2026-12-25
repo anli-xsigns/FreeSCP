@@ -260,6 +260,10 @@ struct LoginCallbacks
 };
 struct PendingSession;
 std::shared_ptr<PendingSession> openSession(const ConnectOptions &, LoginCallbacks &, ConnectResult &);
+// Prepare off-thread using the original verified identity. Publish by immutable id.
+std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &directory,
+    const std::function<bool()> &cancelled, ConnectResult &result, bool &attention);
+bool replaceLostSession(int id, const std::shared_ptr<PendingSession> &pending);
 bool activateSession(const std::shared_ptr<PendingSession> &);
 
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb);

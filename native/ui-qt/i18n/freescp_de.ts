@@ -981,6 +981,22 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Wieder verbunden</translation>
     </message>
     <message>
+        <source>Reconnected in %1. The previous folder is unavailable.</source>
+        <translation>Wieder verbunden in %1. Der vorherige Ordner ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Reconnect paused. Open this tab to verify the server or sign in.</source>
+        <translation>Wiederverbindung pausiert. Öffnen Sie diesen Tab, um den Server zu prüfen oder sich anzumelden.</translation>
+    </message>
+    <message>
+        <source>Connection lost. Waiting to retry.</source>
+        <translation>Verbindung unterbrochen. Warte auf den nächsten Versuch.</translation>
+    </message>
+    <message>
+        <source>Reconnect time limit reached. Open this tab to retry.</source>
+        <translation>Zeitlimit erreicht. Öffnen Sie diesen Tab für einen neuen Versuch.</translation>
+    </message>
+    <message>
         <source>Transfer in progress… please wait</source>
         <translation>Übertragung läuft… Bitte warten</translation>
     </message>
@@ -1999,6 +2015,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Bei &amp;Stillstand automatisch neu verbinden</translation>
     </message>
     <message>
+        <source>Reconnect inactive tabs</source>
+        <translation>Inaktive Tabs wiederverbinden</translation>
+    </message>
+    <message>
         <source>&amp;Keep reconnecting for:</source>
         <translation>&amp;Verbindungsversuche für:</translation>
     </message>
@@ -2153,6 +2173,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Open with</source>
         <translation>Öffnen mit</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Verbindung unterbrochen</translation>
     </message>
     <message>
         <source>Global bookmarks</source>

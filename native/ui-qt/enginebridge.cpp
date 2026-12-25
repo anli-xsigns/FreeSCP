@@ -1105,7 +1105,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
 
     self->data.reset(new TSessionData(L""));
     ConfigureSessionData(self->data.get(), o, self->tempKeys);
-    if (!workerLogin && g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
+    if (g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
     {
       PinVerifiedKeys(self->data.get(), *g_reconnectPin);
       self->params.hostKey = g_reconnectPin->hostKey;
@@ -1294,6 +1294,53 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
   batch.forwardAgent=false;
   result = prepareSession(batch, *pending);
   return result.ok ? pending : nullptr;
+}
+
+std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &directory,
+    const std::function<bool()> &cancelled, ConnectResult &result, bool &attention)
+{
+  ConnParams pin;
+  {
+    ENGINE_LOCK;
+    const int index = sessionIndex(id);
+    if (index < 0 || !g_sess[index]->params.valid ||
+        g_sess[index]->term->Active || cancelled()) return {};
+    pin = g_sess[index]->params;
+  }
+  if (pin.interactive) { attention = true; return {}; }
+  LoginCallbacks callbacks;
+  callbacks.cancelled = cancelled;
+  callbacks.query = [&](const ServerQuery &q) { attention = true; return q.cancelIndex; };
+  callbacks.prompt = [&](const PromptRequest &, std::vector<std::string> &) {
+    attention = true;
+    return false;
+  };
+  struct Reset { ~Reset() { g_reconnectPin = nullptr; } } reset;
+  g_reconnectPin = &pin;
+  auto pending = openSession(pin.o, callbacks, result);
+  if (!pending || attention || cancelled()) return {};
+  auto &terminal = pending->session->term;
+  if (!directory.empty() && directory != result.currentDir) {
+    try {
+      terminal->ChangeDirectory(FromU8(directory));
+      terminal->ReadCurrentDirectory();
+    } catch (...) {
+      if (!terminal->Active) { result.ok = false; result.error = "connection lost"; return {}; }
+    }
+    result.currentDir = ToU8(terminal->CurrentDirectory);
+  }
+  return pending;
+}
+
+bool replaceLostSession(int id, const std::shared_ptr<PendingSession> &pending)
+{
+  ENGINE_LOCK;
+  const int index = sessionIndex(id);
+  if (!pending || !pending->session || !pending->session->term->Active ||
+      index < 0 || g_sess[index]->term->Active) return false;
+  pending->session->id = id;
+  g_sess[index] = std::move(pending->session);
+  return true;
 }
 
 bool activateSession(const std::shared_ptr<PendingSession> & pending)
