@@ -338,6 +338,7 @@ struct OwnershipInfo
   std::string owner, group;                   // what all the named entries share; "" when they differ
   std::vector<std::string> owners, groups;    // known users / groups; empty when the server cannot change them
 };
+bool requestOwnershipList(OwnershipInfo & result);
 OwnershipInfo remoteOwnership(const std::vector<std::string> & names);
 
 // Change the properties of an entry of the CURRENT remote directory. Only the parts marked "set" are sent.

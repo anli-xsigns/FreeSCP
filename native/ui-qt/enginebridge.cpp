@@ -1897,6 +1897,28 @@ bool FinishOp(std::string * error)
 std::string OpError(Exception & E) { return g_lastTransferError.empty() ? ExceptionToU8(E) : g_lastTransferError; }
 } // namespace
 
+bool requestOwnershipList(OwnershipInfo & result)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || !g_terminal->IsCapable[fcUserGroupListing]) return false;
+  try {
+    g_lastTransferError.clear();
+    auto * fs=g_terminal->GetFileSystemForCapability(fcUserGroupListing);
+    if (!fs) return false;
+    fs->LookupUsersGroups();
+    result.byId=OwnershipById();
+    for (bool group : {false,true}) {
+      const auto * tokens=group ? g_terminal->Groups : g_terminal->Users;
+      if (!tokens) continue;
+      for (int i=0;i<tokens->Count();++i) {
+        const auto text=ToU8(ShowToken(*tokens->Token(i),result.byId));
+        if (!text.empty()) (group ? result.groups : result.owners).push_back(text);
+      }
+    }
+    return g_lastTransferError.empty() && !result.groups.empty() && !result.owners.empty();
+  } catch (...) { return false; }
+}
+
 OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
 {
   ENGINE_LOCK;

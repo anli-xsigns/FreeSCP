@@ -8,6 +8,22 @@
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
     require(connectWith(o),"test connection");
+    if (args.first()=="limited" || args.first()=="missing") {
+      right->onActivated();
+      right->selectNames({"exists.txt"});
+      QTimer::singleShot(0,&window,[&] {
+        auto * d=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto * owners=d->findChild<QComboBox *>("owner");
+        const auto original=owners->currentText();
+        d->findChild<QPushButton *>("loadAccounts")->click();
+        require(d->findChild<QLabel *>("accountState")->text().contains("Incomplete"),"incomplete");
+        require(owners->currentText()==original && owners->findText("Alpha [12345]")<0,"retained and isolated");
+        require((owners->findText("Alpha [44321]")>=0)==(args.first()=="limited"),"limited list");
+        d->reject();
+      });
+      doProps();
+      return;
+    }
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/local");
     for (auto * pane : {left,right}) {
       pane->onActivated();
@@ -85,6 +101,36 @@
       require(original==pane->entryNamed("folder")->mtimeSecs,"cancel and opt out");
       editTime(true,false);
       require(original!=pane->entryNamed("folder")->mtimeSecs,"changed time");
+      if (pane==right) {
+        pane->selectNames({"item3.txt","exists.txt"});
+        QTimer::singleShot(0,&window,[&] {
+          auto * d=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+          auto * owners=d->findChild<QComboBox *>("owner");
+          auto * groups=d->findChild<QComboBox *>("group");
+          require(owners && groups,"editable owner and group");
+          const auto oldOwner=owners->currentText(),oldGroup=groups->currentText();
+          d->findChild<QPushButton *>("loadAccounts")->click();
+          auto * users=d->findChild<QLineEdit *>("ownerFilter");
+          auto * teams=d->findChild<QLineEdit *>("groupFilter");
+          users->setText("Alpha");
+          teams->setText("3344");
+          qInfo() << "accounts" << d->findChild<QLabel *>("accountState")->text() << owners->itemText(0) << groups->itemText(0);
+          require(owners->count()==1 && owners->itemText(0)=="Alpha [12345]" &&
+                  groups->count()==1 && groups->itemText(0)=="Crew [3344]","filter case and id");
+          users->setText("12346");
+          require(owners->count()==1 && owners->itemText(0)=="alpha [12346]","lower case");
+          require(oldOwner==owners->currentText() && oldGroup==groups->currentText(),"no implicit change");
+          owners->setCurrentIndex(0);
+          groups->setCurrentIndex(0);
+          owners->setEditText(owners->itemText(0));
+          groups->setEditText(groups->itemText(0));
+          d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        doProps();
+        auto read=engine::remoteOwnership({"item3.txt"});
+        qInfo() << "read back" << u8(read.owner) << u8(read.group);
+        require(u8(read.owner).contains("12346") && u8(read.group).contains("3344"),"verified owner and group");
+      }
       pane->selectNames({"hard"});
       require(!editableLink(pane),"no hard links");
       auto link=[&](QString name,QString target,bool cancel=false) {

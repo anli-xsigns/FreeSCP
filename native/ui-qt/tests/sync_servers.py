@@ -126,6 +126,12 @@ async def sftp_server(root):
             return super().posix_rename(oldpath,newpath)
 
         def setstat(self, path, attrs):
+            if hasattr(server,"ownership") and (attrs.uid is not None or attrs.gid is not None):
+                # Virtual identities only. Never change OS accounts or fixture ownership.
+                if path.endswith(b"/exists.txt"):
+                    raise asyncssh.SFTPPermissionDenied("intentional ownership refusal")
+                server.ownership[os.path.basename(path)] = (attrs.uid, attrs.gid)
+                return
             if getattr(server,"time_fixture",False) and attrs.mtime is not None:
                 if path.endswith(b"/exists.txt"):
                     raise asyncssh.SFTPPermissionDenied("intentional timestamp refusal")
@@ -142,6 +148,8 @@ async def sftp_server(root):
                     import asyncio
                     await asyncio.sleep(0.4)
             async for entry in super().scandir(path):
+                if hasattr(server,"ownership") and entry.filename in server.ownership:
+                    entry.attrs.uid,entry.attrs.gid = server.ownership[entry.filename]
                 yield entry
 
         async def statvfs(self, path):
