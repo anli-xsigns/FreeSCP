@@ -1289,6 +1289,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actDuplicate = manageMenu->addAction("D&uplicate…");
   auto * actResetHistory = manageMenu->addAction("Reset sync history…");
   auto * actRename = manageMenu->addAction("&Rename\xE2\x80\xA6");
+  auto * openFolder = manageMenu->addAction("Open all sites in tabs");
+  openFolder->setVisible(false);
   auto * actMove = manageMenu->addAction("&Move to…");
   auto * actDelete = manageMenu->addAction("&Delete");
   // Mac keyboards send Backspace for the key labelled Delete.
@@ -1357,7 +1359,36 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateActions();
   QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateActions);
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
+  QStringList folderSites;
+  QObject::connect(openFolder, &QAction::triggered, &dlg, [&] {
+    if (folderSites.isEmpty()) return;
+    p.sites = folderSites;
+    dlg.accept();
+  });
   QObject::connect(manageMenu, &QMenu::aboutToShow, &dlg, [&] {
+    auto * item = sites->currentItem();
+    const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
+    openFolder->setVisible(folder);
+    folderSites.clear();
+    if (folder)
+    {
+      // Iterate children, not visible rows or matching folder names.
+      QList<QTreeWidgetItem *> pending{item};
+      while (!pending.isEmpty())
+      {
+        auto * node = pending.takeFirst();
+        for (int i = 0; i < node->childCount(); ++i)
+        {
+          auto * child = node->child(i);
+          if (child->data(0, kSiteTypeRole).toInt() == kFolderItem) pending.append(child);
+          else if (child->data(0, kSiteTypeRole).toInt() == kSiteItem)
+            folderSites.append(child->data(0, Qt::UserRole).toString());
+        }
+      }
+      openFolder->setText(QString("Open all sites in tabs (%1)").arg(folderSites.size()) +
+                          (search->text().trimmed().isEmpty() ? QString() : " — including hidden sites"));
+      openFolder->setEnabled(!folderSites.isEmpty());
+    }
     updateActions();
     actResetHistory->setEnabled(sites->selectedSites().size() == 1 && directorySync::Profile::hasHistory(currentSyncKey()));
   });
@@ -1660,6 +1691,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   { saveForm(qEnvironmentVariable("WINSCP_LOGIN_SAVE_AS")); }
   if (rc != QDialog::Accepted) return p;
 
+  if (!p.sites.isEmpty()) { p.ok = true; return p; }
   const auto selected = sites->selectedSites();
   if (selected.size() > 1) {
     p.sites = selected;
