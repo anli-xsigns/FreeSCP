@@ -116,6 +116,7 @@
 #include "previewsource.h"
 #include "checksums.h"
 #include "editguard.h"
+#include "comparetools.h"
 #ifdef __APPLE__
 #include "quicklook.h"
 #endif
@@ -3861,7 +3862,6 @@ int main(int argc, char ** argv)
   //--- Compare Files (side by side) --------------------------------------------
   // The selected file against the file of the same name in the other panel; or, when the other
   // panel has no such file, against the single file selected there.
-  static int compareSeq = 0;
   auto doChecksum = [&](bool compare) {
     if (busy()) return;
     QList<checksums::File> files;
@@ -3878,14 +3878,57 @@ int main(int argc, char ** argv)
     auto release=qScopeGuard([&]{ gTransferRunning=false; dispatch(); });
     checksums::run(&window,files);
   };
+  auto compareSelected = [&](FilePanel *lpn, FilePanel *rpn,QString lname,QString rname,int firstId,int secondId) -> QString {
+    if (busy()) return {};
+    const int ids[]={firstId,secondId};
+    QString tool;
+    if (!comparetools::choose(&window,tool)) return {};
+    PreviewSource copies[2];
+    const auto previous=engine::activeSession();
+    gTransferRunning=true;
+    const auto restore=qScopeGuard([&] {
+      if (previous>=0) engine::switchSession(previous);
+      gTransferRunning=false;
+      dispatch();
+    });
+    auto materialize=[&](FilePanel *pn,const QString &name,int i,DiffSide &side) {
+      const auto dir=pn->path();
+      const auto *entry=pn->entryNamed(name);
+      if (!entry || entry->isLink || entry->isDir) return false;
+      side.title=QString("%1 — %2 (%3)").arg(name,dir,pn->isRemote() ? "remote" : "local");
+      if (pn->isRemote()) {
+        int index=engine::sessionIndex(ids[i]);
+        if (index<0 || !engine::connectedSession(index)) return false;
+        engine::switchSession(index);
+      }
+      auto current=[&]{ return (!pn->isRemote() || ids[i]==engine::activeSessionId()) && dir==pn->path(); };
+      QString error;
+      if (!copies[i].load(&window,QDir(dir).filePath(name),pn->isRemote(),current,error,false)) {
+        appMessage(&window,FscText::tr("Compare Files"),error.isEmpty() ? FscText::tr("Download cancelled.") : error);
+        return false;
+      }
+      side.path=copies[i].path;
+      return true;
+    };
+    DiffSide ls,rs;
+    if (!materialize(lpn,lname,0,ls) || !materialize(rpn,rname,1,rs)) return {};
+    if (!tool.isEmpty()) {
+      const auto failure=comparetools::launch(&window,tool,ls.path,rs.path);
+      if (!failure.isEmpty()) appMessage(&window,FscText::tr("Compare Files"),failure);
+      return failure;
+    }
+    QString result = showFileComparison(&window, ls, rs);
+    window.statusBar()->showMessage(result);
+    return result;
+  };
   auto doCompareFiles = [&]() -> QString {
     FilePanel * other = (active == left) ? right : left;
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { QString m = "Select one file to compare."; window.statusBar()->showMessage(m); return m; }
     QString mine = sel.first(), theirs;
     const engine::DirEntry * same = other->entryNamed(mine);
-    if (same != nullptr && !same->isDir) theirs = mine;
-    else if (other->selectedFiles().size() == 1) theirs = other->selectedFiles().first();
+    if (other->selectedFiles().size() == 1) theirs = other->selectedFiles().first();
+    else if (same != nullptr && !same->isDir) theirs = mine;
     else
     {
       QString m = QString("\"%1\" has no counterpart in the other panel. Open the directory that holds the other copy, "
@@ -3897,31 +3940,7 @@ int main(int argc, char ** argv)
     // the file of the LEFT panel goes on the left
     FilePanel * lpn = left, * rpn = right;
     const QString lname = (active == left) ? mine : theirs, rname = (active == left) ? theirs : mine;
-    auto materialize = [&](FilePanel * pn, const QString & name, const char * sideTag, DiffSide & side) -> bool {
-      side.title = QString("%1 \xE2\x80\x94 %2 (%3)").arg(name, pn->path(), pn->isRemote() ? "remote" : "local");
-      if (!pn->isRemote()) { side.path = pn->path() + (pn->path().endsWith('/') ? "" : "/") + name; return true; }
-      const QString tmp = privateTempDir(QString("compare/%1-%2").arg(++compareSeq).arg(sideTag));
-      window.statusBar()->showMessage(FscText::tr("Downloading ") + name + " to compare\xE2\x80\xA6");
-      QApplication::processEvents();
-      // downloadFromRemote looks the file up in the session's current listing = this panel's
-      std::string err;
-      if (!engine::downloadFromRemote(engine::joinPath(s8(pn->path()), s8(name)), s8(tmp), &err, true))
-      { appMessage(&window, FscText::tr("Compare Files"), FscText::tr("Could not download ") + name + ":\n" + u8(err)); return false; }
-      side.path = tmp + "/" + name;
-      if (!QFileInfo(side.path).isFile())
-      {
-        appMessage(&window, FscText::tr("Compare Files"), FscText::tr("The downloaded copy of ") + name + " is missing or is not a regular file.");
-        return false;
-      }
-      return true;
-    };
-    DiffSide ls, rs;
-    if (!materialize(lpn, lname, "l", ls) || !materialize(rpn, rname, "r", rs)) return QString();
-    QString result = showFileComparison(&window, ls, rs);
-    window.statusBar()->showMessage(result);
-    for (const DiffSide * sd : { &ls, &rs })       // remove the temporary copies
-      if (sd->path.startsWith(privateTempDir() + "/compare/")) QDir(QFileInfo(sd->path).absolutePath()).removeRecursively();
-    return result;
+    return compareSelected(lpn,rpn,lname,rname,0,visibleSession());
   };
 
   auto sessionTab = [&](int id) {
@@ -4118,6 +4137,15 @@ int main(int argc, char ** argv)
     }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move) {
       copyToServer(from, names, to, source, path, move);
     });
+    pairView->compareFiles = [&] {
+      if (!pairView || busy()) return;
+      auto *a=pairView->panel(0), *b=pairView->panel(1);
+      if (a->selectedFiles().size()!=1 || b->selectedFiles().size()!=1) {
+        appMessage(pairView,FscText::tr("Compare Files"),FscText::tr("Select one file on each side."));
+        return;
+      }
+      compareSelected(a,b,a->selectedFiles().first(),b->selectedFiles().first(),pairView->id(0),pairView->id(1));
+    };
     pairView->synchronize = [&] {
       if (busy() || !pairView || pairView->id(0) == pairView->id(1)) return;
       serverSync::Remote sides[2];
@@ -4618,6 +4646,9 @@ int main(int argc, char ** argv)
     agLay->addLayout(agRow); agLay->addWidget(agHint);
     secLay->addSpacing(10); secLay->addWidget(agBox); secLay->addStretch(1);
     tabs->addTab(secTab, FscText::tr("Security"));
+    auto *comparisonSettings=new comparetools::Settings;
+    tabs->addTab(comparisonSettings,FscText::tr("Comparison tools"));
+    QVariantMap comparisonMap;
     auto * openSettings=new openRules::Settings(tabs);
     tabs->addTab(openSettings,FscText::tr("Open with"));
     QVariantMap openMap;
@@ -4627,11 +4658,14 @@ int main(int argc, char ** argv)
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(bb);
     QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
-      if (openSettings->validate(openMap)) d.accept();
+      if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
+      else if (openSettings->validate(openMap)) d.accept();
       else tabs->setCurrentWidget(openSettings);
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
+    if (!comparisonSettings->validate(comparisonMap)) return;
+    QSettings().setValue("comparison/tools",comparisonMap);
     fontSettings->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
@@ -5593,6 +5627,7 @@ int main(int argc, char ** argv)
 #include "tests/searchdriver.h"
 #include "tests/editordriver.h"
 #include "tests/editguarddriver.h"
+#include "tests/comparetoolsdriver.h"
 #include "tests/checksumdriver.h"
 #ifdef __APPLE__
 #include "tests/quicklookdriver.h"
