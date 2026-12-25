@@ -64,6 +64,10 @@ struct mainchan {
     MainChanType type;
     bool is_simple;
 
+#ifndef _WIN32
+    char *agent_path;
+    bool agent_accepted;
+#endif
     bool req_x11, req_agent, req_pty, req_cmd_primary, req_cmd_fallback;
     int n_req_env, n_env_replies, n_env_fails;
     bool eof_pending, eof_sent, got_pty, ready;
@@ -72,6 +76,13 @@ struct mainchan {
 
     Channel chan;
 };
+
+#ifndef _WIN32
+const char *winscp_forwarded_agent(mainchan *mc)
+{
+    return mc && mc->agent_accepted ? mc->agent_path : NULL;
+}
+#endif
 
 mainchan *mainchan_new(
     PacketProtocolLayer *ppl, ConnectionLayer *cl, Conf *conf,
@@ -116,6 +127,9 @@ static void mainchan_free(Channel *chan)
     assert(chan->vt == &mainchan_channelvt);
     mainchan *mc = container_of(chan, mainchan, chan);
     conf_free(mc->conf);
+#ifndef _WIN32
+    sfree(mc->agent_path);
+#endif
     sfree(mc);
 }
 
@@ -167,6 +181,10 @@ static void mainchan_open_confirmation(Channel *chan)
         #endif
 
         if (ssh_agent_forwarding_permitted(mc->cl)) {
+#ifndef _WIN32
+            extern char *winscp_agent_socket(void);
+            mc->agent_path = winscp_agent_socket();
+#endif
             sshfwd_request_agent_forwarding(mc->sc, true);
             mc->req_agent = true;
         }
@@ -244,6 +262,11 @@ static void mainchan_request_response(Channel *chan, bool success)
 
     if (mc->req_agent) {
         mc->req_agent = false;
+#ifndef _WIN32
+        extern void winscp_forwarding_reply(bool);
+        mc->agent_accepted = success && mc->agent_path;
+        winscp_forwarding_reply(mc->agent_accepted);
+#endif
 
         if (success) {
             ppl_logevent("Agent forwarding enabled");

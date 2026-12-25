@@ -20,12 +20,18 @@ async def test(root, env):
     blob = target.export_public_key().decode().split()[1]
     env.update(TEST_PUBLIC=blob, TEST_FP=target.get_fingerprint())
     offers = []
+    sessions = {}
+    second_key = asyncssh.generate_private_key("ssh-ed25519")
 
     class Server(asyncssh.SSHServer):
+        def connection_made(self, conn):
+            self.conn = conn
+
         def public_key_auth_supported(self):
             return True
 
         def validate_public_key(self, username, key):
+            sessions[username] = self.conn
             offers.append(key.public_data)
             return key.public_data == target.public_data
 
@@ -52,6 +58,42 @@ async def test(root, env):
             sftp_factory=lambda ch: asyncssh.SFTPServer(ch, chroot=str(root / "remote"))) as server:
         cli = [ui / "freescp-bridge-cli", "user=test", f"port={server.get_port()}"]
         add(a, b)
+        out = await run(*cli, "noquery=1", "forward=1", "--",success=False)
+        assert not offers and "CONNECT FAILED" in out
+        print("PASS unknown server refused", flush=True)
+        async with await asyncssh.listen("127.0.0.1", 0, server_factory=Server,
+                server_host_keys=[second_key]) as second:
+            known = root / "known_hosts"
+            known.write_bytes(f"[127.0.0.1]:{second.get_port()} ".encode()+second_key.export_public_key())
+            enabled = asyncio.create_task(run(*cli, "user=enabled", "forward=1", "--", "idle|200"))
+            disabled = asyncio.create_task(run(*cli, "user=disabled", "--", "idle|200"))
+            for _ in range(100):
+                if enabled.done() or disabled.done():
+                    break
+                if "enabled" in sessions and sessions["enabled"].get_agent_path() and "disabled" in sessions:
+                    break
+                await asyncio.sleep(.025)
+            if enabled.done():
+                await enabled
+            path = sessions["enabled"].get_agent_path()
+            assert path and not sessions["disabled"].get_agent_path()
+            async with asyncssh.connect("127.0.0.1", second.get_port(), username="forwarded",
+                    known_hosts=str(known), agent_path=path, client_keys=[]):
+                assert "forwarded" in sessions
+                print("PASS forwarded login, parallel session denied", flush=True)
+            await asyncio.gather(enabled,disabled)
+            await asyncio.wait_for(sessions["enabled"].wait_closed(), 3)
+            assert not Path(path).exists()
+            print("PASS channel closed", flush=True)
+        async with await asyncssh.listen("127.0.0.1", 0, server_factory=Server,
+                server_host_keys=[second_key], agent_forwarding=False,
+                sftp_factory=lambda ch: asyncssh.SFTPServer(ch, chroot=str(root / "remote"))) as refusal:
+            out = await run(*cli, f"port={refusal.get_port()}", "forward=1", "--",success=False)
+            assert "forwarding refused" in out, out[-400:]
+            print("PASS refusal", flush=True)
+        out = await run(*cli, "forward=1", "--", success=False, SSH_AUTH_SOCK=str(root / "missing"))
+        assert "No agent" in out
+        print("PASS agent missing", flush=True)
         for phase in ("select", "reorder", "missing", "offline"):
             if phase=="reorder":
                 add("-d", a)

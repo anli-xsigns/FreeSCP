@@ -13,6 +13,12 @@
       auto *keys=d->findChild<QComboBox*>("agentKeys");
       auto *refresh=d->findChild<QPushButton*>("agentRefresh");
       require(keys && refresh,"agent controls");
+      auto *forward=d->findChild<QCheckBox*>("forwardAgent");
+      auto *risk=d->findChild<QLabel*>("forwardRisk");
+      require(forward && forward->isEnabled() && forward->isChecked()==(phase=="reorder") &&
+              risk && risk->text().contains("signatures") && risk->text().contains("any available key") &&
+              !other.forwardAgent,"forwarding consent and persistence");
+      if (phase=="select" || phase=="reorder") forward->click();
       refresh->click();
       auto *timer=new QTimer(d);
       QObject::connect(timer,&QTimer::timeout,d,[&,keys,refresh,d,timer] {
