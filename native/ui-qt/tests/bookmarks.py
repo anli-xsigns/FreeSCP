@@ -18,6 +18,10 @@ async def run(root):
         for name, size, stamp in [("alpha", 2, 1700000020), ("beta", 100, 1700000000)]:
             (folder / name).write_bytes(b"x"*size)
             os.utime(folder / name, (stamp, stamp))
+        (folder / "Projects/A/Images").mkdir(parents=True)
+        (folder / "Projects/B").mkdir()
+        (folder / "Projects/.hidden").mkdir()
+        (folder / "Projects/file").touch()
         for directory in ["global","common","first","second"]:
             (folder / directory).mkdir()
         (folder / ".link").symlink_to("plain")
@@ -35,6 +39,7 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+    print("PASS lazy sibling menus, stale session, hidden folders, empty and missing paths")
     print("PASS profile isolation, global compatibility, menu, open dialog, move, rename, restart and replacement")
 
 

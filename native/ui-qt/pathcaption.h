@@ -26,6 +26,27 @@ class PathCaption : public QStackedWidget
   QStringList hidden;
   int hover = -1;
   bool active = false;
+  quint64 revision = 0;
+  static constexpr int arrow = 16;
+
+  void populate(QMenu * menu, const QString & parent, quint64 version) {
+    if (version!=revision || !onChildren) return;
+    bool ok=false;
+    const auto names = onChildren(parent,ok);
+    if (version!=revision) return;
+    if (!ok || names.isEmpty()) {
+      menu->addAction(ok ? FscText::tr("No subfolders") : FscText::tr("Cannot read directory"))->setEnabled(false);
+      return;
+    }
+    for (auto name : names) {
+      const auto target = QDir(parent).filePath(name);
+      auto * action = menu->addAction(QString(name).replace("&","&&"),this,[this,version,target] {
+        if (version==revision) visit(target);
+      });
+      action->setData(target);
+    }
+  }
+
 
   void layoutPath()
   {
@@ -36,7 +57,7 @@ class PathCaption : public QStackedWidget
     int total = 0;
     for (const auto & step : steps) {
       const QString label = u8(step.label);
-      const int width = fm.horizontalAdvance(label) + gap;
+      const int width = fm.horizontalAdvance(label) + gap + arrow;
       parts.append(Part{QRect(0, 0, width, h), label, u8(step.path)});
       total += width;
     }
@@ -52,8 +73,8 @@ class PathCaption : public QStackedWidget
     for (auto & part : parts) {
       part.rect.moveLeft(x);
       if (&part == &parts.last()) {
-        part.rect.setWidth(qMin(part.rect.width(), qMax(gap, w - x)));
-        part.text = fm.elidedText(part.text, Qt::ElideMiddle, part.rect.width() - gap);
+        part.rect.setWidth(qMin(part.rect.width(), qMax(gap + arrow, w - x)));
+        part.text = fm.elidedText(part.text, Qt::ElideMiddle, part.rect.width() - gap - arrow);
       }
       x += part.rect.width();
     }
@@ -102,6 +123,8 @@ class PathCaption : public QStackedWidget
 public:
   std::function<void(const QString &)> onNavigate, onError;
   std::function<void()> onClicked;
+  std::function<QStringList(const QString &,bool &)> onChildren;
+  void invalidate() { ++revision; }
 
   explicit PathCaption(QWidget * parent = nullptr) : QStackedWidget(parent)
   {
@@ -118,7 +141,7 @@ public:
     });
   }
 
-  void setPath(const QString & p) { path = p; bar->setToolTip(path); layoutPath(); }
+  void setPath(const QString & p) { invalidate(); path = p; bar->setToolTip(path); layoutPath(); }
   void setActive(bool a) { active = a; bar->update(); }
   void startEdit() { edit->setText(path); setCurrentWidget(edit); edit->setFocus(); edit->selectAll(); }
   bool editing() const { return currentWidget() == edit; }
@@ -162,29 +185,50 @@ protected:
       for (int i = 0; i < parts.size(); ++i) {
         const auto & p = parts[i];
         auto f = bar->font(); f.setUnderline(i == hover); painter.setFont(f);
-        if (i > 1) painter.drawText(p.rect.adjusted(-3,0,0,0), Qt::AlignVCenter, "›");
-        painter.drawText(p.rect, Qt::AlignCenter | Qt::TextSingleLine, p.text);
+        auto label = p.rect;
+        if (!p.path.isEmpty()) {
+          label.adjust(0,0,-arrow,0);
+          painter.drawText(p.rect.adjusted(p.rect.width()-arrow,0,0,0),Qt::AlignCenter,"›");
+        }
+        painter.drawText(label, Qt::AlignCenter | Qt::TextSingleLine, p.text);
       }
       return true;
     }
     if (ev->type() == QEvent::MouseMove || ev->type() == QEvent::Leave) {
       hover = ev->type() == QEvent::Leave ? -1 : hit(static_cast<QMouseEvent *>(ev)->position().toPoint());
-      bar->setCursor(hover >= 0 && hover < parts.size()-1 ? Qt::PointingHandCursor : Qt::IBeamCursor);
+      bar->setCursor(hover >= 0 && (hover < parts.size()-1 || ev->type()==QEvent::MouseMove && static_cast<QMouseEvent *>(ev)->position().x()>parts[hover].rect.right()-arrow) ? Qt::PointingHandCursor : Qt::IBeamCursor);
       bar->update();
     }
     if (ev->type() == QEvent::MouseButtonRelease) {
       auto * mouse = static_cast<QMouseEvent *>(ev);
       if (mouse->button() != Qt::LeftButton) return false;
       const int i = hit(mouse->position().toPoint());
-      if (i < 0 || i == parts.size()-1) { if (onClicked) onClicked(); startEdit(); }
+      if (i>=0 && !parts[i].path.isEmpty() && mouse->position().x()>parts[i].rect.right()-arrow) {
+        const auto version = revision;
+        const auto parent = parts[i].path;
+        if (onClicked) onClicked();
+        auto * menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        populate(menu,parent,version);
+        if (revision==version) menu->popup(mouse->globalPosition().toPoint());
+        else menu->deleteLater();
+      }
+      else if (i < 0 || i == parts.size()-1) { if (onClicked) onClicked(); startEdit(); }
       else if (parts[i].path.isEmpty()) {
         if (onClicked) onClicked();
         QMenu menu;
+        const auto version = revision;
         for (const QString & p : hidden) {
           auto * action = menu.addAction(QString(p).replace("&", "&&"));
           action->setData(p);
+          auto * sub = menu.addMenu(FscText::tr("Subfolders of %1").arg(QString(p).replace("&","&&")));
+          connect(sub,&QMenu::aboutToShow,this,[this,version,p,sub] {
+            sub->clear();
+            populate(sub,p,version);
+          });
         }
-        if (auto * action = menu.exec(mouse->globalPosition().toPoint())) visit(action->data().toString());
+        auto * action = menu.exec(mouse->globalPosition().toPoint());
+        if (action && version==revision && action->parent()==&menu && action->data().isValid()) visit(action->data().toString());
       } else { const QString p = parts[i].path; visit(p); }
       return true;
     }

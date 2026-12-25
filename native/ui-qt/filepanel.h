@@ -296,6 +296,21 @@ public:
     FCaption = new PathCaption;
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
     FCaption->onError = [this](const QString & message) { if (onListError) onListError(message); };
+    FCaption->onChildren = [this](const QString & path,bool & ok) {
+      std::string error;
+      if (FRemote && (engine::insideEngine() || (gTransferRunning.load() && !queueNavigation))) return QStringList{};
+      const auto entries = FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
+                                   : engine::listLocalDir(s8(path));
+      ok = error.empty() && (FRemote || (QFileInfo(path).isDir() && QFileInfo(path).isReadable()));
+      QStringList names;
+      for (const auto & entry : entries) {
+        const auto name = u8(entry.name);
+        if (entry.isDir && !entry.isParent && !name.isEmpty() && !name.contains('/') && name!="." && name!=".." &&
+            (gShowHidden || !hiddenEntry(entry))) names.append(name);
+      }
+      names.sort(Qt::CaseInsensitive);
+      return names;
+    };
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
@@ -497,6 +512,7 @@ public:
   {
     const bool changed = FRemote;
     FRemote = false; FLabel.clear();
+    FCaption->invalidate();
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
     FTransferBtn->setToolTip(FscText::tr("Upload / copy the selected files to the other panel (F5)"));
@@ -506,6 +522,7 @@ public:
   {
     const bool changed = !FRemote || FLabel != label;
     FRemote = true; FLabel = label;
+    FCaption->invalidate();
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
     FTransferBtn->setToolTip(FscText::tr("Download the selected files to the other panel (F5)"));
