@@ -113,14 +113,27 @@ public:
     return {};
   }
 
-  bool save(const QJsonArray & jobs) {
-    if (path.isEmpty()) return true;
+  bool save(const QJsonArray & jobs, bool verify = false) {
+    if (path.isEmpty()) return !verify;
+    if (verify) {
+      for (const auto & item : jobs) {
+        Job job;
+        if (!decode(item.toArray(), job)) return false;
+      }
+    }
     const auto bytes = pack(jobs);
-    if (bytes == last || (last.isEmpty() && jobs.isEmpty())) return true;
+    if (!verify && (bytes == last || (last.isEmpty() && jobs.isEmpty()))) return true;
     QSaveFile f(path);
     if (bytes.size() > 32 * 1024 * 1024 || !f.open(QIODevice::WriteOnly) ||
         !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         f.write(bytes) != bytes.size() || !f.commit()) return false;
+    if (verify) {
+      QFile saved(path);
+      if (!saved.open(QIODevice::ReadOnly) || saved.read(bytes.size() + 1) != bytes) {
+        last.clear();
+        return false;
+      }
+    }
     last = bytes;
     return true;
   }

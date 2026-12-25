@@ -700,18 +700,27 @@ int main(int argc, char ** argv)
   QSet<quint64> running;
   QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
   auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
-  auto saveQueue = [&] {
+  QSet<quint64> suspending;
+  bool savingExit = false;
+  auto persistQueue = [&](bool verify) {
     redistribute();
     QJsonArray rows;
     for (int r = 0; r < queueModel->rowCount(); ++r) {
       const auto id = queueModel->item(r, 0)->data().toULongLong();
       if (!running.contains(id) && !pendingTransfers.contains(id)) continue;
       auto j = records.value(id);
-      if (j.editor || j.cancelled->load()) continue;
+      if (j.cancelled->load() && !suspending.contains(id)) continue;
+      if (j.editor) {
+        if (verify) return false;
+        continue;
+      }
       j.interrupted |= running.contains(id);
       rows.append(transfer::encode(j));
     }
-    if (!store.save(rows)) window.statusBar()->showMessage(FscText::tr("Could not save pending transfers"));
+    return store.save(rows, verify);
+  };
+  auto saveQueue = [&] {
+    if (!savingExit && !persistQueue(false)) window.statusBar()->showMessage(FscText::tr("Could not save pending transfers"));
   };
   auto displayOrder = [&] {
     // Reorder only waiting slots. Qt keeps persistent indexes and selection
@@ -870,6 +879,28 @@ int main(int argc, char ** argv)
   auto scheduleCleanup = [&] {
     if (pendingActivation || !backgroundSessions.isEmpty()) closeTimer.start(0);
   };
+  bool quitAfterQueue = false;
+  quint64 failures = 0;
+  auto * stay = new QPushButton(FscText::tr("Cancel scheduled quit"));
+  queueBtns->insertWidget(0, stay);
+  stay->hide();
+  auto scheduleQuit = [&](bool enabled) {
+    quitAfterQueue = enabled;
+    stay->setVisible(enabled);
+    if (enabled) queueDock->show();
+  };
+  QObject::connect(stay, &QPushButton::clicked, &window, [&] { scheduleQuit(false); });
+  QTimer checkQuit;
+  checkQuit.setSingleShot(true);
+  QObject::connect(&checkQuit, &QTimer::timeout, &window, [&] {
+    if (!quitAfterQueue || !pendingTransfers.isEmpty() || !running.isEmpty()) return;
+    if (gTransferRunning.load() || QApplication::activeModalWidget() || engine::insideEngine()) {
+      checkQuit.start(250);
+      return;
+    }
+    scheduleQuit(false);
+    window.close();
+  });
   auto finishJob = [&](quint64 id, const QString & status) {
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
@@ -881,6 +912,15 @@ int main(int argc, char ** argv)
     showTotals();
     btnClear->setEnabled(true);
     queueStatus(row, status);
+    if (status.startsWith("failed") || status.startsWith("partial")) {
+      ++failures;
+      if (quitAfterQueue) {
+        scheduleQuit(false);
+        queueDock->show();
+        queueView->selectRow(row);
+      }
+    }
+    if (quitAfterQueue) checkQuit.start(0);
     if (row >= 0) queueModel->item(row, 6)->setToolTip(Qt::convertFromPlainText(status));
     if (status == "done" || status.startsWith("partial")) queueCell(row, 3, "100%");
     queueCell(row, 4, {});
@@ -985,6 +1025,18 @@ int main(int argc, char ** argv)
   auto completeAttempt = [&](quint64 id, QString status) {
     if (!records.contains(id)) return;
     auto & job = records[id];
+    if (suspending.remove(id) && (status == "cancelled" || status.startsWith("failed"))) {
+      // A controlled interruption is still an open job. Use recovery's
+      // source/partial checks even if the second disk write fails.
+      running.remove(id);
+      parked.remove(id);
+      job.restored = job.interrupted = true;
+      job.cancelled = std::make_shared<std::atomic<bool>>(false);
+      job.pause->set(true);
+      if (!pendingTransfers.contains(id)) pendingTransfers.append(id);
+      queueStatus(rowOf(id), "Restored · interrupted");
+      return;
+    }
     if (job.cancelled->load() && status.startsWith("failed")) status = "cancelled";
     const bool lost = status.startsWith("failed") && transfer::transient(status);
     const auto now = QDateTime::currentMSecsSinceEpoch();
@@ -1451,6 +1503,7 @@ int main(int argc, char ** argv)
     saveQueue();
     showTotals();
     scheduleCleanup();
+    if (quitAfterQueue) checkQuit.start(0);
   });
   auto retry = [&](bool allFailed) {
     auto ids = allFailed ? jobRows.keys() : selectedIds();
@@ -3665,11 +3718,88 @@ int main(int argc, char ** argv)
     }
   };
   auto * closeGuard = new CloseGuard; closeGuard->setParent(&window);
-  closeGuard->canClose = [&]() -> bool {
+  auto closeEditors = [&] {
     const QList<QPointer<EditorWindow>> open = editors;
     for (const QPointer<EditorWindow> & e : open)
-      if (e) { e->close(); QApplication::processEvents(); if (e && e->isVisible()) { e->raise(); return false; } }
+      if (e && !e->close()) { if (e) e->raise(); return false; }
     return true;
+  };
+  bool confirmingExit = false;
+  closeGuard->canClose = [&]() -> bool {
+    if (confirmingExit || scheduling || engine::insideEngine()) return false;
+    QScopedValueRollback<bool> guard(confirmingExit, true);
+    scheduleQuit(false);
+    const auto ids = openJobs();
+    if (ids.isEmpty()) return closeEditors() && openJobs().isEmpty();
+    int paused = 0, retrying = 0, activeCount = 0;
+    for (auto id : ids) {
+      const auto job = records.value(id);
+      if (job.pause->pending() || parked.contains(id)) ++paused;
+      else if (job.retryAt) ++retrying;
+      else if (running.contains(id)) ++activeCount;
+    }
+    const auto before = failures;
+    QMessageBox box(QMessageBox::Question, FscText::tr("Quit FreeSCP"),
+        FscText::tr("Open transfers: %1").arg(ids.size()), QMessageBox::NoButton, &window);
+    box.setInformativeText(FscText::tr("Active: %1 · Waiting: %2 · Paused: %3 · Retrying: %4")
+        .arg(activeCount).arg(ids.size() - paused - retrying - activeCount).arg(paused).arg(retrying));
+    auto * keep = box.addButton(FscText::tr("Keep working"), QMessageBox::RejectRole);
+    auto * wait = box.addButton(FscText::tr("Quit when finished"), QMessageBox::ActionRole);
+    auto * save = box.addButton(FscText::tr("Save for later and quit"), QMessageBox::AcceptRole);
+    box.setDefaultButton(keep);
+    box.setEscapeButton(keep);
+    box.exec();
+    if (box.clickedButton() == wait) {
+      if (before == failures) {
+        scheduleQuit(true);
+        checkQuit.start(0);
+      } else queueDock->show();
+      return false;
+    }
+    if (box.clickedButton() != save || !closeEditors()) return false;
+    if (openJobs().isEmpty()) return before == failures;
+    auto verifySnapshot = [&] {
+      for (auto id : openJobs()) if (records.value(id).editor) {
+        QMessageBox::warning(&window, FscText::tr("Transfer queue"),
+            FscText::tr("Finish editor uploads before saving the queue. FreeSCP will stay open."));
+        return false;
+      }
+      if (persistQueue(true)) return true;
+      QMessageBox::warning(&window, FscText::tr("Transfer queue"),
+          FscText::tr("Could not verify the saved queue. FreeSCP will stay open. Check available space and write access, then try again."));
+      return false;
+    };
+    if (!verifySnapshot()) return false;
+    QScopedValueRollback<bool> saving(savingExit, true);
+    queuePaused = true;
+    for (auto id : running) {
+      auto & job = records[id];
+      if (!job.cancelled->exchange(true)) suspending.insert(id);
+      job.pause->set(false);
+    }
+    if (!running.isEmpty()) {
+      QProgressDialog progress(FscText::tr("Stopping transfers safely…"), {}, 0, 0, &window);
+      progress.setCancelButton(nullptr);
+      progress.setWindowModality(Qt::ApplicationModal);
+      progress.show();
+      QEventLoop loop;
+      QTimer poll;
+      QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+        if (running.isEmpty()) loop.quit();
+        else if (!progress.isVisible()) progress.show();
+      });
+      poll.start(50);
+      loop.exec();
+    }
+    std::sort(pendingTransfers.begin(), pendingTransfers.end(),
+              [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
+    for (auto id : pendingTransfers) {
+      records[id].pause->set(true);
+      if (!records[id].restored) queueStatus(rowOf(id), "paused");
+    }
+    refreshActions();
+    queueDock->show();
+    return verifySnapshot() && before == failures;
   };
   window.installEventFilter(closeGuard);
   QObject::connect(&app, &QApplication::aboutToQuit, [] { removePrivateTemp(); });
@@ -4150,7 +4280,13 @@ int main(int argc, char ** argv)
         it->second(parts);
         QApplication::processEvents();
       }
+#ifdef FREESCP_SYNC_TEST
+      // Recovery fixtures intentionally leave paused jobs on disk. Their
+      // explicit close actions exercise the guard, teardown must not ask twice.
+      app.exit(0);
+#else
       app.quit();
+#endif
     }, Qt::QueuedConnection);
   // WINSCP_SHOT=path renders the main window to a PNG and quits (UI verification).
   else if (!qEnvironmentVariableIsEmpty("WINSCP_SHOT"))
