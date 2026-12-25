@@ -105,15 +105,32 @@ def changes(parent, sha):
     return git(ROOT, "diff", "--raw", "--no-renames", "-z", parent, sha).split("\0")[:-1]
 
 
+def merged_pr(sha, api):
+    linked = api(f"/commits/{sha}/pulls")
+    require(isinstance(linked, list), "Invalid PR lookup")
+    if not linked:
+        # GitHub may return an empty association list after a squash merge.
+        # The subject is only a lookup hint. Never accept it as evidence.
+        subject = git(ROOT, "show", "-s", "--format=%s", sha)
+        numbers = re.findall(r"\(#([1-9][0-9]{0,9})\)", subject)
+        require(len(numbers) == 1 and subject.endswith(f"(#{numbers[0]})"), "No unique PR hint")
+        number = int(numbers[0])
+        pr = api(f"/pulls/{number}")
+        require(pr["number"] == number and pr["state"] == "closed" and pr["merged"] is True,
+                "PR hint does not identify a merged PR")
+        linked = [pr]
+    matches = [p for p in linked if p["merge_commit_sha"] == sha and p["merged_at"]]
+    require(len(matches) == 1, "No unique merged PR")
+    return matches[0]
+
+
 def review(sha, token):
     def api(path):
         return ctl.call(token, API + path)
     parents = git(ROOT, "show", "-s", "--format=%P", sha).split()
     require(len(parents) == 1, "Expected squash merge")
     parent = parents[0]
-    matches = [p for p in api(f"/commits/{sha}/pulls") if p["merge_commit_sha"] == sha and p["merged_at"]]
-    require(len(matches) == 1, "No unique merged PR")
-    pr = matches[0]
+    pr = merged_pr(sha, api)
     head = pr["head"]["sha"]
     checks = api(f"/commits/{head}/check-runs?filter=latest&per_page=100")["check_runs"]
     tree = git(ROOT, "rev-parse", sha + "^{tree}")

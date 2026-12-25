@@ -58,6 +58,32 @@ class LocalBuildTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             lb.clean(code)
 
+    def test_merge_lookup(self):
+        sha = "b" * 40
+        pr = dict(number=37, state="closed", merged=True, merged_at="now", merge_commit_sha=sha)
+        def run(linked, direct=None, subject="Feature (#37)"):
+            def api(path):
+                if path == f"/commits/{sha}/pulls":
+                    return linked
+                self.assertEqual(path, "/pulls/37")
+                self.assertIsNotNone(direct)
+                return direct
+            with patch.object(lb, "git", return_value=subject):
+                return lb.merged_pr(sha, api)
+
+        self.assertEqual(run([pr]), pr)
+        self.assertEqual(run([], pr), pr)
+        for linked in [None, {}, [pr, pr], [dict(pr, merge_commit_sha="different")]]:
+            with self.assertRaises(ValueError):
+                run(linked)
+        for title in ["no reference", "x (#2) (#37)", "x (#37) extra", "(#0)"]:
+            with self.assertRaises(ValueError):
+                run([], subject=title)
+        for invalid in [dict(pr, state="open"), dict(pr, number=38), dict(pr, merged=False),
+                        dict(pr, merged_at=None), dict(pr, merge_commit_sha="other")]:
+            with self.assertRaises(ValueError):
+                run([], invalid)
+
     def test_evidence(self):
         pr = dict(number=3, merged_at="now", merge_commit_sha="main", head=dict(sha="h"),
                   base=dict(ref="main", repo={"id": lb.ctl.FORK_ID}, sha="parent"))
