@@ -587,6 +587,21 @@ int main(int argc, char ** argv)
   window.setCentralWidget(central);
 
   FilePanel * active = left;
+  auto *explorer=new QAction(FscText::tr("Explorer mode"),&window);
+  explorer->setCheckable(true);
+  auto *otherSide=new QAction(FscText::tr("Show other side"),&window);
+  otherSide->setEnabled(false);
+  QByteArray commanderLayout;
+  bool previousSync=false;
+  QList<QAction*> bothPanels{actTree,actSync,tbSyncDirs,tbCompare};
+  auto showSide=[&](FilePanel *side) {
+    if (!explorer->isChecked()) return;
+    auto *other=side==left ? right : left;
+    side->show();
+    other->hide();
+    side->setExplorerTree(true);
+    otherSide->setText(side==left ? FscText::tr("Show right side") : FscText::tr("Show left side"));
+  };
 
   // Main status bar, like WinSCP's: messages on the left; on the right a lock when the session is
   // encrypted, the protocol and the time the session has been open.
@@ -633,8 +648,8 @@ int main(int argc, char ** argv)
   };
   left->onStatusChanged = updateStatuses;
   right->onStatusChanged = updateStatuses;
-  left->onActivated = [&] { active = left; left->setActive(true); right->setActive(false); updateStatuses(); };
-  right->onActivated = [&] { active = right; right->setActive(true); left->setActive(false); updateStatuses(); };
+  left->onActivated = [&] { active = left; showSide(active); left->setActive(true); right->setActive(false); updateStatuses(); };
+  right->onActivated = [&] { active = right; showSide(active); right->setActive(true); left->setActive(false); updateStatuses(); };
   static QString remoteHome = "/";
   static QString connHost, connUser; static int connPort = 22; static bool connSsh = false;  // for Open Terminal
   left->onHome  = [&] { left->navigate(u8(engine::homeDir())); };
@@ -645,8 +660,32 @@ int main(int argc, char ** argv)
   right->onEnterDir = [&](const QString & n) { if (actSync->isChecked()) left->enterSubdir(n); };
   right->onLeaveDir = [&] { if (actSync->isChecked()) left->upOne(); };
   QObject::connect(actTree, &QAction::toggled, [&](bool v){ left->setTreeVisible(v); right->setTreeVisible(v); });
-  left->onSwitchPanel  = [&] { right->view()->setFocus(); };
-  right->onSwitchPanel = [&] { left->view()->setFocus(); };
+  QObject::connect(otherSide,&QAction::triggered,&window,[&] {
+    auto *side=active==left ? right : left;
+    side->onActivated();
+    side->view()->setFocus();
+  });
+  QObject::connect(explorer,&QAction::toggled,&window,[&](bool enabled) {
+    if (enabled) {
+      commanderLayout=splitter->saveState();
+      previousSync=actSync->isChecked();
+      actSync->setChecked(false);
+      showSide(active);
+    } else {
+      for (auto *pane : {left,right}) {
+        pane->setExplorerTree(false);
+        pane->show();
+      }
+      splitter->restoreState(commanderLayout);
+      actSync->setChecked(previousSync);
+    }
+    for (auto *action : bothPanels) action->setEnabled(!enabled);
+    otherSide->setEnabled(enabled);
+    active->view()->setFocus();
+    QSettings().setValue("win/explorer",enabled);
+  });
+  left->onSwitchPanel  = [&] { if (!explorer->isChecked()) right->view()->setFocus(); };
+  right->onSwitchPanel = [&] { if (!explorer->isChecked()) left->view()->setFocus(); };
 
   // Session log dock (see what the engine does — invaluable for testing).
   auto * logDock = new QDockWidget("Session log", &window);
@@ -2881,6 +2920,13 @@ int main(int argc, char ** argv)
     QDialog d(&window); d.setWindowTitle(op);
     auto * lay = new QVBoxLayout(&d);
     lay->addWidget(new QLabel(FscText::tr("%1 %n item(s) to:", nullptr, count).arg(op)));
+    if (explorer->isChecked()) {
+      auto *dst=active==left ? right : left;
+      auto *label=new QLabel(dst->isRemote() ? dst->label() : FscText::tr("Local computer"));
+      label->setTextFormat(Qt::PlainText);
+      label->setObjectName("destinationEndpoint");
+      lay->addWidget(label);
+    }
     auto * edit = new QLineEdit(defTarget); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
     choice.addControls(&d, lay);
@@ -2917,10 +2963,11 @@ int main(int argc, char ** argv)
     QString target = showCopyDialog("Copy", files.size(), dst->path(), selected);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
-    if (gTransferRunning.load() && dst->isRemote() && target != dst->path()) {
+    if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
+      // An explicit destination must not navigate the hidden panel.
       QStringList paths;
-      for (const auto & name : files) paths << u8(engine::joinPath(s8(active->path()), s8(name)));
-      submit(paths, target, false, true, false, false, 0, &selected);
+      for (const auto &name : files) paths << u8(engine::joinPath(s8(active->path()),s8(name)));
+      submit(paths,target,active->isRemote(),dst->isRemote(),false,false,0,&selected);
       return;
     }
     if (target != dst->path())
@@ -2942,10 +2989,11 @@ int main(int argc, char ** argv)
     QString target = showCopyDialog("Move", files.size(), dst->path(), selected);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
-    if (gTransferRunning.load() && dst->isRemote() && target != dst->path()) {
+    if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
+      // An explicit destination must not navigate the hidden panel.
       QStringList paths;
-      for (const auto & name : files) paths << u8(engine::joinPath(s8(active->path()), s8(name)));
-      submit(paths, target, false, true, true, false, 0, &selected);
+      for (const auto &name : files) paths << u8(engine::joinPath(s8(active->path()),s8(name)));
+      submit(paths,target,active->isRemote(),dst->isRemote(),true,false,0,&selected);
       return;
     }
     if (target != dst->path())
@@ -4369,7 +4417,7 @@ int main(int argc, char ** argv)
       add("copy", FscText::tr("Paste"), [panel] { panel->onClipboardPaste(); }, ownsSelection())->setObjectName("files.paste");
       menu.addSeparator();
       add("copy", "Copy Path to Clipboard\tCtrl+Shift+C", doCopyPath, any);
-      add("compare", "Compare Files", [&]{ doCompareFiles(); }, panel->selectedFiles().size() == 1);
+      add("compare", "Compare Files", [&]{ doCompareFiles(); }, !explorer->isChecked() && panel->selectedFiles().size() == 1);
       add("find", "Calculate Directory Sizes", doCalcSizes);
       add("find",FscText::tr("Analyze storage usage…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); });
       add("find",FscText::tr("Recalculate folder…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); },
@@ -4902,6 +4950,7 @@ int main(int argc, char ** argv)
       });
       auto * tree = m->addAction(appIcon("tree"), FscText::tr("&Tree"));
       tree->setCheckable(true);
+      bothPanels<<tree<<pairs->menuAction();
       QObject::connect(tree, &QAction::triggered, [pn](bool v){ pn->setTreeVisible(v); });
       QObject::connect(m, &QMenu::aboutToShow, [tree, pn]{ tree->setChecked(pn->treeVisible()); });
     };
@@ -4958,8 +5007,8 @@ int main(int argc, char ** argv)
     mFiles->addSeparator();
     mFiles->addAction(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"), doCopyPath);
     mFiles->addAction(FscText::tr("Calculate checksum…"),[&]{ doChecksum(false); });
-    mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
-    mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
+    bothPanels << mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
+    bothPanels << mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
     mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
       const auto root=active->history->analysis.root;
@@ -4969,9 +5018,9 @@ int main(int argc, char ** argv)
     mFiles->addAction(FscText::tr("Calculate Directory Si&zes\tShift+Alt+Enter"), doCalcSizes);
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
-    mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
-    mCommands->addAction(appIcon("sync"), FscText::tr("&Synchronize\xE2\x80\xA6\tCtrl+S"), doSync);
-    mCommands->addAction(appIcon("upload"), FscText::tr("&Keep Remote Directory up to Date\xE2\x80\xA6\tCtrl+U"), doKeepUpToDate);
+    bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
+    bothPanels << mCommands->addAction(appIcon("sync"), FscText::tr("&Synchronize\xE2\x80\xA6\tCtrl+S"), doSync);
+    bothPanels << mCommands->addAction(appIcon("upload"), FscText::tr("&Keep Remote Directory up to Date\xE2\x80\xA6\tCtrl+U"), doKeepUpToDate);
     actSync->setText(FscText::tr("Synchronize &Browsing")); actSync->setIconText(FscText::tr("Sync browsing"));
     mCommands->addAction(actSync);
     mCommands->addAction(appIcon("find"), FscText::tr("&Find Files\xE2\x80\xA6\tCtrl+Alt+F"), [&]{ doFind(QString()); });
@@ -5017,6 +5066,8 @@ int main(int argc, char ** argv)
     mOptions->addAction(actHidden);
     mOptions->addAction(toggleBookmarks);
     actTree->setText(FscText::tr("Directory &Tree in Both Panels\tCtrl+Alt+T"));
+    mOptions->addAction(explorer);
+    mOptions->addAction(otherSide);
     mOptions->addAction(actTree);
     mOptions->addSeparator();
     mOptions->addAction(FscText::tr("Transfer history…"), [&]{ history.show(&window); });
@@ -5105,6 +5156,8 @@ int main(int argc, char ** argv)
   auto shortcut = [&](QString id,QString name,QKeySequence k, const std::function<void()> & fn) {
     auto * a = new QAction(&window); a->setShortcut(k);
     shortcuts::bind(id,name,a);
+    if (id=="main-compare-files" || id=="main-compare-directories" || id=="main-synchronize" ||
+        id=="main-directory-tree" || id=="main-keep-up-to-date") bothPanels<<a;
     QObject::connect(a, &QAction::triggered, fn); window.addAction(a);
   };
   shortcut("main-rename",FscText::tr("Rename"),Qt::Key_F2, doRename);
@@ -5333,12 +5386,13 @@ int main(int argc, char ** argv)
       s.setValue("lastSession/skipped", skipped);
     }
     s.setValue("win/geometry", window.saveGeometry());
-    s.setValue("win/splitter", splitter->saveState());
+    s.setValue("win/splitter", explorer->isChecked() ? commanderLayout : splitter->saveState());
   });
 
   engine::logLine("[ui] " + engine::banner());
   window.statusBar()->showMessage(FscText::tr("Ready"));
   window.show();
+  explorer->setChecked(QSettings().value("win/explorer",false).toBool());
   secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
 
   // Dev affordances (scripted runs).
@@ -5734,6 +5788,7 @@ int main(int argc, char ** argv)
 #include "tests/appearancedriver.h"
 #include "tests/toolbardriver.h"
 #include "tests/shortcutdriver.h"
+#include "tests/explorerdriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"

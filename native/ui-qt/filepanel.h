@@ -187,7 +187,46 @@ public:
   void upOne() { navigate(u8(engine::parentDir(s8(FPath)))); }
 
   //--- directory tree (lazy, click-to-navigate) ---
-  void setTreeVisible(bool v) { FTree->setVisible(v); FTreeBtn->setChecked(v); if (v && FTreeModel->rowCount() == 0) treeReload(); }
+  // The Explorer tree follows the listing without issuing extra requests for
+  // every ancestor. Existing subfolders load lazily when the user expands one.
+  void followListing() {
+    if (!explorerTree || FPath.isEmpty()) return;
+    FTreePopulating=true;
+    FTreeModel->clear();
+    auto *node=FTreeModel->invisibleRootItem();
+    for (const auto &step : panellogic::pathHierarchy(s8(FPath))) {
+      auto *child=makeTreeNode(u8(step.label),u8(step.path));
+      child->setData(true,Qt::UserRole+2);
+      node->appendRow(child);
+      node=child;
+    }
+    for (const auto &entry : FAll) {
+      if (!entry.isDir || entry.isParent || entry.name.empty() ||
+          (!gShowHidden && entry.name[0]=='.')) continue;
+      auto *child=makeTreeNode(u8(entry.name),u8(engine::joinPath(s8(FPath),entry.name)));
+      child->appendRow(new QStandardItem);
+      node->appendRow(child);
+    }
+    for (auto *item=node;item;item=item->parent()) FTree->expand(item->index());
+    FTree->setCurrentIndex(node->index());
+    FTree->scrollTo(node->index());
+    FTreePopulating=false;
+  }
+  void setExplorerTree(bool enabled) {
+    if (enabled==explorerTree) return;
+    explorerTree=enabled;
+    FTreeBtn->setEnabled(!enabled);
+    if (enabled) {
+      previousTree=treeVisible();
+      followListing();
+      FTree->show();
+      FTreeBtn->setChecked(true);
+    } else {
+      FTreeModel->clear();
+      setTreeVisible(previousTree);
+    }
+  }
+  void setTreeVisible(bool v) { if (explorerTree) return; FTree->setVisible(v); FTreeBtn->setChecked(v); if (v && FTreeModel->rowCount() == 0) treeReload(); }
   bool treeVisible() const { return !FTree->isHidden(); }
   void treeReload() {
     FTreePopulating = true;
@@ -408,7 +447,7 @@ public:
     QObject::connect(FTree, &QTreeView::clicked, this, [this](const QModelIndex & ix){
       if (FTreePopulating) return;
       QString p = ix.data(Qt::UserRole + 1).toString();
-      if (!p.isEmpty() && p != FPath) navigate(p);
+      if (!p.isEmpty() && p != FPath && !navigate(p)) followListing();
     });
     auto * split = new QSplitter(Qt::Horizontal);
     split->addWidget(FTree); split->addWidget(FView);
@@ -651,6 +690,7 @@ public:
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
     FAll = entries;
+    followListing();
     applyFilters();
     if (listError.empty()) addRecent(FPath);
     fillDirCombo();
@@ -1323,6 +1363,7 @@ private:
   QTreeView * FTree = nullptr;
   QStandardItemModel * FTreeModel = nullptr;
   bool FTreePopulating = false;
+  bool explorerTree=false, previousTree=false;
   QString FPath, FLabel, FFilter;
   bool FRemote = false;
   bool FActive = false;
