@@ -113,6 +113,14 @@ async def sftp_server(root):
     server.first_offsets = []
 
     class Audit(asyncssh.SFTPServer):
+        def setstat(self, path, attrs):
+            if getattr(server,"time_fixture",False) and attrs.mtime is not None:
+                if path.endswith(b"/exists.txt"):
+                    raise asyncssh.SFTPPermissionDenied("intentional timestamp refusal")
+                if path.endswith(b"/folder"):
+                    attrs.mtime -= attrs.mtime % 60
+            return super().setstat(path,attrs)
+
         async def scandir(self, path):
             if getattr(server,"storage_fixture",False):
                 server.operations.append(("list",path))

@@ -1950,6 +1950,15 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
     if (rf == nullptr) { if (error) *error = "file not in current listing"; return false; }
     TRemoteProperties props;
     TValidProperties valid;
+    if (p.setTime) {
+      if (!g_terminal->IsCapable[fcTimestampChanging] || p.recursive || rf->IsSymLink ||
+          p.modified<0 || p.modified>4294967295LL) {
+        if (error) *error="Unsupported modification time or target";
+        return false;
+      }
+      valid << vpModification;
+      props.Modification=p.modified;
+    }
     if (p.setRights) { valid << vpRights; props.Rights.Octal = FromU8(p.octal); props.AddXToDirectories = p.addXToDirs; }
     if (p.setOwner) { valid << vpOwner; props.Owner = TokenOf(p.owner, false, rf); }
     if (p.setGroup) { valid << vpGroup; props.Group = TokenOf(p.group, true, rf); }
@@ -2064,6 +2073,7 @@ bool remoteCapable(Capability capability)
     case Capability::RemoteMove: c = fcRemoteMove; break;
     case Capability::SpaceAvailable: c = fcCheckingSpaceAvailable; break;
     case Capability::Rename: c = fcRename; break;
+    case Capability::ChangeTime: c = fcTimestampChanging; break;
     case Capability::AnyCommand: c = fcAnyCommand; break;
   }
   try { return g_terminal->IsCapable[c]; } catch (...) { return false; }

@@ -6,6 +6,8 @@
 
 #include <QCompleter>
 #include <QComboBox>
+#include <QDateTimeEdit>
+#include <QTimeZone>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -90,6 +92,31 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   if (!rq.sizeText.isEmpty()) info->addRow(FscText::tr("Size:"), oneLine(rq.sizeText));
   if (!rq.linkTarget.isEmpty()) info->addRow(FscText::tr("Link to:"), valueLabel(rq.linkTarget));
   if (!rq.modified.isEmpty()) info->addRow(FscText::tr("Changed:"), oneLine(rq.modified));
+  auto * timeToggle = new QCheckBox(FscText::tr("Change modification time"));
+  timeToggle->setObjectName("timeToggle");
+  timeToggle->setEnabled(rq.canChangeTime);
+  auto * when = new QDateTimeEdit(rq.initialTime.isValid() ? rq.initialTime : QDateTime::currentDateTime());
+  when->setObjectName("modifiedTime");
+  when->setDisplayFormat("yyyy-MM-dd HH:mm:ss");
+  when->setCalendarPopup(true);
+  when->setEnabled(false);
+  auto * now = new QPushButton(FscText::tr("Now"));
+  now->setObjectName("setNow");
+  now->setEnabled(false);
+  auto * times = new QHBoxLayout;
+  times->addWidget(when);
+  times->addWidget(now);
+  info->addRow(timeToggle);
+  info->addRow(QString::fromUtf8(QTimeZone::systemTimeZoneId()),times);
+  auto * timeInfo = new QLabel;
+  timeInfo->setObjectName("timeInfo");
+  timeInfo->setText(!rq.canChangeTime ? FscText::tr("Time change unavailable") :
+    (rq.timeMixed ? FscText::tr("Mixed values · ") : QString())+
+    (rq.minuteResolution ? FscText::tr("Resolution: 1 minute") : FscText::tr("Resolution: 1 second")));
+  info->addRow(timeInfo);
+  QObject::connect(now,&QPushButton::clicked,&d,[when]{ when->setDateTime(QDateTime::currentDateTime()); });
+  QObject::connect(timeToggle,&QCheckBox::toggled,when,&QWidget::setEnabled);
+  QObject::connect(timeToggle,&QCheckBox::toggled,now,&QWidget::setEnabled);
   d.setMinimumWidth(400);
   lay->addLayout(info);
   lay->addWidget(hline());
@@ -172,6 +199,11 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   };
   auto syncBoxesFromOctal = [&] {
     if (guard) return;
+    if (timeToggle->isChecked() && (!when->hasAcceptableInput() || !when->dateTime().isValid() ||
+          when->dateTime().toSecsSinceEpoch()<0 || when->dateTime().toSecsSinceEpoch()>4294967295LL)) {
+      timeInfo->setText(FscText::tr("Invalid date or time"));
+      return;
+    }
     if (!panellogic::validOctal(s8(octEdit->text()))) return;   // while typing: leave the boxes alone
     guard = true; setBoxes(octEdit->text().toInt(nullptr, 8)); guard = false;
   };
@@ -186,6 +218,10 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   cbRec->setVisible(rq.anyDirectory && rq.remote);
   cbAddX->setVisible(rq.anyDirectory && rq.remote);
   lay->addWidget(cbRec);
+  QObject::connect(timeToggle,&QCheckBox::toggled,&d,[=](bool checked) {
+    if (checked) cbRec->setChecked(false);
+    cbRec->setEnabled(!checked);
+  });
   lay->addStretch(1);
 
   auto * bb = okCancel(d);
@@ -198,6 +234,8 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 
   if (execDialog(d, "properties") != QDialog::Accepted) return res;
   res.accepted = true;
+  res.timeChanged = rq.canChangeTime && timeToggle->isChecked();
+  res.modified = when->dateTime();
   res.octal = octEdit->text();
   res.recursive = cbRec->isVisibleTo(&d) ? cbRec->isChecked() : false;
   res.addXToDirs = cbAddX->isChecked() && rq.anyDirectory;

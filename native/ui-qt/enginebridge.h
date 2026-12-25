@@ -321,6 +321,8 @@ bool remoteChmod(const std::string & nameUtf8, const std::string & octalUtf8, bo
 //--- properties: permissions, owner, group ---
 struct RemoteProps
 {
+  bool setTime=false;
+  std::int64_t modified=0;
   bool setRights = false;  std::string octal;      // e.g. "644" (or "0644")
   bool addXToDirs = false;                         // recursive: directories also get x where r is set
   bool setOwner = false;   std::string owner;      // as typed: a name, a numeric id, or "name [id]"
@@ -352,7 +354,7 @@ bool remoteMoveTo(const std::string & nameUtf8, const std::string & targetDirUtf
 
 // What the active session's protocol/server can do (WinSCP disables what is not available).
 enum class Capability { ChangeMode, ChangeOwner, ChangeGroup, SymbolicLink, HardLink, RemoteCopy, RemoteMove,
-                        SpaceAvailable, Rename, AnyCommand };
+                        SpaceAvailable, Rename, AnyCommand, ChangeTime };
 bool remoteCapable(Capability capability);
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).

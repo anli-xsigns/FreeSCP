@@ -7,6 +7,7 @@
 #define WINSCP_UIQT_PROPSDIALOG_H
 
 #include <QString>
+#include <QDateTime>
 #include <QStringList>
 #include <functional>
 #include "enginebridge.h"
@@ -22,6 +23,8 @@ struct PropsRequest
   QString sizeText;             // "1.2 KiB", or "3 files" style text
   QString linkTarget;           // single symbolic link: what it points to
   QString modified;
+  QDateTime initialTime;
+  bool timeMixed=false, canChangeTime=false, minuteResolution=false;
   QString owner, group;         // as shown: what the entries share ("name [id]" where the session changes
                                 // ownership by id); empty when unknown or when they differ
   QStringList owners, groups;   // remote: the users / groups the session knows, for the drop-down lists
@@ -35,7 +38,9 @@ struct PropsResult
   bool ownerChanged = false;  QString owner;
   bool groupChanged = false;  QString group;
   bool recursive = false;
-  bool anything() const { return rightsChanged || ownerChanged || groupChanged; }
+  bool timeChanged=false;
+  QDateTime modified;
+  bool anything() const { return timeChanged || rightsChanged || ownerChanged || groupChanged; }
 };
 PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & request);
 

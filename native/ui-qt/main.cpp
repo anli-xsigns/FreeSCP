@@ -121,6 +121,8 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "batchrename.h"
+#include <fcntl.h>
+#include <QDateTimeEdit>
 #include "bookmarkbar.h"
 #include "directorypairs.h"
 #include "serverpair.h"
@@ -3042,6 +3044,17 @@ int main(int argc, char ** argv)
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     PropsRequest rq;
     rq.names = sel; rq.location = panel->path(); rq.remote = panel->isRemote();
+    rq.canChangeTime=!rq.remote || engine::remoteCapable(engine::Capability::ChangeTime);
+    for (const auto & name : sel) {
+      auto * item=panel->entryNamed(name);
+      if (!item || item->isLink) { rq.canChangeTime=false; continue; }
+      const auto wall=QDateTime::fromSecsSinceEpoch(panellogic::wallSecondsSince1970(item->mtimeSecs),QTimeZone::utc());
+      const auto time=rq.remote ? QDateTime(wall.date(),wall.time()) :
+          QFileInfo(QDir(rq.location).filePath(name)).lastModified().toLocalTime();
+      if (!rq.initialTime.isValid()) rq.initialTime=time;
+      else if (rq.initialTime.toSecsSinceEpoch()!=time.toSecsSinceEpoch()) rq.timeMixed=true;
+      if (rq.remote && !item->mtimeHasSeconds) rq.minuteResolution=true;
+    }
     qint64 bytes = 0; bool sizeKnown = true;
     for (const QString & n : sel)
     {
@@ -3083,7 +3096,8 @@ int main(int argc, char ** argv)
     }
     const PropsResult r = showPropertiesDialog(&window, rq);
     if (!r.accepted || !r.anything()) return;
-    int ok = 0; QString lastErr;
+    QStringList failures,successes;
+    QMap<QString,QString> errors;
     for (const QString & n : sel)
     {
       if (panel->isRemote())
@@ -3093,20 +3107,40 @@ int main(int argc, char ** argv)
         p.setOwner = r.ownerChanged; p.owner = s8(r.owner);
         p.setGroup = r.groupChanged; p.group = s8(r.group);
         p.recursive = r.recursive;
+        p.setTime = r.timeChanged;
+        p.modified = r.modified.toSecsSinceEpoch();
         std::string err;
-        if (engine::remoteSetProperties(s8(n), p, &err)) ++ok; else lastErr = u8(err);
+        if (!engine::remoteSetProperties(s8(n),p,&err)) errors[n]=u8(err);
       }
       else
       {
+        const auto path=QDir(panel->path()).filePath(n);
         QString err;
-        if (!r.rightsChanged || localChmod(panel->path() + "/" + n, r.octal.toInt(nullptr, 8), &err)) ++ok; else lastErr = err;
+        if (r.rightsChanged && !localChmod(path,r.octal.toInt(nullptr,8),&err)) errors[n]=err;
+        if (r.timeChanged) {
+          const timespec times[]={{0,UTIME_OMIT},{time_t(r.modified.toSecsSinceEpoch()),0}};
+          if (::utimensat(AT_FDCWD,QFile::encodeName(path).constData(),times,AT_SYMLINK_NOFOLLOW)!=0)
+            errors[n]=QString::fromLocal8Bit(strerror(errno));
+        }
       }
     }
     panel->refresh();
     panel->selectNames(sel);
-    window.statusBar()->showMessage(FscText::tr("Properties changed for %1 of %2 item(s)").arg(ok).arg(sel.size()));
-    if (ok < sel.size())
-      appMessage(&window, FscText::tr("Properties"), FscText::tr("The properties of %1 of %2 item(s) could not be changed.\n\n%3").arg(sel.size() - ok).arg(sel.size()).arg(lastErr.trimmed()));
+    for (const auto & n : sel) {
+      const auto * item=panel->entryNamed(n);
+      if (r.timeChanged && !errors.contains(n)) {
+        const auto wall=QDateTime(r.modified.date(),r.modified.time(),QTimeZone::utc()).toSecsSinceEpoch();
+        const auto difference=item ? qAbs(panellogic::wallSecondsSince1970(item->mtimeSecs)-wall) : 999;
+        if (!item || difference>=(rq.remote && !item->mtimeHasSeconds ? 60 : 1))
+          errors[n]=FscText::tr("Could not verify modification time");
+      }
+      if (errors.contains(n)) failures << n+" — "+errors[n];
+      else successes << n;
+    }
+    window.statusBar()->showMessage(FscText::tr("Properties changed for %1 of %2 item(s)").arg(successes.size()).arg(sel.size()));
+    if (!failures.isEmpty())
+      appMessage(&window,FscText::tr("Properties"),FscText::tr("Failed")+"\n"+failures.join("\n")+
+                 (successes.isEmpty()?QString():"\n\n"+FscText::tr("Changed")+"\n"+successes.join("\n")));
   };
 
   // New > Link (Ctrl+Alt+F6): a symbolic (or hard) link in the active panel's directory.

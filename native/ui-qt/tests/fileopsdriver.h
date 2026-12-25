@@ -59,5 +59,31 @@
       scriptedRename="item3.txt";
       pane->selectNames({"test.txt"});
       doRename();
+      pane->selectNames({"item3.txt","folder","exists.txt"});
+      auto editTime = [&](bool enable,bool cancel) {
+        QTimer::singleShot(0,&window,[&] {
+          auto * d=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+          require(d && d->findChild<QLabel *>("timeInfo")->text().contains("Mixed"),"mixed time");
+          auto * check=d->findChild<QCheckBox *>("timeToggle");
+          auto * editor=d->findChild<QDateTimeEdit *>("modifiedTime");
+          require(!check->isChecked() && check->isEnabled() && !editor->isEnabled(),"opt in");
+          if (enable) {
+            check->click();
+            d->findChild<QPushButton *>("setNow")->click();
+            require(qAbs(editor->dateTime().secsTo(QDateTime::currentDateTime()))<5,"now");
+            editor->setDateTime(QDateTime::fromSecsSinceEpoch(1704103200));
+            require(!d->findChild<QCheckBox *>("recursive")->isEnabled(),"non recursive");
+          }
+          if (cancel) d->reject();
+          else d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        doProps();
+      };
+      auto original=pane->entryNamed("folder")->mtimeSecs;
+      editTime(false,false);
+      editTime(true,true);
+      require(original==pane->entryNamed("folder")->mtimeSecs,"cancel and opt out");
+      editTime(true,false);
+      require(original!=pane->entryNamed("folder")->mtimeSecs,"changed time");
     }
   };
