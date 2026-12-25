@@ -16,7 +16,7 @@
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
     auto menu = [&](FilePanel * pane, int index, bool hidden, bool trigger) {
       auto * header = pane->view()->horizontalHeader();
-      const int n = pane->isRemote() ? 6 : 4;
+      const int n = pane->isRemote() ? 7 : 5;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
       require(popup && popup->actions().size()==n+3,"columns");

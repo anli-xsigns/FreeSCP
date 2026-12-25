@@ -2050,6 +2050,33 @@ bool remoteCapable(Capability capability)
   try { return g_terminal->IsCapable[c]; } catch (...) { return false; }
 }
 
+bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || g_lastParams.o.protocol!=Protocol::Scp || !remoteCapable(Capability::AnyCommand) ||
+      root.empty() || root.front()!='/' || root.find_first_of("\r\n")!=std::string::npos ||
+      root.find('\0')!=std::string::npos) return false;
+  std::string quoted = "'";
+  for (char c : root) {
+    if (c=='\'') quoted += "'\\''";
+    else quoted += c;
+  }
+  quoted += "'";
+  // stat never dereferences symlinks here. NUL records are hex encoded so even
+  // newlines and shell output markers in child names cannot split a response.
+  const auto cmd = "LC_ALL=C; export LC_ALL; (find " + quoted +
+      " -exec stat --printf='%b %s %h %f %d:%i %n\\0' -- {} + && printf 'DONE\\0') | od -An -v -tx1";
+  try {
+    g_lastTransferError.clear();
+    bool ok=true;
+    g_terminal->AnyCommand(FromU8(cmd),[&](const UnicodeString & value, TCaptureOutputType kind) {
+      if (kind==cotOutput) line(ToU8(value));
+      else if (kind==cotError || (kind==cotExitCode && ToU8(value)!="0")) ok=false;
+    });
+    return ok && g_lastTransferError.empty();
+  } catch (...) { return false; }
+}
+
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error)
 {
   ENGINE_LOCK;

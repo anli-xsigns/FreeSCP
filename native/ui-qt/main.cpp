@@ -2938,6 +2938,73 @@ int main(int argc, char ** argv)
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
   };
+  auto analyzeStorage = [&](FilePanel * pane, QString root, bool automatic=false) {
+    if (busy()) return;
+    const bool remote=pane->isRemote();
+    const auto owner=pane->history;
+    auto & current=owner->analysis;
+    const bool partial=storage::under(current.root,root) && root!=current.root;
+    bool blocks=remote && (partial || automatic ? current.blocks :
+        engine::remoteCapable(engine::Capability::AnyCommand));
+    const auto title=FscText::tr("Analyze storage usage");
+    const auto target=(remote ? pane->label() : FscText::tr("Local"))+" · "+root;
+    auto confirm = [&](bool logical) {
+      const auto prompt=logical ? FscText::tr("List all subfolders recursively? This may take a long time. Only logical file sizes will be counted.") :
+                                  FscText::tr("Measure disk blocks recursively using the server shell?");
+      return QMessageBox::question(&window,title,target+"\n"+prompt,QMessageBox::Yes|QMessageBox::Cancel,
+                                   QMessageBox::Cancel)==QMessageBox::Yes;
+    };
+    if (!automatic && !confirm(!blocks)) return;
+    auto run = [&] {
+      storage::Progress state;
+      QProgressDialog progress(target,FscText::tr("Stop"),0,0,&window);
+      progress.setWindowTitle(title);
+      progress.setWindowModality(Qt::ApplicationModal);
+      progress.setMinimumDuration(0);
+      progress.show();
+      gTransferRunning=true;
+      const auto release=qScopeGuard([&] { gTransferRunning=false; });
+      auto task=std::async(std::launch::async,[&] { return storage::measure(root,remote,blocks,state); });
+      while (task.wait_for(std::chrono::milliseconds(25))!=std::future_status::ready) {
+        QApplication::processEvents(QEventLoop::AllEvents,10);
+        if (progress.wasCanceled()) state.stop=true;
+        if (!state.stop) progress.setLabelText(target+"\n"+FscText::tr("%1 entries").arg(state.count.load()));
+      }
+      progress.close();
+      auto result=task.get();
+      if (state.stop) { result.entries[root].complete=false; result.cancelled=true; }
+      return result;
+    };
+    auto result=run();
+    if (blocks && !result.entries.value(root).folder && !automatic && !result.cancelled) {
+      if (partial) {
+        current.invalidate(root);
+        window.statusBar()->showMessage(FscText::tr("Block measurement unavailable. Analyze the whole tree again to change units."));
+        pane->displayUsage(true);
+        return;
+      }
+      if (!confirm(true)) return;
+      blocks=false;
+      result=run();
+    }
+    if (owner!=pane->history) return;
+    const bool incomplete=!result.entries.value(root).complete || result.entries.value(root).stale;
+    current.merge(result);
+    if (!automatic && !result.cancelled && pane->path()!=root) pane->navigate(root);
+    else if (!automatic && !result.cancelled) pane->refresh();
+    pane->displayUsage(true);
+    window.statusBar()->showMessage((incomplete ? FscText::tr("Incomplete") : FscText::tr("Measured"))+" · "+
+      (blocks ? FscText::tr("Disk usage") : FscText::tr("File size"))+" · "+current.measured.toString(Qt::ISODate));
+    if (!automatic) dispatch();
+  };
+  auto selectedFolder = [](FilePanel * pane) {
+    const auto names=pane->selectedItems();
+    if (names.size()==1) {
+      auto * e=pane->entryNamed(names.first());
+      if (e && e->isDir && !e->isLink) return storage::child(pane->path(),names.first());
+    }
+    return pane->path();
+  };
   auto doDelete = [&] {
     if (busy()) return;
     QStringList sel = active->selectedItems();
@@ -2946,10 +3013,20 @@ int main(int argc, char ** argv)
                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     engine::logLine("[ui] doDelete: " + std::to_string(sel.size()) + " item(s) remote=" + (active->isRemote() ? "1" : "0") + " in '" + s8(active->path()) + "'");
     int ok = 0; std::string err, lastErr;
+    auto & scan=active->history->analysis;
+    QStringList recheck;
     for (const QString & f : sel) {
       bool r = active->isRemote() ? engine::remoteDelete(s8(f), &err) : engine::localDelete(s8(active->path()), s8(f), &err);
+      const auto target=storage::child(active->path(),f);
+      if (storage::under(scan.root,target)) {
+        if (r) scan.erase(target);
+        else if (scan.entries.value(target).folder) { scan.invalidate(target); recheck << target; }
+        else scan.invalidate(target);
+      }
       if (r) ++ok; else lastErr = err;
     }
+    scan.aggregate();
+    for (const auto & path : recheck) analyzeStorage(active,path,true);
     engine::logLine("[ui] doDelete done: " + std::to_string(ok) + "/" + std::to_string(sel.size()) + (lastErr.empty() ? "" : (" lastErr=" + lastErr)));
     active->refresh();
     window.statusBar()->showMessage(FscText::tr("Deleted %1/%2 item(s)").arg(ok).arg(sel.size()));
@@ -3779,6 +3856,9 @@ int main(int argc, char ** argv)
       add("copy", "Copy Path to Clipboard\tCtrl+Shift+C", doCopyPath, any);
       add("compare", "Compare Files", [&]{ doCompareFiles(); }, panel->selectedFiles().size() == 1);
       add("find", "Calculate Directory Sizes", doCalcSizes);
+      add("find",FscText::tr("Analyze storage usage…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); });
+      add("find",FscText::tr("Recalculate folder…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); },
+          storage::under(panel->history->analysis.root,selectedFolder(panel)));
       menu.addSeparator();
       add("properties", "Properties\tF9", doProps, any);
       menu.exec(panel->view()->viewport()->mapToGlobal(pos));
@@ -4308,6 +4388,12 @@ int main(int argc, char ** argv)
     mFiles->addSeparator();
     mFiles->addAction(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"), doCopyPath);
     mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
+    mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
+    mFiles->addAction(FscText::tr("Analyze again…"),[&] {
+      const auto root=active->history->analysis.root;
+      analyzeStorage(active,root.isEmpty()?active->path():root);
+    });
+    mFiles->addAction(FscText::tr("Hide analysis"),[&] { active->displayUsage(false); });
     mFiles->addAction(FscText::tr("Calculate Directory Si&zes\tShift+Alt+Enter"), doCalcSizes);
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
@@ -5052,6 +5138,7 @@ int main(int argc, char ** argv)
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
+#include "tests/storagedriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
