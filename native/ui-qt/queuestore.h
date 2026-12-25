@@ -1,0 +1,128 @@
+#pragma once
+#include "transferjob.h"
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLockFile>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+namespace transfer {
+template<class Endpoint>
+QString endpointId(const Endpoint & e)
+{
+  const QJsonArray fields{QString::fromStdString(e.host), QString::fromStdString(e.user),
+                          e.port, int(e.protocol), e.tls, e.explicitTls};
+  return QCryptographicHash::hash(QJsonDocument(fields).toJson(QJsonDocument::Compact),
+                                  QCryptographicHash::Sha256).toHex();
+}
+
+// Serialize only explicit job fields. No session options, URLs, errors or credentials.
+inline QJsonArray encode(const Job & j)
+{
+  const auto & s = j.settings;
+  return {j.source, j.destination, j.download, j.upload, j.move, j.confirm,
+          j.size, j.modified, j.priority, j.retries, j.pause->individual,
+          j.site, j.endpoint, j.interrupted, j.folder,
+          s.mode, QString::fromStdString(s.textMask), s.preserveTime, s.setRights,
+          QString::fromStdString(s.rightsOctal), s.fileNameCase, s.resume,
+          qint64(s.resumeThresholdKB), s.speedLimitKB, QString::fromStdString(s.fileMask),
+          s.newerOnly, s.excludeHidden};
+}
+
+inline bool decode(const QJsonArray & a, Job & j)
+{
+  if (a.size() != 27) return false;
+  j.source = a[0].toString();
+  j.destination = a[1].toString();
+  j.download = a[2].toBool();
+  j.upload = a[3].toBool();
+  j.move = a[4].toBool();
+  j.confirm = a[5].toBool();
+  j.size = a[6].toInteger();
+  j.modified = a[7].toInteger();
+  j.priority = a[8].toInt();
+  j.retries = a[9].toInt();
+  j.pause->individual = a[10].toBool();
+  j.site = a[11].toString();
+  j.endpoint = a[12].toString();
+  j.interrupted = a[13].toBool();
+  j.folder = a[14].toBool();
+  auto & s = j.settings;
+  s.mode = a[15].toInt();
+  s.textMask = a[16].toString().toStdString();
+  s.preserveTime = a[17].toBool();
+  s.setRights = a[18].toBool();
+  s.rightsOctal = a[19].toString().toStdString();
+  s.fileNameCase = a[20].toInt();
+  s.resume = a[21].toInt();
+  s.resumeThresholdKB = a[22].toInteger();
+  s.speedLimitKB = a[23].toInt();
+  s.fileMask = a[24].toString().toStdString();
+  s.newerOnly = a[25].toBool();
+  s.excludeHidden = a[26].toBool();
+  j.operation = j.move ? "Move" : j.download ? "Download" : j.upload ? "Upload" : "Copy";
+  j.restored = true;
+  auto name = QFileInfo(j.source).fileName();
+  if (j.download || j.upload) {
+    if (s.fileNameCase == 1) name = name.toUpper();
+    if (s.fileNameCase == 2) name = name.toLower();
+  }
+  return encode(j) == a && !(j.download && j.upload) && j.priority >= 0 && j.priority <= 2 &&
+         j.retries >= 0 && j.retries <= 3 && j.size >= -1 &&
+         s.mode >= 0 && s.mode <= 2 && s.resume >= 0 && s.resume <= 2 &&
+         s.fileNameCase >= 0 && s.fileNameCase <= 2 && s.speedLimitKB >= 0 &&
+         s.resumeThresholdKB >= 0 && s.resumeThresholdKB <= INT_MAX &&
+         j.source.startsWith('/') && j.destination.startsWith('/') &&
+         !j.source.contains(QChar::Null) && !j.destination.contains(QChar::Null) &&
+         name != "." && name != ".." && !name.isEmpty() && QFileInfo(j.destination).fileName() == name;
+}
+
+class QueueStore {
+  static QByteArray pack(const QJsonArray & jobs) {
+    const auto data = QJsonDocument(jobs).toJson(QJsonDocument::Compact);
+    const QString sum = QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+    return QJsonDocument(QJsonArray{sum, jobs}).toJson(QJsonDocument::Compact);
+  }
+  QString path;
+  std::unique_ptr<QLockFile> lock;
+  QByteArray last;
+public:
+  QString load(const QString & dir, QList<Job> & jobs) {
+    if (dir.isEmpty()) return {};
+    if (!QDir().mkpath(dir)) return "Cannot create queue directory.";
+    const auto file = dir + "/queue-v1.json";
+    lock = std::make_unique<QLockFile>(file + ".lock");
+    if (!lock->tryLock()) return "Queue recovery unavailable. Another instance may be running.";
+    QFile f(file);
+    if (f.exists()) {
+      const QString error = "Invalid queue file. No jobs loaded. Check " + file;
+      if (!f.open(QIODevice::ReadOnly) || f.size() > 32 * 1024 * 1024) return error;
+      last = f.readAll();
+      const auto doc = QJsonDocument::fromJson(last);
+      if (!doc.isArray() || doc.array().size() != 2 || pack(doc.array().at(1).toArray()) != last) return error;
+      QList<Job> checked;
+      for (const auto & value : doc.array().at(1).toArray()) {
+        Job j;
+        if (!decode(value.toArray(), j)) return error;
+        checked.append(j);
+      }
+      jobs = checked;
+    }
+    path = file;
+    return {};
+  }
+
+  bool save(const QJsonArray & jobs) {
+    if (path.isEmpty()) return true;
+    const auto bytes = pack(jobs);
+    if (bytes == last || (last.isEmpty() && jobs.isEmpty())) return true;
+    QSaveFile f(path);
+    if (bytes.size() > 32 * 1024 * 1024 || !f.open(QIODevice::WriteOnly) ||
+        !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
+        f.write(bytes) != bytes.size() || !f.commit()) return false;
+    last = bytes;
+    return true;
+  }
+};
+}
