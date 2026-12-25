@@ -633,9 +633,21 @@ public:
 
   void sortByColumn(int col)
   {
-    if (col == FSortCol) FSortAsc = !FSortAsc; else { FSortCol = col; FSortAsc = true; }
+    if (col < 0 || col >= int(FColumns.size()) || FView->isColumnHidden(col)) return;
+    changeSort(col, col != FSortCol || !FSortAsc);
+  }
+
+  void changeSort(int col, bool ascending)
+  {
+    const auto names = selectedItems();
+    FSortCol = col;
+    FSortAsc = ascending;
+    QSettings settings;
+    settings.setValue(layoutPrefix()+"sortColumn",int(FColumns[col]));
+    settings.setValue(layoutPrefix()+"ascending",ascending);
     sortEntries();
     renderEntries();
+    if (!names.isEmpty()) selectNames(names);
     updateStatus();
     if (onStatusChanged) onStatusChanged();
   }
@@ -959,7 +971,11 @@ private:
                        : std::vector<Column>{ ColName, ColSize, ColType, ColChanged };
     FModel->removeRows(0, FModel->rowCount());
     FModel->setColumnCount((int)FColumns.size());
-    if (FSortCol >= (int)FColumns.size()) { FSortCol = 0; FSortAsc = true; }
+    QSettings settings;
+    const auto column = settings.value(layoutPrefix()+"sortColumn",int(ColName)).toInt();
+    auto pos = std::find(FColumns.begin(),FColumns.end(),column);
+    FSortCol = pos == FColumns.end() ? 0 : int(pos-FColumns.begin());
+    FSortAsc = pos == FColumns.end() || settings.value(layoutPrefix()+"ascending",true).toBool();
     for (int i=0; i<int(FColumns.size()); ++i) {
       FModel->setHeaderData(i, Qt::Horizontal, columnTitle(FColumns[i]));
       FView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Interactive);
@@ -999,6 +1015,7 @@ private:
     for (int i=0; i<int(FColumns.size()); ++i)
       FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),true).toBool());
     FConfiguring = false;
+    if (FView->isColumnHidden(FSortCol)) changeSort(0,true);
   }
 
   static bool hiddenEntry(const engine::DirEntry & e) {

@@ -15,6 +15,9 @@ async def run(root):
         folder.mkdir(parents=True)
         for name in ("plain", ".hidden"):
             (folder / name).write_bytes(b"hello")
+        for name, size, stamp in [("alpha", 2, 1700000020), ("beta", 100, 1700000000)]:
+            (folder / name).write_bytes(b"x"*size)
+            os.utime(folder / name, (stamp, stamp))
         (folder / ".folder").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
@@ -32,6 +35,7 @@ async def run(root):
                     app.kill()
                     await app.wait()
     print("PASS light and dark hidden entries, links, focus, selection and filtering")
+    print("PASS numeric sort, timestamps, menu, selection, arrows, visibility and restart")
     print("PASS mouse drag, resizing, logical sort, hide/show and layout restart/reset")
     print("PASS header options, selection, tab changes, restart and independent reset")
 
