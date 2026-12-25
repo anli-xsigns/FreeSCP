@@ -45,6 +45,10 @@ public:
     sync = new QCheckBox(FscText::tr("Synchronized browsing"));
     footer->addWidget(sync);
     footer->addStretch();
+    auto *diff = new QPushButton(FscText::tr("Compare files…"));
+    diff->setAutoDefault(false);
+    connect(diff,&QPushButton::clicked,this,[this]{ if (compareFiles) compareFiles(); });
+    footer->addWidget(diff);
     auto * compare = new QPushButton(FscText::tr("Synchronize…"));
     compare->setAutoDefault(false);
     connect(compare, &QPushButton::clicked, this, [this] {
@@ -85,7 +89,7 @@ public:
     timer->start(500);
     panel(0)->view()->setFocus();
   }
-  std::function<void()> synchronize;
+  std::function<void()> synchronize, compareFiles;
   FilePanel * panel(int side) const { return static_cast<FilePanel *>(stacks[side]->currentWidget()); }
   int id(int side) const { return lists[side]->currentData().toInt(); }
 

@@ -1,5 +1,5 @@
 //---------------------------------------------------------------------------
-// diffview.h — read-only side-by-side comparison of two files (typically the local and the remote
+// diffview.h — side-by-side comparison of two files (typically the local and the remote
 // copy of the same file).
 //---------------------------------------------------------------------------
 #ifndef WINSCP_UIQT_DIFFVIEW_H
@@ -11,6 +11,9 @@ class QWidget;
 
 struct DiffSide
 {
+  QString target;
+  int session = 0;
+  bool writable = false;
   QString title;   // shown above the pane, e.g. "report.txt — /var/www (remote)"
   QString path;    // local file holding the content (a downloaded temporary copy for a remote file)
 };

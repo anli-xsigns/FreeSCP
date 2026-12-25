@@ -13,7 +13,7 @@
 struct PreviewSource {
   QString path;
   std::unique_ptr<QTemporaryDir> temp;
-  bool load(QWidget *parent, QString source, bool remote, std::function<bool()> current, QString &error) {
+  bool load(QWidget *parent, QString source, bool remote, std::function<bool()> current, QString &error, bool limited=true) {
     if (!remote) {
       path = source;
       return current();
@@ -33,7 +33,7 @@ struct PreviewSource {
     engine::setProgressSink([&](const engine::TransferProgress &p) {
       if (p.total>0) progress.setValue(qBound(0,int(100.*p.transferred/p.total),100));
       QApplication::processEvents();
-      tooLarge = tooLarge || p.total>64*1024*1024 || p.transferred>64*1024*1024;
+      tooLarge = limited && (tooLarge || p.total>64*1024*1024 || p.transferred>64*1024*1024);
       cancelled = cancelled || tooLarge || progress.wasCanceled() || !current();
       return cancelled;
     });
