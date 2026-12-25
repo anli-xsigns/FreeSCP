@@ -1393,7 +1393,6 @@ bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol 
 
 int openParallelConnection(std::string * error)
 {
-  std::lock_guard<std::mutex> pk(g_poolMtx);
   if (!g_lastParams.valid) { if (error) *error = "no primary connection"; return 0; }
   try
   {
@@ -1419,6 +1418,9 @@ int openParallelConnection(std::string * error)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
     try { c->term->Open(); } catch (...) { RemoveTempKeys(c->tempKeys); throw; }
     RemoveTempKeys(c->tempKeys);
+    std::lock_guard<std::mutex> pk(g_poolMtx);
+    for (size_t i = 0; i < g_pool.size(); ++i)
+      if (!g_pool[i]) { g_pool[i] = std::move(c); return int(i + 1); }
     g_pool.push_back(std::move(c));
     return (int)g_pool.size();   // handle = 1-based index
   }
@@ -1427,7 +1429,23 @@ int openParallelConnection(std::string * error)
 }
 
 static ParConn * poolGet(int handle)
-{ return (handle >= 1 && handle <= (int)g_pool.size()) ? g_pool[handle - 1].get() : nullptr; }
+{
+  // The queue owns the pointed-to object until its worker reports completion.
+  // Only the vector itself may move as other sessions are added.
+  std::lock_guard<std::mutex> pk(g_poolMtx);
+  return (handle >= 1 && handle <= (int)g_pool.size()) ? g_pool[handle - 1].get() : nullptr;
+}
+
+void closeParallelConnection(int handle)
+{
+  std::unique_ptr<ParConn> c;
+  {
+    std::lock_guard<std::mutex> pk(g_poolMtx);
+    if (handle < 1 || handle > int(g_pool.size())) return;
+    c = std::move(g_pool[handle - 1]);
+  }
+  try { if (c && c->term && c->term->Active) c->term->Close(); } catch (...) {}
+}
 
 void setProgressSinkVia(int handle, const std::function<bool(const engine::TransferProgress &)> & cb)
 { ParConn * c = poolGet(handle); if (c) c->sink = cb; }
@@ -1485,7 +1503,7 @@ bool downloadVia(int handle, const std::string & remotePathUtf8, const std::stri
 void closeParallelConnections()
 {
   std::lock_guard<std::mutex> pk(g_poolMtx);
-  for (auto & c : g_pool) { try { if (c->term && c->term->Active) c->term->Close(); } catch (...) {} }
+  for (auto & c : g_pool) { try { if (c && c->term && c->term->Active) c->term->Close(); } catch (...) {} }
   g_pool.clear();
 }
 

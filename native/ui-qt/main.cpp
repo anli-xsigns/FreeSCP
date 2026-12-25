@@ -688,7 +688,7 @@ int main(int argc, char ** argv)
   QHash<quint64, transfer::Job> records;
   QList<quint64> pendingTransfers;
   const QStringList priorities{FscText::tr("High"), FscText::tr("Normal"), FscText::tr("Low")};
-  QList<int> availableHandles;
+  QMultiMap<int, int> availableHandles; // immutable session id -> idle worker handle
   bool poolOpen = false;
   transfer::QueueStore store;
   QSet<quint64> running;
@@ -728,7 +728,6 @@ int main(int argc, char ** argv)
     displayOrder();
   };
   quint64 nextJob = 0;
-  int queueSession = 0;
   bool draining = false;
   bool queuePaused = false;
 
@@ -953,6 +952,7 @@ int main(int argc, char ** argv)
     QMessageBox box(QMessageBox::Question, "Confirm overwrite", "Already exists: " + job.destination,
                     QMessageBox::Cancel, &window);
     box.setTextFormat(Qt::PlainText);
+    if (job.session) box.setInformativeText(queueModel->item(rowOf(job.id), 9)->text());
     auto * overwrite = box.addButton(FscText::tr("Overwrite"), QMessageBox::AcceptRole);
     auto * skip = box.addButton(FscText::tr("Skip existing"), QMessageBox::ActionRole);
     box.setDefaultButton(QMessageBox::Cancel);
@@ -996,109 +996,89 @@ int main(int argc, char ** argv)
     QTimer::singleShot(int(delay), Qt::PreciseTimer, &window, [&, id] {
       if (!records.contains(id) || !pendingTransfers.contains(id)) return;
       records[id].retryAt = 0;
-      if (!draining && !queuePaused && !records[id].pause->pending()) dispatch();
+      if (!queuePaused && !records[id].pause->pending()) dispatch();
     });
   };
-  bool scheduling = false;
+  bool scheduling = false, scheduleAgain = false;
   dispatch = [&] {
-    if (scheduling) return;
+    if (scheduling) { scheduleAgain = true; return; }
     QScopedValueRollback<bool> guard(scheduling, true);
+    const auto reschedule = qScopeGuard([&] {
+      if (!scheduleAgain) return;
+      scheduleAgain = false;
+      QMetaObject::invokeMethod(&window, [&] { dispatch(); }, Qt::QueuedConnection);
+    });
     if (!draining) {
       if (queuePaused || pendingTransfers.empty() || gTransferRunning.load()) return;
-      queueSession = engine::activeSessionId();
       draining = true;
       gTransferRunning = true;
     }
     if (!running.isEmpty() && !poolOpen) return;
-    auto parallelJob = [&](const transfer::Job & job) {
-      return (job.download || job.upload) && !job.move && !job.editor &&
-             job.session == queueSession && engine::parallelSupported();
-    };
+    const int limit = qBound(1, gParallelMax, 9);
     while (!pendingTransfers.isEmpty() && !queuePaused) {
-      if (poolOpen && availableHandles.isEmpty()) return;
-      // Resolve by immutable ID before preflight and opening any new handles.
-      // No running transfer may change pools. The selected tab never changes here.
-      const int visible = engine::activeSession();
-      int background = -1;
-      const auto restoreSession = qScopeGuard([&] {
-        if (background >= 0) engine::switchSession(visible);
-      });
-      if (running.isEmpty()) {
-        for (const auto id : pendingTransfers) {
-          const auto candidate = records.value(id);
-          if (candidate.retryAt || candidate.pause->pending() || candidate.cancelled->load()) continue;
-          if (poolOpen && queueSession != candidate.session) {
-            engine::closeParallelConnections();
-            availableHandles.clear();
-            poolOpen = false;
-          }
-          queueSession = candidate.session;
-          const int owner = engine::sessionIndex(queueSession);
-          if (owner >= 0 && owner != visible) background = owner;
-          break;
-        }
-      } else if (poolOpen) {
-        const int owner = engine::sessionIndex(queueSession);
-        if (owner >= 0 && owner != visible) background = owner;
-      }
-      if (background >= 0) engine::switchSession(background);
-      // Compare both ends, including directory trees and temporary transfer files.
+      if (running.size() >= limit) return;
       QList<transfer::Job> occupied;
       for (const auto id : running) occupied.append(records.value(id));
       Jobs jobs;
-      const int limit = poolOpen ? int(availableHandles.size()) : qBound(1, gParallelMax, 9);
+      QList<int> handles;
       const auto waiting = pendingTransfers;
       for (const auto id : waiting) {
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.pause->pending() || job.cancelled->load()) continue;
-        if ((!jobs.empty() || !running.isEmpty()) && !parallelJob(job)) continue;
-        if (job.session && job.session != queueSession) break;
-        if (!jobs.empty() && !parallelJob(jobs.front())) break;
-        if (std::any_of(occupied.cbegin(), occupied.cend(),
-                        [&](const auto & activeJob) { return job.conflicts(activeJob); })) continue;
+        if (std::any_of(occupied.cbegin(), occupied.cend(), [&](const auto & other) {
+              return job.conflicts(other) || (job.pause->ftp && other.pause->ftp);
+            })) continue;
+        // Bind preflight and connection creation to the original session. The
+        // worker never consults the foreground tab after it receives its handle.
+        const int visible = engine::activeSession();
+        const int owner = engine::sessionIndex(job.session);
+        const bool background = owner >= 0 && owner != visible;
+        if (background) engine::switchSession(owner);
+        const auto restoreSession = qScopeGuard([&] { if (background) engine::switchSession(visible); });
+        const bool detached = (job.upload || job.download) && !job.move && !job.editor &&
+                              owner >= 0 && engine::canDetachTransfer();
+        if (!occupied.isEmpty() && !detached) continue;
         const auto rejection = preflight(job);
         if (job.cancelled->load() || !records.contains(id) || job.pause->pending()) continue;
         if (!rejection.isEmpty()) { completeAttempt(id, rejection); continue; }
+        int handle = 0;
+        if (detached) {
+          handle = availableHandles.take(job.session);
+          if (!handle) {
+            while (!availableHandles.isEmpty() && availableHandles.size() + occupied.size() >= limit) {
+              auto oldest = availableHandles.begin();
+              engine::closeParallelConnection(oldest.value());
+              availableHandles.erase(oldest);
+            }
+            std::string error;
+            handle = engine::openParallelConnection(&error);
+            if (!handle && (!occupied.isEmpty() || background)) {
+              completeAttempt(id, "failed: " + u8(error));
+              continue;
+            }
+          }
+        }
+        if (!handle && background) {
+          finishJob(id, "failed: switch to the original tab and retry");
+          continue;
+        }
         if (job.restored) {
           if (job.upload || job.download) job.settings.resume = 2;
           if (job.move) job.move = false;
         }
         occupied.append(job);
         jobs.push_back(job);
-        if (int(jobs.size()) == limit || !parallelJob(job)) break;
+        handles.append(handle);
+        if (!handle || occupied.size() >= limit) break;
       }
       if (jobs.empty()) {
         if (running.isEmpty() && pendingTransfers != waiting) continue;
         break;
       }
-      const auto & first = jobs.front();
-      const bool detached = (first.upload || first.download) && !first.move && !first.editor &&
-                            engine::canDetachTransfer();
-      if (!poolOpen && detached) {
-        for (size_t i = 0; i < jobs.size(); ++i) {
-          int h = engine::openParallelConnection(nullptr);
-          if (h <= 0) break;
-          availableHandles.append(h);
-        }
-        if (availableHandles.isEmpty()) {
-          engine::closeParallelConnections();
-          availableHandles.clear();
-          jobs.resize(1);
-        } else {
-          poolOpen = true;
-          jobs.resize(availableHandles.size());
-        }
-      }
-      if (poolOpen && !detached) {
-        engine::closeParallelConnections();
-        availableHandles.clear();
-        poolOpen = false;
-      }
-      if (!poolOpen && background >= 0) {
-        finishJob(first.id, "failed: switch to the original tab and retry");
-        continue;
-      }
-      queueNavigation = poolOpen || (!first.upload && !first.download);
+      poolOpen = handles.first() != 0;
+      queueNavigation = poolOpen || (!jobs.front().upload && !jobs.front().download);
+      for (const auto & job : occupied)
+        if (job.pause->ftp && job.pause->pending()) queueNavigation = false;
       btnCancel->setEnabled(true);
       for (const auto & job : jobs) {
         pendingTransfers.removeOne(job.id);
@@ -1108,7 +1088,7 @@ int main(int argc, char ** argv)
       }
       saveQueue();
       for (const auto & job : jobs) {
-        const int handle = poolOpen ? availableHandles.takeFirst() : 0;
+        const int handle = handles.takeFirst();
         std::thread([&, job, handle] {
           const auto cancel = job.cancelled;
           auto checkpoint = [&, id = job.id, pause = job.pause, cancel] {
@@ -1150,11 +1130,9 @@ int main(int argc, char ** argv)
             afterEngine(&window, [&, id, status, handle] {
               const bool copiedMove = records.value(id).restored && records.value(id).move && status == "done";
               completeAttempt(id, copiedMove ? QString("partial: copied, source retained") : status);
-              // Do not give another job a connection which just failed.
-              if (handle && !status.startsWith("failed")) availableHandles.append(handle);
-              if (poolOpen && running.isEmpty() && availableHandles.isEmpty()) {
-                engine::closeParallelConnections();
-                poolOpen = false;
+              if (handle) {
+                if (status == "done") availableHandles.insert(records.value(id).session, handle);
+                else engine::closeParallelConnection(handle);
               }
               dispatch();
             });
@@ -1164,7 +1142,7 @@ int main(int argc, char ** argv)
       return;
     }
     if (!running.isEmpty()) return;
-    if (poolOpen) engine::closeParallelConnections();
+    engine::closeParallelConnections();
     availableHandles.clear();
     poolOpen = false;
     btnCancel->setEnabled(false);
@@ -1386,7 +1364,7 @@ int main(int argc, char ** argv)
     }
     saveQueue();
     refreshActions();
-    if (!draining && !queuePaused && !stop) dispatch();
+    if (!queuePaused && !stop) dispatch();
   };
   QObject::connect(pauseSelected, &QAction::triggered, &window, [&] { setPause(false, true); });
   QObject::connect(resumeSelected, &QAction::triggered, &window, [&] { setPause(false, false); });
@@ -1448,7 +1426,7 @@ int main(int argc, char ** argv)
     sortPending();
     refreshActions();
     showTotals();
-    if (!draining && !queuePaused) dispatch();
+    if (!queuePaused) dispatch();
   };
   QObject::connect(retrySelected, &QAction::triggered, &window, [&] { retry(false); });
   QObject::connect(retryFailed, &QAction::triggered, &window, [&] { retry(true); });
@@ -1522,7 +1500,7 @@ int main(int argc, char ** argv)
     for (const auto & job : jobs) pendingTransfers.append(job.id);
     sortPending();
     refreshActions();
-    if (!draining && !queuePaused) dispatch();
+    if (!queuePaused) dispatch();
   };
   auto startTransfer = [&](FilePanel * from, FilePanel * to, const QStringList & files, bool move) {
     if (from->isRemote() && to->isRemote()) return;

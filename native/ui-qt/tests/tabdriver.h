@@ -288,7 +288,11 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
     const auto payload = QByteArray("slow-data").repeated(128 * 1024);
     write(base + "/one/nav.bin", payload);
     write(root + "/Fast/mark", "selected");
-    write(root + "/Fast/nav.bin", "other");
+    const auto otherPayload = QByteArray("otherdata").repeated(192 * 1024);
+    write(root + "/Fast/nav.bin", otherPayload);
+    const auto fastLabel = tabs->tabText(1), slowLabel = tabs->tabText(2);
+    tabs->setTabText(1, "Shared");
+    tabs->setTabText(2, "Shared");
     require(QDir().mkpath(root + "/Slow/sub"), "remote subdirectory");
     for (bool upload : {true, false}) {
       if (upload) right->onDropExternal(right, {base + "/one/nav.bin"});
@@ -314,19 +318,69 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
       if (upload) {
         left->navigate(base + "/other");
         left->onDropFiles(right, {"nav.bin"});
-        require(model->rowCount() == 2 && model->item(1, 7)->text().endsWith("/Fast/nav.bin") &&
+        qInfo() << "cross-session" << status(0) << status(1) << model->item(0, 9)->text()
+                << model->item(1, 9)->text() << model->item(1, 7)->text() << engine::canDetachTransfer();
+        require(model->rowCount() == 2 && status(0) == "active" && status(1) == "active" && model->item(1, 7)->text().endsWith("/Fast/nav.bin") &&
                 model->item(0, 9)->text() != model->item(1, 9)->text(), "other session queued");
       }
       wait();
       require(status(0) == "done" && tabs->currentIndex() == 1 && right->path() == "/Fast" &&
               right->selectedItems().contains("mark"), "no jump or selection loss");
       require(read(upload ? root + "/Slow/nav.bin" : base + "/out/nav.bin") == payload, "original target bytes");
-      if (upload) require(status(1) == "done" && read(base + "/other/nav.bin") == "other", "other session bytes");
+      if (upload) require(status(1) == "done" && read(base + "/other/nav.bin") == otherPayload, "other session bytes");
       clear->click();
       tabs->setCurrentIndex(2);
       right->navigate("/Slow");
       left->navigate(base + "/out");
     }
+    for (bool disconnect : {false, true}) {
+      const QString file = disconnect ? "retry-peer.bin" : "stop-peer.bin";
+      write(base + "/one/" + file, payload);
+      write(root + "/Fast/" + file, otherPayload);
+      right->onDropExternal(right, {base + "/one/" + file});
+      tabs->setCurrentIndex(1);
+      right->refresh();
+      left->navigate(base + "/other");
+      left->onDropFiles(right, {file});
+      require(status(0) == "active" && status(1) == "active", "both servers occupied");
+      int questions = 0;
+      QTimer answer;
+      QObject::connect(&answer, &QTimer::timeout, [&] {
+        auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box) return;
+        require(disconnect && box->text().endsWith("/Slow/retry-peer.bin") &&
+                box->informativeText() == model->item(0, 9)->text(), "original session overwrite");
+        ++questions;
+        for (auto * button : box->buttons())
+          if (box->buttonRole(button) == QMessageBox::AcceptRole) { button->click(); return; }
+      });
+      answer.start(25);
+      if (!disconnect) {
+        selectRows({0});
+        action("pauseSelected");
+        QElapsedTimer timer;
+        timer.start();
+        while ((status(0) != "paused" || QFileInfo(base + "/other/" + file).size() < 65536) &&
+               timer.elapsed() < 5000) {
+          QEventLoop loop;
+          QTimer::singleShot(25, &loop, &QEventLoop::quit);
+          loop.exec();
+        }
+        require(status(0) == "paused" && status(1) == "active" &&
+                QFileInfo(base + "/other/" + file).size() >= 65536, "other server continues");
+        action("cancelSelected");
+      }
+      wait();
+      require(status(0) == (disconnect ? "done" : "cancelled") && status(1) == "done" &&
+              read(base + "/other/" + file) == otherPayload, "isolated completion");
+      require(questions == int(disconnect), "conflict attributed once");
+      if (disconnect) require(read(root + "/Slow/" + file) == payload, "background retry bytes");
+      clear->click();
+      tabs->setCurrentIndex(2);
+    }
+    qInfo("PASS peer isolation during pause, cancel, disconnect and retry");
+    tabs->setTabText(1, fastLabel);
+    tabs->setTabText(2, slowLabel);
     qInfo("PASS navigation during slow upload and download");
     engine::setTransferSettings(settings);
     right->onDropExternal(right, {base + "/one/a.dat", base + "/two/b.dat"});

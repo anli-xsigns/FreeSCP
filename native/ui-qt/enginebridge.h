@@ -435,6 +435,7 @@ int openParallelConnection(std::string * error = nullptr);
 void setProgressSinkVia(int handle, const std::function<bool(const TransferProgress &)> & cb);
 bool uploadVia(int handle, const std::string & localPath, const std::string & remoteDir, std::string * error = nullptr, const TransferSettings * settings = nullptr);
 bool downloadVia(int handle, const std::string & remotePath, const std::string & localDir, std::string * error = nullptr, const TransferSettings * settings = nullptr);
+void closeParallelConnection(int handle);
 void closeParallelConnections();
 
 // Orderly teardown at application exit: closes the parallel connections and every session while
