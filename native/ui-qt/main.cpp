@@ -411,6 +411,8 @@ int main(int argc, char ** argv)
     bool lost = false;
     bool pinned = false;
     quint64 identity = ++nextTab;
+    FilePanel::History localHistory = std::make_shared<FilePanel::Navigation>();
+    FilePanel::History otherHistory = std::make_shared<FilePanel::Navigation>();
   };
   class SessionTabs final : public QTabBar {
   public:
@@ -2043,6 +2045,8 @@ int main(int argc, char ** argv)
     const auto color = tabColor::saved(u8(o.siteId), symbol);
     tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol,
                            {o.host, o.user, o.port, o.protocol, o.tls, o.ftpExplicitTls}, engine::activeSessionId()});
+    tabSessions.back().localHistory=left->history;
+    tabSessions.back().otherHistory=right->history;
     tabBar->refreshIcon(i);
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
@@ -2053,6 +2057,9 @@ int main(int argc, char ** argv)
   };
   // Switch panels to reflect tab i (assumes engine session i is/should be active).
   auto activateTab = [&](int i) {
+    if (i<0 || i>=int(tabSessions.size())) return;
+    left->useHistory(tabSessions[i].localHistory);
+    right->useHistory(tabSessions[i].otherHistory);
     QStringList st = tabBar->tabData(i).toStringList();
     const int session = (i >= 0 && i < (int)tabSessions.size()) ? tabSessions[i].session : -1;
     if (session < 0)
@@ -2249,6 +2256,8 @@ int main(int argc, char ** argv)
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
     tabSessions.push_back({-1, "Local", {}, {}, {}, {}});
+    left->useHistory(tabSessions.back().localHistory);
+    right->useHistory(tabSessions.back().otherHistory);
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -2261,6 +2270,9 @@ int main(int argc, char ** argv)
   //--- operations ---------------------------------------------------------
   // After a successful connect (interactive or scripted): show the session in the remote panel.
   auto sessionOpened = [&](const engine::ConnectOptions & o, const engine::ConnectResult & r) {
+    left->useHistory(std::make_shared<FilePanel::Navigation>());
+    right->useHistory(std::make_shared<FilePanel::Navigation>());
+    if (o.localDir.empty()) { left->history->paths << left->path(); left->history->index=0; }
     right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)));
     remoteHome = u8(r.currentDir);
     connOpts = o;
@@ -2830,9 +2842,17 @@ int main(int argc, char ** argv)
   };
 
   // Open Directory (Ctrl+O): type a path or pick a bookmark / recent directory.
+  auto bookmarkScope = [&](FilePanel * pane) -> QString {
+    const auto id = transferSite();
+    if (workspace::profileName(id).isEmpty()) return {};
+    return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
+  };
   auto doOpenDir = [&] {
     QString chosen;
-    if (showOpenDirectoryDialog(&window, active->path(), active->recentDirs(), chosen)) active->navigate(chosen);
+    auto * pane = active;
+    const auto scope = bookmarkScope(pane);
+    if (showOpenDirectoryDialog(&window,pane->path(),pane->recentDirs(),chosen,scope,workspace::profileName(transferSite()))
+        && bookmarkScope(pane)==scope) pane->navigate(chosen);
   };
 
   // Create a new empty file (Shift+F4) — WinSCP's "New > File".
@@ -4094,9 +4114,17 @@ int main(int argc, char ** argv)
   };
 
   auto addBookmark = [&]{
-    QStringList bm = bookmarkList();
-    const QString p = active->path();
-    if (!bm.contains(p)) { bm << p; setBookmarkList(bm); }
+    const auto p = active->path();
+    auto scope = bookmarkScope(active);
+    if (!scope.isEmpty()) {
+      const QStringList options{FscText::tr("Global bookmarks"),FscText::tr("Profile: %1").arg(workspace::profileName(transferSite()))};
+      bool ok = false;
+      const auto selected = QInputDialog::getItem(&window,FscText::tr("Add bookmark"),p,options,0,false,&ok);
+      if (!ok || scope!=bookmarkScope(active)) return;
+      if (selected==options.first()) scope.clear();
+    }
+    auto bm = bookmarkList(scope);
+    if (!bm.contains(p)) { bm << p; setBookmarkList(bm,scope); }
     window.statusBar()->showMessage(FscText::tr("Bookmarked ") + p);
   };
   auto showXferCaption = [&] {
@@ -4134,16 +4162,29 @@ int main(int argc, char ** argv)
       m->addSeparator();
       m->addAction(appIcon("bookmark"), FscText::tr("&Add Path to Bookmarks\tCtrl+B"), on(addBookmark));
       auto * bm = m->addMenu(FscText::tr("&Bookmarks"));
+      bm->setObjectName(pn==left ? "bookmarksLeft" : "bookmarksRight");
       QObject::connect(bm, &QMenu::aboutToShow, [&, bm, pn]{
         bm->clear();
-        const QStringList list = bookmarkList();
-        for (const QString & p : list) bm->addAction(appIcon("bookmark"), p, [&, pn, p]{ pn->onActivated(); pn->navigate(p); });
-        if (list.isEmpty()) bm->addAction(FscText::tr("(no bookmarks)"))->setEnabled(false);
-        else
-        {
-          bm->addSeparator();
-          bm->addAction(FscText::tr("&Remove current directory"), [&, pn]{ QStringList b = bookmarkList(); b.removeAll(pn->path()); setBookmarkList(b); });
-        }
+        const auto profile = bookmarkScope(pn);
+        auto section = [&](const QString & title, const QString & scope) {
+          bm->addSection(title);
+          const auto paths = bookmarkList(scope);
+          for (auto path : paths) {
+            auto * item = bm->addAction(appIcon("bookmark"),QString(path).replace("&","&&"),[&,pn,path,profile] {
+              if (profile==bookmarkScope(pn)) { pn->onActivated(); pn->navigate(path); }
+            });
+            item->setData(path);
+          }
+          if (paths.isEmpty()) bm->addAction(FscText::tr("(no bookmarks)"))->setEnabled(false);
+          if (paths.contains(pn->path())) bm->addAction(FscText::tr("&Remove current directory"),[&,pn,scope,profile] {
+            if (profile!=bookmarkScope(pn)) return;
+            auto b=bookmarkList(scope);
+            b.removeAll(pn->path());
+            setBookmarkList(b,scope);
+          });
+        };
+        section(FscText::tr("Global bookmarks"),{});
+        if (!profile.isEmpty()) section(FscText::tr("Profile: %1").arg(workspace::profileName(transferSite())),profile);
       });
       m->addSeparator();
       m->addAction(appIcon("filter"), FscText::tr("&Filter\xE2\x80\xA6\tCtrl+Alt+I"), on(doFilter));
@@ -4938,6 +4979,7 @@ int main(int argc, char ** argv)
 #include "tests/serversyncdriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
+#include "tests/bookmarkdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif

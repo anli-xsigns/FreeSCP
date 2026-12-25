@@ -261,6 +261,30 @@ public:
     auto * findBtn = toolBtn("find", "Find files (Ctrl+Alt+F)");
     FTreeBtn = toolBtn("tree", "Directory tree"); FTreeBtn->setCheckable(true);
     navLay->addWidget(FDirCombo, 1); navLay->addWidget(openBtn); navLay->addWidget(FFilterBtn); navLay->addWidget(sep());
+    FBackBtn->setObjectName("historyBack");
+    FFwdBtn->setObjectName("historyForward");
+    for (auto * button : {FBackBtn,FFwdBtn}) {
+      button->setContextMenuPolicy(Qt::CustomContextMenu);
+      connect(button,&QToolButton::customContextMenuRequested,this,[this,button](QPoint pos) {
+        auto * menu = new QMenu(button);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        const int step = button==FBackBtn ? -1 : 1;
+        const auto current = history;
+        const auto revision = current->revision;
+        for (int i=current->index+step; i>=0 && i<current->paths.size(); i+=step) {
+          const auto target = current->paths[i];
+          auto * action = menu->addAction(QString(target).replace("&","&&"),this,[this,current,revision,i] {
+            if (history==current && revision==current->revision) {
+              activateSelf();
+              historyGo(i);
+            }
+          });
+          action->setData(target);
+        }
+        if (menu->isEmpty()) menu->deleteLater();
+        else menu->popup(button->mapToGlobal(pos));
+      });
+    }
     navLay->addWidget(FBackBtn); navLay->addWidget(FFwdBtn); navLay->addWidget(sep());
     navLay->addWidget(upBtn); navLay->addWidget(rootBtn); navLay->addWidget(homeBtn); navLay->addWidget(rfBtn); navLay->addWidget(sep());
     navLay->addWidget(findBtn); navLay->addWidget(FTreeBtn); navLay->addStretch(1);
@@ -296,6 +320,21 @@ public:
     FCaption = new PathCaption;
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
     FCaption->onError = [this](const QString & message) { if (onListError) onListError(message); };
+    FCaption->onChildren = [this](const QString & path,bool & ok) {
+      std::string error;
+      if (FRemote && (engine::insideEngine() || (gTransferRunning.load() && !queueNavigation))) return QStringList{};
+      const auto entries = FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
+                                   : engine::listLocalDir(s8(path));
+      ok = error.empty() && (FRemote || (QFileInfo(path).isDir() && QFileInfo(path).isReadable()));
+      QStringList names;
+      for (const auto & entry : entries) {
+        const auto name = u8(entry.name);
+        if (entry.isDir && !entry.isParent && !name.isEmpty() && !name.contains('/') && name!="." && name!=".." &&
+            (gShowHidden || !hiddenEntry(entry))) names.append(name);
+      }
+      names.sort(Qt::CaseInsensitive);
+      return names;
+    };
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
@@ -497,6 +536,7 @@ public:
   {
     const bool changed = FRemote;
     FRemote = false; FLabel.clear();
+    FCaption->invalidate();
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
     FTransferBtn->setToolTip(FscText::tr("Upload / copy the selected files to the other panel (F5)"));
@@ -506,6 +546,7 @@ public:
   {
     const bool changed = !FRemote || FLabel != label;
     FRemote = true; FLabel = label;
+    FCaption->invalidate();
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
     FTransferBtn->setToolTip(FscText::tr("Download the selected files to the other panel (F5)"));
@@ -521,20 +562,37 @@ public:
   bool isActive() const { return FActive; }
   void editPath() { FCaption->startEdit(); }
 
-  void goBack()    { if (FHistIdx > 0) historyGo(FHistIdx - 1); }
-  void goForward() { if (FHistIdx + 1 < FHistory.size()) historyGo(FHistIdx + 1); }
+  struct Navigation {
+    QStringList paths;
+    int index = -1;
+    quint64 revision = 0;
+  };
+  using History = std::shared_ptr<Navigation>;
+  History history = std::make_shared<Navigation>();
+  void useHistory(History next) {
+    FCaption->invalidate();
+    history = next;
+    ++history->revision;
+    updateNavButtons();
+  }
+  void goBack()    { if (history->index > 0) historyGo(history->index - 1); }
+  void goForward() { if (history->index + 1 < history->paths.size()) historyGo(history->index + 1); }
   // Move to another entry of the history; the position only changes if the directory really opened.
   void historyGo(int index)
   {
-    const int was = FHistIdx; const QString target = FHistory[index];
-    FHistIdx = index; FNav = true; navigate(target); FNav = false;
-    if (FPath != target) FHistIdx = was;
+    if (index < 0 || index >= history->paths.size()) return;
+    const auto current = history;
+    const auto target = current->paths[index];
+    FNav = true;
+    const bool opened = navigate(target);
+    FNav = false;
+    if (opened && current==history) { history->index=index; ++history->revision; }
     updateNavButtons();
   }
 
-  void navigate(const QString & pathIn)
+  bool navigate(const QString & pathIn)
   {
-    if (FRemote && gTransferRunning.load() && !queueNavigation) return;   // engine busy with a transfer batch
+    if (FRemote && gTransferRunning.load() && !queueNavigation) return false;
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
     std::string listError;
     std::vector<engine::DirEntry> entries = FRemote ? listRemote(path, &listError) : engine::listLocalDir(s8(path));
@@ -544,12 +602,13 @@ public:
       // Restore the session CWD without changing the visible list or history.
       if (FRemote && !FPath.isEmpty() && FPath != path) listRemote(FPath);
       if (onListError) onListError(u8(listError));
-      if (!FPath.isEmpty()) return;
+      if (!FPath.isEmpty()) return false;
     }
-    if (listError.empty() && !FNav && path != FPath)   // record history (truncate any forward entries)
+    if (listError.empty() && !FNav && (history->index<0 || history->paths.value(history->index)!=path))   // record history (truncate any forward entries)
     {
-      while (FHistory.size() > FHistIdx + 1) FHistory.removeLast();
-      if (FHistory.isEmpty() || FHistory.last() != path) { FHistory.append(path); FHistIdx = FHistory.size() - 1; }
+      ++history->revision;
+      while (history->paths.size() > history->index + 1) history->paths.removeLast();
+      if (history->paths.isEmpty() || history->paths.last() != path) { history->paths.append(path); history->index = history->paths.size() - 1; }
     }
     FPath = path;
     requestSpace(listError.empty());
@@ -564,6 +623,7 @@ public:
     updateNavButtons();
     updateStatus();
     if (onStatusChanged) onStatusChanged();
+    return listError.empty();
   }
 
   //--- filter (file mask) ---
@@ -1121,7 +1181,7 @@ private:
     FDirCombo->setCurrentIndex(current);
     FDirCombo->blockSignals(false);
   }
-  void updateNavButtons() { FBackBtn->setEnabled(FHistIdx > 0); FFwdBtn->setEnabled(FHistIdx + 1 < FHistory.size()); }
+  void updateNavButtons() { FBackBtn->setEnabled(history->index > 0); FFwdBtn->setEnabled(history->index + 1 < history->paths.size()); }
 
   PathCaption * FCaption;
   QComboBox * FDirCombo;
@@ -1189,8 +1249,7 @@ private:
   int FSortCol = 0; bool FSortAsc = true;
   QPoint FDragStart;
   QStringList FDragItems;
-  QStringList FHistory, FRecent;
-  int FHistIdx = -1;
+  QStringList FRecent;
   std::vector<Column> FColumns;
   std::vector<engine::DirEntry> FAll;       // the directory as listed
   std::vector<engine::DirEntry> FEntries;   // what the panel shows (after hidden files + filter), sorted

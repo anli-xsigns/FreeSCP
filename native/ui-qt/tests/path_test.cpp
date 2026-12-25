@@ -46,7 +46,7 @@ static void exercise(FilePanel & panel, const QString & root)
   const QFontMetrics fm(bar->font());
   for (const auto & step : panellogic::pathHierarchy(s8(deep))) {
     if (u8(step.path) == parent) break;
-    x += fm.horizontalAdvance(u8(step.label)) + 10;
+    x += fm.horizontalAdvance(u8(step.label)) + 26;
   }
   QTest::mouseClick(bar, Qt::LeftButton, {}, QPoint(x+5, 5));
   CHECK(active && panel.path() == parent);
@@ -78,7 +78,7 @@ static void exercise(FilePanel & panel, const QString & root)
   clip->clear();
   choose(bar, "Copy path");
   CHECK(clip->text() == deep);
-  choose(bar, parent, fm.horizontalAdvance("/") + 15);
+  choose(bar, parent, fm.horizontalAdvance("/") + 31);
   CHECK(panel.path() == parent);
   panel.goBack();
   clip->setText(parent);

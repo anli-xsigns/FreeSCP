@@ -51,9 +51,9 @@ bool showSelectDialog(QWidget * parent, bool select, QString & mask, bool & appl
 bool showFilterDialog(QWidget * parent, QString & mask);
 
 // Open Directory: a path to type plus the bookmarks (QSettings "bookmarks"); returns the chosen path.
-QStringList bookmarkList();
-void setBookmarkList(const QStringList & list);
-bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen);
+QStringList bookmarkList(const QString & scope = {});
+void setBookmarkList(const QStringList & list, const QString & scope = {});
+bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen, const QString & scope = {}, const QString & profile = {});
 
 // Server and Protocol Information. `space(path, info, error)` is called for the "Space available" page.
 void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & info, const QString & path,

@@ -336,10 +336,19 @@ bool showFilterDialog(QWidget * parent, QString & mask)
 //===========================================================================
 // Open Directory + bookmarks
 //===========================================================================
-QStringList bookmarkList() { return QSettings().value("bookmarks").toStringList(); }
-void setBookmarkList(const QStringList & list) { QSettings s; s.setValue("bookmarks", list); s.sync(); }
+static QString bookmarkKey(const QString & scope) {
+  return scope.isEmpty() ? "bookmarks" : "profileBookmarks/" + scope;
+}
+QStringList bookmarkList(const QString & scope) { return QSettings().value(bookmarkKey(scope)).toStringList(); }
+void setBookmarkList(const QStringList & list, const QString & scope) {
+  QSettings s;
+  if (list.isEmpty()) s.remove(bookmarkKey(scope));
+  else s.setValue(bookmarkKey(scope),list);
+  s.sync();
+}
 
-bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen)
+bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent,
+                             QString & chosen, const QString & scope, const QString & profile)
 {
   QDialog d(parent); d.setWindowTitle(FscText::tr("Open directory")); d.resize(480, 380);
   auto * lay = new QVBoxLayout(&d);
@@ -350,7 +359,17 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
 
   auto * bmPage = new QWidget; auto * bmLay = new QHBoxLayout(bmPage);
   auto * list = new QListWidget; list->setObjectName("bookmarks");
+  auto * scopes = new QComboBox;
+  scopes->setObjectName("bookmarkScope");
+  scopes->addItem(FscText::tr("Global bookmarks"),QString());
+  if (!scope.isEmpty()) scopes->addItem(FscText::tr("Profile: %1").arg(profile),scope);
+  lay->insertWidget(2,scopes);
   list->addItems(bookmarkList());
+  QObject::connect(scopes,&QComboBox::currentIndexChanged,&d,[=] {
+    list->clear();
+    list->addItems(bookmarkList(scopes->currentData().toString()));
+    tabs->setCurrentWidget(bmPage);
+  });
   bmLay->addWidget(list, 1);
   auto * btns = new QVBoxLayout;
   auto * bAdd = new QPushButton(FscText::tr("&Add")); bAdd->setToolTip(FscText::tr("Bookmark the path typed above"));
@@ -363,12 +382,14 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
   auto * recentList = new QListWidget; recentList->addItems(recent);
   tabs->addTab(recentList, FscText::tr("Recent directories"));
 
-  auto save = [&] { QStringList b; for (int i = 0; i < list->count(); ++i) b << list->item(i)->text(); setBookmarkList(b); };
+  auto save = [&] { QStringList b; for (int i = 0; i < list->count(); ++i) b << list->item(i)->text(); setBookmarkList(b,scopes->currentData().toString()); };
+  bAdd->setObjectName("saveBookmark");
   QObject::connect(bAdd, &QPushButton::clicked, &d, [&] {
     const QString p = edit->text().trimmed();
     if (p.isEmpty()) return;
-    if (list->findItems(p, Qt::MatchExactly).isEmpty()) { list->addItem(p); save(); }
-    list->setCurrentRow(list->count() - 1);
+    auto existing = list->findItems(p, Qt::MatchExactly);
+    if (existing.isEmpty()) { list->addItem(p); save(); list->setCurrentRow(list->count()-1); }
+    else list->setCurrentItem(existing.first());
   });
   QObject::connect(bRemove, &QPushButton::clicked, &d, [&] { delete list->takeItem(list->currentRow()); save(); });
   auto moveRow = [&](int delta) {
