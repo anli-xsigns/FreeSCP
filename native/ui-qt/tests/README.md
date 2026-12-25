@@ -103,3 +103,13 @@ and cancel one side, then interrupt an upload and confirm its overwrite
 only after checking the session in the prompt. Both downloads must finish
 byte-for-byte. FTP data transfers stay serialized. An interactive challenge
 answer cannot be reused for a detached connection.
+
+### Transfer limits (FSC-037)
+
+Run `python3 native/ui-qt/tests/limits.py native/build/ui-qt/test_sync_ui`
+in the sync Python environment. The script uses two loopback listeners,
+two accounts sharing server A, a third on server B, and three separate
+application processes. It measures non-overlap on A and simultaneous writes
+on A and B, then changes limits in the queue dialog during the run.
+The paused b1 job must wait while b3 takes its slot. Each result is checked
+against its source. Zero in the server field clears that override.

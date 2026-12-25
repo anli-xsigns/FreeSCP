@@ -101,6 +101,7 @@
 #include "logindialog.h"
 #include "workspace.h"
 #include "transferjob.h"
+#include "transferlimits.h"
 #include "queuestore.h"
 #include "queuetotals.h"
 #include "queueview.h"
@@ -250,7 +251,7 @@ static void afterEngine(QObject * context, std::function<void()> fn)
 }
 static bool gConfirmDelete = true;     // confirm before deleting
 static bool gConfirmOverwrite = true;  // confirm before overwriting (stored; enforcement TBD)
-static int  gParallelMax = 2;          // max concurrent connections for queue parallelism (1-4)
+static transfer::Limits gLimits;
 static bool gAltColors = true;         // alternating row colors in panels
 static bool gCompareByTime = true;     // Compare Directories criteria (WinSCP defaults: time on, size off)
 static bool gCompareBySize = false;
@@ -300,7 +301,7 @@ int main(int argc, char ** argv)
     gShowHidden = s.value("prefs/showHidden", true).toBool();
     gConfirmDelete = s.value("prefs/confirmDelete", true).toBool();
     gConfirmOverwrite = s.value("prefs/confirmOverwrite", true).toBool();
-    gParallelMax = s.value("prefs/parallelMax", 2).toInt();
+    gLimits.load(s);
     gAltColors = s.value("prefs/altColors", true).toBool();
     gCompareByTime = s.value("prefs/compareByTime", true).toBool();
     gCompareBySize = s.value("prefs/compareBySize", false).toBool();
@@ -692,6 +693,7 @@ int main(int argc, char ** argv)
   bool poolOpen = false;
   transfer::QueueStore store;
   QSet<quint64> running;
+  QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
   auto saveQueue = [&] {
     QJsonArray rows;
     for (int r = 0; r < queueModel->rowCount(); ++r) {
@@ -857,6 +859,7 @@ int main(int argc, char ** argv)
   auto finishJob = [&](quint64 id, const QString & status) {
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
+    parked.remove(id);
     running.remove(id);
     saveQueue();
     totals.remove(id);
@@ -979,6 +982,7 @@ int main(int argc, char ** argv)
       finishJob(id, status);
       return;
     }
+    parked.remove(id);
     running.remove(id);
     job.reason = status.mid(8);
     if (!job.firstFailure) job.firstFailure = now;
@@ -1014,9 +1018,13 @@ int main(int argc, char ** argv)
       gTransferRunning = true;
     }
     if (!running.isEmpty() && !poolOpen) return;
-    const int limit = qBound(1, gParallelMax, 9);
+    const int limit = gLimits.global;
     while (!pendingTransfers.isEmpty() && !queuePaused) {
-      if (running.size() >= limit) return;
+      int activeCount = running.size() - parked.size();
+      if (activeCount >= limit) return;
+      QHash<QString, int> counts;
+      for (const auto id : running)
+        if (!parked.contains(id)) ++counts[records.value(id).server];
       QList<transfer::Job> occupied;
       for (const auto id : running) occupied.append(records.value(id));
       Jobs jobs;
@@ -1024,7 +1032,21 @@ int main(int argc, char ** argv)
       const auto waiting = pendingTransfers;
       for (const auto id : waiting) {
         auto job = records.value(id);
-        if (!job.id || job.retryAt || job.pause->pending() || job.cancelled->load()) continue;
+        if (!job.id || job.retryAt || job.cancelled->load()) continue;
+        const int maxServer = gLimits.perServer(job.server);
+        if (maxServer && counts.value(job.server) >= maxServer) continue;
+        if (parked.contains(id)) {
+          if (job.pause->individual) continue;
+          parked.remove(id);
+          pendingTransfers.removeOne(id);
+          ++counts[job.server];
+          job.pause->set(false);
+          if (job.pause->ftp) queueNavigation = poolOpen;
+          queueStatus(rowOf(id), "active");
+          if (++activeCount >= limit) break;
+          continue;
+        }
+        if (job.pause->pending()) continue;
         if (std::any_of(occupied.cbegin(), occupied.cend(), [&](const auto & other) {
               return job.conflicts(other) || (job.pause->ftp && other.pause->ftp);
             })) continue;
@@ -1069,7 +1091,9 @@ int main(int argc, char ** argv)
         occupied.append(job);
         jobs.push_back(job);
         handles.append(handle);
-        if (!handle || occupied.size() >= limit) break;
+        ++counts[job.server];
+        ++activeCount;
+        if (!handle || activeCount >= limit) break;
       }
       if (jobs.empty()) {
         if (running.isEmpty() && pendingTransfers != waiting) continue;
@@ -1099,7 +1123,9 @@ int main(int argc, char ** argv)
                 showTotals();
                 queueCell(rowOf(id), 4, QString());
                 queueCell(rowOf(id), 5, "unknown");
+                parked.insert(id);
                 queueStatus(rowOf(id), "paused");
+                if (poolOpen) dispatch();
               }, Qt::QueuedConnection);
             });
             return cancel->load();
@@ -1349,19 +1375,28 @@ int main(int argc, char ** argv)
         bound.session = engine::activeSessionId();
         bound.site = tab.siteId;
         bound.endpoint = transfer::endpointId(tab.endpoint);
+        bound.server = transfer::serverKey(tab.endpoint);
         bound.sftp = tab.endpoint.protocol == engine::Protocol::Sftp;
         bound.pause->ftp = tab.endpoint.protocol == engine::Protocol::Ftp;
         queueCell(rowOf(id), 9, tab.standardTitle);
       }
       if (!all) pause->individual = stop;
       const bool requested = queuePaused || pause->individual;
+      if (parked.contains(id) && poolOpen) {
+        pendingTransfers.removeOne(id);
+        if (!requested) pendingTransfers.append(id);
+        queueStatus(rowOf(id), requested ? "paused" : "waiting");
+        continue;
+      }
       if (pause->pending() == requested) continue;
+      if (!requested) parked.remove(id);
       pause->set(requested);
       // The FTP backend parks its shared socket pump while paused.
       if (running.contains(id) && pause->ftp) queueNavigation = poolOpen && !requested;
       queueStatus(rowOf(id), running.contains(id) ? (requested ? "pause requested" : "active")
                                                  : (requested ? "paused" : records[id].retryAt ? records[id].retryLabel() : QString("waiting")));
     }
+    if (!parked.isEmpty()) sortPending();
     saveQueue();
     refreshActions();
     if (!queuePaused && !stop) dispatch();
@@ -1482,6 +1517,7 @@ int main(int argc, char ** argv)
       if ((upload || download) && current >= 0 && current < int(tabSessions.size())) {
         jobs.back().site = tabSessions[current].siteId;
         jobs.back().endpoint = transfer::endpointId(tabSessions[current].endpoint);
+        jobs.back().server = transfer::serverKey(tabSessions[current].endpoint);
       }
       jobs.back().sftp = (upload || download) && current >= 0 &&
           current < int(tabSessions.size()) && tabSessions[current].endpoint.protocol == engine::Protocol::Sftp;
@@ -2969,6 +3005,36 @@ int main(int argc, char ** argv)
   QObject::connect(actHidden, &QAction::toggled, [&](bool on){ gShowHidden = on; left->refresh(); right->refresh();
     QSettings().setValue("prefs/showHidden", on); });
 
+  auto currentServer = [&] {
+    const int i = tabBar->currentIndex();
+    return i < 0 || i >= int(tabSessions.size()) ? Endpoint{} : tabSessions[i].endpoint;
+  };
+  auto limitFields = [&](QFormLayout * form) {
+    const auto server = currentServer();
+    auto * global = new QSpinBox;
+    global->setObjectName("globalLimit");
+    global->setRange(1, 9);
+    global->setValue(gLimits.global);
+    form->addRow(FscText::tr("Maximum parallel transfers:"), global);
+    const auto key = transfer::serverKey(server);
+    const auto label = protocolName(server.protocol) + " " + u8(server.host) + ":" + key.section(':', 1, 1);
+    auto * local = gLimits.addServerField(form, key, label);
+    return [global, local, key] { return gLimits.save(global->value(), key, local->value()); };
+  };
+  auto * limitsButton = new QPushButton(FscText::tr("Limits…"));
+  limitsButton->setObjectName("transferLimits");
+  controls->addWidget(limitsButton);
+  QObject::connect(limitsButton, &QPushButton::clicked, &window, [&] {
+    QDialog dialog(&window);
+    dialog.setWindowTitle(FscText::tr("Transfer limits"));
+    auto * form = new QFormLayout(&dialog);
+    auto apply = limitFields(form);
+    auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form->addRow(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() == QDialog::Accepted && apply()) dispatch();
+  });
   auto showPreferences = [&]{
     QDialog d(&window); d.setWindowTitle(FscText::tr("Preferences")); d.resize(540, 420);
     auto * outer = new QVBoxLayout(&d);
@@ -2993,8 +3059,7 @@ int main(int argc, char ** argv)
 
     // --- Transfer ---
     auto * trTab = new QWidget; auto * trForm = new QFormLayout(trTab);
-    auto * spinPar = new QSpinBox; spinPar->setRange(1, 9); spinPar->setValue(gParallelMax);
-    trForm->addRow(FscText::tr("Maximum parallel transfers:"), spinPar);
+    auto applyLimits = limitFields(trForm);
     auto * xferSummary = new QLabel(transferSummary(engine::transferSettings())); xferSummary->setWordWrap(true);
     auto * xferEdit = new QPushButton(FscText::tr("Transfer settings\xE2\x80\xA6"));
     trForm->addRow(FscText::tr("Transfer settings:"), xferSummary);
@@ -3171,7 +3236,7 @@ int main(int argc, char ** argv)
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted) return;
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
-    gConfirmOverwrite = cbOvr->isChecked(); gParallelMax = spinPar->value(); gAltColors = cbAlt->isChecked();
+    gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());
     updates::setEnabled(cbUpd->isChecked());
@@ -3180,7 +3245,8 @@ int main(int argc, char ** argv)
     s.setValue("ssh/agentSocket", agEdit->text().trimmed());
     engine::setAgentSocket(s8(agEdit->text().trimmed()));
     s.setValue("prefs/showHidden", gShowHidden); s.setValue("prefs/confirmDelete", gConfirmDelete);
-    s.setValue("prefs/confirmOverwrite", gConfirmOverwrite); s.setValue("prefs/parallelMax", gParallelMax);
+    s.setValue("prefs/confirmOverwrite", gConfirmOverwrite);
+    if (applyLimits()) dispatch();
     s.setValue("prefs/altColors", gAltColors);
     s.setValue("prefs/compareByTime", gCompareByTime); s.setValue("prefs/compareBySize", gCompareBySize);
     gEditors = *edItems; saveEditors(gEditors);
@@ -3935,6 +4001,7 @@ int main(int argc, char ** argv)
   };
 #ifdef FREESCP_SYNC_TEST
 #include "tests/recoverydriver.h"
+#include "tests/limitsdriver.h"
   uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith, idleTimer,
       [&] { startTransfer(right, left, {"probe.bin"}, false); });
     if (a.value(0) == "ssh") gEndurance.reopenAuto = 300;
