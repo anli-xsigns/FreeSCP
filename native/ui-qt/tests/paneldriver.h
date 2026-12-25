@@ -151,4 +151,41 @@
       gShowHidden=prior;
       pane->setFilter({});
     }
+    for (auto * pane : {left,right}) {
+      auto * model = pane->view()->model();
+      auto * header = pane->view()->horizontalHeader();
+      auto row = [&](QString name) {
+        for (int i=0; i<model->rowCount(); ++i) if (model->index(i,0).data()==name) return i;
+        return -1;
+      };
+      auto arrow = [&](int i,QString mark) { return model->headerData(i,Qt::Horizontal).toString().endsWith(mark); };
+      const bool local = pane==left;
+      if (args.first()=="initial") {
+        pane->selectNames({"alpha"});
+        header->sectionClicked(local ? 3 : 2);
+        require(row("beta")>=0 && row("beta")<row("alpha"),"timestamps");
+        auto * sort = window.findChild<QMenu *>(local ? "sortLeft" : "sortRight");
+        require(sort,"sort menu");
+        auto choose = [&](int col) {
+          sort->aboutToShow();
+          for (auto * action : sort->actions()) if (action->data().toInt()==col) { action->trigger(); return; }
+          require(false,"sort option");
+        };
+        choose(local ? 0 : 1);
+        if (!local) choose(1);
+        require(pane->selectedItems()==QStringList{"alpha"},"retain selected name");
+        const auto prior = pane->path();
+        pane->navigate(QDir(prior).filePath(".folder"));
+        pane->navigate(prior);
+      }
+      require(local ? arrow(0,"▴") : arrow(1,"▾"),"persistent arrow");
+      require(row("alpha")>=0 && row("beta")>=0 && (row("alpha")<row("beta"))==local,"sort order");
+      require(row("..")<=0,"parent first");
+      if (!local && args.first()=="reset") {
+        header->moveSection(header->visualIndex(1),2);
+        require(arrow(1,"▾"),"stable after move");
+        menu(pane,1,false,true);
+        require(arrow(0,"▴") && row("alpha")<row("beta"),"fallback");
+      }
+    }
   };

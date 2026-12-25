@@ -4148,10 +4148,16 @@ int main(int argc, char ** argv)
       m->addSeparator();
       m->addAction(appIcon("filter"), FscText::tr("&Filter\xE2\x80\xA6\tCtrl+Alt+I"), on(doFilter));
       auto * sort = m->addMenu(FscText::tr("&Sort"));
+      sort->setObjectName(pn==left ? "sortLeft" : "sortRight");
       QObject::connect(sort, &QMenu::aboutToShow, [sort, pn]{
         sort->clear();
         const QStringList cols = pn->dumpColumns().value(0).split(" | ");
-        for (int i = 0; i < cols.size(); ++i) sort->addAction(FscText::tr("By ") + cols[i], [pn, i]{ pn->sortByColumn(i); });
+        for (int i = 0; i < cols.size(); ++i) {
+          if (pn->view()->isColumnHidden(i)) continue;
+          auto * action = sort->addAction(FscText::tr("By ") + pn->view()->model()->headerData(i,Qt::Horizontal).toString(),
+                                        [pn, i]{ pn->sortByColumn(i); });
+          action->setData(i);
+        }
       });
       auto * tree = m->addAction(appIcon("tree"), FscText::tr("&Tree"));
       tree->setCheckable(true);
