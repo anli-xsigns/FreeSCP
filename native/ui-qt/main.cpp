@@ -143,6 +143,7 @@
 #include "directorypairs.h"
 #include "serverpair.h"
 #include "serversync.h"
+#include "syncschedule.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -4019,6 +4020,48 @@ int main(int argc, char ** argv)
   };
   auto doQuit = [&] { window.close(); };
 
+  scheduled::Scheduler scheduler;
+  scheduler.resolve=[&](const directorySync::NamedPair &p,int side,serverSync::Remote &remote) {
+    bool found=false;
+    for (int i=0;i<int(tabSessions.size());++i) {
+      const auto &t=tabSessions[i];
+      if (t.session<0 || t.lost) continue;
+      const auto fields=tabBar->tabData(i).toStringList();
+      const auto identity=transfer::endpointId(t.endpoint);
+      const auto ref=p.refs[0]=="local" ? fields.value(2)+"@"+fields.value(3) : t.siteId+"@"+identity;
+      if (ref!=p.refs[side]) continue;
+      if (found) return false;
+      remote.session=t.sessionId;
+      remote.siteId=t.siteId;
+      remote.identity=identity;
+      found=true;
+    }
+    return found;
+  };
+  scheduler.report=[&](const QString &message){ log(message); window.statusBar()->showMessage(message,15000); };
+  scheduler.run=[&](const directorySync::NamedPair &p,serverSync::Remote (&sides)[2]) {
+    QProgressDialog progress(p.name,FscText::tr("Cancel"),0,0,&window);
+    progress.setWindowModality(Qt::ApplicationModal);
+    progress.setAttribute(Qt::WA_ShowWithoutActivating);
+    progress.show();
+    QElapsedTimer pump;
+    pump.start();
+    const auto error=scheduled::execute(p,sides,[&] {
+      if (pump.elapsed()>=40) { pump.restart(); QApplication::processEvents(); }
+      return progress.wasCanceled();
+    });
+    return progress.wasCanceled()?FscText::tr("Cancelled. Schedule paused."):error;
+  };
+  QTimer scheduleTimer;
+  QObject::connect(&scheduleTimer,&QTimer::timeout,&window,[&] {
+    if (gTransferRunning.load() || scheduling || draining || reconnecting || attempt ||
+        engine::insideEngine() || QApplication::activeModalWidget()) return;
+    gTransferRunning=true;
+    const auto release=qScopeGuard([&] { gTransferRunning=false; });
+    scheduler.tick();
+  });
+  scheduleTimer.start(15000);
+
   auto doSync = [&] {
     if (busy()) return;
     auto * lp = left->isRemote() ? right : left;
@@ -5258,6 +5301,9 @@ int main(int argc, char ** argv)
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
+    mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
+      if (!busy() && !attempt) scheduled::configure(&window,scheduler);
+    });
     bothPanels << mCommands->addAction(appIcon("sync"), FscText::tr("&Synchronize\xE2\x80\xA6\tCtrl+S"), doSync);
     bothPanels << mCommands->addAction(appIcon("upload"), FscText::tr("&Keep Remote Directory up to Date\xE2\x80\xA6\tCtrl+U"), doKeepUpToDate);
     actSync->setText(FscText::tr("Synchronize &Browsing")); actSync->setIconText(FscText::tr("Sync browsing"));
@@ -6030,6 +6076,7 @@ int main(int argc, char ** argv)
 #include "tests/syncprofiledriver.h"
 #include "tests/syncfilterdriver.h"
 #include "tests/existingdriver.h"
+#include "tests/scheduledriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
