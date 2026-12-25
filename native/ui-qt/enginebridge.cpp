@@ -616,10 +616,9 @@ void UnixFileNames(TCopyParamType & cp)
   cp.InvalidCharsReplacement = NoReplacement;
 }
 
-void FillCopyParam(TCopyParamType & cp)
+void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * settings = nullptr)
 {
-  engine::TransferSettings x;
-  { std::lock_guard<std::mutex> lk(g_xferMtx); x = g_xfer; }
+  const auto x = settings ? *settings : engine::transferSettings();
   cp.Default();
   UnixFileNames(cp);
   cp.TransferMode = (x.mode == 1) ? tmAscii : (x.mode == 2) ? tmAutomatic : tmBinary;
@@ -1430,7 +1429,7 @@ static ParConn * poolGet(int handle)
 void setProgressSinkVia(int handle, const std::function<bool(const engine::TransferProgress &)> & cb)
 { ParConn * c = poolGet(handle); if (c) c->sink = cb; }
 
-bool uploadVia(int handle, const std::string & localPathUtf8, const std::string & remoteDirUtf8, std::string * error)
+bool uploadVia(int handle, const std::string & localPathUtf8, const std::string & remoteDirUtf8, std::string * error, const TransferSettings * settings)
 {
   ParConn * c = poolGet(handle);
   if (!c || !c->term || !c->term->Active) { if (error) *error = "parallel connection invalid"; return false; }
@@ -1439,7 +1438,7 @@ bool uploadVia(int handle, const std::string & localPathUtf8, const std::string 
   {
     std::unique_ptr<TStrings> files(new TStringList());
     files->Add(FromU8(localPathUtf8));
-    TCopyParamType cp; FillCopyParam(cp);
+    TCopyParamType cp; FillCopyParam(cp, settings);
     g_lastTransferError.clear();
     bool res = c->term->CopyToRemote(files.get(), UnixIncludeTrailingBackslash(FromU8(remoteDirUtf8)), &cp, cpNoConfirmation, nullptr);
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; return false; }
@@ -1449,7 +1448,7 @@ bool uploadVia(int handle, const std::string & localPathUtf8, const std::string 
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
-bool downloadVia(int handle, const std::string & remotePathUtf8, const std::string & localDirUtf8, std::string * error)
+bool downloadVia(int handle, const std::string & remotePathUtf8, const std::string & localDirUtf8, std::string * error, const TransferSettings * settings)
 {
   ParConn * c = poolGet(handle);
   if (!c || !c->term || !c->term->Active) { if (error) *error = "parallel connection invalid"; return false; }
@@ -1470,7 +1469,7 @@ bool downloadVia(int handle, const std::string & remotePathUtf8, const std::stri
     // A directory's FullFileName ends in '/'; the transfer code derives the local name with
     // UnixExtractFileName(), which is then empty - the folder's contents landed directly in the target.
     files->AddObject(UnixExcludeTrailingBackslash(rf->FullFileName), rf);
-    TCopyParamType cp; FillCopyParam(cp);
+    TCopyParamType cp; FillCopyParam(cp, settings);
     g_lastTransferError.clear();
     bool res = c->term->CopyToLocal(files.get(), IncludeTrailingBackslash(FromU8(localDirUtf8)), &cp, cpNoConfirmation, nullptr);
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; return false; }
@@ -1517,7 +1516,7 @@ void FillPlainCopyParam(TCopyParamType & cp)
 }
 
 bool uploadToRemote(const std::string & localPathUtf8, const std::string & remoteDirUtf8,
-                    std::string * error, bool plain)
+                    std::string * error, bool plain, const TransferSettings * settings)
 {
   LogLine("uploadToRemote('" + localPathUtf8 + "' -> '" + remoteDirUtf8 + "') ...");
   ENGINE_LOCK;
@@ -1527,7 +1526,7 @@ bool uploadToRemote(const std::string & localPathUtf8, const std::string & remot
   {
     std::unique_ptr<TStrings> files(new TStringList());
     files->Add(FromU8(localPathUtf8));
-    TCopyParamType cp; if (plain) FillPlainCopyParam(cp); else FillCopyParam(cp);
+    TCopyParamType cp; if (plain) FillPlainCopyParam(cp); else FillCopyParam(cp, settings);
     UnicodeString target = UnixIncludeTrailingBackslash(FromU8(remoteDirUtf8));
     LogLine("  upload: CopyToRemote ...");
     bool res = g_terminal->CopyToRemote(files.get(), target, &cp, cpNoConfirmation, nullptr);
@@ -1540,8 +1539,20 @@ bool uploadToRemote(const std::string & localPathUtf8, const std::string & remot
   catch (...) { if (error) *error = "unknown error"; LogLine("  upload: unknown exception"); return false; }
 }
 
+// Keep the detached listing alive for the full operation. A queued job must
+// never resolve a basename in a directory the user subsequently opened.
+static TRemoteFile * queuedFile(const std::string & path, std::unique_ptr<TRemoteFileList> & owner)
+{
+  const auto full = FromU8(path);
+  owner.reset(g_terminal->CustomReadDirectoryListing(UnixExtractFilePath(full), false));
+  if (owner)
+    for (int i = 0; i < owner->Count; ++i)
+      if (owner->Files[i]->FileName == UnixExtractFileName(full)) return owner->Files[i];
+  return nullptr;
+}
+
 bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & localDirUtf8,
-                        std::string * error, bool plain)
+                        std::string * error, bool plain, const TransferSettings * settings)
 {
   LogLine("downloadFromRemote('" + remotePathUtf8 + "' -> '" + localDirUtf8 + "') ...");
   ENGINE_LOCK;
@@ -1551,14 +1562,16 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
     // CopyToLocal requires each entry's Object to be the TRemoteFile* (ProcessFiles reads
     // FileList->Objects[Index]); a bare string list yields a NULL File and crashes. Find the
     // file in the current listing (the panel the user is browsing) and attach it.
-    TRemoteFile * rf = FindInListing(UnixExtractFileName(FromU8(remotePathUtf8)));
+    std::unique_ptr<TRemoteFileList> owner;
+    TRemoteFile * rf = settings ? queuedFile(remotePathUtf8, owner)
+                               : FindInListing(UnixExtractFileName(FromU8(remotePathUtf8)));
     if (rf == nullptr) { if (error) *error = "file not in current listing"; LogLine("  download: not in listing"); return false; }
 
     std::unique_ptr<TStrings> files(new TStringList());
     // A directory's FullFileName ends in '/'; the transfer code derives the local name with
     // UnixExtractFileName(), which is then empty - the folder's contents landed directly in the target.
     files->AddObject(UnixExcludeTrailingBackslash(rf->FullFileName), rf);
-    TCopyParamType cp; if (plain) FillPlainCopyParam(cp); else FillCopyParam(cp);
+    TCopyParamType cp; if (plain) FillPlainCopyParam(cp); else FillCopyParam(cp, settings);
     UnicodeString target = IncludeTrailingBackslash(FromU8(localDirUtf8));
     g_lastTransferError.clear();
     LogLine("  download: CopyToLocal ...");
@@ -1590,14 +1603,15 @@ bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
   catch (...) { if (error) *error = g_lastTransferError.empty() ? "unknown error" : g_lastTransferError; return false; }
 }
 
-bool remoteDelete(const std::string & nameUtf8, std::string * error)
+bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolute)
 {
   LogLine("remoteDelete('" + nameUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  delete: not connected"); return false; }
   try
   {
-    TRemoteFile * rf = FindInListing(FromU8(nameUtf8));
+    std::unique_ptr<TRemoteFileList> owner;
+    TRemoteFile * rf = absolute ? queuedFile(nameUtf8, owner) : FindInListing(FromU8(nameUtf8));
     if (rf == nullptr) { if (error) *error = "file not in current listing"; LogLine("  delete: not in listing"); return false; }
     LogLine("  delete: found '" + ToU8(rf->FullFileName) + "' isDir=" + (rf->IsDirectory ? "1" : "0") + " -> DeleteFile");
     g_lastTransferError.clear();

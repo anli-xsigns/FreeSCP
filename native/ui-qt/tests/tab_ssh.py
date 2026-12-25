@@ -26,6 +26,10 @@ async def run(root):
                 fast.set()
             return True
 
+    for folder, name, content in (("one", "a.dat", b"first"), ("two", "b.dat", b"second")):
+        path = root / "jobs" / folder
+        path.mkdir(parents=True)
+        (path / name).write_bytes(content)
     servers = []
     (root / ".sync-test").touch()
     for name in ("Slow", "Fast", "Cancel"):

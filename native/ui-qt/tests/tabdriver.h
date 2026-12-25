@@ -1,6 +1,100 @@
 #pragma once
 
 namespace tabTest {
+template<class Submit>
+void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * model, QPushButton * clear, Submit submit)
+{
+  using syncTest::require;
+  const auto root = qEnvironmentVariable("SYNC_ROOT");
+  const auto base = root + "/jobs";
+  auto write = [](QString path, QByteArray value) {
+    QFile f(path);
+    require(f.open(QIODevice::WriteOnly) && f.write(value) == value.size(), "write fixture");
+  };
+  auto read = [](QString path) {
+    QFile f(path);
+    require(f.open(QIODevice::ReadOnly), "read result");
+    return f.readAll();
+  };
+  auto wait = [] {
+    QEventLoop loop;
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, [&] { if (!gTransferRunning.load()) loop.quit(); });
+    poll.start(20);
+    QTimer::singleShot(18000, &loop, &QEventLoop::quit);
+    if (gTransferRunning.load()) loop.exec();
+    require(!gTransferRunning.load(), "queue drained");
+  };
+  auto status = [&](int i) { return model->item(i, 6)->text(); };
+  for (auto dir : {"/one", "/two", "/out", "/other", "/one/sub"}) require(QDir().mkpath(base + dir), "job dirs");
+  left->navigate(base + "/out");
+  const auto original = engine::transferSettings();
+  auto settings = original;
+  settings.fileNameCase = 1;
+  engine::setTransferSettings(settings);
+  if (ssh) {
+    require(right->path() == "/Slow", "ssh session");
+    right->onDropExternal(right, {base + "/one/a.dat", base + "/two/b.dat"});
+    require(model->rowCount() == 2 && status(0) == "active" && status(1) == "active", "parallel uploads");
+    engine::setTransferSettings(original);
+    wait();
+    require(read(root + "/Slow/A.DAT") == "first" && read(root + "/Slow/B.DAT") == "second", "parallel bytes");
+    right->refresh();
+    left->onDropFiles(right, {"A.DAT", "B.DAT"});
+    wait();
+    require(read(base + "/out/A.DAT") == "first" && read(base + "/out/B.DAT") == "second", "parallel download");
+    qInfo("PASS parallel SFTP jobs, paths and settings");
+    return;
+  }
+  write(base + "/one/same", "one");
+  write(base + "/two/same", "two");
+  write(base + "/one/sub/inside", "folder");
+  write(base + "/one/conflict", "new");
+  write(base + "/one/moving", "move");
+  write(base + "/one/keep", "retain");
+  submit({base + "/one/sub"}, left->path(), false, false, false);
+  wait();
+  require(read(base + "/out/sub/inside") == "folder", "folder copy");
+  left->onDropFiles(right, {"defer.bin"});
+  left->onDropExternal(left, {base + "/one/same"});
+  left->onDropExternal(left, {base + "/one/conflict"});
+  left->onDropExternal(left, {base + "/two/same"});
+  require(model->rowCount() == 5 && status(4) == "waiting", "visible deferred drops");
+  const auto id = model->item(4, 0)->data();
+  clear->click();
+  require(model->rowCount() == 4 && model->item(3, 0)->data() == id, "stable identity");
+  write(base + "/out/conflict", "old");
+  left->navigate(base + "/other");
+  left->onDropExternal(left, {base + "/two/same"});
+  submit({base + "/one/moving"}, left->path(), false, false, true);
+  submit({base + "/one/keep"}, base + "/absent", false, false, true);
+  submit({"/Slow/removal.bin"}, left->path(), true, false, true);
+  submit({base + "/one/keep"}, "/Slow", false, true, false, true, -1);
+  engine::setTransferSettings(original);
+  int prompts = 0;
+  QTimer conflict;
+  QObject::connect(&conflict, &QTimer::timeout, [&] {
+    auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+    if (!box || !box->text().startsWith("Already exists:")) return;
+    ++prompts;
+    if (prompts == 1) {
+      for (auto * button : box->buttons()) if (button->text() == "Skip existing") { button->click(); return; }
+    } else box->reject();
+  });
+  conflict.start(10);
+  wait();
+  conflict.stop();
+  require(prompts == 2 && status(2) == "skipped" && status(3) == "cancelled", "late conflicts");
+  require(status(0) == "done" && read(base + "/out/DEFER.BIN") == "delayed", "captured transfer settings");
+  require(read(base + "/out/same") == "one" && read(base + "/other/same") == "two" &&
+          read(base + "/out/conflict") == "old", "frozen targets");
+  require(read(base + "/other/moving") == "move" && !QFileInfo::exists(base + "/one/moving") &&
+          read(base + "/one/keep") == "retain" && status(6).startsWith("failed"), "move safety");
+  require(status(7).startsWith("partial") && read(base + "/other/REMOVAL.BIN") == "copy only", "partial move");
+  require(status(8).startsWith("failed: original session"), "no session substitution");
+  qInfo("PASS delayed FTP, external drops, row removal, settings, folders, moves and conflicts");
+}
+
 inline void startup(QWidget * window, QTabBar * tabs, FilePanel * left, FilePanel * right,
                     const std::function<void()> & start, const std::function<void()> & local,
                     const std::function<bool(const engine::ConnectOptions &)> & direct,
@@ -637,6 +731,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     qInfo("PASS tab context menu, live transfer guard and close actions");
     return;
   }
+  if (mode == "jobs" || mode == "ssh") return;
   close(2);
   require(tabs->count() == 2 && engine::activeSessionId() == fast, "remaining session");
   tabs->setCurrentIndex(0);

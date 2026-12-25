@@ -60,6 +60,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("Slow", "Fast", "Cancel"):
         home = root / name
         (home / name).mkdir(parents=True)
+        (home / name / "defer.bin").write_bytes(b"delayed")
+        (home / name / "removal.bin").write_bytes(b"copy only")
         (home / name / "probe.bin").write_bytes(b"tab-transfer" * 8192)
         Handler.authorizer.add_user(name, "test-" + name, str(home), perm="elr")
         server = ThreadedFTPServer(("127.0.0.1", 0), Handler, ioloop=IOLoop())
