@@ -682,7 +682,19 @@ int main(int argc, char ** argv)
   queueModel->setSortRole(Qt::UserRole + 2);
   queueView->setModel(queueModel);
   queueView->verticalHeader()->setVisible(false);
-  queueView->verticalHeader()->setDefaultSectionSize(20);   // compact rows (match the panels)
+  auto refreshStyles = [&] {
+    auto table = [](QTableView *view, const editorfont::Style &style, int minimum) {
+      style.apply(view);
+      view->verticalHeader()->setDefaultSectionSize(qMax(minimum,view->fontMetrics().height()+4));
+    };
+    const editorfont::Style lists("lists",denseFont(QApplication::font()));
+    for (auto *panel : {left,right}) table(panel->view(),lists,18);
+    table(queueView,editorfont::Style("queue",QApplication::font()),20);
+    editorfont::Style("log",QApplication::font()).apply(logView);
+    for (auto *widget : QApplication::topLevelWidgets())
+      if (auto *editor=dynamic_cast<EditorWindow*>(widget)) editor->applyStyle();
+  };
+  refreshStyles();
   queueView->setShowGrid(false);
   queueView->setAlternatingRowColors(true);
   queueView->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -4627,8 +4639,8 @@ int main(int argc, char ** argv)
     auto * edHint = new QLabel(FscText::tr("F4 (Edit) opens a file in the first editor whose mask matches its name. A remote file opened "
                                "in an external editor is uploaded again each time it is saved."));
     edHint->setWordWrap(true); edHint->setStyleSheet("color: gray;");
-    auto *fontSettings=new editorfont::Settings;
-    edLay->addWidget(fontSettings);
+    auto *fontSettings=new editorfont::Settings(denseFont(QApplication::font()));
+    tabs->addTab(fontSettings,FscText::tr("Fonts and colors"));
     edLay->addWidget(edBox, 1); edLay->addWidget(edHint);
     tabs->addTab(edTab, FscText::tr("Editors"));
 
@@ -4704,18 +4716,20 @@ int main(int argc, char ** argv)
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(bb);
     QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
-      if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
+      if (!fontSettings->validate()) tabs->setCurrentWidget(fontSettings);
+      else if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
       else if (openSettings->validate(openMap)) d.accept();
       else tabs->setCurrentWidget(openSettings);
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
-    if (!comparisonSettings->validate(comparisonMap)) return;
+    if (!fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
     QSettings().setValue("comparison/tools",comparisonMap);
     fontSettings->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     appearance.save(Appearance::Mode(theme->currentIndex()));
+    refreshStyles();
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());

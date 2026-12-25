@@ -21,7 +21,9 @@ class QWidget;
 
 class EditorWindow : public QMainWindow
 {
+  int zoomOffset = 0;
 public:
+  void applyStyle();
   // Write the file (and, for a remote file, upload it). Returns true when the bytes are safe.
   std::function<bool(const QByteArray &)> onSave;
   // Read the file again (for a remote file: download it again). False + message on failure.
