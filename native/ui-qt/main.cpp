@@ -159,6 +159,7 @@
 #include "externaleditor.h"
 #include "editor.h"
 #include "editorfont.h"
+#include "appearance.h"
 #include "secrets.h"
 
 #ifndef FREESCP_VERSION
@@ -326,6 +327,7 @@ int main(int argc, char ** argv)
     if (fd >= 0) { ::fchmod(fd, 0600); ::close(fd); }
   }
 #endif
+  Appearance appearance;
   app.setWindowIcon(QIcon(":/winscp.png"));
   // AppImage: Qt has its plugin paths now (read once, kept); the programs this process opens get
   // the user's environment back (launcherenv.h)
@@ -4558,6 +4560,14 @@ int main(int argc, char ** argv)
 
     // --- Panels ---
     auto * pnTab = new QWidget; auto * pnLay = new QVBoxLayout(pnTab);
+    auto * theme = new QComboBox;
+    theme->setObjectName("appearance");
+    theme->addItems({FscText::tr("System"), FscText::tr("Light"), FscText::tr("Dark")});
+    theme->setCurrentIndex(appearance.mode());
+    auto * themeLabel = new QLabel(FscText::tr("Appearance"));
+    themeLabel->setBuddy(theme);
+    pnLay->addWidget(themeLabel);
+    pnLay->addWidget(theme);
     auto * cbAlt = new QCheckBox(FscText::tr("Alternating row colors")); cbAlt->setChecked(gAltColors);
     auto * cmpBox = new QGroupBox(FscText::tr("Compare directories"));
     auto * cmpLay = new QVBoxLayout(cmpBox);
@@ -4705,6 +4715,7 @@ int main(int argc, char ** argv)
     fontSettings->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
+    appearance.save(Appearance::Mode(theme->currentIndex()));
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());
@@ -5671,6 +5682,7 @@ int main(int argc, char ** argv)
 #include "tests/previewdriver.h"
 #include "tests/searchdriver.h"
 #include "tests/editordriver.h"
+#include "tests/appearancedriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"
