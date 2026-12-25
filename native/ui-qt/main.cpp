@@ -154,6 +154,7 @@
 #include "launcherenv.h"
 #include "externaleditor.h"
 #include "editor.h"
+#include "editorfont.h"
 #include "secrets.h"
 
 #ifndef FREESCP_VERSION
@@ -4485,6 +4486,8 @@ int main(int argc, char ** argv)
     auto * edHint = new QLabel(FscText::tr("F4 (Edit) opens a file in the first editor whose mask matches its name. A remote file opened "
                                "in an external editor is uploaded again each time it is saved."));
     edHint->setWordWrap(true); edHint->setStyleSheet("color: gray;");
+    auto *fontSettings=new editorfont::Settings;
+    edLay->addWidget(fontSettings);
     edLay->addWidget(edBox, 1); edLay->addWidget(edHint);
     tabs->addTab(edTab, FscText::tr("Editors"));
 
@@ -4562,6 +4565,7 @@ int main(int argc, char ** argv)
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
+    fontSettings->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();

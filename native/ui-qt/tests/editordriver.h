@@ -75,3 +75,49 @@
     }
     qInfo() << "PASS normalization, mixed cancellation, no implicit save";
   };
+
+  uiCmd["font-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const bool initial=args.first()=="initial";
+    auto settings=[&](bool reset,bool accept) {
+      QTimer::singleShot(0,&window,[&] {
+        auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(dialog!=nullptr,"settings");
+        if (reset) dialog->findChild<QPushButton*>("systemFont")->click();
+        else {
+          dialog->findChild<QSpinBox*>("editorSize")->setValue(17);
+          require(dialog->findChild<QLabel*>("editorSample")->font().pointSize()==17,"preview");
+        }
+        if (accept) dialog->accept(); else dialog->reject();
+      });
+      showPreferences();
+    };
+    if (initial) {
+      settings(false,false);
+      require(!QSettings().contains("editor/size"),"cancel settings");
+      settings(false,true);
+    }
+    QString refusal;
+    std::unique_ptr<EditorWindow> a(EditorWindow::create(&window,"first","a\tb",&refusal));
+    std::unique_ptr<EditorWindow> b(EditorWindow::create(&window,"second","second",&refusal));
+    auto text=a->findChild<QPlainTextEdit*>();
+    auto cursor=text->textCursor();
+    cursor.select(QTextCursor::Document);
+    text->setTextCursor(cursor);
+    auto check=[&](int n) {
+      require(text->font().pointSize()==n && b->findChild<QPlainTextEdit*>()->font().pointSize()==17,"independent zoom");
+      require(text->textCursor().selectedText()=="a\tb" && !a->isModified() && a->text()=="a\tb","selection and text");
+      require(text->tabStopDistance()==8*text->fontMetrics().horizontalAdvance(' '),"tabs");
+    };
+    check(17);
+    a->findChild<QAction*>("larger")->trigger(); check(18);
+    a->findChild<QAction*>("resetZoom")->trigger(); check(17);
+    a->findChild<QAction*>("smaller")->trigger(); check(16);
+    if (!initial) {
+      QSettings().setValue("editor/family","NonexistentTestFamily");
+      require(editorfont::standard().family()==editorfont::system().family(),"fallback");
+      settings(true,true);
+      require(!QSettings().contains("editor/size"),"reset");
+    }
+    qInfo() << "PASS font, zoom and persistence" << initial;
+  };

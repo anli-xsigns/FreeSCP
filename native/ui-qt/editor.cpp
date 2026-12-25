@@ -3,6 +3,7 @@
 //---------------------------------------------------------------------------
 #include "translations.h"
 #include "editor.h"
+#include "editorfont.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -45,8 +46,14 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   lay->setContentsMargins(0, 0, 0, 0); lay->setSpacing(0);
   FEdit = new QPlainTextEdit;
   FEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
-  { QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont); if (f.pointSizeF() < 11) f.setPointSizeF(11); FEdit->setFont(f); }
-  FEdit->setTabStopDistance(8 * FEdit->fontMetrics().horizontalAdvance(' '));
+  const auto baseFont=editorfont::standard();
+  auto zoom=[this,baseFont](int delta) {
+    auto font=baseFont;
+    if (delta) font.setPointSize(qBound(6,FEdit->font().pointSize()+delta,96));
+    FEdit->setFont(font);
+    FEdit->setTabStopDistance(8 * FEdit->fontMetrics().horizontalAdvance(' '));
+  };
+  zoom(0);
   FEdit->setFrameShape(QFrame::NoFrame);
   lay->addWidget(FEdit, 1);
 
@@ -106,6 +113,16 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto *menu = new QMenu(format);
   format->setMenu(menu);
   tb->addWidget(format);
+  auto *larger=menu->addAction(FscText::tr("Zoom in"),[zoom]{zoom(1);});
+  larger->setShortcuts(QKeySequence::ZoomIn);
+  larger->setObjectName("larger");
+  auto *smaller=menu->addAction(FscText::tr("Zoom out"),[zoom]{zoom(-1);});
+  smaller->setShortcuts(QKeySequence::ZoomOut);
+  smaller->setObjectName("smaller");
+  auto *reset=menu->addAction(FscText::tr("Reset zoom"),[zoom]{zoom(0);});
+  reset->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_0));
+  reset->setObjectName("resetZoom");
+  addActions({larger,smaller,reset});
   auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
   for (auto eol : {Eol::Lf,Eol::CrLf}) {
     const QString name=eol==Eol::Lf ? "LF" : "CRLF";
