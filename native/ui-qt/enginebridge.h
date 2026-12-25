@@ -308,6 +308,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
+bool exclusiveRenameSupported();
+bool exclusiveRename(const std::string & from, const std::string & to, std::string & error);
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8,
                   std::string * error = nullptr);
 
@@ -319,6 +321,8 @@ bool remoteChmod(const std::string & nameUtf8, const std::string & octalUtf8, bo
 //--- properties: permissions, owner, group ---
 struct RemoteProps
 {
+  bool setTime=false;
+  std::int64_t modified=0;
   bool setRights = false;  std::string octal;      // e.g. "644" (or "0644")
   bool addXToDirs = false;                         // recursive: directories also get x where r is set
   bool setOwner = false;   std::string owner;      // as typed: a name, a numeric id, or "name [id]"
@@ -334,6 +338,7 @@ struct OwnershipInfo
   std::string owner, group;                   // what all the named entries share; "" when they differ
   std::vector<std::string> owners, groups;    // known users / groups; empty when the server cannot change them
 };
+bool requestOwnershipList(OwnershipInfo & result);
 OwnershipInfo remoteOwnership(const std::vector<std::string> & names);
 
 // Change the properties of an entry of the CURRENT remote directory. Only the parts marked "set" are sent.
@@ -341,6 +346,10 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & props
 
 // Create a link named `name` in the current remote directory pointing to `target`
 // (symbolic = false: a hard link, where the server supports it).
+bool canReplaceLink();
+std::string remoteLinkText(const std::string & path);
+bool replaceRemoteLink(const std::string & path, const std::string & temporary,
+                       const std::string & expected, const std::string & target);
 bool remoteCreateLink(const std::string & nameUtf8, const std::string & targetUtf8, bool symbolic, std::string * error = nullptr);
 
 // Server-side copy ("Duplicate") / move of an entry of the current remote directory into `targetDir`
@@ -350,7 +359,7 @@ bool remoteMoveTo(const std::string & nameUtf8, const std::string & targetDirUtf
 
 // What the active session's protocol/server can do (WinSCP disables what is not available).
 enum class Capability { ChangeMode, ChangeOwner, ChangeGroup, SymbolicLink, HardLink, RemoteCopy, RemoteMove,
-                        SpaceAvailable, Rename, AnyCommand };
+                        SpaceAvailable, Rename, AnyCommand, ChangeTime };
 bool remoteCapable(Capability capability);
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).

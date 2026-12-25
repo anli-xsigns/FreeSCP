@@ -113,6 +113,32 @@ async def sftp_server(root):
     server.first_offsets = []
 
     class Audit(asyncssh.SFTPServer):
+        def readlink(self, path):
+            if getattr(server,"link_fixture",False):
+                # Preserve relative link text in the chroot, including broken links.
+                raw = os.readlink(self.map_path(path))
+                return self.reverse_map_path(raw) if os.path.isabs(raw) else raw
+            return super().readlink(path)
+
+        def posix_rename(self, oldpath, newpath):
+            if getattr(server,"link_fixture",False) and newpath.endswith(b"/denied"):
+                raise asyncssh.SFTPPermissionDenied("test replacement refused")
+            return super().posix_rename(oldpath,newpath)
+
+        def setstat(self, path, attrs):
+            if hasattr(server,"ownership") and (attrs.uid is not None or attrs.gid is not None):
+                # Virtual identities only. Never change OS accounts or fixture ownership.
+                if path.endswith(b"/exists.txt"):
+                    raise asyncssh.SFTPPermissionDenied("intentional ownership refusal")
+                server.ownership[os.path.basename(path)] = (attrs.uid, attrs.gid)
+                return
+            if getattr(server,"time_fixture",False) and attrs.mtime is not None:
+                if path.endswith(b"/exists.txt"):
+                    raise asyncssh.SFTPPermissionDenied("intentional timestamp refusal")
+                if path.endswith(b"/folder"):
+                    attrs.mtime -= attrs.mtime % 60
+            return super().setstat(path,attrs)
+
         async def scandir(self, path):
             if getattr(server,"storage_fixture",False):
                 server.operations.append(("list",path))
@@ -122,6 +148,8 @@ async def sftp_server(root):
                     import asyncio
                     await asyncio.sleep(0.4)
             async for entry in super().scandir(path):
+                if hasattr(server,"ownership") and entry.filename in server.ownership:
+                    entry.attrs.uid,entry.attrs.gid = server.ownership[entry.filename]
                 yield entry
 
         async def statvfs(self, path):

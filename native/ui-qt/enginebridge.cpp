@@ -214,6 +214,7 @@ std::thread::id g_queryThread;         // the thread that installed the query ca
 // exists. Overwrite?"): the engine then skips the file without an error, which must not be reported
 // as done. Reset by the operations that check it.
 bool g_userDeclined = false;
+thread_local bool exclusiveNaming = false;
 struct UiInside
 {
   bool Prev;
@@ -969,6 +970,12 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
+        if (exclusiveNaming) {
+          g_userDeclined=true;
+          g_lastTransferError=ToU8(Query);
+          Answer=(Answers & qaAbort) ? qaAbort : (Answers & qaNo) ? qaNo : (Answers & qaSkip) ? qaSkip : qaCancel;
+          return;
+        }
         LogLine("  OnQueryUser type=" + std::to_string((int)Type) + " answers=" + std::to_string(Answers) + " msg='" + ToU8(Query) + "'");
         if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr)))
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
@@ -1712,6 +1719,18 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
+bool exclusiveRenameSupported() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && !g_terminal->SessionData->UsePosixRename;
+}
+bool exclusiveRename(const std::string & from, const std::string & to, std::string & error) {
+  ENGINE_LOCK;
+  if (!exclusiveRenameSupported()) return false;
+  struct Restore { ~Restore() { exclusiveNaming=false; } } restore;
+  exclusiveNaming=true;
+  return remoteRename(from,to,&error);
+}
+
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;
@@ -1878,6 +1897,28 @@ bool FinishOp(std::string * error)
 std::string OpError(Exception & E) { return g_lastTransferError.empty() ? ExceptionToU8(E) : g_lastTransferError; }
 } // namespace
 
+bool requestOwnershipList(OwnershipInfo & result)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || !g_terminal->IsCapable[fcUserGroupListing]) return false;
+  try {
+    g_lastTransferError.clear();
+    auto * fs=g_terminal->GetFileSystemForCapability(fcUserGroupListing);
+    if (!fs) return false;
+    fs->LookupUsersGroups();
+    result.byId=OwnershipById();
+    for (bool group : {false,true}) {
+      const auto * tokens=group ? g_terminal->Groups : g_terminal->Users;
+      if (!tokens) continue;
+      for (int i=0;i<tokens->Count();++i) {
+        const auto text=ToU8(ShowToken(*tokens->Token(i),result.byId));
+        if (!text.empty()) (group ? result.groups : result.owners).push_back(text);
+      }
+    }
+    return g_lastTransferError.empty() && !result.groups.empty() && !result.owners.empty();
+  } catch (...) { return false; }
+}
+
 OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
 {
   ENGINE_LOCK;
@@ -1931,6 +1972,15 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
     if (rf == nullptr) { if (error) *error = "file not in current listing"; return false; }
     TRemoteProperties props;
     TValidProperties valid;
+    if (p.setTime) {
+      if (!g_terminal->IsCapable[fcTimestampChanging] || p.recursive || rf->IsSymLink ||
+          p.modified<0 || p.modified>4294967295LL) {
+        if (error) *error="Unsupported modification time or target";
+        return false;
+      }
+      valid << vpModification;
+      props.Modification=p.modified;
+    }
     if (p.setRights) { valid << vpRights; props.Rights.Octal = FromU8(p.octal); props.AddXToDirectories = p.addXToDirs; }
     if (p.setOwner) { valid << vpOwner; props.Owner = TokenOf(p.owner, false, rf); }
     if (p.setGroup) { valid << vpGroup; props.Group = TokenOf(p.group, true, rf); }
@@ -2045,6 +2095,7 @@ bool remoteCapable(Capability capability)
     case Capability::RemoteMove: c = fcRemoteMove; break;
     case Capability::SpaceAvailable: c = fcCheckingSpaceAvailable; break;
     case Capability::Rename: c = fcRename; break;
+    case Capability::ChangeTime: c = fcTimestampChanging; break;
     case Capability::AnyCommand: c = fcAnyCommand; break;
   }
   try { return g_terminal->IsCapable[c]; } catch (...) { return false; }
@@ -2245,6 +2296,58 @@ static std::unique_ptr<TRemoteFile> historyEntry(const UnicodeString & full)
   std::unique_ptr<TRemoteFileList> listing(g_terminal->CustomReadDirectoryListing(parent, false));
   auto * file = listing ? listing->FindFile(UnixExtractFileName(full)) : nullptr;
   return std::unique_ptr<TRemoteFile>(file ? file->Duplicate(true) : nullptr);
+}
+
+bool canReplaceLink() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && remoteCapable(Capability::SymbolicLink);
+}
+
+std::string remoteLinkText(const std::string & path) {
+  ENGINE_LOCK;
+  if (!canReplaceLink()) return {};
+  try {
+    auto file=historyEntry(FromU8(path));
+    if (!file || !file->IsSymLink) return {};
+    if (file->LinkTo.IsEmpty()) {
+      TRemoteFile * target=nullptr;
+      try { g_terminal->GetFileSystemForCapability(fcSymbolicLink)->ReadSymlink(file.get(),target); }
+      catch (...) {} // READLINK may succeed even when STAT of the target fails.
+      delete target;
+    }
+    return ToU8(file->LinkTo);
+  } catch (...) { return {}; }
+}
+
+bool replaceRemoteLink(const std::string & path, const std::string & temporary,
+                       const std::string & expected, const std::string & target) {
+  ENGINE_LOCK;
+  if (expected.empty() || target.empty() || remoteLinkText(path)!=expected) return false;
+  const auto old=FromU8(path), tmp=FromU8(temporary);
+  if (UnixExtractFilePath(old)!=UnixExtractFilePath(tmp) || tmp==old) return false;
+  bool created=false;
+  try {
+    auto * fs=g_terminal->GetFileSystemForCapability(fcSymbolicLink);
+    fs->CreateLink(tmp,FromU8(target),true);
+    created=true;
+    if (remoteLinkText(temporary)==target && remoteLinkText(path)==expected) {
+      const bool previous=g_terminal->SessionData->UsePosixRename;
+      g_terminal->SessionData->UsePosixRename=true;
+      try { fs->RenameFile(tmp,nullptr,old,true); }
+      catch (...) { g_terminal->SessionData->UsePosixRename=previous; throw; }
+      g_terminal->SessionData->UsePosixRename=previous;
+      return remoteLinkText(path)==target;
+    }
+  } catch (...) {}
+  // Never fall back to unlinking the original when posix-rename is refused.
+  try {
+    if (created && remoteLinkText(temporary)==target) {
+      auto file=historyEntry(tmp);
+      int flags=dfNoRecursive | dfForceDelete;
+      if (file && file->IsSymLink) g_terminal->DeleteFile(tmp,file.get(),&flags);
+    }
+  } catch (...) {}
+  return false;
 }
 
 // Compare a partial transfer without creating or modifying any local destination.

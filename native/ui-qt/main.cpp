@@ -120,6 +120,11 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#include "batchrename.h"
+#include <unistd.h>
+#include <QUuid>
+#include <fcntl.h>
+#include <QDateTimeEdit>
 #include "bookmarkbar.h"
 #include "directorypairs.h"
 #include "serverpair.h"
@@ -2927,6 +2932,7 @@ int main(int argc, char ** argv)
   auto doRename = [&] {
     if (busy()) return;
     QStringList sel = active->selectedItems();
+    if (sel.size()>1) { BatchRename(&window,active,sel).exec(); return; }
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select exactly one item to rename")); return; }
     bool okIn = !scriptedRename.isEmpty();
     QString nn = okIn ? scriptedRename : QInputDialog::getText(&window, "Rename", "New name:", QLineEdit::Normal, sel.first(), &okIn);
@@ -3040,6 +3046,17 @@ int main(int argc, char ** argv)
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     PropsRequest rq;
     rq.names = sel; rq.location = panel->path(); rq.remote = panel->isRemote();
+    rq.canChangeTime=!rq.remote || engine::remoteCapable(engine::Capability::ChangeTime);
+    for (const auto & name : sel) {
+      auto * item=panel->entryNamed(name);
+      if (!item || item->isLink) { rq.canChangeTime=false; continue; }
+      const auto wall=QDateTime::fromSecsSinceEpoch(panellogic::wallSecondsSince1970(item->mtimeSecs),QTimeZone::utc());
+      const auto time=rq.remote ? QDateTime(wall.date(),wall.time()) :
+          QFileInfo(QDir(rq.location).filePath(name)).lastModified().toLocalTime();
+      if (!rq.initialTime.isValid()) rq.initialTime=time;
+      else if (rq.initialTime.toSecsSinceEpoch()!=time.toSecsSinceEpoch()) rq.timeMixed=true;
+      if (rq.remote && !item->mtimeHasSeconds) rq.minuteResolution=true;
+    }
     qint64 bytes = 0; bool sizeKnown = true;
     for (const QString & n : sel)
     {
@@ -3081,7 +3098,8 @@ int main(int argc, char ** argv)
     }
     const PropsResult r = showPropertiesDialog(&window, rq);
     if (!r.accepted || !r.anything()) return;
-    int ok = 0; QString lastErr;
+    QStringList failures,successes;
+    QMap<QString,QString> errors;
     for (const QString & n : sel)
     {
       if (panel->isRemote())
@@ -3091,20 +3109,40 @@ int main(int argc, char ** argv)
         p.setOwner = r.ownerChanged; p.owner = s8(r.owner);
         p.setGroup = r.groupChanged; p.group = s8(r.group);
         p.recursive = r.recursive;
+        p.setTime = r.timeChanged;
+        p.modified = r.modified.toSecsSinceEpoch();
         std::string err;
-        if (engine::remoteSetProperties(s8(n), p, &err)) ++ok; else lastErr = u8(err);
+        if (!engine::remoteSetProperties(s8(n),p,&err)) errors[n]=u8(err);
       }
       else
       {
+        const auto path=QDir(panel->path()).filePath(n);
         QString err;
-        if (!r.rightsChanged || localChmod(panel->path() + "/" + n, r.octal.toInt(nullptr, 8), &err)) ++ok; else lastErr = err;
+        if (r.rightsChanged && !localChmod(path,r.octal.toInt(nullptr,8),&err)) errors[n]=err;
+        if (r.timeChanged) {
+          const timespec times[]={{0,UTIME_OMIT},{time_t(r.modified.toSecsSinceEpoch()),0}};
+          if (::utimensat(AT_FDCWD,QFile::encodeName(path).constData(),times,AT_SYMLINK_NOFOLLOW)!=0)
+            errors[n]=QString::fromLocal8Bit(strerror(errno));
+        }
       }
     }
     panel->refresh();
     panel->selectNames(sel);
-    window.statusBar()->showMessage(FscText::tr("Properties changed for %1 of %2 item(s)").arg(ok).arg(sel.size()));
-    if (ok < sel.size())
-      appMessage(&window, FscText::tr("Properties"), FscText::tr("The properties of %1 of %2 item(s) could not be changed.\n\n%3").arg(sel.size() - ok).arg(sel.size()).arg(lastErr.trimmed()));
+    for (const auto & n : sel) {
+      const auto * item=panel->entryNamed(n);
+      if (r.timeChanged && !errors.contains(n)) {
+        const auto wall=QDateTime(r.modified.date(),r.modified.time(),QTimeZone::utc()).toSecsSinceEpoch();
+        const auto difference=item ? qAbs(panellogic::wallSecondsSince1970(item->mtimeSecs)-wall) : 999;
+        if (!item || difference>=(rq.remote && !item->mtimeHasSeconds ? 60 : 1))
+          errors[n]=FscText::tr("Could not verify modification time");
+      }
+      if (errors.contains(n)) failures << n+" — "+errors[n];
+      else successes << n;
+    }
+    window.statusBar()->showMessage(FscText::tr("Properties changed for %1 of %2 item(s)").arg(successes.size()).arg(sel.size()));
+    if (!failures.isEmpty())
+      appMessage(&window,FscText::tr("Properties"),FscText::tr("Failed")+"\n"+failures.join("\n")+
+                 (successes.isEmpty()?QString():"\n\n"+FscText::tr("Changed")+"\n"+successes.join("\n")));
   };
 
   // New > Link (Ctrl+Alt+F6): a symbolic (or hard) link in the active panel's directory.
@@ -3121,6 +3159,62 @@ int main(int argc, char ** argv)
       appMessage(&window, FscText::tr("Add Link"), FscText::tr("Error creating link \"%1\".\n\n%2").arg(name, error.trimmed().isEmpty() ? QString("The operation failed.") : error.trimmed()));
     }
     return ok;
+  };
+  auto editableLink = [](FilePanel * pane) {
+    const auto names=pane->selectedItems();
+    auto * file=names.size()==1 ? pane->entryNamed(names.first()) : nullptr;
+    return file && file->isLink && (!pane->isRemote() || engine::canReplaceLink());
+  };
+  auto editLink = [&] {
+    auto * pane=active;
+    if (busy() || !editableLink(pane)) return;
+    const auto owner=pane->history;
+    const auto name=pane->selectedItems().first();
+    const auto folder=pane->path();
+    const auto path=QDir(folder).filePath(name);
+    const bool remote=pane->isRemote();
+    const auto title=FscText::tr("Edit link target");
+    auto read=[remote](const QString & file) {
+      if (remote) return u8(engine::remoteLinkText(s8(file)));
+      QByteArray bytes(65536,0);
+      const auto n=::readlink(QFile::encodeName(file),bytes.data(),bytes.size());
+      if (n<=0 || n>=bytes.size()) return QString();
+      bytes.truncate(n);
+      const auto decoded=QFile::decodeName(bytes);
+      return QFile::encodeName(decoded)==bytes ? decoded : QString();
+    };
+    const auto old=read(path);
+    if (old.isEmpty()) { appMessage(&window,title,FscText::tr("Cannot read the current link target.")); return; }
+    bool accepted=false;
+    const auto target=QInputDialog::getText(&window,title,name,QLineEdit::Normal,old,&accepted);
+    if (!accepted || target==old) return;
+    if (target.isEmpty() || target.contains(QChar::Null) || target.contains('\r') || target.contains('\n') ||
+        owner!=pane->history || pane->path()!=folder) {
+      appMessage(&window,title,FscText::tr("Invalid target or changed session."));
+      return;
+    }
+    const auto resolved=QDir::cleanPath(QDir(folder).absoluteFilePath(target));
+    bool exists=!remote && QFileInfo::exists(resolved);
+    if (remote) {
+      std::string error;
+      auto info=transfer::inspectPath(resolved,true,error);
+      exists=error.empty() && info.exists && !info.link;
+    }
+    if ((!exists || resolved==path) && appMessage(&window,title,
+         FscText::tr("Cannot verify target %1. Keep this target anyway?").arg(target),
+         QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
+    const auto tmp=QDir(folder).filePath(".freescp-link-"+QUuid::createUuid().toString(QUuid::WithoutBraces));
+    bool ok=false;
+    if (owner==pane->history && pane->path()==folder && read(path)==old) {
+      if (remote) ok=engine::replaceRemoteLink(s8(path),s8(tmp),s8(old),s8(target));
+      else if (::symlink(QFile::encodeName(target),QFile::encodeName(tmp))==0) {
+        ok=read(tmp)==target && read(path)==old && ::rename(QFile::encodeName(tmp),QFile::encodeName(path))==0;
+        if (!ok && read(tmp)==target) ::unlink(QFile::encodeName(tmp));
+      }
+    }
+    pane->refresh();
+    pane->selectNames({name});
+    if (!ok) appMessage(&window,title,FscText::tr("Link changed or atomic replacement unavailable. Check the refreshed listing."));
   };
   auto doNewLink = [&] {
     if (busy()) return;
@@ -3842,7 +3936,8 @@ int main(int argc, char ** argv)
       add("duplicate", "Duplicate\xE2\x80\xA6\tShift+F5", [&]{ doCopyOrMoveWithin(false); }, any);
       add("move", "Move To\xE2\x80\xA6\tShift+F6", [&]{ doCopyOrMoveWithin(true); }, any);
       add("delete", "Delete\tF8", doDelete, any);
-      add("rename", "Rename\tF2", doRename, panel->selectedItems().size() == 1);
+      add("rename", "Rename\tF2", doRename, any);
+      if (editableLink(panel)) add("link",FscText::tr("Edit link target…"),editLink);
       menu.addSeparator();
       QMenu * mNew = menu.addMenu(appIcon("newfile"), FscText::tr("New"));
       mNew->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), ctxNewFile);
@@ -4384,6 +4479,10 @@ int main(int argc, char ** argv)
     mFiles->addAction(appIcon("move"), FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"), [&]{ doCopyOrMoveWithin(true); });
     mFiles->addAction(appIcon("delete"), FscText::tr("&Delete\tF8"), doDelete);
     mFiles->addAction(appIcon("rename"), FscText::tr("&Rename\tF2"), doRename);
+    auto * editTarget=mFiles->addAction(FscText::tr("Edit link target…"),editLink);
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,editTarget] {
+      editTarget->setEnabled(!gTransferRunning.load() && editableLink(active));
+    });
     mFiles->addAction(appIcon("properties"), FscText::tr("&Properties\tF9"), doProps);
     mFiles->addSeparator();
     mFiles->addAction(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"), doCopyPath);
@@ -5139,6 +5238,7 @@ int main(int argc, char ** argv)
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
+#include "tests/fileopsdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
