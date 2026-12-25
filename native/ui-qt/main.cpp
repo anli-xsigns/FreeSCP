@@ -376,7 +376,16 @@ int main(int argc, char ** argv)
   auto * tabBar = new SessionTabs;
   tabBar->setMovable(true);
   // Only the presentation order changes. A local tab has no engine session.
-  std::vector<int> tabSessions;
+  struct TabInfo {
+    int session;
+    QString standardTitle;
+    QString siteId;
+  };
+  std::vector<TabInfo> tabSessions;
+  auto rememberTab = [&](int i, const QString & path) {
+    const auto & tab = tabSessions.at(i);
+    if (tab.session >= 0) rememberSiteLocalDir(tab.standardTitle, path, tab.siteId);
+  };
   tabBar->setTabsClosable(true);
   tabBar->setExpanding(false);
   tabBar->setDrawBase(false);
@@ -634,7 +643,8 @@ int main(int argc, char ** argv)
     if (engine::insideEngine() || gTransferRunning.load() || reconnecting || QApplication::activeModalWidget() != nullptr) return;
     for (const engine::LostSession & l : engine::idle())
     {
-      const auto found = std::find(tabSessions.begin(), tabSessions.end(), l.index);
+      const auto found = std::find_if(tabSessions.begin(), tabSessions.end(),
+        [&](const TabInfo & tab) { return tab.session == l.index; });
       if (found == tabSessions.end()) continue;
       const int index = int(found - tabSessions.begin());
       if (l.active && tabBar->currentIndex() == index) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
@@ -907,7 +917,7 @@ int main(int argc, char ** argv)
   static int curTab = -1;        // previously-active tab (for save-on-switch)
   static bool tabSwitching = false;
   QObject::connect(tabBar, &QTabBar::tabMoved, [&](int from, int to) {
-    const int session = tabSessions.at(from);
+    const auto session = tabSessions.at(from);
     tabSessions.erase(tabSessions.begin() + from);
     tabSessions.insert(tabSessions.begin() + to, session);
     // Qt moves the tab data itself before emitting currentChanged.
@@ -922,7 +932,7 @@ int main(int argc, char ** argv)
   auto addSessionTab = [&](const QString & label, const engine::ConnectOptions & o) {
     tabSwitching = true;
     int i = tabBar->addTab(label);
-    tabSessions.push_back(engine::activeSession());
+    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId)});
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
     tabBar->setCurrentIndex(i);
@@ -933,7 +943,7 @@ int main(int argc, char ** argv)
   // Switch panels to reflect tab i (assumes engine session i is/should be active).
   auto activateTab = [&](int i) {
     QStringList st = tabBar->tabData(i).toStringList();
-    const int session = (i >= 0 && i < (int)tabSessions.size()) ? tabSessions[i] : -1;
+    const int session = (i >= 0 && i < (int)tabSessions.size()) ? tabSessions[i].session : -1;
     if (session < 0)
     {
       auto usableLocalDir = [](const QString & path) {
@@ -952,7 +962,7 @@ int main(int argc, char ** argv)
       return;
     }
     engine::switchSession(session);
-    right->setRemote(tabBar->tabText(i));
+    right->setRemote(tabSessions[i].standardTitle);
     if (engine::sessionLost())
     {
       // lost while in the background (marked by the upkeep timer): Reconnect first, back into the
@@ -980,12 +990,12 @@ int main(int argc, char ** argv)
     }
     if (curTab >= 0 && curTab < tabBar->count())                         // save outgoing tab's paths
     {
-      if (tabSessions[curTab] < 0)
+      if (tabSessions[curTab].session < 0)
         tabBar->setTabData(curTab, QStringList{ left->path(), right->path() }); // [left, right]
       else
       {
         saveRemotePaths();
-        rememberSiteLocalDir(tabBar->tabText(curTab), left->path());
+        rememberTab(curTab, left->path());
       }
     }
     tabSwitching = true; activateTab(i); tabSwitching = false;
@@ -993,15 +1003,15 @@ int main(int argc, char ** argv)
   auto closeTab = [&](int i) {
     if (busy() || i < 0 || i >= tabBar->count()) return;
     const QStringList oldPaths = tabBar->tabData(i).toStringList();
-    const bool localTab = tabSessions[i] < 0;
+    const bool localTab = tabSessions[i].session < 0;
     const QString oldLocal = (i == curTab) ? left->path() : (localTab ? oldPaths.value(0) : oldPaths.value(1));
-    if (!localTab) rememberSiteLocalDir(tabBar->tabText(i), oldLocal);
+    if (!localTab) rememberTab(i, oldLocal);
     tabSwitching = true;
-    const int closedSession = tabSessions[i];
+    const int closedSession = tabSessions[i].session;
     if (closedSession >= 0)
     {
       engine::closeSession(closedSession);
-      for (int & session : tabSessions) if (session > closedSession) --session;
+      for (auto & tab : tabSessions) if (tab.session > closedSession) --tab.session;
     }
     tabBar->removeTab(i);
     tabSessions.erase(tabSessions.begin() + i);
@@ -1032,16 +1042,16 @@ int main(int argc, char ** argv)
     const QString newRightPath = right->isRemote() ? home : right->path();
     if (curTab >= 0 && curTab < tabBar->count())
     {
-      if (tabSessions[curTab] < 0) tabBar->setTabData(curTab, QStringList{ left->path(), right->path() });
+      if (tabSessions[curTab].session < 0) tabBar->setTabData(curTab, QStringList{ left->path(), right->path() });
       else
       {
         saveRemotePaths();
-        rememberSiteLocalDir(tabBar->tabText(curTab), left->path());
+        rememberTab(curTab, left->path());
       }
     }
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
-    tabSessions.push_back(-1);
+    tabSessions.push_back({-1, "Local", {}});
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -1077,7 +1087,7 @@ int main(int argc, char ** argv)
         QString fallback = left->path();
         if (!QFileInfo(fallback).isDir()) fallback = u8(engine::homeDir());
         left->navigate(fallback);
-        rememberSiteLocalDir(QString("%1@%2").arg(u8(o.user), u8(o.host)), fallback);
+        rememberSiteLocalDir(QString("%1@%2").arg(u8(o.user), u8(o.host)), fallback, u8(o.siteId));
       }
     }
     right->onActivated();
@@ -1096,7 +1106,7 @@ int main(int argc, char ** argv)
     // Remember where the current tab is before another session takes over the panels (it used to
     // come back at the directory it was opened in, not the one the user had navigated to).
     if (curTab >= 0 && curTab < tabBar->count()) {
-      if (tabSessions[curTab] < 0) tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+      if (tabSessions[curTab].session < 0) tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
       else saveRemotePaths();
     }
     engine::ConnectResult r = connectShowing(o, false);
@@ -1141,16 +1151,24 @@ int main(int argc, char ** argv)
     if (index < 0) return;
     auto * menu = new QMenu(tabBar);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction("Rename Tab…", [&, index] {
+      if (index >= tabBar->count()) return;
+      bool accepted = false;
+      const auto title = QInputDialog::getText(&window, "Rename Tab",
+          "Tab title (leave empty to restore the default):", QLineEdit::Normal,
+          tabBar->tabText(index), &accepted).trimmed();
+      if (accepted) tabBar->setTabText(index, title.isEmpty() ? tabSessions[index].standardTitle : title);
+    });
     auto * duplicate = menu->addAction("Duplicate Connection", [&, index] {
       if (busy() || index >= tabBar->count()) return;
       engine::ConnectOptions options;
-      if (!engine::connectedSession(tabSessions[index], &options)) return;
+      if (!engine::connectedSession(tabSessions[index].session, &options)) return;
       const auto paths = tabBar->tabData(index).toStringList();
       options.remoteDir = s8(index == curTab ? right->path() : paths.value(0));
       options.localDir = s8(index == curTab ? left->path() : paths.value(1));
       connectWith(options);
     });
-    duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index]));
+    duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index].session));
     menu->addSeparator();
     auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
     auto * others = menu->addAction("Close Other Tabs", [&, index] {
@@ -1176,7 +1194,7 @@ int main(int argc, char ** argv)
     BatchLogin batch(&window);
     batch.run(names, [&](const auto & options, const auto & result) {
       if (curTab >= 0 && curTab < tabBar->count()) {
-        if (tabSessions[curTab] < 0) tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+        if (tabSessions[curTab].session < 0) tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
         else saveRemotePaths();
       }
       sessionOpened(options, result);
@@ -2590,7 +2608,7 @@ int main(int argc, char ** argv)
   // Persist window geometry + splitter on quit.
   QObject::connect(&app, &QApplication::aboutToQuit, [&]{
     if (curTab >= 0 && curTab < tabBar->count())
-      rememberSiteLocalDir(tabBar->tabText(curTab), left->path());
+      rememberTab(curTab, left->path());
     QSettings s;
     s.setValue("win/geometry", window.saveGeometry());
     s.setValue("win/splitter", splitter->saveState());

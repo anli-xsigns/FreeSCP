@@ -33,7 +33,7 @@ bool loadSite(const QString & name, engine::ConnectOptions & o);
 // deleteSite deletes the site's keychain items too.
 bool saveSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom = QString());
 // Remember the left-panel directory for a saved site identified as "user@host".
-bool rememberSiteLocalDir(const QString & identity, const QString & path);
+bool rememberSiteLocalDir(const QString & identity, const QString & path, const QString & siteId = {});
 void deleteSite(const QString & name);
 // Save under `to`, then delete `from` (Login > Manage > Rename). False: nothing was changed.
 bool renameSite(const QString & from, const QString & to);

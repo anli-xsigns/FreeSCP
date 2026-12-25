@@ -726,7 +726,7 @@ bool saveSite(const QString & name, const engine::ConnectOptions & o, const QStr
   return writeSite(name, o, carryFrom, {});
 }
 
-bool rememberSiteLocalDir(const QString & identity, const QString & path)
+bool rememberSiteLocalDir(const QString & identity, const QString & path, const QString & siteId)
 {
   const QString wanted = identity.trimmed();
   if (wanted.isEmpty() || path.isEmpty()) return false;
@@ -738,7 +738,7 @@ bool rememberSiteLocalDir(const QString & identity, const QString & path)
     const QString user = s.value("user").toString();
     const QString host = s.value("host").toString();
     const QString candidate = user.isEmpty() ? host : host.isEmpty() ? user : user + "@" + host;
-    if (candidate.compare(wanted, Qt::CaseSensitive) == 0)
+    if (siteId.isEmpty() ? candidate == wanted : s.value("siteId").toString() == siteId)
     {
       s.setValue("localDir", QDir::cleanPath(path));
       s.endGroup();
