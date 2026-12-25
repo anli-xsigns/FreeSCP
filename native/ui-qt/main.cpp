@@ -164,6 +164,8 @@
 #include <QTreeWidget>
 #endif
 #include "appearance.h"
+#include "preferencesearch.h"
+#include "preferencefile.h"
 #include "secrets.h"
 
 #ifndef FREESCP_VERSION
@@ -4564,9 +4566,11 @@ int main(int argc, char ** argv)
     }
   });
   auto showPreferences = [&]{
-    QDialog d(&window); d.setWindowTitle(FscText::tr("Preferences")); d.resize(540, 420);
+    QDialog d(&window); d.setWindowTitle(FscText::tr("Preferences")); d.resize(920, 560);
     auto * outer = new QVBoxLayout(&d);
-    auto * tabs = new QTabWidget; outer->addWidget(tabs, 1);
+    auto * tabs = new QTabWidget(&d);
+    auto *body=new QHBoxLayout;
+    outer->addLayout(body,1);
 
     // --- Environment ---
     auto * envTab = new QWidget; auto * envLay = new QVBoxLayout(envTab);
@@ -4592,6 +4596,7 @@ int main(int argc, char ** argv)
     auto * xferEdit = new QPushButton(FscText::tr("Transfer settings\xE2\x80\xA6"));
     trForm->addRow(FscText::tr("Transfer settings:"), xferSummary);
     trForm->addRow("", xferEdit);
+    trForm->addRow(new QLabel(FscText::tr("Transfer settings saved in this subdialog take effect immediately.")));
     QObject::connect(xferEdit, &QPushButton::clicked, &d, [&, xferSummary] {
       if (editTransferSettings(&d)) xferSummary->setText(transferSummary(engine::transferSettings()));
     });
@@ -4747,6 +4752,9 @@ int main(int argc, char ** argv)
       refreshSec();
     });
     auto * secBtnRow = new QHBoxLayout; secBtnRow->addWidget(secBtn); secBtnRow->addStretch(1);
+    auto *notice=new QLabel(FscText::tr("Password, Keychain and Touch ID changes take effect immediately."));
+    notice->setWordWrap(true);
+    secLay->addWidget(notice);
     secLay->addWidget(secState); secLay->addWidget(secKeychain); secLay->addWidget(secTouchId);
     secLay->addLayout(secBtnRow); secLay->addSpacing(8); secLay->addWidget(secHint);
     // SSH agent: which socket. Empty = the environment's SSH_AUTH_SOCK, which is right almost always.
@@ -4779,13 +4787,16 @@ int main(int argc, char ** argv)
       if (okIdx && forced >= 0 && forced < tabs->count()) tabs->setCurrentIndex(forced); }
 
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    auto *navigation=new PreferenceSearch(tabs);
+    body->addWidget(navigation);
+    body->addWidget(tabs,1);
     outer->addWidget(bb);
     QObject::connect(bb,&QDialogButtonBox::accepted,&d,[&] {
-      if (!keySettings->validate()) tabs->setCurrentWidget(keySettings);
-      else if (!fontSettings->validate()) tabs->setCurrentWidget(fontSettings);
-      else if (!comparisonSettings->validate(comparisonMap)) tabs->setCurrentWidget(comparisonSettings);
+      if (!keySettings->validate()) navigation->invalid(keySettings);
+      else if (!fontSettings->validate()) navigation->invalid(fontSettings);
+      else if (!comparisonSettings->validate(comparisonMap)) navigation->invalid(comparisonSettings);
       else if (openSettings->validate(openMap)) d.accept();
-      else tabs->setCurrentWidget(openSettings);
+      else navigation->invalid(openSettings);
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
@@ -5094,6 +5105,8 @@ int main(int argc, char ** argv)
     });
     mOptions->addSeparator();
     mOptions->addAction(appIcon("transfer"), FscText::tr("&Transfer Settings\xE2\x80\xA6"), [&]{ editTransferSettings(&window); showXferCaption(); });
+    mOptions->addAction(FscText::tr("Export preferences…"),[&]{ preferencefile::exportFile(&window); });
+    mOptions->addAction(FscText::tr("Import preferences…"),[&]{ preferencefile::importFile(&window); });
     actPrefs = mOptions->addAction(appIcon("settings"), FscText::tr("&Preferences\xE2\x80\xA6"), showPreferences);
 
     sideMenu(FscText::tr("&Remote"), right);
@@ -5789,6 +5802,7 @@ int main(int argc, char ** argv)
 #include "tests/toolbardriver.h"
 #include "tests/shortcutdriver.h"
 #include "tests/explorerdriver.h"
+#include "tests/preferencesdriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"

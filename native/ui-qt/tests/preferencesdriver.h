@@ -1,0 +1,162 @@
+  uiCmd["preferences-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    bool initial=args.first()=="initial";
+    const auto before=QSettings().value("prefs/appearance");
+    auto exercise=[&](bool accept) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d!=nullptr,"preferences");
+        auto *tabs=d->findChild<QTabWidget*>();
+        auto *search=d->findChild<QLineEdit*>("settingsSearch");
+        auto *results=d->findChild<QListWidget*>("settingsResults");
+        auto *mode=d->findChild<QComboBox*>("appearance");
+        require(mode->currentIndex()==(initial?0:2),"existing profile");
+        require(tabs->count()>=10 && results->count()==tabs->count(),"all categories");
+        auto find=[&](QString term) {
+          search->setText(term);
+          require(results->count()>0,"search");
+          results->setCurrentRow(0);
+          QApplication::processEvents();
+        };
+        find("pPeArAn");
+        require(mode->isVisible() && mode->findChild<QFrame*>("settingHighlight"),"focus and highlight");
+        mode->setCurrentIndex(initial ? 2 : 1);
+        find("SECuri");
+        require(d->findChild<QLineEdit*>("agentSocket")->isVisible(),"category");
+        find("parallel tran");
+        require(d->findChild<QSpinBox*>("globalLimit")->isVisible(),"form field");
+        search->setText("no_such_option");
+        require(!results->count() && d->findChild<QLabel*>("settingsEmpty")->isVisible(),"no matches");
+        search->clear();
+        require(results->count()==tabs->count() && mode->currentIndex()==(initial?2:1),"retained draft");
+        auto *table=d->findChild<QTableWidget*>("comparisonTools");
+        d->findChild<QPushButton*>("addTool")->click();
+        d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        require(d->isVisible() && table->isVisible() && table->currentColumn()==0,"validation");
+        table->removeRow(table->currentRow());
+        if (accept) d->accept(); else d->reject();
+      });
+      showPreferences();
+    };
+    exercise(false);
+    require(QSettings().value("prefs/appearance")==before,"discard");
+    exercise(true);
+    require(QSettings().value("prefs/appearance").toInt()==(initial?2:1),"save");
+    qInfo()<<"PASS categories, search, focus, drafts, validation and restart"<<initial;
+  };
+
+  uiCmd["settings-file"] = [&](const QStringList &args) {
+    using syncTest::require;
+    using preferencefile::Plan;
+    auto stage=args.first();
+    const auto fileName=qEnvironmentVariable("SETTINGS_FIXTURE");
+    QSettings s;
+    if (stage=="export") {
+      for (auto key : {"sites/test/password","ssh/agentSocket","masterPassword","openByExtension",
+                       "comparison/tools","transferProfiles/private/selection","history","jobs",
+                       "hostKeys/one","editors","prefs/serverLimits","prefs/confirmDelete"})
+        s.setValue(key,"EXCLUDED_SECRET_MARKER");
+      s.setValue("prefs/appearance",2);
+      s.setValue("icons/tools",1);
+      s.setValue("editor/size",19);
+      s.setValue("editor/family",editorfont::system().family());
+      s.setValue("lists/text",QColor("#cccccc"));
+      s.setValue("lists/background",QColor("#151515"));
+      s.setValue("win/explorer",true);
+      s.setValue("toolbars/main",QStringList{"tab","-","queue"});
+      s.setValue(shortcuts::store,QVariantMap{{"sessionLog","F12"}});
+      s.setValue("prefs/parallelMax",6);
+      engine::TransferSettings defaults;
+      defaults.speedLimitKB=123;
+      defaults.fileMask="*.txt";
+      saveTransferSettings(defaults);
+      require(saveTransferPresets({{QUuid::createUuid().toString(),{"Text",defaults}}}),"preset fixture");
+      s.setValue("transferProfiles/private/selection","EXCLUDED_SECRET_MARKER");
+      require(preferencefile::writeFile(fileName,preferencefile::groups),"export");
+      require(preferencefile::writeFile(fileName+".style",{"appearance"}),"subset");
+    } else if (stage=="import") {
+      s.setValue("prefs/appearance",1);
+      s.setValue("prefs/parallelMax",3);
+      s.setValue("prefs/confirmDelete",true);
+      s.setValue("sites/main/password","UNCHANGED");
+      s.setValue("transferProfiles/private/selection","custom");
+      QFile file(fileName);
+      require(file.open(QIODevice::ReadOnly),"fixture");
+      auto bytes=file.readAll();
+      require(!bytes.contains("EXCLUDED_SECRET_MARKER"),"no secrets");
+      Plan plan;
+      require(plan.read(bytes),"valid import");
+      require(plan.warnings.isEmpty(),"supported values");
+      auto check=[&] {
+        require(s.value("prefs/appearance").toInt()==1 && s.value("prefs/parallelMax").toInt()==3 &&
+                !s.value("win/explorer").toBool(),"no partial changes");
+      };
+      auto preview=[&](Plan &proposal,bool accept) {
+        QTimer::singleShot(0,&window,[&] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          require(d && d->findChild<QPlainTextEdit*>()->toPlainText().contains("prefs/appearance"),"preview");
+          if (accept) d->accept(); else d->reject();
+        });
+        return preferencefile::preview(&window,proposal);
+      };
+      require(!preview(plan,false),"cancel");
+      check();
+      auto original=QJsonDocument::fromJson(bytes).object();
+      auto malformed=[&](QJsonObject obj) {
+        Plan invalid;
+        require(!invalid.read(QJsonDocument(obj).toJson()) && invalid.changes.isEmpty(),"invalid ignored");
+        check();
+      };
+      auto obj=original;
+      obj["version"]=2;
+      malformed(obj);
+      auto data=original["categories"].toObject();
+      auto category=data["transfer"].toObject();
+      for (auto key : {"ssh/agentSocket","prefs/confirmDelete","../sites/password","editors","history"}) {
+        auto bad=category;
+        bad[key]="bad";
+        data["transfer"]=bad;
+        obj=original;
+        obj["categories"]=data;
+        malformed(obj);
+      }
+      category["prefs/parallelMax"]=3.5;
+      data["transfer"]=category;
+      obj["categories"]=data;
+      malformed(obj);
+      Plan invalid;
+      require(!invalid.read(bytes.left(bytes.size()/2)),"truncated");
+      obj=original;
+      obj["platform"]=obj["platform"]=="macos" ? "linux" : "macos";
+      data=original["categories"].toObject();
+      auto controls=data["controls"].toObject();
+      controls["shortcuts"]=QJsonObject{{"sessionLog","F5"}};
+      data["controls"]=controls;
+      auto appearance=data["appearance"].toObject();
+      appearance["editor/family"]="MissingFontTest987654321";
+      data["appearance"]=appearance;
+      obj["categories"]=data;
+      Plan cross;
+      require(cross.read(QJsonDocument(obj).toJson()) && cross.warnings.size()==2 &&
+              !cross.changes.contains(shortcuts::store),"font and platform conflict");
+      check();
+      QFile subset(fileName+".style");
+      Plan style;
+      require(subset.open(QIODevice::ReadOnly) && style.read(subset.readAll()) && style.apply(),"selected group");
+      require(s.value("prefs/appearance").toInt()==2 && s.value("prefs/parallelMax").toInt()==3 &&
+              !s.value("win/explorer").toBool(),"unselected groups retained");
+      s.setValue("prefs/appearance",1);
+      require(preview(plan,true) && plan.apply(),"confirm");
+    } else {
+      require(appearance.mode()==Appearance::Dark && explorer->isChecked() && tb->iconSize().width()==24 &&
+              tb->actions().size()==3 && tb->actions().last()==tbQueue && editorfont::standard().pointSize()==19 &&
+              left->view()->palette().base().color()==QColor("#151515"),"visual preferences");
+      require(gLimits.global==6 && engine::transferSettings().speedLimitKB==123 &&
+              loadTransferPresets().size()==1 && loadTransferPresets().first().name=="Text" &&
+              loadTransferPresets().first().settings.fileMask=="*.txt","transfer");
+      require(s.value("prefs/confirmDelete").toBool() && s.value("sites/main/password")=="UNCHANGED" &&
+              s.value("transferProfiles/private/selection")=="custom" &&
+              shortcuts::saved.value("sessionLog")=="F12","excluded and portable");
+    }
+    qInfo()<<"PASS settings file"<<stage;
+  };
