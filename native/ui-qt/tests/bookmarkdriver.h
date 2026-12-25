@@ -18,6 +18,14 @@
       require(connectWith(o) && !bookmarkScope(right).isEmpty(),"connect saved");
       right->onActivated();
     };
+    require(toggleBookmarks->isChecked()!=first,"persisted visibility");
+    if (first) toggleBookmarks->trigger();
+    auto * strip=right->findChild<QWidget *>("bookmarkBar");
+    auto buttonFor = [&](QString target) -> QToolButton * {
+      for (auto * b : strip->findChildren<QToolButton *>())
+        if (!b->isHidden() && b->toolTip()==target) return b;
+      return nullptr;
+    };
     for (int i : {0,1}) {
       const QString own=i ? "/second" : "/first";
       open(i ? "Second" : first ? "First" : "Moved");
@@ -53,6 +61,38 @@
       require(paths==QStringList{"/global","/common",own} && common,"matching menu");
       common->trigger();
       require(right->path()=="/common","menu target");
+      QApplication::processEvents();
+      require(!strip->isHidden() && buttonFor(own) && !buttonFor(i?"/first":"/second"),"profile bar");
+      buttonFor(own)->click();
+      require(right->path()==own,"bar navigation");
+      auto previous=right->onListError;
+      right->onListError=nullptr;
+      auto saved=bookmarkList(scope);
+      setBookmarkList(saved+QStringList{"/lost","/a/both","/b/both"},scope);
+      updateBookmarks();
+      require(buttonFor("/lost"),"new path");
+      buttonFor("/lost")->click();
+      require(right->path()==own,"missing leaves path");
+      right->onListError=previous;
+      strip->setFixedWidth(64);
+      QApplication::processEvents();
+      auto * more=strip->findChild<QToolButton *>("moreBookmarks");
+      require(more && !more->isHidden(),"overflow");
+      QStringList extra;
+      for (auto * a : more->menu()->actions()) extra << a->text();
+      require(extra.contains("/a/both") && extra.contains("/b/both"),"full duplicate paths");
+      more->menu()->actions().first()->trigger();
+      require(right->path()=="/global","overflow navigation");
+      strip->setMinimumWidth(0);
+      strip->setMaximumWidth(QWIDGETSIZE_MAX);
+      setBookmarkList(saved,scope);
+      updateBookmarks();
+      QApplication::processEvents();
+      require(!buttonFor("/lost"),"removed path");
+      toggleBookmarks->trigger();
+      require(strip->isHidden(),"hide");
+      toggleBookmarks->trigger();
+      require(!strip->isHidden(),"show");
       if (first && !i) {
         for (auto * pane : {left,right}) {
           const auto root = pane==left ? qEnvironmentVariable("SYNC_ROOT")+"/a/right" : QString();

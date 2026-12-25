@@ -120,6 +120,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#include "bookmarkbar.h"
 #include "serverpair.h"
 #include "serversync.h"
 #ifdef Q_OS_MACOS
@@ -595,7 +596,9 @@ int main(int argc, char ** argv)
 
   auto updateStatuses = [&] { left->updateStatus(); right->updateStatus(); };
   // What each panel's transfer button does, and whether links can be created there.
+  std::function<void()> updateBookmarks;
   auto refreshPanelRoles = [&] {
+    if (updateBookmarks) updateBookmarks();
     for (FilePanel * p : { left, right })
     {
       FilePanel * other = (p == left) ? right : left;
@@ -1820,6 +1823,39 @@ int main(int argc, char ** argv)
     const int i = tabBar->currentIndex();
     return i >= 0 && i < int(tabSessions.size()) && tabSessions[i].session >= 0 ? tabSessions[i].siteId : QString();
   };
+  auto bookmarkScope = [&](FilePanel * pane) -> QString {
+    const auto id = transferSite();
+    if (workspace::profileName(id).isEmpty()) return {};
+    return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
+  };
+  auto * toggleBookmarks = new QAction(FscText::tr("Bookmark bars"),&window);
+  toggleBookmarks->setObjectName("toggleBookmarks");
+  toggleBookmarks->setCheckable(true);
+  toggleBookmarks->setChecked(QSettings().value("panel/showBookmarks",false).toBool());
+  for (auto * pane : {left,right}) {
+    auto * bar = new BookmarkBar(pane);
+    static_cast<QVBoxLayout *>(pane->layout())->insertWidget(2,bar);
+    bar->visit = [&,pane](QString path,QString scope) {
+      if (scope!=bookmarkScope(pane)) return;
+      pane->onActivated();
+      pane->navigate(path);
+    };
+  }
+  updateBookmarks = [&] {
+    for (auto * pane : {left,right}) {
+      auto * bar = static_cast<BookmarkBar *>(pane->findChild<QWidget *>("bookmarkBar"));
+      bar->setVisible(toggleBookmarks->isChecked());
+      if (!toggleBookmarks->isChecked()) continue;
+      auto scope=bookmarkScope(pane);
+      auto paths=bookmarkList();
+      if (!scope.isEmpty()) paths+=bookmarkList(scope);
+      bar->populate(scope,paths);
+    }
+  };
+  QObject::connect(toggleBookmarks,&QAction::toggled,&window,[&](bool visible) {
+    QSettings().setValue("panel/showBookmarks",visible);
+    updateBookmarks();
+  });
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
                     bool move, bool editor = false, int session = 0,
                     const engine::TransferSettings * overrideSettings = nullptr,
@@ -2265,6 +2301,7 @@ int main(int argc, char ** argv)
     left->setLocal(); right->setLocal();
     left->navigate(newLeftPath);
     right->navigate(newRightPath);
+    updateBookmarks();
     tabSwitching = false;
   };
   //--- operations ---------------------------------------------------------
@@ -2842,17 +2879,13 @@ int main(int argc, char ** argv)
   };
 
   // Open Directory (Ctrl+O): type a path or pick a bookmark / recent directory.
-  auto bookmarkScope = [&](FilePanel * pane) -> QString {
-    const auto id = transferSite();
-    if (workspace::profileName(id).isEmpty()) return {};
-    return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
-  };
   auto doOpenDir = [&] {
     QString chosen;
     auto * pane = active;
     const auto scope = bookmarkScope(pane);
     if (showOpenDirectoryDialog(&window,pane->path(),pane->recentDirs(),chosen,scope,workspace::profileName(transferSite()))
         && bookmarkScope(pane)==scope) pane->navigate(chosen);
+    updateBookmarks();
   };
 
   // Create a new empty file (Shift+F4) — WinSCP's "New > File".
@@ -4125,6 +4158,7 @@ int main(int argc, char ** argv)
     }
     auto bm = bookmarkList(scope);
     if (!bm.contains(p)) { bm << p; setBookmarkList(bm,scope); }
+    updateBookmarks();
     window.statusBar()->showMessage(FscText::tr("Bookmarked ") + p);
   };
   auto showXferCaption = [&] {
@@ -4181,6 +4215,7 @@ int main(int argc, char ** argv)
             auto b=bookmarkList(scope);
             b.removeAll(pn->path());
             setBookmarkList(b,scope);
+            updateBookmarks();
           });
         };
         section(FscText::tr("Global bookmarks"),{});
@@ -4279,6 +4314,7 @@ int main(int argc, char ** argv)
 
     auto * mOptions = mb->addMenu(FscText::tr("&Options"));
     mOptions->addAction(actHidden);
+    mOptions->addAction(toggleBookmarks);
     actTree->setText(FscText::tr("Directory &Tree in Both Panels\tCtrl+Alt+T"));
     mOptions->addAction(actTree);
     mOptions->addSeparator();

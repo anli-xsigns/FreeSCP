@@ -375,7 +375,9 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
   auto * bAdd = new QPushButton(FscText::tr("&Add")); bAdd->setToolTip(FscText::tr("Bookmark the path typed above"));
   auto * bRemove = new QPushButton(FscText::tr("&Remove"));
   auto * bUp = new QPushButton(FscText::tr("&Up")); auto * bDown = new QPushButton(FscText::tr("&Down"));
-  btns->addWidget(bAdd); btns->addWidget(bRemove); btns->addWidget(bUp); btns->addWidget(bDown); btns->addStretch(1);
+  auto * replace = new QPushButton(FscText::tr("Update path"));
+  replace->setObjectName("updateBookmark");
+  btns->addWidget(bAdd); btns->addWidget(replace); btns->addWidget(bRemove); btns->addWidget(bUp); btns->addWidget(bDown); btns->addStretch(1);
   bmLay->addLayout(btns);
   tabs->addTab(bmPage, FscText::tr("Bookmarks"));
 
@@ -383,6 +385,12 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
   tabs->addTab(recentList, FscText::tr("Recent directories"));
 
   auto save = [&] { QStringList b; for (int i = 0; i < list->count(); ++i) b << list->item(i)->text(); setBookmarkList(b,scopes->currentData().toString()); };
+  QObject::connect(replace,&QPushButton::clicked,&d,[&] {
+    const auto value = edit->text().trimmed();
+    if (!list->currentItem() || value.isEmpty() || !list->findItems(value,Qt::MatchExactly).isEmpty()) return;
+    list->currentItem()->setText(value);
+    save();
+  });
   bAdd->setObjectName("saveBookmark");
   QObject::connect(bAdd, &QPushButton::clicked, &d, [&] {
     const QString p = edit->text().trimmed();
