@@ -4040,6 +4040,9 @@ int main(int argc, char ** argv)
     if (busy()) return;
     KeepUpToDateContext ctx;
     ctx.localDir = lp->path(); ctx.remoteDir = rp->path();
+    const auto refs=tabBar->tabData(curTab).toStringList();
+    ctx.profileKey=refs.value(2);
+    ctx.endpoint=refs.value(3);
     ctx.acquire = [&]() -> bool { if (gTransferRunning.load()) return false; gTransferRunning = true; return true; };
     ctx.release = [&] { gTransferRunning = false; dispatch(); };
     ctx.log = [&](const QString & l) { log(l); };
@@ -6026,6 +6029,7 @@ int main(int argc, char ** argv)
 #include "tests/serversyncdriver.h"
 #include "tests/syncprofiledriver.h"
 #include "tests/syncfilterdriver.h"
+#include "tests/existingdriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"

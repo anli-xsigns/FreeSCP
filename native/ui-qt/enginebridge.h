@@ -331,6 +331,7 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
 bool editorSftp();
+bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error);
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error);
 bool serverSha256Supported();
 std::string serverSha256(const std::string &path);

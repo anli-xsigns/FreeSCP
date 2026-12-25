@@ -19,6 +19,7 @@ extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include "RemoteFiles.h"
 #include "FileSystems.h"
 #include "S3FileSystem.h"
+#include "SftpFileSystem.h"
 #include "Exceptions.h"
 #include "TextsCore.h"        // TUNNEL_INSTRUCTION2 (recognizing prompts asked by the tunnel)
 #include "Cryptography.h"     // AES256EncyptWithMAC & co. (master password)
@@ -1972,6 +1973,24 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
 bool editorSftp() {
   ENGINE_LOCK;
   return remoteConnected() && g_terminal->FSProtocol==cfsSFTP;
+}
+
+bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error)
+{
+  ENGINE_LOCK;
+  try {
+    if (session!=activeSessionId() || !editorSftp() || !g_terminal->IsCapable[fcRename] ||
+        target.empty() || target.front()!='/' || std::filesystem::path(target).lexically_normal()!=target) {
+      error="Original SFTP session or safe target unavailable";
+      return false;
+    }
+    auto *fs=dynamic_cast<TSFTPFileSystem*>(g_terminal->GetFileSystemForCapability(fcRename));
+    if (!fs) { error="SFTP unavailable"; return false; }
+    changed=fs->NativeUpdateExisting(FromU8(target),fd,size);
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+  catch (...) { error="Cannot verify or update this target"; }
+  return false;
 }
 
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {

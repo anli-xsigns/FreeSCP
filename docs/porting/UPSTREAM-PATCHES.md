@@ -3,6 +3,10 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **source/core/SftpFileSystem.cpp and .h** — expose a POSIX-only watcher
+  operation next to the private SFTP packet class. ExistingSftp.inc verifies
+  the path and handle, opens without creation and writes by handle only.
+
 - **source/core/SessionData.cpp** — default native SSH sessions to no GSSAPI.
   Only an explicit profile choice enables Kerberos.
 - **source/putty/ssh/userauth2-client.c** — with FREESCP_GSSAPI, a ticket-only

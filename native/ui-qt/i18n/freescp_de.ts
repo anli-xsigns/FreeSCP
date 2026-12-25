@@ -3817,6 +3817,18 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Beim &amp;Start den gesamten Ordner synchronisieren</translation>
     </message>
     <message>
+        <source>Only update existing files</source>
+        <translation>Nur vorhandene Dateien aktualisieren</translation>
+    </message>
+    <message>
+        <source>SFTP in-place updates only. Deletions are off. An interruption can leave a partial file. Exclude rules:</source>
+        <translation>Direkte SFTP-Aktualisierung ohne Löschungen. Bei einer Unterbrechung kann eine unvollständige Datei zurückbleiben. Ausschlussregeln</translation>
+    </message>
+    <message>
+        <source>Updating only existing files requires SFTP.</source>
+        <translation>Nur vorhandene Dateien zu aktualisieren erfordert SFTP.</translation>
+    </message>
+    <message>
         <source>Not watching.</source>
         <translation>Überwachung aus.</translation>
     </message>
@@ -3833,6 +3845,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Der lokale Ordner „%1“ ist nicht vorhanden.</translation>
     </message>
     <message>
+        <source>Check the SFTP connection, absolute target path and exclusion rules.</source>
+        <translation>Prüfen Sie die SFTP-Verbindung, den absoluten Zielpfad und die Ausschlussregeln.</translation>
+    </message>
+    <message>
         <source>The remote directory &quot;%1&quot; cannot be opened:
 
 %2</source>
@@ -3843,6 +3859,18 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Stopping after the current synchronization…</source>
         <translation>Wird nach der aktuellen Synchronisierung angehalten…</translation>
+    </message>
+    <message>
+        <source>Updating existing SFTP files…</source>
+        <translation>Vorhandene SFTP-Dateien werden aktualisiert…</translation>
+    </message>
+    <message>
+        <source>Skipped or failed: %1 — %2</source>
+        <translation>Übersprungen oder fehlgeschlagen – %1 – %2</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 aktualisiert</translation>
     </message>
     <message>
         <source>Synchronizing…</source>
