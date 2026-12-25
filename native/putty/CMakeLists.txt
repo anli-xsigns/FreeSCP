@@ -32,7 +32,7 @@ foreach(f ${PUTTY_SRC})
 endforeach()
 
 add_library(puttycore STATIC ${PUTTY_SRC})
-target_compile_definitions(puttycore PRIVATE WINSCP MPEXT NO_GSSAPI NDEBUG)
+target_compile_definitions(puttycore PRIVATE WINSCP MPEXT NDEBUG)
 target_include_directories(puttycore PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include    # unix platform.h (must precede source/putty/windows)
   ${PUTTY_DIR}
@@ -50,7 +50,7 @@ file(GLOB PUTTY_PLATFORM_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
 # escaping; WinSCP's HierarchicalStorage calls them for stored-key-name consistency).
 list(APPEND PUTTY_PLATFORM_SRC ${PUTTY_DIR}/windows/utils/escape_registry_key.c)
 add_library(puttyplatform STATIC ${PUTTY_PLATFORM_SRC})
-target_compile_definitions(puttyplatform PRIVATE WINSCP MPEXT NO_GSSAPI NDEBUG)
+target_compile_definitions(puttyplatform PRIVATE WINSCP MPEXT NDEBUG)
 target_include_directories(puttyplatform PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include ${PUTTY_DIR} ${LIBS_DIR}/openssl/include)
 target_compile_options(puttyplatform PRIVATE -include platform.h -std=gnu11 -w -Wno-everything -fexceptions)
@@ -58,3 +58,5 @@ target_compile_options(puttyplatform PRIVATE -include platform.h -std=gnu11 -w -
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_property(SOURCE src/uxnet.c APPEND PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE)
 endif()
+
+target_link_libraries(puttyplatform PUBLIC ${CMAKE_DL_LIBS})

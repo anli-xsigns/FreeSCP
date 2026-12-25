@@ -216,6 +216,18 @@
         <translation>Tunnel</translation>
     </message>
     <message>
+        <source>Use only a Kerberos ticket (GSSAPI)</source>
+        <translation>Nur ein Kerberos-Ticket verwenden (GSSAPI)</translation>
+    </message>
+    <message>
+        <source>Direct SFTP or SCP only. Passwords, keys and agent settings are ignored. Tickets are never forwarded.</source>
+        <translation>Nur für direkte SFTP- und SCP-Verbindungen. Passwörter, Schlüssel und Agenteneinstellungen werden ignoriert. Tickets werden nie weitergeleitet.</translation>
+    </message>
+    <message>
+        <source>System GSSAPI is missing or disabled in this build. Turn off Kerberos to use another method.</source>
+        <translation>Das System bietet kein GSSAPI oder diese Version unterstützt es nicht. Schalten Sie Kerberos aus, um eine andere Methode zu verwenden.</translation>
+    </message>
+    <message>
         <source>Attempt authentication using the SSH &amp;agent</source>
         <translation>Anmeldung über SSH-&amp;Agent versuchen</translation>
     </message>
@@ -2499,50 +2511,6 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>&amp;Warteschlange</translation>
     </message>
     <message>
-        <source>Transfer Notifications…</source>
-        <translation>Übertragungsmitteilungen…</translation>
-    </message>
-    <message>
-        <source>Transfer Notifications</source>
-        <translation>Übertragungsmitteilungen</translation>
-    </message>
-    <message>
-        <source>Notify me when FreeSCP is in the background</source>
-        <translation>Benachrichtigen, wenn FreeSCP im Hintergrund läuft</translation>
-    </message>
-    <message>
-        <source>Successful transfers</source>
-        <translation>Erfolgreiche Übertragungen</translation>
-    </message>
-    <message>
-        <source>Failed or incomplete transfers</source>
-        <translation>Fehlgeschlagene oder unvollständige Übertragungen</translation>
-    </message>
-    <message>
-        <source>Checking macOS notification settings…</source>
-        <translation>Mitteilungseinstellungen von macOS werden geprüft…</translation>
-    </message>
-    <message>
-        <source>Enable a notification above to request permission from macOS.</source>
-        <translation>Aktivieren Sie oben eine Mitteilung, um die Erlaubnis von macOS anzufordern.</translation>
-    </message>
-    <message>
-        <source>Blocked by macOS. Allow FreeSCP in System Settings → Notifications.</source>
-        <translation>macOS blockiert Mitteilungen. Erlauben Sie FreeSCP unter Systemeinstellungen → Mitteilungen.</translation>
-    </message>
-    <message>
-        <source>Alerts are off. Check FreeSCP in System Settings → Notifications.</source>
-        <translation>Hinweise sind deaktiviert. Prüfen Sie FreeSCP unter Systemeinstellungen → Mitteilungen.</translation>
-    </message>
-    <message>
-        <source>macOS allows alerts. Focus may silence them.</source>
-        <translation>macOS erlaubt Hinweise. Ein aktiver Fokus kann sie unterdrücken.</translation>
-    </message>
-    <message>
-        <source>Notifications unavailable. Open the signed FreeSCP app to try again.</source>
-        <translation>Mitteilungen sind nicht verfügbar. Öffnen Sie die signierte FreeSCP-App und versuchen Sie es erneut.</translation>
-    </message>
-    <message>
         <source>Transfer queue (Ctrl+Shift+Q)</source>
         <translation>Warteschlange (Ctrl+Shift+Q)</translation>
     </message>
@@ -2821,14 +2789,6 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Connect failed: %1</source>
         <translation>Verbindung fehlgeschlagen – %1</translation>
-    </message>
-    <message>
-        <source>Error test: switch to another app within 15 seconds.</source>
-        <translation>Fehlertest – wechseln Sie innerhalb von 15 Sekunden zu einer anderen App.</translation>
-    </message>
-    <message>
-        <source>Success test: switch to another app within 15 seconds.</source>
-        <translation>Erfolgstest – wechseln Sie innerhalb von 15 Sekunden zu einer anderen App.</translation>
     </message>
     <message>
         <source>Restore Session</source>
@@ -5462,18 +5422,6 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>The server did not confirm the requested permissions.</source>
         <translation>Der Server hat die angeforderten Berechtigungen nicht bestätigt.</translation>
-    </message>
-    <message>
-        <source>Transfers need attention</source>
-        <translation>Übertragungen erfordern Ihre Aufmerksamkeit</translation>
-    </message>
-    <message>
-        <source>Transfers complete</source>
-        <translation>Übertragungen abgeschlossen</translation>
-    </message>
-    <message>
-        <source>Completed: %1 · Failed or incomplete: %2 · Skipped: %3 · Cancelled: %4</source>
-        <translation>Abgeschlossen %1 · Fehlgeschlagen oder unvollständig %2 · Übersprungen %3 · Abgebrochen %4</translation>
     </message>
 </context>
 </TS>

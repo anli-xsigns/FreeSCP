@@ -33,7 +33,8 @@ def run(ts, update, check, report):
     language = ET.parse(ts).getroot().get("language")
     if not language:
         raise SystemExit("Set a TS target language first")
-    command = [os.getenv("LUPDATE", "lupdate"), *sources, "-no-obsolete", "-locations", "none",
+    inputs = ["i18n/notifications.h"] if ts.stem.startswith("notifications_") else sources
+    command = [os.getenv("LUPDATE", "lupdate"), *inputs, "-no-obsolete", "-locations", "none",
                "-target-language", language, "-ts"]
     release = [os.getenv("LRELEASE", "lrelease"), "-nounfinished", str(ts), "-qm"]
     out = ts.with_suffix(".qm")

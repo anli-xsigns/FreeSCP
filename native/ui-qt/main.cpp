@@ -325,6 +325,12 @@ int main(int argc, char ** argv)
   app.setApplicationName("WinSCP");
   AppCatalog catalog;
   FscText::install(catalog);
+#ifdef Q_OS_MACOS
+  QTranslator noticeCatalog;
+  if (catalog.filePath()==":/i18n/freescp_de.qm" &&
+      noticeCatalog.load(":/i18n/notifications_de.qm"))
+    QCoreApplication::installTranslator(&noticeCatalog);
+#endif
   app.setApplicationVersion(FREESCP_VERSION);
   app.setApplicationDisplayName("FreeSCP");   // stable app-menu name (avoids LaunchServices "FreeSCP 2")
 #ifndef Q_OS_MACOS
@@ -5204,18 +5210,18 @@ int main(int argc, char ** argv)
     mOptions->addAction(FscText::tr("Transfer history…"), [&]{ history.show(&window); });
     auto * queueAction = mOptions->addAction(appIcon("queue"), FscText::tr("Transfer &Queue"), [&]{ queueDock->setVisible(!queueDock->isVisible()); });
 #ifdef Q_OS_MACOS
-    auto * notificationSettings = mOptions->addAction(FscText::tr("Transfer Notifications…"), [&] {
+    auto * notificationSettings = mOptions->addAction(notices::text::menu(), [&] {
       QDialog dialog(&window);
-      dialog.setWindowTitle(FscText::tr("Transfer Notifications"));
+      dialog.setWindowTitle(notices::text::title());
       auto * layout = new QVBoxLayout(&dialog);
-      layout->addWidget(new QLabel(FscText::tr("Notify me when FreeSCP is in the background")));
-      auto * success = new QCheckBox(FscText::tr("Successful transfers"));
-      auto * errors = new QCheckBox(FscText::tr("Failed or incomplete transfers"));
+      layout->addWidget(new QLabel(notices::text::background()));
+      auto * success = new QCheckBox(notices::text::success());
+      auto * errors = new QCheckBox(notices::text::failure());
       success->setChecked(notifySuccess);
       errors->setChecked(notifyError);
       layout->addWidget(success);
       layout->addWidget(errors);
-      auto * info = new QLabel(FscText::tr("Checking macOS notification settings…"));
+      auto * info = new QLabel(notices::text::checking());
       info->setWordWrap(true);
       info->setMinimumWidth(350);
       layout->addWidget(info);
@@ -5229,11 +5235,11 @@ int main(int argc, char ** argv)
           if (!label || version != revision) return;
           using notices::Permission;
           switch (state) {
-          case Permission::Undecided: label->setText(FscText::tr("Enable a notification above to request permission from macOS.")); break;
-          case Permission::Denied: label->setText(FscText::tr("Blocked by macOS. Allow FreeSCP in System Settings → Notifications.")); break;
-          case Permission::Quiet: label->setText(FscText::tr("Alerts are off. Check FreeSCP in System Settings → Notifications.")); break;
-          case Permission::Allowed: label->setText(FscText::tr("macOS allows alerts. Focus may silence them.")); break;
-          case Permission::Unavailable: label->setText(FscText::tr("Notifications unavailable. Open the signed FreeSCP app to try again.")); break;
+          case Permission::Undecided: label->setText(notices::text::undecided()); break;
+          case Permission::Denied: label->setText(notices::text::denied()); break;
+          case Permission::Quiet: label->setText(notices::text::quiet()); break;
+          case Permission::Allowed: label->setText(notices::text::allowed()); break;
+          case Permission::Unavailable: label->setText(notices::text::unavailable()); break;
           }
         });
       };
@@ -5657,8 +5663,8 @@ int main(int argc, char ** argv)
     }
     for (int phase : {0, 1}) {
       if (interactive) {
-        window.statusBar()->showMessage(phase ? FscText::tr("Error test: switch to another app within 15 seconds.")
-                                              : FscText::tr("Success test: switch to another app within 15 seconds."));
+        window.statusBar()->showMessage(phase ? notices::text::errorTest()
+                                              : notices::text::successTest());
         uiCmd.at("wait")({"15000"});
       }
       submit(phase ? QStringList{dir.filePath("missing")} : files, dir.filePath("out"), false, false, false);
@@ -5706,6 +5712,9 @@ int main(int argc, char ** argv)
         FscText::tr("Login (%n)", nullptr, 0) == (translated ? "Anmelden (0 Profile)" : "Login (0)") &&
         FscText::tr("Login (%n)", nullptr, 1) == (translated ? "Anmelden (1 Profil)" : "Login (1)") &&
         FscText::tr("Login (%n)", nullptr, 2) == (translated ? "Anmelden (2 Profile)" : "Login (2)");
+#ifdef Q_OS_MACOS
+    ok = ok && notices::text::complete() == (german ? "Übertragungen abgeschlossen" : "Transfers complete");
+#endif
     bool login = false;
     QTimer probe;
     QObject::connect(&probe, &QTimer::timeout, [&] {
@@ -5998,6 +6007,9 @@ int main(int argc, char ** argv)
             o.user.c_str(), o.password.c_str(), o.proxyPassword.c_str(), o.tunnelPassword.c_str(), o.remoteDir.c_str(), o.localDir.c_str(),
             o.timeout, o.pingType, o.pingInterval, o.ftpPingType, o.ftpPingInterval, o.useAgent ? 1 : 0);
     fflush(stdout);
+  };
+  uiCmd["kerberos-info"] = [&](const QStringList &) {
+    fprintf(stderr, "[kerberos] available=%d\n", int(engine::kerberosAvailable()));
   };
   uiCmd["agentinfo"] = [&](const QStringList &) {     // agentinfo : the SSH agent socket in effect
     fprintf(stdout, "[agent] socket=<%s> available=%d\n", engine::agentSocket().c_str(), engine::agentAvailable() ? 1 : 0); fflush(stdout);

@@ -105,6 +105,7 @@ struct ConnectOptions
                                   // that does not announce UTF8, needs "on" for non-ASCII names.)
   std::string keyFile;            // SSH private key; `password` is then its passphrase
                                   // A public key file (.pub) selects that key among the agent's.
+  bool kerberos = false;          // direct SSH, ticket only
   bool forwardAgent = false;      // direct interactive SSH session only
   std::string agentIdentity;       // base64 SSH public blob, empty for automatic selection
   bool useAgent = true;           // SSH: try the keys of the running ssh-agent first (also for the tunnel)
@@ -176,6 +177,7 @@ bool updateHostEntry(const HostEntry &expected, const std::string &newValue);
 std::string hostKeyFromOpenSSH(const std::string &line);
 
 struct AgentKey { std::string type, identity, comment; };
+bool kerberosAvailable();
 bool agentKeys(std::vector<AgentKey> &keys);
 bool agentAvailable();
 bool validS3Options(const ConnectOptions &o);

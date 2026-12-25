@@ -26,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang lld cmake ninja-build python3 qt6-base-dev libsecret-1-dev gnome-keyring dbus-x11 libpoppler-cpp-dev libqt6svg6-dev qt6-qpa-plugins libssl-dev \
+            clang lld cmake ninja-build python3 qt6-base-dev libsecret-1-dev libgssapi-krb5-2 gnome-keyring dbus-x11 libpoppler-cpp-dev libqt6svg6-dev qt6-qpa-plugins libssl-dev \
             nasm autoconf automake libtool pkg-config zlib1g-dev libgl1-mesa-dev \
             openssh-server xvfb file desktop-file-utils libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0
@@ -106,6 +106,12 @@ jobs:
         run: |
           bash native/ui-qt/tests/linuxsecret.sh native/build-linux/ui-qt/test_linuxsecret \
             ./FreeSCP-Linux-${{ matrix.arch }}.AppImage
+
+      - name: Check packaged system Kerberos availability without requesting credentials
+        run: |
+          xvfb-run -a env FREESCP_KEYCHAIN=off WINSCP_UITEST=kerberos-info \
+            ./FreeSCP-Linux-${{ matrix.arch }}.AppImage --appimage-extract-and-run 2>&1 | tee /tmp/gss.log
+          grep -F '[kerberos] available=1' /tmp/gss.log
 
       - name: Test the embedded Qt catalog and English fallback in the AppImage
         run: |

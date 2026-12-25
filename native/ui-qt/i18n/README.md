@@ -62,3 +62,7 @@ messages can use their own language.
 
 Run CTest german for rendered dialogs and the AppImage language-test with
 de_DE as well as the partial fixture and English fallback cases.
+
+The macOS notification strings live in a separate catalog. Refresh them with
+`python3 i18n/catalog.py i18n/notifications_de.ts --update` and verify with
+`python3 i18n/catalog.py i18n/notifications_de.ts --check`.

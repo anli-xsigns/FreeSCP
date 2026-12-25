@@ -1,5 +1,5 @@
 #pragma once
-#include "translations.h"
+#include "i18n/notifications.h"
 #include <QHash>
 #include <functional>
 #include <optional>
@@ -14,10 +14,10 @@ struct Summary {
     return successes && done && !cancelled && !skipped;
   }
   QString title() const {
-    return failed ? FscText::tr("Transfers need attention") : FscText::tr("Transfers complete");
+    return failed ? notices::text::attention() : notices::text::complete();
   }
   QString body() const {
-    return FscText::tr("Completed: %1 · Failed or incomplete: %2 · Skipped: %3 · Cancelled: %4")
+    return notices::text::summary()
         .arg(done).arg(failed).arg(skipped).arg(cancelled);
   }
 };

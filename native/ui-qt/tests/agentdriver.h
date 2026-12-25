@@ -1,3 +1,24 @@
+  uiCmd["kerberos-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    engine::ConnectOptions o, other;
+    o.host="localhost";
+    o.user="fixture";
+    o.keyFile="/unused";
+    o.useAgent=true;
+    require(!o.kerberos && saveSite("other",o),"default off");
+    QTimer::singleShot(0,&window,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      auto *box=d->findChild<QCheckBox*>("kerberos");
+      require(box && !box->isChecked() && box->isEnabled()==engine::kerberosAvailable(),"ticket availability");
+      box->click();
+      d->accept();
+    });
+    require(testAdvancedTime(&window,o) && saveSite("ticket",o),"ticket profile");
+    require(loadSite("ticket",o) && o.kerberos==engine::kerberosAvailable() &&
+            o.useAgent && o.keyFile=="/unused" && loadSite("other",other) && !other.kerberos,
+            "preserve authentication and isolate profiles");
+    fprintf(stderr,"PASS Kerberos profile enabled=%d\n",int(o.kerberos));
+  };
   uiCmd["agent-test"] = [&](const QStringList &args) {
     using syncTest::require;
     const auto phase=args.first();

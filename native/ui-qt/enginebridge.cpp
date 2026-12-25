@@ -593,6 +593,9 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
   d->FtpPingType = (o.ftpPingType == 0) ? fptOff : (o.ftpPingType == 2) ? fptDirectoryListing : fptDummyCommand;
   d->FtpPingInterval = std::max(1, std::min(3600, o.ftpPingInterval));
   const bool ssh = (o.protocol == Protocol::Sftp || o.protocol == Protocol::Scp);
+  d->AuthGSSAPI = ssh && o.kerberos;
+  d->AuthGSSAPIKEX = false;
+  d->GSSAPIFwdTGT = false;
   d->TryAgent = o.useAgent;     // the tunnel's session takes it from here (TSessionData::CreateTunnelData)
   d->AgentFwd = ssh && o.forwardAgent && !o.tunnel;
   if (ssh && o.useAgent && !o.agentIdentity.empty())
@@ -848,6 +851,19 @@ bool proxyBypassed(const ConnectOptions &o)
          (target=="localhost" || target=="127.0.0.1" || target=="::1");
 }
 
+#ifdef FREESCP_GSSAPI
+extern "C" bool freescp_has_gssapi();
+#endif
+bool kerberosAvailable()
+{
+#ifdef FREESCP_GSSAPI
+  static const bool available = freescp_has_gssapi();
+  return available;
+#else
+  return false;
+#endif
+}
+
 bool agentKeys(std::vector<AgentKey> &keys)
 {
   keys.clear();
@@ -1033,8 +1049,20 @@ thread_local const ConnParams * g_reconnectPin = nullptr;
 
 struct PendingSession { std::unique_ptr<Sess> session; };
 
-static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & pending)
+static ConnectResult prepareSession(const ConnectOptions & requested, PendingSession & pending)
 {
+  auto o = requested;
+  if (o.kerberos) {
+    ConnectResult failure;
+    if (!kerberosAvailable() || o.tunnel || (o.protocol!=Protocol::Sftp && o.protocol!=Protocol::Scp)) {
+      failure.error="Kerberos requires system GSSAPI and a direct SFTP or SCP connection.";
+      return failure;
+    }
+    o.password.clear();
+    o.keyFile.clear();
+    o.useAgent = o.forwardAgent = false;
+    o.agentIdentity.clear();
+  }
   LogLine("connect(" + o.user + "@" + o.host + ":" + std::to_string(o.port) + " proto=" + std::to_string((int)o.protocol) +
           " key=" + (o.keyFile.empty() ? "no" : "yes") + " agent=" + (!o.useAgent ? "off" : agent_exists() ? "yes" : "none") + (o.tunnel ? " tunnel=" + o.tunnelUser + "@" + o.tunnelHost + ":" + std::to_string(o.tunnelPort) : std::string()) +
           (o.proxyMethod ? " proxy=" + std::to_string(o.proxyMethod) + ":" + o.proxyHost + ":" + std::to_string(o.proxyPort) : std::string()) + ") ...");
@@ -1064,7 +1092,8 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
     self->params.o = o;
     // Optional full SSH/SFTP protocol log (heavy — every packet). Off by default; set
     // WINSCP_SESSIONLOG=1 to capture <log dir>/freescp-session.log for diagnosing protocol issues.
-    if (!workerLogin && getenv("WINSCP_SESSIONLOG") && EnsurePrivateLogDir())
+    if (o.kerberos) Configuration->Logging = false;
+    else if (!workerLogin && getenv("WINSCP_SESSIONLOG") && EnsurePrivateLogDir())
     {
       if (FILE * Fp = OpenPrivateLog(SessionLogPath())) fclose(Fp);   // created 0600; the engine appends
       Configuration->LogProtocol = 2;
@@ -1235,6 +1264,7 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
   {
     g_connecting = false;
     r.error = ExceptionToU8(E);
+    if (o.kerberos) r.error += "\nKerberos login requires a valid ticket and server support for gssapi-with-mic. Check or renew your ticket.";
     if (!o.s3Token.empty() && r.error.find(o.s3Token)!=std::string::npos)
       r.error="S3 session token rejected.";
     if (g_connectCancelled) { r.cancelled = true; r.error = "The connection was cancelled."; }
