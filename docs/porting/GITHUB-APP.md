@@ -122,6 +122,11 @@ every 61 seconds while the Mac is awake and the user is logged in. It shares
 the PR agent's VM lock. It processes squash merges in order, including merges
 missed while offline. Both App IDs, both successful checks, the PR base and
 head, the synthetic merge parents and the resulting Git tree must match.
+When GitHub returns an empty list of associated PRs, the updater may use
+a single trailing PR number in the squash subject to query the fork directly.
+The PR must be closed and merged at that exact commit. All checks above
+still apply. An API error, conflicting association or ambiguous hint stops
+the update.
 Only ordinary owner changes qualify without review. A matching reviewed
 internal VM grant also authorizes the resulting identical tree. For an
 exceptional merge, review the entire change before writing the full Git tree
