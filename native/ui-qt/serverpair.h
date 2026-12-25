@@ -45,6 +45,13 @@ public:
     sync = new QCheckBox(FscText::tr("Synchronized browsing"));
     footer->addWidget(sync);
     footer->addStretch();
+    auto * compare = new QPushButton(FscText::tr("Synchronize…"));
+    compare->setAutoDefault(false);
+    connect(compare, &QPushButton::clicked, this, [this] {
+      if (synchronize && id(0) != id(1) && this->resolve(id(0)) >= 0 && this->resolve(id(1)) >= 0)
+        synchronize();
+    });
+    footer->addWidget(compare);
     auto * move = new QPushButton(FscText::tr("Move (F6)…"));
     move->setAutoDefault(false);
     move->setShortcut(Qt::Key_F6);
@@ -78,6 +85,7 @@ public:
     timer->start(500);
     panel(0)->view()->setFocus();
   }
+  std::function<void()> synchronize;
   FilePanel * panel(int side) const { return static_cast<FilePanel *>(stacks[side]->currentWidget()); }
   int id(int side) const { return lists[side]->currentData().toInt(); }
 

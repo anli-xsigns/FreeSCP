@@ -121,6 +121,7 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "serverpair.h"
+#include "serversync.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -3567,6 +3568,30 @@ int main(int argc, char ** argv)
     }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move) {
       copyToServer(from, names, to, source, path, move);
     });
+    pairView->synchronize = [&] {
+      if (busy() || !pairView || pairView->id(0) == pairView->id(1)) return;
+      serverSync::Remote sides[2];
+      for (int i : {0,1}) {
+        const int tab = sessionTab(pairView->id(i));
+        if (tab < 0) return;
+        const auto * pane = pairView->panel(i);
+        if (!pane->path().startsWith('/')) return;
+        sides[i] = {pairView->id(i),pane->label(),pane->path(),transfer::endpointId(tabSessions[tab].endpoint)};
+      }
+      if (sides[0].identity == sides[1].identity) {
+        const auto a = QDir::cleanPath(sides[0].root) + "/";
+        const auto b = QDir::cleanPath(sides[1].root) + "/";
+        if (a == "//" || b == "//" || a.startsWith(b,Qt::CaseInsensitive) || b.startsWith(a,Qt::CaseInsensitive)) return;
+      }
+      const auto previous = engine::activeSession();
+      gTransferRunning = true;
+      serverSync::Preview preview(pairView, sides[0], sides[1]);
+      preview.exec();
+      engine::switchSession(previous);
+      gTransferRunning = false;
+      for (int i : {0,1}) pairView->panel(i)->refresh();
+      dispatch();
+    };
     pairView->show();
   };
 
@@ -4904,6 +4929,7 @@ int main(int argc, char ** argv)
 #include "tests/historydriver.h"
 #include "tests/servercopydriver.h"
 #include "tests/servermovedriver.h"
+#include "tests/serversyncdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
