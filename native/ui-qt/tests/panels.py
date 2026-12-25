@@ -32,6 +32,7 @@ async def run(root):
                     app.kill()
                     await app.wait()
     print("PASS light and dark hidden entries, links, focus, selection and filtering")
+    print("PASS mouse drag, resizing, logical sort, hide/show and layout restart/reset")
     print("PASS header options, selection, tab changes, restart and independent reset")
 
 

@@ -388,6 +388,12 @@ public:
         });
       }
       menu->addSeparator();
+      menu->addAction(FscText::tr("Reset column order and widths"),this,[this] {
+        QSettings settings;
+        settings.remove(layoutPrefix()+"order");
+        for (auto c : FColumns) settings.remove(layoutPrefix()+"width"+QString::number(c));
+        restoreLayout();
+      });
       menu->addAction(FscText::tr("Restore default columns"),this,[this] {
         for (auto column : FColumns) QSettings().remove(columnKey(column));
         applyVisibility();
@@ -395,8 +401,15 @@ public:
       menu->popup(hh->viewport()->mapToGlobal(pos));
     });
     hh->setSectionsClickable(true);
-    hh->setSectionsMovable(false);
-    hh->setStretchLastSection(true);                 // last column fills leftover space
+    hh->setSectionsMovable(true);
+    hh->setFirstSectionMovable(true);
+    hh->setMaximumSectionSize(1200);
+    connect(hh,&QHeaderView::sectionMoved,this,[this,hh] {
+      if (FConfiguring || hh->count()!=int(FColumns.size())) return;
+      QStringList order;
+      for (int v=0; v<hh->count(); ++v) order << QString::number(FColumns[hh->logicalIndex(v)]);
+      QSettings().setValue(layoutPrefix()+"order",order);
+    });
     hh->setHighlightSections(false);
     hh->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);   // WinSCP: plain, left-aligned captions
     hh->setMinimumSectionSize(30);
@@ -404,8 +417,8 @@ public:
     hh->setFixedHeight(qMax(20, hh->fontMetrics().height() + 6));
     QObject::connect(hh, &QHeaderView::sectionClicked, [this](int col) { sortByColumn(col); });
     QObject::connect(hh, &QHeaderView::sectionResized, [this](int col, int, int w) {
-      if (FConfiguring || col < 0 || col >= (int)FColumns.size() || col == (int)FColumns.size() - 1) return;
-      QSettings().setValue(QString("panel/%1/width%2").arg(FRemote ? "remote" : "local").arg((int)FColumns[col]), w);
+      if (FConfiguring || col < 0 || col >= (int)FColumns.size() || w < 30) return;
+      QSettings().setValue(layoutPrefix()+"width"+QString::number(FColumns[col]), w);
     });
     FRemote = true;      // force the first configuration
     setLocal();
@@ -713,7 +726,7 @@ public:
     return out;
   }
   // Do the columns fit in the panel? (the last one stretches, so it counts with its default width)
-  int columnsWidth() const { int w = 0; for (int i = 0; i < (int)FColumns.size(); ++i) w += (i + 1 < (int)FColumns.size()) ? FView->columnWidth(i) : defaultWidth(FColumns[i]); return w; }
+  int columnsWidth() const { return FView->horizontalHeader()->length(); }
   int viewportWidth() const { return FView->viewport()->width(); }
   int horizontalOverflow() const { return FView->horizontalScrollBar()->maximum(); }
   // Column captions and every cell as shown (for scripted UI checks of the layout).
@@ -947,13 +960,31 @@ private:
     FModel->removeRows(0, FModel->rowCount());
     FModel->setColumnCount((int)FColumns.size());
     if (FSortCol >= (int)FColumns.size()) { FSortCol = 0; FSortAsc = true; }
-    QSettings s;
-    for (int i = 0; i < (int)FColumns.size(); ++i)
-    {
+    for (int i=0; i<int(FColumns.size()); ++i) {
       FModel->setHeaderData(i, Qt::Horizontal, columnTitle(FColumns[i]));
       FView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Interactive);
-      const int w = s.value(QString("panel/%1/width%2").arg(FRemote ? "remote" : "local").arg((int)FColumns[i]), defaultWidth(FColumns[i])).toInt();
-      FView->setColumnWidth(i, qBound(30, w, 1200));
+    }
+    restoreLayout();
+  }
+
+  QString layoutPrefix() const { return FRemote ? "panel/remote/" : "panel/local/"; }
+
+  void restoreLayout() {
+    FConfiguring = true;
+    auto * header = FView->horizontalHeader();
+    QSettings settings;
+    QStringList ids;
+    for (auto c : FColumns) ids << QString::number(c);
+    const auto order = settings.value(layoutPrefix()+"order").toStringList();
+    QStringList restored;
+    for (const auto & id : order) if (ids.contains(id) && !restored.contains(id)) restored << id;
+    for (const auto & id : ids) if (!restored.contains(id)) restored << id;
+    for (int v=0; v<restored.size(); ++v) {
+      const int i = ids.indexOf(restored[v]);
+      header->moveSection(header->visualIndex(i),v);
+      const int w = settings.value(layoutPrefix()+"width"+ids[i],defaultWidth(FColumns[i])).toInt();
+      header->showSection(i);
+      header->resizeSection(i,qBound(30,w,1200));
     }
     applyVisibility();
   }
