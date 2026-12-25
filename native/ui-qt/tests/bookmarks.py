@@ -39,6 +39,7 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+    print("PASS bookmark bar, restart, profiles, overflow, duplicate labels and unavailable target")
     print("PASS lazy sibling menus, stale session, hidden folders, empty and missing paths")
     print("PASS profile isolation, global compatibility, menu, open dialog, move, rename, restart and replacement")
 
