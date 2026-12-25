@@ -171,3 +171,48 @@
     require(edit->document()->findBlockByNumber(1).layout()->formats().isEmpty(),"removed continuation");
     qInfo() << "PASS syntax in seven languages, both palettes, selection, zoom, continuation, no undo";
   };
+
+  uiCmd["lines-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    QString refusal;
+    std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"fixture","aa\nbb\ncc",&refusal));
+    auto edit=ed->findChild<QPlainTextEdit*>();
+    auto gutter=edit->findChild<QWidget*>("lineNumbers");
+    auto action=[&](QString name){ ed->findChild<QAction*>(name)->trigger(); };
+    auto key=[&](bool out) {
+      QKeyEvent event(QEvent::KeyPress,out?Qt::Key_Backtab:Qt::Key_Tab,out?Qt::ShiftModifier:Qt::NoModifier);
+      QApplication::sendEvent(edit,&event);
+    };
+    ed->show();
+    edit->selectAll();
+    key(false);
+    require(ed->text()=="\taa\n\tbb\n\tcc","tabs");
+    edit->undo();
+    require(!ed->isModified() && ed->text()=="aa\nbb\ncc","one undo");
+    action("spaces"); action("indent2");
+    edit->selectAll();
+    key(false);
+    require(ed->text()=="  aa\n  bb\n  cc","spaces");
+    key(true);
+    require(ed->text()=="aa\nbb\ncc","outdent");
+    edit->undo();
+    require(ed->text()=="  aa\n  bb\n  cc","undo outdent");
+    ed->setText("a{[()]}b\n(");
+    auto cursor=edit->textCursor();
+    cursor.setPosition(1); edit->setTextCursor(cursor);
+    auto marks=edit->extraSelections();
+    require(marks.size()==3 && marks.last().cursor.selectionStart()==6,"nested pair");
+    ed->goToLine(2);
+    require(edit->extraSelections().size()==2 && ed->info().contains("line=2"),"unmatched");
+    int before=gutter->width();
+    ed->setText(QString("abc\n").repeated(2000)+QString(3000,'x'));
+    edit->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    action("larger");
+    ed->goToLine(2001);
+    QApplication::processEvents();
+    require(gutter->width()>before && edit->blockCount()==2001 && ed->info().contains("line=2001"),"wrapped long text");
+    require(!gutter->grab().isNull(),"paint gutter");
+    action("numbers");
+    require(gutter->isHidden(),"hide gutter");
+    qInfo() << "PASS navigation, wraps, tabs, spaces, undo, gutter and pairs";
+  };

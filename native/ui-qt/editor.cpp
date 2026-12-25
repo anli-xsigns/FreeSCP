@@ -5,6 +5,7 @@
 #include "editor.h"
 #include "editorfont.h"
 #include "editorsyntax.h"
+#include "editortext.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -45,14 +46,15 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto * central = new QWidget;
   auto * lay = new QVBoxLayout(central);
   lay->setContentsMargins(0, 0, 0, 0); lay->setSpacing(0);
-  FEdit = new QPlainTextEdit;
+  auto *editorText = new EditorText;
+  FEdit = editorText;
   FEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
   const auto baseFont=editorfont::standard();
   auto zoom=[this,baseFont](int delta) {
     auto font=baseFont;
     if (delta) font.setPointSize(qBound(6,FEdit->font().pointSize()+delta,96));
     FEdit->setFont(font);
-    FEdit->setTabStopDistance(8 * FEdit->fontMetrics().horizontalAdvance(' '));
+    static_cast<EditorText*>(FEdit)->metrics();
   };
   zoom(0);
   FEdit->setFrameShape(QFrame::NoFrame);
@@ -125,6 +127,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   reset->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_0));
   reset->setObjectName("resetZoom");
   addActions({larger,smaller,reset});
+  editorText->configure(menu);
   auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
   for (auto eol : {Eol::Lf,Eol::CrLf}) {
     const QString name=eol==Eol::Lf ? "LF" : "CRLF";
