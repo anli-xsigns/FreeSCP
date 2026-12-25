@@ -4,7 +4,7 @@ namespace tabTest {
 inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePanel * right,
                 QPlainTextEdit * log, const std::function<void()> & local,
                 const std::function<void()> & login, const std::function<void(int)> & close,
-                const std::function<bool(const engine::ConnectOptions &)> & direct,
+                const std::function<bool(const engine::ConnectOptions &)> & direct, QTimer * idleTimer,
                 const std::function<void()> & transfer)
 {
   using syncTest::require;
@@ -121,6 +121,55 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     }
     qFatal("missing tab command");
   };
+  auto drag = [&](int from, int to) {
+    const auto start = tabs->tabRect(from).center();
+    const auto end = tabs->tabRect(to).center();
+    auto send = [&](QEvent::Type type, QPoint pos) {
+      QMouseEvent event(type, pos, tabs->mapToGlobal(pos),
+                        type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                        type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(tabs, &event);
+    };
+    send(QEvent::MouseButtonPress, start);
+    for (int i = 1; i <= 20; ++i) send(QEvent::MouseMove, start + (end - start) * i / 20);
+    send(QEvent::MouseButtonRelease, end);
+    QEventLoop animation;
+    QTimer::singleShot(300, &animation, &QEventLoop::quit);
+    animation.exec();
+  };
+  if (mode == "move") {
+    const int slow = engine::activeSessionId();
+    drag(1, 2);
+    require(tabs->currentIndex() == 2 && engine::activeSessionId() == fast && right->path() == "/Fast", "move to end");
+    drag(2, 0);
+    require(tabs->currentIndex() == 0 && engine::activeSessionId() == fast, "move to start");
+    drag(1, 2);
+    require(!right->isRemote() && tabs->currentIndex() == 2, "local move");
+    drag(0, 1);
+    require(tabs->currentIndex() == 1 && engine::activeSessionId() == fast, "middle move");
+    tabs->setCurrentIndex(0);
+    require(engine::activeSessionId() == slow && right->path() == "/Slow", "other session");
+    command(1, "Duplicate Connection");
+    const int copy = engine::activeSessionId();
+    require(copy != fast && right->path() == "/Fast", "duplicate moved tab");
+    drag(3, 1);
+    tabs->setCurrentIndex(2);
+    require(engine::activeSessionId() == fast, "same title mapping");
+    command(1, "Close Tab");
+    require(tabs->count() == 3 && engine::activeSessionId() == fast, "close moved copy");
+    engine::debugDropConnection();
+    tabs->setCurrentIndex(0);
+    QMetaObject::invokeMethod(idleTimer, "timeout");
+    require(!tabs->tabIcon(1).isNull() && tabs->tabIcon(0).isNull(), "lost tab mapped");
+    qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
+    tabs->setCurrentIndex(1);
+    QApplication::processEvents();
+    qunsetenv("WINSCP_QUERY_ANSWER");
+    require(tabs->currentIndex() == 1 && tabs->tabIcon(1).isNull() && right->path() == "/Fast" &&
+            engine::remoteConnected(), "reconnect in place");
+    qInfo("PASS mouse reorder, session mapping, duplicate, close, lost marker and reconnect");
+    return;
+  }
   if (mode == "duplicate") {
     const auto profiles = savedSiteNames();
     const int slow = engine::activeSessionId();
@@ -167,6 +216,8 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     require(tabs->currentIndex() == 2 && engine::activeSessionId() == slow, "dismiss menu");
     transfer();
     require(gTransferRunning.load(), "transfer started");
+    drag(1, 0);
+    require(tabs->currentIndex() == 2 && tabs->tabText(1).startsWith("Fast@"), "drag guarded");
     command(1, "Duplicate Connection", false);
     for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);
     tabs->tabCloseRequested(2);
