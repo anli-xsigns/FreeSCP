@@ -5500,6 +5500,7 @@ int main(int argc, char ** argv)
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"
+#include "tests/searchdriver.h"
 #ifdef __APPLE__
 #include "tests/quicklookdriver.h"
 #endif

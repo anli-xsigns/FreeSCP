@@ -6,6 +6,8 @@
 // floods the event loop nor blocks the worker.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include "searchfilters.h"
+#include <QMessageBox>
 #include "finddialog.h"
 #include "uicommon.h"
 #include "enginebridge.h"
@@ -39,6 +41,8 @@ struct SearchState
   std::string currentDir;
   std::string error;
   bool done = false;
+  int skipped = 0;
+  QStringList examples;
   std::atomic<bool> cancel{false};
 };
 
@@ -60,6 +64,9 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
   form->addRow(FscText::tr("File &mask:"), mask);
   form->addRow(FscText::tr("&Search in:"), dirEdit);
   lay->addLayout(form);
+  FilterForm filters;
+  lay->addWidget(filters.box);
+  mask->setObjectName("mask");
 
   auto * table = new QTableView;
   auto * model = new QStandardItemModel(0, 4, &d);
@@ -80,7 +87,10 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
 
   auto * buttons = new QHBoxLayout;
   auto * startBtn = new QPushButton(FscText::tr("&Start")); startBtn->setDefault(true);
-  auto * focusBtn = new QPushButton(FscText::tr("&Focus")); focusBtn->setEnabled(false);
+  auto * focusBtn = new QPushButton(FscText::tr("Show in folder")); focusBtn->setEnabled(false);
+  focusBtn->setObjectName("focusResult");
+  startBtn->setObjectName("search");
+  status->setObjectName("searchStatus");
   focusBtn->setToolTip(FscText::tr("Show the selected file in the panel"));
   auto * copyBtn = new QPushButton(FscText::tr("&Copy paths")); copyBtn->setEnabled(false);
   auto * closeBtn = new QPushButton(FscText::tr("Close"));
@@ -101,6 +111,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     if (holding) { holding = false; if (ctx.release) ctx.release(); }
     running = false;
     startBtn->setText(FscText::tr("&Start"));
+    filters.box->setEnabled(true);
     mask->setEnabled(true); dirEdit->setEnabled(true);
   };
 
@@ -133,10 +144,13 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     // finished
     poll.stop();
     const bool stopped = state->cancel.load();
+    const auto skipped = state->skipped;
+    status->setToolTip(state->examples.join("\n").toHtmlEscaped());
     finishWorker();
     QString msg = QString("%1 file(s) found%2").arg(total).arg(stopped ? " (search stopped)" : "");
     if ((int)shown.size() < total) msg += QString(" \xE2\x80\x94 showing the first %1").arg(shown.size());
     if (!err.empty()) msg += " \xE2\x80\x94 " + u8(err).section('\n', 0, 0);
+    if (skipped) msg += FscText::tr(" — %1 skipped or unreadable (hover for paths)").arg(skipped);
     status->setText(msg);
     if (model->rowCount() > 0 && !table->currentIndex().isValid()) table->selectRow(0);
     if (!autoMask.isEmpty())
@@ -157,9 +171,17 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
 
   auto start = [&] {
     if (running) return;
+    SearchFilters spec;
+    if (!filters.parse(spec)) {
+      status->setText(FscText::tr("Check the size limits and date range (YYYY-MM-DD)."));
+      return;
+    }
     const std::string m = s8(mask->text().trimmed().isEmpty() ? QStringLiteral("*") : mask->text().trimmed());
     std::string why;
     if (!engine::validateFileMask(m, &why)) { status->setText(FscText::tr("The file mask is not valid: ") + u8(why).section('\n', 0, 0)); if (!autoMask.isEmpty()) { fprintf(stdout, "[find] invalid mask\n"); fflush(stdout); QTimer::singleShot(0, &d, &QDialog::reject); } return; }
+    if (ctx.remote && !spec.needle.isEmpty() && QMessageBox::question(&d,FscText::tr("Search contents"),
+        FscText::tr("Download every matching file up to %1 MiB each? Total transfer depends on the number of matches.").arg(spec.limit>>20),
+        QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
     if (ctx.remote)
     {
       if (ctx.acquire && !ctx.acquire()) { status->setText(FscText::tr("The session is busy with a transfer \xE2\x80\x94 try again when it has finished.")); return; }
@@ -171,14 +193,20 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     state = std::make_shared<SearchState>();
     running = true;
     startBtn->setText(FscText::tr("&Stop"));
+    filters.box->setEnabled(false);
     mask->setEnabled(false); dirEdit->setEnabled(false);
     status->setText(FscText::tr("Searching\xE2\x80\xA6"));
     const std::string dir = s8(dirEdit->text().trimmed());
     const bool remote = ctx.remote;
     std::shared_ptr<SearchState> st = state;
-    worker = std::thread([st, dir, m, remote] {
-      auto onFound = [st](const engine::FoundFile & f) -> bool {
-        std::lock_guard<std::mutex> lk(st->mtx); st->pending.push_back(f); return st->cancel.load();
+    worker = std::thread([st, dir, m, remote, spec] {
+      std::vector<engine::FoundFile> candidates;
+      auto onFound = [&](const engine::FoundFile &f) -> bool {
+        if (spec.accepts(f)) {
+          if (!spec.needle.isEmpty()) candidates.push_back(f);
+          else { std::lock_guard<std::mutex> lk(st->mtx); st->pending.push_back(f); }
+        }
+        return st->cancel.load();
       };
       auto onDir = [st](const std::string & cur) -> bool {
         std::lock_guard<std::mutex> lk(st->mtx); st->currentDir = cur; return st->cancel.load();
@@ -186,6 +214,18 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
       std::string err;
       if (remote) engine::remoteFind(dir, m, onFound, onDir, &err);
       else engine::localFind(dir, m, onFound, onDir, &err);
+      // Complete the engine traversal before using the session for a download.
+      for (const auto &candidate : candidates) {
+        if (st->cancel.load()) break;
+        { std::lock_guard<std::mutex> lk(st->mtx); st->currentDir = candidate.path; }
+        auto result = spec.scan(candidate,remote,[&](qint64){ return st->cancel.load(); });
+        std::lock_guard<std::mutex> guard(st->mtx);
+        if (result==SearchFilters::Match) st->pending.push_back(candidate);
+        if (result==SearchFilters::Skipped && !st->cancel.load()) {
+          ++st->skipped;
+          if (st->examples.size()<20) st->examples.append(u8(candidate.path));
+        }
+      }
       std::lock_guard<std::mutex> lk(st->mtx);
       st->error = err; st->done = true;
     });

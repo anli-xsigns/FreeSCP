@@ -393,6 +393,8 @@ struct FoundFile
   std::string name;
   std::int64_t size = 0;
   bool isDir = false;
+  bool link = false;
+  std::int64_t modifiedSecs = 0;
   std::string modified;    // formatted timestamp
 };
 // Recursive search below `dir` for entries matching `mask` (WinSCP file mask: "*.txt", "*.log; *.tmp",
