@@ -1688,11 +1688,16 @@ int main(int argc, char ** argv)
     const int index = tabBar->currentIndex();
     return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
   };
+  auto transferSite = [&]() -> QString {
+    const int i = tabBar->currentIndex();
+    return i >= 0 && i < int(tabSessions.size()) && tabSessions[i].session >= 0 ? tabSessions[i].siteId : QString();
+  };
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
                     bool move, bool editor = false, int session = 0,
                     const engine::TransferSettings * overrideSettings = nullptr) {
     if (paths.isEmpty()) return;
-    const auto settings = overrideSettings ? *overrideSettings : engine::transferSettings();
+    const auto settings = overrideSettings ? *overrideSettings :
+      profileTransfers(!editor && (upload || download) ? transferSite() : QString());
     if ((download || upload) && !editor) session = visibleSession();
     Jobs jobs;
     for (const auto & path : paths) {
@@ -2503,6 +2508,7 @@ int main(int argc, char ** argv)
   // the transfer + the post-transfer refresh both target it.
   auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected) -> QString {
     TransferChoice choice;
+    choice.site = transferSite();
     QDialog d(&window); d.setWindowTitle(op);
     auto * lay = new QVBoxLayout(&d);
     lay->addWidget(new QLabel(FscText::tr("%1 %n item(s) to:", nullptr, count).arg(op)));
@@ -3569,13 +3575,15 @@ int main(int argc, char ** argv)
     if (!bm.contains(p)) { bm << p; setBookmarkList(bm); }
     window.statusBar()->showMessage(FscText::tr("Bookmarked ") + p);
   };
-  // The session-independent part of the toolbar's Transfer Settings caption.
   auto showXferCaption = [&] {
-    const bool def = transferSummary(engine::transferSettings()) == transferSummary(engine::TransferSettings());
+    const auto effective = profileTransfers(transferSite());
+    const bool def = transferSummary(effective) == transferSummary(engine::TransferSettings());
     tbXfer->setText(def ? FscText::tr("Transfer Settings: Default") : FscText::tr("Transfer Settings: Custom"));
-    tbXfer->setToolTip(FscText::tr("Transfer settings: ") + transferSummary(engine::transferSettings()));
+    tbXfer->setToolTip(FscText::tr("Transfer settings: ") + transferSummary(effective));
   };
   showXferCaption();
+  QObject::connect(tbXfer, &QAction::hovered, &window, showXferCaption);
+  QObject::connect(tabBar, &QTabBar::currentChanged, &window, showXferCaption);
 
   QAction * actPrefs = nullptr;
   // Menu bar in WinSCP's Commander order: Local, Mark, Files, Commands, Tabs, Options, Remote, Help.
@@ -4380,6 +4388,7 @@ int main(int argc, char ** argv)
 #ifdef FREESCP_SYNC_TEST
 #include "tests/recoverydriver.h"
 #include "tests/presetdriver.h"
+#include "tests/profiledriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"

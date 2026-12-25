@@ -21,7 +21,11 @@ TransferPresets loadTransferPresets();
 bool saveTransferPresets(const TransferPresets & presets);
 QString presetNameError(const TransferPresets & presets, const QString & name, const QString & except = {});
 
+engine::TransferSettings profileTransfers(const QString & site);
+void editProfileTransfers(QWidget * parent, const QString & site);
+
 struct TransferChoice {
+  QString site;
   TransferPresets presets = loadTransferPresets();
   engine::TransferSettings settings = engine::transferSettings();
   bool dirty = false;
