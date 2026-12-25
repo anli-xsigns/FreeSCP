@@ -18,6 +18,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     o.host = "127.0.0.1";
     o.user = name.toStdString();
     o.password = "test-" + o.user;
+    if (mode == "color" && i == 1) o.tabColor = "#3588ee";
     o.protocol = mode == "ssh" ? engine::Protocol::Sftp : engine::Protocol::Ftp;
     if (mode == "ssh" && i == 1) o.password.clear();
     o.port = ports.value(i, "1").toInt();
@@ -137,6 +138,115 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     QTimer::singleShot(300, &animation, &QEventLoop::quit);
     animation.exec();
   };
+  auto rename = [&](int index, QString title, int response = 0) {
+    const auto previous = tabs->tabText(index);
+    QTimer::singleShot(0, [=] {
+      auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+      require(prompt && prompt->textValue() == previous && prompt->labelText().contains("empty"), "rename initial");
+      prompt->setTextValue(title);
+      if (response == 1) prompt->reject();
+      else if (response == 2) prompt->close();
+      else if (response == 3 || response == 4) {
+        QKeyEvent event(QEvent::KeyPress, response == 3 ? Qt::Key_Escape : Qt::Key_Return, Qt::NoModifier);
+        QApplication::sendEvent(prompt, &event);
+      } else prompt->accept();
+    });
+    command(index, "Rename Tab…");
+    require(tabs->tabText(index) == (response >= 1 && response <= 3 ? previous : title), "rename response");
+  };
+  if (mode == "color") {
+    auto color = [&](int index, QString current, QString choice) {
+      tabs->customContextMenuRequested(tabs->tabRect(index).center());
+      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      require(menu, "tab menu");
+      auto * sub = menu->actions().first()->menu();
+      require(sub && sub->title() == "Tab Color", "color menu");
+      QAction * pick = nullptr;
+      for (auto * action : sub->actions()) {
+        require(action->isChecked() == (action->text() == current), "current color");
+        if (action->text() == choice) pick = action;
+      }
+      menu->close();
+      if (!choice.isEmpty()) { require(pick, "named color"); pick->trigger(); }
+    };
+    auto stripe = [&](int i, QString value) {
+      const QImage image = tabs->grab(tabs->tabRect(i)).toImage();
+      return image.pixelColor(image.width()/2, int(2 * image.devicePixelRatio())).name() == value;
+    };
+    color(0, "No color", "Green");
+    color(1, "Blue", "");
+    color(1, "Blue", "Red");
+    require(tabs->currentIndex() == 2, "inactive color");
+    for (bool dark : {false, true}) {
+      auto palette = tabs->palette();
+      for (auto role : {QPalette::Window, QPalette::Button, QPalette::Base})
+        palette.setColor(role, dark ? Qt::black : Qt::white);
+      tabs->setPalette(palette);
+      for (int i : {0, 1}) {
+        tabs->setCurrentIndex(i);
+        require(stripe(0, "#27b06f") && stripe(1, "#e64852") && !stripe(2, "#e64852"), "light/dark stripes");
+      }
+    }
+    command(1, "Duplicate Connection");
+    color(3, "Blue", "Purple");
+    color(1, "Red", "");
+    require(QSettings().value("sites/Fast/tabColor") == "#3588ee", "profile unchanged");
+    rename(1, "Colored");
+    drag(1, 0);
+    require(stripe(0, "#e64852"), "renamed and moved");
+    engine::debugDropConnection();
+    tabs->setCurrentIndex(1);
+    QMetaObject::invokeMethod(idleTimer, "timeout");
+    require(!tabs->tabIcon(0).isNull() && stripe(0, "#e64852"), "warning and color");
+    qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
+    tabs->setCurrentIndex(0);
+    QApplication::processEvents();
+    qunsetenv("WINSCP_QUERY_ANSWER");
+    require(tabs->tabIcon(0).isNull() && stripe(0, "#e64852"), "color after reconnect");
+    color(0, "Red", "No color");
+    require(!stripe(0, "#e64852"), "stripe cleared");
+    close(0);
+    engine::ConnectOptions o;
+    require(loadSite("Fast", o) && direct(o), "fresh profile login");
+    color(3, "Blue", "");
+    qInfo("PASS tab color defaults, independent changes, light/dark images, reconnect and reset");
+    return;
+  }
+  if (mode == "rename") {
+    const auto original = tabs->tabText(1);
+    rename(0, "Workspace", 4);
+    for (int i = 1; i <= 3; ++i) rename(1, "Ignored", i);
+    rename(1, tabs->tabText(2));
+    require(tabs->currentIndex() == 2 && tabs->tabText(1) == tabs->tabText(2), "inactive title");
+    tabs->setCurrentIndex(1);
+    left->navigate(root);
+    tabs->setCurrentIndex(0);
+    require(QSettings().value("sites/Fast/localDir") == root &&
+            QSettings().value("sites/Slow/localDir") == root + "/Slow", "profile identity");
+    QTimer::singleShot(0, [] {
+      auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+      prompt->setTextValue("");
+      prompt->accept();
+    });
+    command(1, "Rename Tab…");
+    require(tabs->tabText(1) == original, "reset");
+    rename(1, "Custom");
+    drag(1, 2);
+    require(tabs->tabText(2) == "Custom" && engine::activeSessionId() == fast, "move name");
+    engine::debugDropConnection();
+    tabs->setCurrentIndex(0);
+    QMetaObject::invokeMethod(idleTimer, "timeout");
+    qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
+    tabs->setCurrentIndex(2);
+    QApplication::processEvents();
+    qunsetenv("WINSCP_QUERY_ANSWER");
+    require(tabs->tabText(2) == "Custom" && engine::remoteConnected(), "reconnect name");
+    close(2);
+    engine::ConnectOptions o;
+    require(loadSite("Fast", o) && direct(o) && tabs->tabText(2) == original, "fresh title");
+    qInfo("PASS rename, cancellation, reset, move, reconnect and profile identity");
+    return;
+  }
   if (mode == "move") {
     const int slow = engine::activeSessionId();
     drag(1, 2);

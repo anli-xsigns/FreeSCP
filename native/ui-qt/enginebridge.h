@@ -119,6 +119,7 @@ struct ConnectOptions
   int timeout = 15;
   int pingType = 0, pingInterval = 30;
   int ftpPingType = 1, ftpPingInterval = 30;
+  std::string tabColor; // saved presentation metadata only
   std::string siteId; // stable saved profile identity, independent of the displayed tab label
 };
 

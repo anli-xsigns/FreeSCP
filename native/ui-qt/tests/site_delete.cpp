@@ -2,6 +2,7 @@
 #include "keychain.h"
 #include "logindialog.h"
 #include <QApplication>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QInputDialog>
 #include <QMimeData>
@@ -90,6 +91,84 @@ static void exercise(bool reopen)
     }
     return node;
   };
+  if (qEnvironmentVariableIsSet("TEST_COLORS")) {
+    auto * combo = dlg->findChild<QComboBox *>("tabColor");
+    CHECK(combo && combo->count() > 5);
+    auto select = [&](QString path) {
+      tree->expandAll();
+      CHECK(find(path));
+      tree->setCurrentItem(find(path), 0, QItemSelectionModel::ClearAndSelect);
+    };
+    auto colors = [&]() {
+      tree->scrollToItem(tree->currentItem());
+      tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
+      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      CHECK(menu);
+      menu->close();
+      for (auto * a : menu->actions())
+        if (a->menu() && a->text().startsWith("Tab Color")) return a->menu();
+      qFatal("missing tab colors");
+    };
+    auto choose = [&](QString value) {
+      for (auto * a : colors()->actions()) if (a->text() == value) { a->trigger(); return; }
+      qFatal("color missing");
+    };
+    if (!reopen) {
+      auto save = [&](QString name, bool cancel) {
+        QTimer::singleShot(0, [=] {
+          auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+          CHECK(prompt);
+          prompt->setTextValue(name);
+          if (cancel) prompt->reject(); else prompt->accept();
+        });
+        for (auto * b : dlg->findChildren<QPushButton *>())
+          if (b->text().startsWith("&Save")) { b->click(); return; }
+        qFatal("save button");
+      };
+      select("A/Kunde/Visible");
+      combo->setCurrentText("Red");
+      save("Visible", true);
+      CHECK(!QSettings().contains("sites/Visible/tabColor"));
+      save("Visible", false);
+      CHECK(QSettings().value("sites/Visible/tabColor") == "#e64852");
+      select("A/Kunde/Visible");
+      find("B/Kunde/Other")->setSelected(true);
+      CHECK(colors()->title().contains("mixed"));
+      choose("Blue");
+      CHECK(QSettings().value("sites/Other/tabColor") == "#3588ee");
+      CHECK(QSettings().value("sites/Visible/tabColor") == "#3588ee");
+      search->setText("Visible");
+      choose("Green");
+      CHECK(QSettings().value("sites/Other/tabColor") == "#3588ee");
+      choose("No color");
+      CHECK(!QSettings().contains("sites/Visible/tabColor"));
+      choose("Red");
+      CHECK(renameSite("Other", "Renamed"));
+    }
+    select("A/Kunde/Visible");
+    CHECK(combo->currentText() == "Red");
+    CHECK(QSettings().value("sites/Renamed/tabColor") == "#3588ee");
+    CHECK(!QSettings().contains("sites/Hidden/tabColor"));
+    search->setText("Visible");
+    for (bool dark : {false, true}) {
+      auto palette = tree->palette();
+      palette.setColor(QPalette::Base, dark ? Qt::black : Qt::white);
+      palette.setColor(QPalette::Highlight, dark ? Qt::darkGray : Qt::lightGray);
+      tree->setPalette(palette);
+      for (bool selected : {false, true}) {
+        find("A/Kunde/Visible")->setSelected(selected);
+        auto image = tree->viewport()->grab().toImage();
+        int red = 0;
+        for (int y = 0; y < image.height(); ++y)
+          for (int x = 0; x < image.width(); ++x)
+            if (image.pixelColor(x, y).name() == "#e64852") ++red;
+        CHECK(red >= 15);
+      }
+    }
+    qInfo("PASS color menu, profile, filtered selection, light/dark images%s", reopen ? " after restart" : "");
+    dlg->reject();
+    return;
+  }
   if (multi) {
     const QString hidden = "A/Kunde/Sub/Deep/Hidden", visible = "A/Kunde/Visible";
     const QString neighbour = "A/Kunde Alt/Neighbour", other = "B/Kunde/Other";
@@ -357,7 +436,10 @@ int main(int argc, char ** argv)
   CHECK(tested);
   if (!reopen) {
     CHECK(QProcess::execute(app.applicationFilePath(), {temp.path()}) == 0);
-    if (!moving && !multi) {
+    if (!moving && !multi && !qEnvironmentVariableIsSet("TEST_COLORS")) {
+      qputenv("TEST_COLORS", "1");
+      CHECK(QProcess::execute(app.applicationFilePath(), QStringList{}) == 0);
+      qunsetenv("TEST_COLORS");
       qputenv("TEST_MULTI", "1");
       CHECK(QProcess::execute(app.applicationFilePath(), QStringList{}) == 0);
       qunsetenv("TEST_MULTI");

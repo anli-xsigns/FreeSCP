@@ -7,6 +7,7 @@
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
 #include "logindialog.h"
+#include "tabcolor.h"
 #include "syncdialog.h"
 #include "uicommon.h"
 #include <QRadioButton>
@@ -586,6 +587,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
     s.setValue("siteId", id);
   }
   o.siteId = s8(id);
+  o.tabColor = s8(tabColor::valid(s.value("tabColor").toString()));
   o.protocol = kProtocols[qBound(0, s.value("protocol", 0).toInt(), 4)];
   o.host = s8(s.value("host").toString());
   o.port = s.value("port", 22).toInt();
@@ -684,6 +686,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.beginGroup("sites/" + name);
   s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
   if (!folder.isEmpty()) s.setValue("folder", folder);
+  if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
   s.setValue("protocol", protocolIndex(o.protocol));
   s.setValue("host", u8(o.host));
   s.setValue("port", o.port);
@@ -726,7 +729,7 @@ bool saveSite(const QString & name, const engine::ConnectOptions & o, const QStr
   return writeSite(name, o, carryFrom, {});
 }
 
-bool rememberSiteLocalDir(const QString & identity, const QString & path)
+bool rememberSiteLocalDir(const QString & identity, const QString & path, const QString & siteId)
 {
   const QString wanted = identity.trimmed();
   if (wanted.isEmpty() || path.isEmpty()) return false;
@@ -738,7 +741,7 @@ bool rememberSiteLocalDir(const QString & identity, const QString & path)
     const QString user = s.value("user").toString();
     const QString host = s.value("host").toString();
     const QString candidate = user.isEmpty() ? host : host.isEmpty() ? user : user + "@" + host;
-    if (candidate.compare(wanted, Qt::CaseSensitive) == 0)
+    if (siteId.isEmpty() ? candidate == wanted : s.value("siteId").toString() == siteId)
     {
       s.setValue("localDir", QDir::cleanPath(path));
       s.endGroup();
@@ -1062,7 +1065,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       QTreeWidgetItem * parent = ensureFolder(savedSiteFolder(name));
       auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
                          : new QTreeWidgetItem(sites, QStringList(name));
-      it->setIcon(0, appIcon("login"));
+      it->setIcon(0, tabColor::computer(tabColor::valid(settings.value("sites/" + name + "/tabColor").toString())));
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
@@ -1141,6 +1144,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // an invisible property of the site.
   auto * saveBtn = new QPushButton("&Save\xE2\x80\xA6");
   auto * advBtn = new QPushButton("&Advanced\xE2\x80\xA6");
+  auto * color = new QComboBox;
+  color->setObjectName("tabColor");
+  for (const auto & choice : tabColor::choices)
+    color->addItem(tabColor::swatch(choice.value), choice.name, QString(choice.value));
+  grid->addWidget(caption("Tab color:", color), 11, 0);
+  grid->addWidget(color, 11, 1, 1, 2);
   auto * sessionBtns = new QHBoxLayout;
   sessionBtns->addWidget(saveBtn); sessionBtns->addStretch(1); sessionBtns->addWidget(advBtn);
   grid->addLayout(sessionBtns, 12, 0, 1, 3);
@@ -1199,12 +1208,14 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     user->setText(u8(o.user));
     pass->setText(u8(o.password));
     keyEdit->setText(u8(o.keyFile));
+    color->setCurrentIndex(qMax(0, color->findData(u8(o.tabColor))));
     adv = o;
     loading = false;
     refreshSummary();
   };
   auto getForm = [&]() {
     engine::ConnectOptions o = adv;          // advanced members
+    o.tabColor = s8(color->currentData().toString());
     o.protocol = currentProtocol();
     o.host = s8(host->text().trimmed());
     o.port = port->value();
@@ -1289,6 +1300,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actDuplicate = manageMenu->addAction("D&uplicate…");
   auto * actResetHistory = manageMenu->addAction("Reset sync history…");
   auto * actRename = manageMenu->addAction("&Rename\xE2\x80\xA6");
+  auto * colorMenu = manageMenu->addMenu("Tab Color");
   auto * openFolder = manageMenu->addAction("Open all sites in tabs");
   openFolder->setVisible(false);
   auto * actMove = manageMenu->addAction("&Move to…");
@@ -1349,6 +1361,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const bool saved = count == 1 && !currentSiteName().isEmpty();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
     actMove->setEnabled(count > 0);
+    color->setEnabled(!multi && !folder);
     saveBtn->setEnabled(!multi);
     advBtn->setEnabled(!multi);
     actNewFolder->setEnabled(!multi);
@@ -1368,6 +1381,26 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(manageMenu, &QMenu::aboutToShow, &dlg, [&] {
     auto * item = sites->currentItem();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
+    const auto names = sites->selectedSites();
+    colorMenu->menuAction()->setVisible(!names.isEmpty());
+    if (!names.isEmpty()) {
+      QSettings settings;
+      QSet<QString> values;
+      for (const auto & name : names)
+        values.insert(tabColor::valid(settings.value("sites/" + name + "/tabColor").toString()));
+      tabColor::populate(colorMenu, *values.cbegin(), values.size() > 1, [&, names](QString value) {
+        QSettings s;
+        for (const auto & name : names) {
+          const QString key = "sites/" + name + "/tabColor";
+          if (value.isEmpty()) s.remove(key); else s.setValue(key, value);
+        }
+        s.sync();
+        for (auto * node : sites->selectedItems())
+          if (names.contains(node->data(0, Qt::UserRole).toString()))
+            node->setIcon(0, tabColor::computer(value));
+        color->setCurrentIndex(color->findData(value));
+      });
+    }
     openFolder->setVisible(folder);
     folderSites.clear();
     if (folder)
