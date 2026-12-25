@@ -5447,5 +5447,53 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <source>The server did not confirm the requested permissions.</source>
         <translation>Der Server hat die angeforderten Berechtigungen nicht bestätigt.</translation>
     </message>
+    <message>
+        <source>Two servers</source>
+        <translation>Zwei Server</translation>
+    </message>
+    <message>
+        <source>Local folders</source>
+        <translation>Lokale Ordner</translation>
+    </message>
+    <message>
+        <source>Local and server</source>
+        <translation>Lokal und Server</translation>
+    </message>
+    <message>
+        <source>Synchronization profiles</source>
+        <translation>Synchronisationsprofile</translation>
+    </message>
+    <message>
+        <source>Load</source>
+        <translation>Laden</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Speichern unter…</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>Duplizieren…</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Löschen…</translation>
+    </message>
+    <message>
+        <source>Open the original connections in the saved order first.</source>
+        <translation>Öffnen Sie zuerst die ursprünglichen Verbindungen in der gespeicherten Reihenfolge.</translation>
+    </message>
+    <message>
+        <source>Delete only the selected profile? Files and connections will be kept.</source>
+        <translation>Nur das ausgewählte Profil löschen? Dateien und Verbindungen bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>Profile name</source>
+        <translation>Profilname</translation>
+    </message>
+    <message>
+        <source>Check the folders and exclusions and choose a unique profile name.</source>
+        <translation>Prüfen Sie Ordner und Ausschlüsse und wählen Sie einen eindeutigen Profilnamen.</translation>
+    </message>
 </context>
 </TS>
