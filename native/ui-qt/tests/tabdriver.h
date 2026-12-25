@@ -1,6 +1,92 @@
 #pragma once
 
 namespace tabTest {
+inline void startup(QWidget * window, QTabBar * tabs, FilePanel * left, FilePanel * right,
+                    const std::function<void()> & start, const std::function<void()> & local,
+                    const std::function<bool(const engine::ConnectOptions &)> & direct,
+                    const std::function<void(int)> & close)
+{
+  using syncTest::require;
+  const auto phase = qEnvironmentVariable("TEST_STARTUP");
+  QSettings s;
+  const auto key = "lastSession/layout";
+  const auto before = s.value(key).toByteArray();
+  const auto root = qEnvironmentVariable("SYNC_ROOT");
+  const auto fixture = workspace::decode(s.value("workspaces/Control").toByteArray());
+  if (phase == "seed") {
+    require(!workspace::restoreEnabled(), "default off");
+    workspace::setRestoreEnabled(true);
+    local();
+    engine::ConnectOptions o;
+    require(loadSite("Fast", o) && direct(o), "profile");
+    tabs->customContextMenuRequested(tabs->tabRect(1).center());
+    auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    require(menu, "pin menu");
+    menu->close();
+    for (auto * a : menu->actions()) if (a->text() == "Pin Tab") a->trigger();
+    tabs->setTabText(0, "Startup");
+    o.siteId.clear();
+    require(direct(o), "unsaved");
+    tabs->setCurrentIndex(0);
+    return;
+  }
+  if (phase == "protected" || phase == "restore") {
+    require(workspace::decode(before).size() == 2 && s.value("lastSession/skipped").toInt() == 1,
+            "saved layout excludes unsaved tab");
+  }
+  if (phase == "broken") s.setValue(key, QByteArray("broken"));
+  if (phase == "partial" || phase == "cancel") {
+    auto layout = fixture;
+    auto missing = fixture.front();
+    missing.profile = "missing";
+    layout.prepend(missing);
+    layout.append(fixture.front());
+    s.setValue(key, workspace::encode(layout));
+  }
+  bool fallback = false, stopped = false;
+  QTimer check;
+  QObject::connect(&check, &QTimer::timeout, [&] {
+    if (phase == "cancel" && tabs->count() == 1 && !stopped) {
+      if (auto * progress = window->findChild<QProgressDialog *>()) {
+        progress->cancel();
+        stopped = true;
+      }
+    }
+    if (phase == "empty" || phase == "broken" || phase == "disabled") {
+      if (auto * dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+        fallback = dlg->findChild<QLineEdit *>("siteSearch") != nullptr;
+        dlg->reject();
+      }
+    }
+  });
+  check.start(0);
+  start();
+  check.stop();
+  if (phase == "protected") require(!tabs->count() && before == s.value(key).toByteArray(), "automation isolation");
+  if (phase == "restore") {
+    require(tabs->count() == 2 && tabs->currentIndex() == 0 && tabs->tabText(0) == "Startup" &&
+            tabs->tabButton(0, QTabBar::LeftSide) && tabs->tabButton(0, QTabBar::RightSide) &&
+            left->path() == root + "/Fast" && right->path() == "/Fast", "restore once with focus, pin, paths");
+    s.setValue("workspaces/Control", before);
+    close(1);
+    QTimer::singleShot(0, [] {
+      auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      require(box, "restored pin confirmation");
+      box->button(QMessageBox::Yes)->click();
+    });
+    close(0);
+  }
+  if (phase == "empty") require(before.isEmpty(), "quit after closing all tabs");
+  if (phase == "partial") require(tabs->count() == 3, "missing profile tolerated");
+  if (phase == "cancel") {
+    require(stopped && tabs->count() == 1 && right->path() == "/Fast", "stop keeps established connection");
+    workspace::setRestoreEnabled(false);
+    require(!s.contains(key) && s.contains("workspaces/Control"), "disable clears only automatic layout");
+  }
+  if (phase == "empty" || phase == "broken" || phase == "disabled") require(fallback, "login fallback");
+  qInfo("PASS startup %s", qPrintable(phase));
+}
+
 inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePanel * right,
                 QPlainTextEdit * log, const std::function<void()> & local,
                 const std::function<void()> & login, const std::function<void(int)> & close,

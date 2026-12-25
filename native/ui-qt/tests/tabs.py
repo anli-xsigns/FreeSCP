@@ -18,11 +18,13 @@ with tempfile.TemporaryDirectory() as tmp:
     slow = threading.Event()
     fast = threading.Event()
     overlap = threading.Event()
+    attempts = []
 
     class Handler(FTPHandler):
         authorizer = DummyAuthorizer()
 
         def on_connect(self):
+            attempts.append(self.remote_port)
             if (root / "reject").exists():
                 self.respond("421 Test server unavailable")
                 self.close_when_done()
@@ -76,6 +78,21 @@ with tempfile.TemporaryDirectory() as tmp:
                        TEST_PORTS=",".join(str(s.socket.getsockname()[1]) for s in servers))
             subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)
             assert overlap.is_set()
+            if mode == "startup":
+                env.pop("WINSCP_UITEST")
+                for phase, count in (("seed", 2), ("protected", 0), ("protected", 0), ("restore", 1),
+                                     ("empty", 0), ("broken", 0), ("partial", 2), ("cancel", 1), ("disabled", 0)):
+                    if phase == "protected":
+                        if "WINSCP_NO_AUTOLOGIN" in env:
+                            env.pop("WINSCP_NO_AUTOLOGIN")
+                            env["WINSCP_UITEST"] = "quit"
+                        else:
+                            env["WINSCP_NO_AUTOLOGIN"] = "1"
+                    else:
+                        env.pop("WINSCP_UITEST", None)
+                    attempts.clear()
+                    subprocess.run([sys.argv[1]], env=dict(env, TEST_STARTUP=phase), check=True, timeout=25)
+                    assert len(attempts) == count, (phase, len(attempts), count)
             if mode == "workspace":
                 env["WINSCP_UITEST"] = "tab-test|workspace-restart"
                 subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)

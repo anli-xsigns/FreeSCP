@@ -37,6 +37,18 @@ inline Layout decode(const QByteArray & data)
   return layout;
 }
 
+inline bool restoreEnabled()
+{
+  return QSettings().value("prefs/restoreSession", false).toBool();
+}
+
+inline void setRestoreEnabled(bool enabled)
+{
+  QSettings s;
+  s.setValue("prefs/restoreSession", enabled);
+  if (!enabled) s.remove("lastSession");
+}
+
 inline QStringList names()
 {
   QSettings s;
