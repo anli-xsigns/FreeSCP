@@ -3287,18 +3287,21 @@ int main(int argc, char ** argv)
   // The file to hand to another application: a remote file is downloaded to its own temporary
   // directory and watched - every save uploads it again. "" when the download failed (reported).
   auto fileForOutside = [&](const QString & f, const QString & what) -> QString {
-    if (!active->isRemote()) return active->path() + "/" + f;
+    if (!active->isRemote()) return QDir(active->path()).filePath(f);
+    const auto directory=active->path();
+    const int session=engine::activeSessionId();
     static int openSeq = 0;      // one directory per opened file: same-named files of two directories stay apart
     QString tmp = privateTempDir(QString("open/%1").arg(++openSeq));
     std::string err;
     window.statusBar()->showMessage(FscText::tr("Opening ") + f + "\xE2\x80\xA6");
     QApplication::processEvents();
-    if (!engine::downloadFromRemote(engine::joinPath(s8(active->path()), s8(f)), s8(tmp), &err, true))
+    if (tmp.isEmpty() || session!=engine::activeSessionId() || !active->isRemote() || active->path()!=directory) return {};
+    if (!engine::downloadFromRemote(engine::joinPath(s8(directory), s8(f)), s8(tmp), &err, true))
     { appMessage(&window, what, "Could not download: " + u8(err)); return QString(); }
     const QString localPath = tmp + "/" + f;
     // watch the temp copy: any save (this app's editor or an external one) re-uploads it
-    (*watchRemoteDir)[localPath] = active->path();
-    (*watchSession)[localPath] = engine::activeSessionId();
+    (*watchRemoteDir)[localPath] = directory;
+    (*watchSession)[localPath] = session;
     if (!watcher->files().contains(localPath)) watcher->addPath(localPath);
     return localPath;
   };
@@ -3361,13 +3364,13 @@ int main(int argc, char ** argv)
   // Internal editor (F4): download a remote file to temp, edit it in the built-in text editor; Save
   // writes it back (and uploads it for a remote file). The file's encoding and line endings are kept.
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
-  auto doEdit = [&] {
+  auto editFile = [&](bool forceInternal) {
     if (busy()) return;
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
     // Preferences > Editors: the first editor whose mask matches (none: the internal one)
-    if (const exteditor::Editor * e = exteditor::forFile(gEditors, s8(f)); e != nullptr && e->kind != exteditor::Internal)
+    if (const exteditor::Editor * e = exteditor::forFile(gEditors, s8(f)); !forceInternal && e != nullptr && e->kind != exteditor::Internal)
     { editOutside(f, *e); return; }
     bool remote = active->isRemote();
     QString remoteDir = active->path();
@@ -3451,6 +3454,36 @@ int main(int argc, char ** argv)
     };
     editors.append(ed);
     ed->show();
+  };
+  auto doEdit = [&] { editFile(false); };
+  auto openWith = [&](QMenu * menu) {
+    menu->clear();
+    auto * pane=active;
+    const auto names=pane->selectedItems();
+    if (names.size()!=1 || pane->selectedFiles().size()!=1 || gTransferRunning.load()) {
+      menu->addAction(FscText::tr("Select one file"))->setEnabled(false);
+      return;
+    }
+    const auto name=names.first(),dir=pane->path();
+    const auto session=pane->history;
+    auto valid = [&,pane,session,dir,names] {
+      return !busy() && active==pane && pane->history==session && pane->path()==dir &&
+          pane->selectedItems()==names && pane->selectedFiles()==names;
+    };
+    menu->addAction(FscText::tr("Internal editor"),[&,valid] { if (valid()) editFile(true); });
+    auto app=openRules::program(name);
+    menu->addAction(app.isEmpty()?FscText::tr("System application"):FscText::tr("Application · %1").arg(QFileInfo(app).fileName()),
+                    [&,valid] { if (valid()) doOpen(); });
+    QSet<QString> seen;
+    for (const auto & editor : gEditors) {
+      if (editor.kind!=exteditor::External || editor.command.empty()) continue;
+      const auto command=u8(editor.command);
+      if (seen.contains(command)) continue;
+      seen.insert(command);
+      menu->addAction(QString(command).replace("&","&&"),[&,valid,editor,name] {
+        if (valid()) editOutside(name,editor);
+      });
+    }
   };
   auto doQuit = [&] { window.close(); };
 
@@ -3943,6 +3976,9 @@ int main(int argc, char ** argv)
         QAction * a = menu.addAction(appIcon(icon), text, fn); a->setEnabled(enabled); return a;
       };
       add("open", "Open\tF3", ctxOpen, panel->selectedFiles().size() == 1);
+      auto * once=menu.addMenu(FscText::tr("Open with…"));
+      openWith(once);
+      once->setEnabled(panel->selectedItems().size()==1 && panel->selectedFiles().size()==1);
       add("edit", "Edit\tF4", ctxEdit, panel->selectedFiles().size() == 1);
       menu.addSeparator();
       add(panel->isRemote() ? "download" : (other->isRemote() ? "upload" : "copy"),
@@ -4494,6 +4530,12 @@ int main(int argc, char ** argv)
     mNew->addAction(appIcon("link"), FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
     mFiles->addSeparator();
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);
+    auto * once=mFiles->addMenu(FscText::tr("Open with…"));
+    once->setObjectName("openWith");
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,once] {
+      once->setEnabled(active->selectedItems().size()==1 && active->selectedFiles().size()==1);
+    });
+    QObject::connect(once,&QMenu::aboutToShow,&window,[&,once] { openWith(once); });
     mFiles->addAction(appIcon("edit"), FscText::tr("&Edit\tF4"), doEdit);
     mFiles->addSeparator();
     mFiles->addAction(appIcon("copy"), FscText::tr("&Copy (Upload / Download)\xE2\x80\xA6\tF5"), doCopy);

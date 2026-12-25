@@ -48,7 +48,10 @@
         QFile file(app+".log");
         if (file.open(QIODevice::ReadOnly)) {
           auto paths=QString::fromUtf8(file.readAll()).split("\n",Qt::SkipEmptyParts);
-          if (paths.size()>n) return paths[n];
+          if (paths.size()>n) {
+            require(QFileInfo::exists(paths[n]),"argument resolves");
+            return paths[n].normalized(QString::NormalizationForm_C);
+          }
         }
         wait(40);
       }
@@ -79,11 +82,54 @@
     file.close();
     wait(900);
     uiCmd.at("waitidle")({});
+    auto * menu=window.findChild<QMenu *>("openWith");
+    require(menu,"open with menu");
+    const auto rules=gEditors;
+    gEditors={{exteditor::External,s8("\""+alternative+"\""),"*.txt"},{exteditor::Internal,"","*.*"}};
+    left->onActivated();
+    left->selectNames({"Grüße test.txt"});
+    menu->aboutToShow();
+    require(menu->actions().size()==3,"choices");
+    menu->actions().first()->trigger();
+    require(!editors.isEmpty() && editors.last(),"internal once");
+    editors.last()->close();
+    menu->actions().last()->trigger();
+    require(line(alternative,0)==root+"/left/Grüße test.txt","external once");
+    menu->actions()[1]->trigger();
+    require(line(program,2)==root+"/left/Grüße test.txt","associated once");
+    doEdit();
+    require(line(alternative,1)==root+"/left/Grüße test.txt" && openRules::program("x.txt")==program,"unchanged F4");
+    left->selectNames({"folder","Grüße test.txt"});
+    menu->aboutToShow();
+    require(!menu->actions().first()->isEnabled(),"mixed blocked");
+    left->selectNames({"folder"});
+    menu->aboutToShow();
+    require(!menu->actions().first()->isEnabled(),"folder blocked");
+    right->onActivated();
+    right->selectNames({"server space.txT"});
+    menu->aboutToShow();
+    auto * stale=menu->actions().last();
+    o.port=qEnvironmentVariableIntValue("SECOND_PORT");
+    o.password=qgetenv("SECOND_PASS").toStdString();
+    require(connectWith(o),"second server");
+    right->onActivated();
+    right->selectNames({"server space.txT"});
+    stale->trigger();
+    menu->aboutToShow();
+    menu->actions().last()->trigger();
+    const auto other=line(alternative,2);
+    require(!other.isEmpty() && temp!=other && watchSession->value(other)!=watchSession->value(temp),"independent copies");
+    QFile second(other);
+    require(second.open(QIODevice::WriteOnly) && second.write("second edited")==13,"save second");
+    second.close();
+    wait(900);
+    uiCmd.at("waitidle")({});
+    gEditors=rules;
     require(QFile::rename(program,program+".moved"),"missing fixture");
     left->onActivated();
     left->selectNames({"local space.TXT"});
     doOpen();
-    require(line(alternative,0)==root+"/left/local space.TXT","alternative");
+    require(line(alternative,3)==root+"/left/local space.TXT","alternative");
     prefs(false,false);
     require(openRules::read().isEmpty(),"removed");
     systemOpen=[](QString){return false;};
