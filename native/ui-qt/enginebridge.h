@@ -223,6 +223,7 @@ struct TransferProgress
 // Pass an empty std::function to clear. Fired on the thread running the transfer.
 // Bound retries in the queue scheduler instead of nesting the engine countdown.
 void setQueueWorker(bool enabled, const std::atomic<unsigned long> * rate = nullptr);
+void setScheduledSync(bool active);
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb);
 // A question the engine asks while a session is being opened: the server's identity (an SSH host key
 // that is not cached or does not match, a TLS certificate that is not trusted) and the few other
@@ -331,6 +332,7 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
 bool editorSftp();
+bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error);
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error);
 bool serverSha256Supported();
 std::string serverSha256(const std::string &path);

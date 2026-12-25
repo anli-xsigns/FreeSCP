@@ -19,6 +19,7 @@ extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include "RemoteFiles.h"
 #include "FileSystems.h"
 #include "S3FileSystem.h"
+#include "SftpFileSystem.h"
 #include "Exceptions.h"
 #include "TextsCore.h"        // TUNNEL_INSTRUCTION2 (recognizing prompts asked by the tunnel)
 #include "Cryptography.h"     // AES256EncyptWithMAC & co. (master password)
@@ -209,6 +210,7 @@ bool RecoverWithYes(const std::string & query)
 }
 // Questions asked while a session opens (engine::ServerQuery): the server's identity above all.
 // Connect runs on the caller (UI) thread, so the GUI can show a modal dialog from here.
+thread_local bool scheduledSync=false;
 std::function<int(const engine::ServerQuery &)> g_queryCb;
 // True while the UI runs inside an engine call on its thread: the GUI pump, a question or an
 // authentication prompt the engine asks. Nothing may call the engine then (engine::insideEngine).
@@ -261,6 +263,12 @@ unsigned int NoUserTimedAnswer(unsigned int Answers, const TQueryParams * Params
 unsigned int AskServerQuery(const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers,
                             const TQueryParams * Params, TQueryType Type, bool Interactive)
 {
+  if (scheduledSync) {
+    if (Answers & qaCancel) return qaCancel;
+    if (Answers & qaAbort) return qaAbort;
+    if (Answers & qaNo) return qaNo;
+    throw Exception(L"Scheduled transfer requires attention");
+  }
   const bool Identity = IsIdentityQuery(Params);
   const bool Timed = (Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr));
   if (!Interactive || (!workerLogin && !g_queryCb))
@@ -1116,6 +1124,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnPromptUser =
       [self](TTerminal *, TPromptKind Kind, UnicodeString Name, UnicodeString Instructions, TStrings * Prompts, TStrings * Results, bool & Result, void *)
       {
+        if (scheduledSync) { Result=false; return; }
         if (Results == nullptr) { Result = true; return; }
         const bool forTunnel = IsTunnelPrompt(self->data.get(), Instructions);
         LogLine("  OnPromptUser kind=" + std::to_string((int)Kind) + " prompts=" + std::to_string(Results->Count) + (forTunnel ? " (tunnel)" : ""));
@@ -1161,7 +1170,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
-        if (exclusiveNaming) {
+        if (exclusiveNaming || scheduledSync) {
           g_userDeclined=true;
           g_lastTransferError=ToU8(Query);
           Answer=(Answers & qaAbort) ? qaAbort : (Answers & qaNo) ? qaNo : (Answers & qaSkip) ? qaSkip : qaCancel;
@@ -1471,6 +1480,7 @@ void setQueueWorker(bool enabled, const std::atomic<unsigned long> * rate) {
   queueWorker = enabled;
   queueRate = rate;
 }
+void setScheduledSync(bool active) { scheduledSync=active; }
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb) { g_progressCb = cb; }
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb) { g_queryCb = cb; g_queryThread = std::this_thread::get_id(); }
 void setGuiPump(const std::function<void()> & pump)
@@ -1972,6 +1982,24 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
 bool editorSftp() {
   ENGINE_LOCK;
   return remoteConnected() && g_terminal->FSProtocol==cfsSFTP;
+}
+
+bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error)
+{
+  ENGINE_LOCK;
+  try {
+    if (session!=activeSessionId() || !editorSftp() || !g_terminal->IsCapable[fcRename] ||
+        target.empty() || target.front()!='/' || std::filesystem::path(target).lexically_normal()!=target) {
+      error="Original SFTP session or safe target unavailable";
+      return false;
+    }
+    auto *fs=dynamic_cast<TSFTPFileSystem*>(g_terminal->GetFileSystemForCapability(fcRename));
+    if (!fs) { error="SFTP unavailable"; return false; }
+    changed=fs->NativeUpdateExisting(FromU8(target),fd,size);
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+  catch (...) { error="Cannot verify or update this target"; }
+  return false;
 }
 
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {

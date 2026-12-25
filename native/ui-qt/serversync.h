@@ -3,6 +3,8 @@
 #include "syncfilters.h"
 #include "syncexclusions.h"
 #include "translations.h"
+#include <filesystem>
+#include <QSaveFile>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -19,7 +21,7 @@
 #include <QVBoxLayout>
 
 namespace serverSync {
-struct Remote { int session; QString label, root, identity, siteId; };
+struct Remote { int session; QString label, root, identity, siteId; bool local=false; };
 using Tree = QMap<QString,QByteArray>;
 enum Action { Ignore, ToRight, ToLeft, DeleteLeft, DeleteRight };
 struct Change {
@@ -41,6 +43,7 @@ class Comparison {
   QSettings settings;
   static QString key(const QString & path) { return QString::fromLatin1(hash(path.toUtf8())); }
   bool select(int i) const {
+    if (sides[i].local) return true;
     const auto id = sides[i].session;
     const int index = engine::sessionIndex(id);
     if (index < 0 || !engine::connectedSession(index)) return false;
@@ -60,8 +63,11 @@ class Comparison {
     std::string error;
     engine::TransferSettings binary;
     binary.resume = 2;
-    if (!engine::downloadFromRemote(full(i,path).toStdString(),dir.toStdString(),&error,false,&binary)) return false;
-    QFile file(QDir(dir).filePath(QFileInfo(path).fileName()));
+    const auto staged=QDir(dir).filePath(QFileInfo(path).fileName());
+    if (sides[i].local) {
+      if (!folder.isEmpty() && !QFile::copy(full(i,path),staged)) return false;
+    } else if (!engine::downloadFromRemote(full(i,path).toStdString(),dir.toStdString(),&error,false,&binary)) return false;
+    QFile file(sides[i].local && folder.isEmpty()?full(i,path):staged);
     QCryptographicHash digest(QCryptographicHash::Sha256);
     if (!file.open(QIODevice::ReadOnly) || !digest.addData(&file) || file.error() != QFile::NoError) return false;
     result = digest.result().toHex();
@@ -70,6 +76,24 @@ class Comparison {
   bool scan(int i, const QString & prefix) {
     if (!select(i) || prefix.count('/') > 128) return false;
     std::string error;
+    if (sides[i].local) {
+      namespace fs=std::filesystem;
+      std::error_code ec;
+      fs::directory_iterator it(full(i,prefix).toStdString(),ec);
+      for (; !ec && it!=fs::directory_iterator{}; it.increment(ec)) {
+        const auto raw=it->path().filename().string();
+        const auto name=QString::fromStdString(raw);
+        const auto path=prefix+name;
+        const auto type=it->symlink_status(ec);
+        if (ec || !valid(name) || name.toStdString()!=raw || cancelled()) return false;
+        if (!exclusions.rule(path,fs::is_directory(type)).isEmpty()) continue;
+        if (fs::is_directory(type)) {
+          trees[i][path]="dir";
+          if (!scan(i,path+"/")) return false;
+        } else if (!fs::is_regular_file(type) || !read(i,path,trees[i][path])) return false;
+      }
+      return !ec;
+    }
     const auto entries = engine::listRemoteDir(full(i,prefix).toStdString(), &error, true);
     if (!error.empty()) return false;
     for (const auto & e : entries) {
@@ -93,12 +117,12 @@ class Comparison {
     parts.removeLast();
     for (const auto & part : parts) {
       parent = QDir(parent).filePath(part);
-      const auto entry = transfer::inspectPath(parent,true,error);
+      const auto entry = transfer::inspectPath(parent,!sides[i].local,error);
       if (!error.empty() || entry.link) return false;
       if (!entry.exists) return expected.isEmpty() && !needParent;
       if (!entry.folder) return false;
     }
-    auto meta = transfer::inspectPath(full(i,path),true,error);
+    auto meta = transfer::inspectPath(full(i,path),!sides[i].local,error);
     if (!error.empty() || meta.link) return false;
     if (!meta.exists) return expected.isEmpty();
     if (meta.folder) return expected == "dir";
@@ -112,6 +136,7 @@ class Comparison {
 public:
   std::function<bool()> cancelled = [] { return false; };
   QList<Change> changes;
+  bool scheduled = false;
   bool complete = false;
   Comparison(Remote a, Remote b) : sides{a,b} {}
   bool compare(int direction, bool remove) {
@@ -131,6 +156,7 @@ public:
     exclusions=directorySync::Exclusions(pair.options.exclusions);
     const auto fingerprint=QJsonDocument(QJsonArray{pair.left,pair.right,pair.scope()}).toJson(QJsonDocument::Compact);
     group="serverSync/"+QString::fromLatin1(hash(fingerprint))+"/";
+    if (scheduled) group.prepend("scheduled/");
     complete = false;
     changes.clear();
     for (int i : {0,1}) {
@@ -160,6 +186,11 @@ public:
       } else if (a == base) c.action = !b.isEmpty() ? ToLeft : remove ? DeleteLeft : Ignore;
       else if (b == base) c.action = !a.isEmpty() ? ToRight : remove ? DeleteRight : Ignore;
       else c.conflict = true;
+      if (scheduled && direction!=2 && c.action!=Ignore) {
+        const auto &target=direction==0 ? b : a;
+        // Never replace a file changed independently, including before the first run.
+        if (target!=base) c.conflict=true;
+      }
       if (c.action == DeleteLeft || c.action == DeleteRight) deletions.prepend(c);
       else changes.append(c);
     }
@@ -177,7 +208,23 @@ public:
         !current(target,c.path,c.values[target],{},true) || cancelled()) return false;
     std::string error;
     const auto destination = full(target,c.path);
-    if (remove) {
+    if (scheduled && (remove || c.conflict)) return false;
+    if (sides[target].local) {
+      if (remove) return false;
+      if (c.values[source]=="dir") {
+        if (!QDir().mkdir(destination)) return false;
+      } else {
+        QFile input(temp.filePath(QFileInfo(c.path).fileName()));
+        QSaveFile out(destination);
+        if (!input.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly)) return false;
+        while (!input.atEnd()) {
+          const auto bytes=input.read(256*1024);
+          if (bytes.isEmpty() || cancelled() || out.write(bytes)!=bytes.size()) return false;
+        }
+        if (input.error()!=QFile::NoError || cancelled() ||
+            !current(target,c.path,c.values[target],{},true) || !out.commit()) return false;
+      }
+    } else if (remove) {
       if (!c.values[source].isEmpty() || c.values[target].isEmpty()) return false;
       const bool folder = c.values[target] == "dir";
       if (folder) {

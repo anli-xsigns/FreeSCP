@@ -138,6 +138,7 @@ public:
           QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
       QSettings s;
       s.remove("syncProfiles/"+p.id);
+      s.remove("syncSchedule/"+p.id);
       s.sync();
       refresh();
       return;

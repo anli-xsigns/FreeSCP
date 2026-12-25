@@ -1719,6 +1719,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Anwendung · %1</translation>
     </message>
     <message>
+        <source>Cancelled. Schedule paused.</source>
+        <translation>Abgebrochen. Zeitplan pausiert.</translation>
+    </message>
+    <message>
         <source>No directories here</source>
         <translation>Keine Ordner vorhanden</translation>
     </message>
@@ -2417,6 +2421,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>&amp;Compare Directories	Shift+F2</source>
         <translation>&amp;Ordner vergleichen	Shift+F2</translation>
+    </message>
+    <message>
+        <source>Synchronization schedules</source>
+        <translation>Synchronisationszeitpläne</translation>
     </message>
     <message>
         <source>&amp;Synchronize…	Ctrl+S</source>
@@ -3817,6 +3825,18 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Beim &amp;Start den gesamten Ordner synchronisieren</translation>
     </message>
     <message>
+        <source>Only update existing files</source>
+        <translation>Nur vorhandene Dateien aktualisieren</translation>
+    </message>
+    <message>
+        <source>SFTP in-place updates only. Deletions are off. An interruption can leave a partial file. Exclude rules:</source>
+        <translation>Direkte SFTP-Aktualisierung ohne Löschungen. Bei einer Unterbrechung kann eine unvollständige Datei zurückbleiben. Ausschlussregeln</translation>
+    </message>
+    <message>
+        <source>Updating only existing files requires SFTP.</source>
+        <translation>Nur vorhandene Dateien zu aktualisieren erfordert SFTP.</translation>
+    </message>
+    <message>
         <source>Not watching.</source>
         <translation>Überwachung aus.</translation>
     </message>
@@ -3833,6 +3853,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Der lokale Ordner „%1“ ist nicht vorhanden.</translation>
     </message>
     <message>
+        <source>Check the SFTP connection, absolute target path and exclusion rules.</source>
+        <translation>Prüfen Sie die SFTP-Verbindung, den absoluten Zielpfad und die Ausschlussregeln.</translation>
+    </message>
+    <message>
         <source>The remote directory &quot;%1&quot; cannot be opened:
 
 %2</source>
@@ -3843,6 +3867,18 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Stopping after the current synchronization…</source>
         <translation>Wird nach der aktuellen Synchronisierung angehalten…</translation>
+    </message>
+    <message>
+        <source>Updating existing SFTP files…</source>
+        <translation>Vorhandene SFTP-Dateien werden aktualisiert…</translation>
+    </message>
+    <message>
+        <source>Skipped or failed: %1 — %2</source>
+        <translation>Übersprungen oder fehlgeschlagen – %1 – %2</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 aktualisiert</translation>
     </message>
     <message>
         <source>Synchronizing…</source>
@@ -5558,6 +5594,90 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Could not save the filter set.</source>
         <translation>Der Filtersatz konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Paused. Review the folders and connection before enabling again.</source>
+        <translation>Pausiert. Vor dem erneuten Aktivieren Ordner und Verbindung prüfen.</translation>
+    </message>
+    <message>
+        <source>Paused. Resolve conflicts or deletions in Synchronize.</source>
+        <translation>Pausiert. Konflikte oder Löschungen unter „Synchronisieren“ prüfen.</translation>
+    </message>
+    <message>
+        <source>Missed. No automatic catch-up.</source>
+        <translation>Termin verpasst. Kein automatisches Nachholen.</translation>
+    </message>
+    <message>
+        <source>Running or interrupted. Check before resuming.</source>
+        <translation>Läuft oder wurde unterbrochen. Vor dem Fortsetzen prüfen.</translation>
+    </message>
+    <message>
+        <source>Paused. Check the connection, identity, paths and rules.</source>
+        <translation>Pausiert. Verbindung, Identität, Pfade und Regeln prüfen.</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation>Abgeschlossen</translation>
+    </message>
+    <message>
+        <source>Schedule</source>
+        <translation>Zeitplan</translation>
+    </message>
+    <message>
+        <source>Save a synchronization profile first.</source>
+        <translation>Speichere zuerst ein Synchronisationsprofil.</translation>
+    </message>
+    <message>
+        <source>Interval in minutes</source>
+        <translation>Intervall in Minuten</translation>
+    </message>
+    <message>
+        <source>Daily</source>
+        <translation>Täglich</translation>
+    </message>
+    <message>
+        <source>Selected weekdays</source>
+        <translation>Ausgewählte Wochentage</translation>
+    </message>
+    <message>
+        <source>Enable while FreeSCP is open</source>
+        <translation>Aktivieren, solange FreeSCP geöffnet ist</translation>
+    </message>
+    <message>
+        <source>Next slot (%1)   %2</source>
+        <translation>Nächster Termin (%1)   %2</translation>
+    </message>
+    <message>
+        <source>Exclusions   %1</source>
+        <translation>Ausschlüsse   %1</translation>
+    </message>
+    <message>
+        <source>Deletions require review.</source>
+        <translation>Löschungen erfordern eine Prüfung.</translation>
+    </message>
+    <message>
+        <source>No deletions.</source>
+        <translation>Keine Löschungen.</translation>
+    </message>
+    <message>
+        <source>Uses local folders or open SFTP sessions. Files may be staged locally.</source>
+        <translation>Verwendet lokale Ordner oder offene SFTP-Sitzungen. Dateien können lokal zwischengespeichert werden.</translation>
+    </message>
+    <message>
+        <source>A transfer is running.</source>
+        <translation>Eine Übertragung läuft.</translation>
+    </message>
+    <message>
+        <source>Check both folders and open the original SFTP sessions.</source>
+        <translation>Prüfe beide Ordner und öffne die ursprünglichen SFTP-Sitzungen.</translation>
+    </message>
+    <message>
+        <source>Allow automatic file transfers for this profile?</source>
+        <translation>Automatische Dateiübertragungen für dieses Profil erlauben?</translation>
+    </message>
+    <message>
+        <source>Could not save schedule.</source>
+        <translation>Zeitplan konnte nicht gespeichert werden.</translation>
     </message>
 </context>
 </TS>
