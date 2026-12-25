@@ -58,6 +58,16 @@ inline bool transient(const QString & reason)
   return false;
 }
 
+enum class Decision { Ask, Overwrite, Skip, Cancel, Rename, Newer, Resume };
+struct ConflictRules { Decision files = Decision::Ask, folders = Decision::Ask; };
+
+inline bool validTargetName(const QString & name) {
+  if (name.trimmed().isEmpty() || name == "." || name.endsWith('.') || name.trimmed() != name) return false;
+  for (auto c : name)
+    if (c.unicode() < 32 || QString("/\\*?").contains(c)) return false;
+  return true;
+}
+
 struct Job {
   quint64 id = 0;
   int session = 0;
@@ -73,6 +83,7 @@ struct Job {
   bool sftp = false;
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
+  std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;
   quint64 localTab = 0; // process-local, never restored from disk
