@@ -10,6 +10,7 @@
 #include <QMainWindow>
 #include <QString>
 #include <functional>
+#include <optional>
 #include "editorlogic.h"
 
 class QCheckBox;
@@ -31,7 +32,7 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
-  bool reload();
+  bool reload(std::optional<editorlogic::Encoding> encoding = {});
   bool isModified() const;
   QString text() const;                       // with "\n" line ends
   void setText(const QString & text);         // as if typed: marks the document modified
@@ -48,7 +49,7 @@ protected:
 
 private:
   EditorWindow(QWidget * parent, const QString & title);
-  bool load(const QByteArray & bytes, QString * refusal);
+  bool load(const QByteArray & bytes, QString * refusal, std::optional<editorlogic::Encoding> encoding = {});
   QByteArray encoded(bool * cancelled);
   void updateTitle();
   void updateStatus();
@@ -61,6 +62,7 @@ private:
   QCheckBox * FCase = nullptr;
   QLabel * FPos = nullptr, * FEnc = nullptr;
   editorlogic::FileKind FKind;
+  bool FFormatChanged = false;
 };
 
 #endif

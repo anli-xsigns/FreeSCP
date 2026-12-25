@@ -3,6 +3,9 @@
 //---------------------------------------------------------------------------
 #include "translations.h"
 #include "editor.h"
+#include "editorfont.h"
+#include "editorsyntax.h"
+#include "editortext.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -11,6 +14,7 @@
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QMenu>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -42,10 +46,17 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   auto * central = new QWidget;
   auto * lay = new QVBoxLayout(central);
   lay->setContentsMargins(0, 0, 0, 0); lay->setSpacing(0);
-  FEdit = new QPlainTextEdit;
+  auto *editorText = new EditorText;
+  FEdit = editorText;
   FEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
-  { QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont); if (f.pointSizeF() < 11) f.setPointSizeF(11); FEdit->setFont(f); }
-  FEdit->setTabStopDistance(8 * FEdit->fontMetrics().horizontalAdvance(' '));
+  const auto baseFont=editorfont::standard();
+  auto zoom=[this,baseFont](int delta) {
+    auto font=baseFont;
+    if (delta) font.setPointSize(qBound(6,FEdit->font().pointSize()+delta,96));
+    FEdit->setFont(font);
+    static_cast<EditorText*>(FEdit)->metrics();
+  };
+  zoom(0);
   FEdit->setFrameShape(QFrame::NoFrame);
   lay->addWidget(FEdit, 1);
 
@@ -99,6 +110,50 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
     return a;
   };
   add("save", "Save", QKeySequence::Save, [this] { save(); }, true);
+  new EditorSyntax(FEdit,tb,title);
+  auto *format = new QToolButton;
+  format->setText(FscText::tr("Format"));
+  format->setPopupMode(QToolButton::InstantPopup);
+  auto *menu = new QMenu(format);
+  format->setMenu(menu);
+  tb->addWidget(format);
+  auto *larger=menu->addAction(FscText::tr("Zoom in"),[zoom]{zoom(1);});
+  larger->setShortcuts(QKeySequence::ZoomIn);
+  larger->setObjectName("larger");
+  auto *smaller=menu->addAction(FscText::tr("Zoom out"),[zoom]{zoom(-1);});
+  smaller->setShortcuts(QKeySequence::ZoomOut);
+  smaller->setObjectName("smaller");
+  auto *reset=menu->addAction(FscText::tr("Reset zoom"),[zoom]{zoom(0);});
+  reset->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_0));
+  reset->setObjectName("resetZoom");
+  addActions({larger,smaller,reset});
+  editorText->configure(menu);
+  auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
+  for (auto eol : {Eol::Lf,Eol::CrLf}) {
+    const QString name=eol==Eol::Lf ? "LF" : "CRLF";
+    lineEndings->addAction(name,[this,eol] {
+      if (!FKind.mixedEol && FKind.eol==eol) return;
+      FKind.eol=eol;
+      FFormatChanged=true;
+      updateTitle();
+      updateStatus();
+    })->setObjectName("eol-"+name);
+  }
+  auto *read = menu->addMenu(FscText::tr("Reload with encoding"));
+  auto *write = menu->addMenu(FscText::tr("Convert to encoding"));
+  for (auto encoding : {Encoding::Utf8, Encoding::Utf8Bom, Encoding::Utf16LE, Encoding::Utf16BE, Encoding::Latin1}) {
+    const auto name = QString::fromLatin1(editorlogic::encodingName(encoding));
+    read->addAction(name,[this,encoding]{ reload(encoding); })->setObjectName("reload-"+name);
+    write->addAction(name,[this,encoding] {
+      if (FKind.encoding==encoding) return;
+      FKind.encoding=encoding;
+      FKind.bomSize=encoding==Encoding::Utf8Bom ? 3 :
+          (encoding==Encoding::Utf16LE || encoding==Encoding::Utf16BE ? 2 : 0);
+      FFormatChanged=true;
+      updateTitle();
+      updateStatus();
+    })->setObjectName("convert-"+name);
+  }
   add("refresh", "Reload", QKeySequence(Qt::CTRL | Qt::Key_R), [this] { reload(); });
   tb->addSeparator();
   add("cut", "Cut", QKeySequence::Cut, [this] { FEdit->cut(); });
@@ -144,14 +199,26 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   resize(820, 600);
 }
 
-bool EditorWindow::load(const QByteArray & bytes, QString * refusal)
+bool EditorWindow::load(const QByteArray & bytes, QString * refusal, std::optional<Encoding> encoding)
 {
   const std::string raw(bytes.constData(), static_cast<size_t>(bytes.size()));
-  const editorlogic::FileKind k = editorlogic::detect(raw);
+  editorlogic::FileKind k = editorlogic::detect(raw);
   if (k.binary)
   {
     if (refusal) *refusal = "This does not look like a text file. The editor only opens text files, because saving would change a binary file.";
     return false;
+  }
+  if (encoding) {
+    // UTF-16 requires a matching BOM. A byte-oriented encoding may be
+    // reinterpreted, but must never silently introduce replacement characters.
+    const bool wide = k.encoding==Encoding::Utf16LE || k.encoding==Encoding::Utf16BE;
+    if ((wide && k.encoding!=*encoding) ||
+        (!wide && (*encoding==Encoding::Utf16LE || *encoding==Encoding::Utf16BE)) ||
+        (*encoding!=Encoding::Latin1 && k.encoding==Encoding::Latin1)) {
+      if (refusal) *refusal=FscText::tr("The original bytes do not match the requested encoding or byte order.");
+      return false;
+    }
+    k.encoding=*encoding;
   }
   const QByteArray body = bytes.mid(static_cast<qsizetype>(k.bomSize));
   QString text;
@@ -164,6 +231,7 @@ bool EditorWindow::load(const QByteArray & bytes, QString * refusal)
   }
   text.replace("\r\n", "\n"); text.replace('\r', '\n');
   FKind = k;
+  FFormatChanged=false;
   FEdit->setPlainText(text);
   FEdit->document()->setModified(false);
   updateTitle(); updateStatus();
@@ -184,7 +252,7 @@ void EditorWindow::setText(const QString & text)
   c.beginEditBlock(); c.select(QTextCursor::Document); c.insertText(text); c.endEditBlock();
 }
 
-bool EditorWindow::isModified() const { return FEdit->document()->isModified(); }
+bool EditorWindow::isModified() const { return FFormatChanged || FEdit->document()->isModified(); }
 
 QByteArray EditorWindow::encoded(bool * cancelled)
 {
@@ -198,7 +266,7 @@ QByteArray EditorWindow::encoded(bool * cancelled)
     {
       // typed or pasted text the file's encoding cannot hold
       const auto r = appMessage(this, FscText::tr("Save"), "The file is encoded in ISO-8859-1, but the text now contains characters that encoding "
-                                              "does not have.\n\nSave it as UTF-8 instead?", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
+                                              "does not have.\n\nSave it as UTF-8 instead?", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
       if (r != QMessageBox::Yes) { if (cancelled) *cancelled = true; return QByteArray(); }
       FKind.encoding = Encoding::Utf8;
     }
@@ -206,8 +274,9 @@ QByteArray EditorWindow::encoded(bool * cancelled)
   if (FKind.mixedEol)
   {
     // the file had several kinds of line ending; the editor works with one
-    const auto r = appMessage(this, FscText::tr("Save"), QString("This file mixes different line endings. Saving writes %1 on every line.\n\nSave it?")
-                                              .arg(editorlogic::eolName(FKind.eol)), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
+    const auto r = QMessageBox::question(this,FscText::tr("Save"),
+        FscText::tr("This file mixes line endings. Convert all line endings to %1 and save?")
+          .arg(editorlogic::eolName(FKind.eol)),QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel);
     if (r != QMessageBox::Yes) { if (cancelled) *cancelled = true; return QByteArray(); }
     FKind.mixedEol = false;
   }
@@ -228,23 +297,25 @@ QByteArray EditorWindow::encoded(bool * cancelled)
 bool EditorWindow::save()
 {
   bool cancelled = false;
+  const auto previous=FKind;
   const QByteArray bytes = encoded(&cancelled);
-  if (cancelled || !onSave || !onSave(bytes)) return false;
+  if (cancelled || !onSave || !onSave(bytes)) { FKind=previous; return false; }
+  FFormatChanged=false;
   FEdit->document()->setModified(false);
   updateTitle(); updateStatus();
   return true;
 }
 
-bool EditorWindow::reload()
+bool EditorWindow::reload(std::optional<Encoding> encoding)
 {
   if (!onReload) return false;
   if (isModified() && appMessage(this, FscText::tr("Reload"), FscText::tr("Discard the changes and read the file again?"),
-                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes) return false;
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return false;
   QByteArray bytes; QString error;
   if (!onReload(bytes, &error)) { appMessage(this, FscText::tr("Reload"), FscText::tr("The file could not be read again:\n\n") + error); return false; }
   const int line = FEdit->textCursor().blockNumber() + 1;
   QString refusal;
-  if (!load(bytes, &refusal)) { appMessage(this, FscText::tr("Reload"), refusal); return false; }
+  if (!load(bytes, &refusal, encoding)) { appMessage(this, FscText::tr("Reload"), refusal); return false; }
   goToLine(line);
   statusBar()->showMessage(FscText::tr("Reloaded"), 3000);
   return true;
@@ -323,7 +394,7 @@ void EditorWindow::updateStatus()
     ch = QString("   Character: %1 (0x%2)").arg(cp).arg(QString::number(cp, 16).toUpper().rightJustified(2, QChar('0')));
   }
   FPos->setText(FscText::tr("Line: %1/%2   Column: %3%4").arg(c.blockNumber() + 1).arg(FEdit->blockCount()).arg(c.positionInBlock() + 1).arg(ch));
-  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? " (mixed)" : ""));
+  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString()));
 }
 
 void EditorWindow::closeEvent(QCloseEvent * e)
