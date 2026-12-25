@@ -3,6 +3,7 @@
 //---------------------------------------------------------------------------
 #include "translations.h"
 #include "propsdialog.h"
+#include "s3acl.h"
 
 #include <QCompleter>
 #include <QSignalBlocker>
@@ -75,6 +76,12 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   auto * tabs = new QTabWidget; outer->addWidget(tabs);
   auto * page = new QWidget; tabs->addTab(page, FscText::tr("Common"));
   auto * lay = new QVBoxLayout(page);
+  if (rq.s3Object && single && rq.remote && !rq.anyDirectory) {
+    auto *acl=new QPushButton(FscText::tr("S3 object ACL"));
+    acl->setObjectName("openAcl");
+    QObject::connect(acl,&QPushButton::clicked,&d,[&]{ s3acl::show(&d,rq.names.first()); });
+    lay->addWidget(acl);
+  }
 
   // --- what it is ---
   auto * head = new QHBoxLayout;

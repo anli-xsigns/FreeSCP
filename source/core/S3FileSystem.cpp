@@ -1847,6 +1847,33 @@ static _di_IXMLNode S3NeedNode(const _di_IXMLNodeList & NodeList, const UnicodeS
   return NeedNode(NodeList, Name, S3Namespace);
 }
 //---------------------------------------------------------------------------
+#ifndef _WIN32
+// Native properties need the full ACL, including grants with no POSIX equivalent.
+RawByteString TS3FileSystem::NativeObjectAcl(const TRemoteFile * File, const RawByteString & Body, const char * Digest)
+{
+  UnicodeString Bucket, Key;
+  if (!File || File->IsDirectory ||
+      !ParsePathForPropertiesRequests(File->FullFileName, File, Bucket, Key) || Bucket.IsEmpty() || Key.IsEmpty())
+    throw Exception(L"Select one S3 object.");
+  TLibS3BucketContext Context = GetBucketContext(Bucket, Key);
+  UTF8String KeyBuf = UTF8String(Key);
+  TLibS3XmlCallbackData Data;
+  RequestInit(Data);
+  const bool Write = !Body.IsEmpty();
+  Data.Contents = Body;
+  S3PutProperties Properties = {"application/xml", Digest, NULL, NULL, NULL, -1, S3CannedAclPrivate, 0, NULL, 0};
+  RequestParams Params = {
+    Write ? HttpRequestTypePUT : HttpRequestTypeGET, Context, KeyBuf.c_str(), NULL, "acl",
+    NULL, NULL, NULL, 0, 0, Write ? &Properties : NULL,
+    LibS3ResponsePropertiesCallback, Write ? LibS3XmlDataToCallback : NULL,
+    static_cast<uint64_t>(Body.Length()), Write ? NULL : LibS3XmlDataCallback,
+    LibS3ResponseCompleteCallback, &Data, FTimeout
+  };
+  request_perform(&Params, FRequestContext);
+  CheckLibS3Error(Data);
+  return Data.Contents;
+}
+#endif
 bool TS3FileSystem::DoLoadFileProperties(
   const UnicodeString & AFileName, const TRemoteFile * File, TS3FileProperties & Properties, bool LoadTags)
 {

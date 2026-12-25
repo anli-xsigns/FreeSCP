@@ -152,6 +152,7 @@
 #endif
 #include "icons.h"
 #include "propsdialog.h"
+#include <QTableWidget>
 #include "localops.h"
 #include "syncdialog.h"
 #include "keepuptodate.h"
@@ -3343,6 +3344,7 @@ int main(int argc, char ** argv)
       if (localFileInfo(panel->path() + "/" + sel.first(), li)) { rq.rights = li.mode; rq.owner = li.owner; rq.group = li.group; }
       rq.canChangeRights = true;
     }
+    rq.s3Object=rq.remote && connOpts.protocol==engine::Protocol::S3;
     const PropsResult r = showPropertiesDialog(&window, rq);
     if (!r.accepted || !r.anything()) return;
     QStringList failures,successes;
@@ -5912,6 +5914,7 @@ int main(int argc, char ** argv)
 #include "tests/agentdriver.h"
 #include "tests/hostdriver.h"
 #include "tests/s3driver.h"
+#include "tests/acldriver.h"
 #include "tests/proxydriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"

@@ -1,6 +1,6 @@
 # Qt 6 GUI. Dual-pane Commander; local panel backed by the ported engine via enginebridge.
 
-find_package(Qt6 COMPONENTS Widgets Network QUIET)
+find_package(Qt6 COMPONENTS Widgets Network Xml QUIET)
 
 if(NOT Qt6_FOUND)
   message(WARNING "Qt6 not found; skipping ui-qt target. brew install qt, then re-run cmake "
@@ -53,7 +53,7 @@ foreach(lib winscpcore winscp_harness puttycore puttyplatform)
   endif()
 endforeach()
 target_link_libraries(winscp-qt PRIVATE
-  Qt6::Widgets Qt6::Network enginebridge
+  Qt6::Widgets Qt6::Network Qt6::Xml enginebridge
   winscpcore winscp_harness puttycore puttyplatform rtlcompat
   neon expat libs3                        # Phase 4: WebDAV + S3 deps, on-demand
   winscpfilezilla                         # Phase 8: FTP backend
