@@ -9,10 +9,11 @@ inline constexpr tabColor::Choice symbols[] = {
 inline QIcon icon(const QString & value, const QString & symbol)
 {
   if (value.isEmpty() && symbol.isEmpty()) return appIcon("folder");
-  QPixmap pix(32, 32);
+  QPixmap pix(64, 64);
   pix.setDevicePixelRatio(2);
   pix.fill(Qt::transparent);
   QPainter p(&pix);
+  p.scale(2,2);
   p.setRenderHint(QPainter::Antialiasing);
   p.setPen(QPen(QColor("#5b5550"), 0.6));
   p.setBrush(QColor(value.isEmpty() ? QString("#ecc25d") : value));

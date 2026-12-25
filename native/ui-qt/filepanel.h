@@ -15,6 +15,7 @@
 
 #include "translations.h"
 #include "toolbars.h"
+#include "iconsizes.h"
 #include <QApplication>
 #include <QScrollBar>
 #include <QComboBox>
@@ -233,7 +234,8 @@ public:
     auto toolBtn = [this](const QString & icon, const QString & tip, const QString & text = QString()) {
       auto * b = new QToolButton;
       b->setIcon(appIcon(icon)); b->setToolTip(tip); b->setAutoRaise(true); b->setFocusPolicy(Qt::NoFocus);
-      b->setIconSize(QSize(16, 16));
+      b->setProperty("panelTool",true);
+      b->setIconSize(iconsizes::tools());
       if (!text.isEmpty()) { b->setText(text); b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); }
       return b;
     };
@@ -289,7 +291,7 @@ public:
       });
     }
     auto *buttons=new QToolBar;
-    buttons->setIconSize(QSize(16,16));
+    buttons->setIconSize(iconsizes::tools());
     buttons->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
     navLay->addWidget(buttons);
     for (auto *button : {openBtn,FFilterBtn,FBackBtn,FFwdBtn,upBtn,rootBtn,homeBtn,rfBtn,findBtn,FTreeBtn}) {
@@ -371,7 +373,7 @@ public:
     FView->verticalHeader()->setVisible(false);
     FView->verticalHeader()->setMinimumSectionSize(1);
     FView->verticalHeader()->setDefaultSectionSize(qMax(18, FView->fontMetrics().height() + 4));   // compact rows, like WinSCP
-    FView->setIconSize(QSize(16, 16));
+    FView->setIconSize(iconsizes::lists());
     FView->installEventFilter(this);
     FView->viewport()->installEventFilter(this);     // drag start + drop target
     FView->viewport()->setAcceptDrops(true);
@@ -501,6 +503,16 @@ public:
   }
 
   QString path() const { return FPath; }
+  void updateIconSizes(QSize tools,QSize lists) {
+    FView->setIconSize(lists);
+    FTree->setIconSize(lists);
+    FDirCombo->setIconSize(lists);
+    for (auto *button : findChildren<QToolButton*>())
+      if (button->property("panelTool").toBool()) button->setIconSize(tools);
+    navigation->resizeIcons(tools);
+    auto *rows=FView->verticalHeader();
+    rows->setDefaultSectionSize(qMax(lists.height()+2,FView->fontMetrics().height()+4));
+  }
   QTableView * view() const { return FView; }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.

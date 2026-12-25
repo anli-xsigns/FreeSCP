@@ -62,6 +62,13 @@ public:
   }
 
   // Embedded toolbars cannot put QWidgetActions into Qt's overflow popup.
+  void resizeIcons(QSize size) {
+    bar->setIconSize(size);
+    for (auto *a : commands)
+      if (auto *widget=qobject_cast<QWidgetAction*>(a))
+        static_cast<QToolButton*>(widget->defaultWidget())->setIconSize(size);
+  }
+
   void populate(QMenu *menu) {
     menu->clear();
     for (auto id : order) {

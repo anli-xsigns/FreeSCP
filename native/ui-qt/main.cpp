@@ -159,6 +159,10 @@
 #include "externaleditor.h"
 #include "editor.h"
 #include "editorfont.h"
+#ifdef FREESCP_SYNC_TEST
+#include "folderstyle.h"
+#include <QTreeWidget>
+#endif
 #include "appearance.h"
 #include "secrets.h"
 
@@ -371,7 +375,7 @@ int main(int argc, char ** argv)
   auto * tb = window.addToolBar("Main");
   tb->setMovable(false);
   tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  tb->setIconSize(QSize(16, 16));   // WinSCP-style small toolbar icons
+  tb->setIconSize(iconsizes::tools());
   auto * newTabTool = new QToolButton; newTabTool->setText(FscText::tr("New Tab")); newTabTool->setIcon(appIcon("newtab"));
   newTabTool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabTool->setToolTip(FscText::tr("Open a remote or local tab"));
   auto * newTabMenu = new QMenu(newTabTool);
@@ -561,7 +565,7 @@ int main(int argc, char ** argv)
   auto * tabRowLay = new QHBoxLayout(tabRow);
   tabRowLay->setContentsMargins(0, 0, 0, 0); tabRowLay->setSpacing(0);
   auto * newTabBtn = new QToolButton; newTabBtn->setText(FscText::tr("New Tab")); newTabBtn->setIcon(appIcon("newtab"));
-  newTabBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabBtn->setIconSize(QSize(16, 16));
+  newTabBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabBtn->setIconSize(iconsizes::tools());
   newTabBtn->setToolTip(FscText::tr("New session (Ctrl+N)")); newTabBtn->setFocusPolicy(Qt::NoFocus);
   newTabBtn->setAutoRaise(true);
   tabRow->setStyleSheet(kFlatButtons);
@@ -687,7 +691,14 @@ int main(int argc, char ** argv)
       view->verticalHeader()->setDefaultSectionSize(qMax(minimum,view->fontMetrics().height()+4));
     };
     const editorfont::Style lists("lists",denseFont(QApplication::font()));
-    for (auto *panel : {left,right}) table(panel->view(),lists,18);
+    const auto tools=iconsizes::tools();
+    mainTools->resizeIcons(tools);
+    newTabBtn->setIconSize(tools);
+    for (auto *button : fkeys->findChildren<QToolButton*>()) button->setIconSize(tools);
+    for (auto *panel : {left,right}) {
+      table(panel->view(),lists,18);
+      panel->updateIconSizes(tools,iconsizes::lists());
+    }
     table(queueView,editorfont::Style("queue",QApplication::font()),20);
     editorfont::Style("log",QApplication::font()).apply(logView);
     for (auto *widget : QApplication::topLevelWidgets())
@@ -4579,6 +4590,8 @@ int main(int argc, char ** argv)
     themeLabel->setBuddy(theme);
     pnLay->addWidget(themeLabel);
     pnLay->addWidget(theme);
+    auto *iconSizes=new iconsizes::Settings;
+    pnLay->addWidget(iconSizes);
     auto * cbAlt = new QCheckBox(FscText::tr("Alternating row colors")); cbAlt->setChecked(gAltColors);
     auto * cmpBox = new QGroupBox(FscText::tr("Compare directories"));
     auto * cmpLay = new QVBoxLayout(cmpBox);
@@ -4725,6 +4738,7 @@ int main(int argc, char ** argv)
     if (!fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
     QSettings().setValue("comparison/tools",comparisonMap);
     fontSettings->save();
+    iconSizes->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
     appearance.save(Appearance::Mode(theme->currentIndex()));
@@ -5050,7 +5064,7 @@ int main(int argc, char ** argv)
   //--- function-key bar buttons ------------------------------------------
   auto addFKey = [&](const QString & icon, const QString & text, const std::function<void()> & fn) {
     auto * b = new QToolButton;                      // flat, like WinSCP's bottom toolbar
-    b->setText(text); b->setIcon(appIcon(icon)); b->setIconSize(QSize(16, 16));
+    b->setText(text); b->setIcon(appIcon(icon)); b->setIconSize(iconsizes::tools());
     b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); b->setAutoRaise(true);
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     b->setFocusPolicy(Qt::NoFocus);

@@ -58,3 +58,60 @@
     }
     qInfo()<<"PASS toolbar actions, mouse, overflow and persistence"<<args;
   };
+
+  uiCmd["icons-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const int scale=qEnvironmentVariableIntValue("QT_SCALE_FACTOR");
+    auto select=[&](int n,bool accept) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d!=nullptr,"preferences");
+        for (QString key : {QString("lists"),QString("tools")}) {
+          if (n<0) d->findChild<QPushButton*>(key+"IconReset")->click();
+          else d->findChild<QComboBox*>(key+"Icons")->setCurrentIndex(key=="lists"?n:2-n);
+        }
+        if (accept) d->accept(); else d->reject();
+      });
+      showPreferences();
+    };
+    auto check=[&](int list,int tools) {
+      QApplication::processEvents();
+      auto *view=left->view();
+      require(view->iconSize().width()==list && right->view()->iconSize().width()==list &&
+              view->verticalHeader()->defaultSectionSize()>=list+2,"row size");
+      require(tb->iconSize().width()==tools && newTabTool->iconSize().width()==tools &&
+              left->findChild<QToolButton*>("historyBack")->iconSize().width()==tools,"toolbar size");
+      require(tb->actions().first()==actDisconnect,"order preserved");
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *sites=d->findChild<QTreeWidget*>();
+        require(sites && sites->iconSize().width()==list &&
+                sites->visualItemRect(sites->topLevelItem(0)).height()>=list,"site row");
+        d->reject();
+      });
+      showLoginDialog(&window);
+      const auto folder=folderStyle::icon("#cb5729","star");
+      const auto profile=tabColor::icon("server","#cb5729");
+      const auto base=folder.pixmap(QSize(list,list),scale).toImage();
+      const auto overlay=linkOverlayIcon(folder).pixmap(QSize(list,list),scale).toImage();
+      const auto server=profile.pixmap(QSize(list,list),scale).toImage();
+      require(base.width()==list*scale && overlay.size()==base.size() && server.size()==base.size(),"device size");
+      int diff=0, color=0;
+      for (int y=0;y<base.height();++y) for (int x=0;x<base.width();++x) {
+        if (x<base.width()/2 && y>=base.height()/2 && base.pixel(x,y)!=overlay.pixel(x,y)) ++diff;
+        if (server.pixelColor(x,y)==QColor("#cb5729")) ++color;
+      }
+      require(diff>5 && color>10,"link badge and profile color");
+      auto shot=view->viewport()->grab();
+      require(shot.devicePixelRatio()==scale && shot.save(qEnvironmentVariable("SYNC_ROOT")+
+              QString("/list-%1-%2.png").arg(scale).arg(list)),"scaled capture");
+    };
+    if (args.first()=="initial") {
+      select(2,false); check(16,16);
+      for (int i=0;i<3;++i) { select(i,true); check(16+8*i,32-8*i); }
+    } else {
+      check(32,16);
+      select(-1,true); check(16,16);
+    }
+    qInfo()<<"PASS toolbar and list icons, color, overlay, capture"<<scale<<args;
+  };
