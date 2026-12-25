@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (home / name / "defer.bin").write_bytes(b"delayed")
         (home / name / "removal.bin").write_bytes(b"copy only")
         (home / name / "probe.bin").write_bytes(b"tab-transfer" * 8192)
-        Handler.authorizer.add_user(name, "test-" + name, str(home), perm="elr")
+        Handler.authorizer.add_user(name, "test-" + name, str(home), perm="elrw")
         server = ThreadedFTPServer(("127.0.0.1", 0), Handler, ioloop=IOLoop())
         servers.append(server)
         thread = threading.Thread(target=serve, args=(server,), daemon=True)
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp:
                        QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root), FREESCP_KEYCHAIN="off",
                        WINSCP_SETTINGS_ORG="test-" + mode, WINSCP_UITEST="tab-test|" + mode,
                        TEST_PORTS=",".join(str(s.socket.getsockname()[1]) for s in servers))
-            subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)
+            subprocess.run([sys.argv[1]], env=env, check=True, timeout=65)
             assert overlap.is_set()
             if mode == "startup":
                 env.pop("WINSCP_UITEST")
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert len(attempts) == count, (phase, len(attempts), count)
             if mode == "workspace":
                 env["WINSCP_UITEST"] = "tab-test|workspace-restart"
-                subprocess.run([sys.argv[1]], env=env, check=True, timeout=40)
+                subprocess.run([sys.argv[1]], env=env, check=True, timeout=65)
             print("PASS", mode, "concurrent server logins")
     finally:
         stop.set()

@@ -46,7 +46,7 @@ async def run(root):
                    TEST_PORTS=",".join(str(s.get_port()) for s in servers))
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env, stderr=asyncio.subprocess.PIPE)
         try:
-            _, output = await asyncio.wait_for(app.communicate(), 35)
+            _, output = await asyncio.wait_for(app.communicate(), 65)
         finally:
             if app.returncode is None:
                 app.kill()

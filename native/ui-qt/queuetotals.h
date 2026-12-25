@@ -27,6 +27,10 @@ public:
     it->speed = qMax<qint64>(0, speed);
     account(it.value(), 1);
   }
+  void pause(quint64 id) {
+    auto it = samples.find(id);
+    if (it != samples.end()) update(id, it->bytes, 0);
+  }
   void remove(quint64 id) {
     auto it = samples.find(id);
     if (it == samples.end()) return;
