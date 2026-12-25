@@ -113,6 +113,7 @@
 #include "duplicatetree.h"
 #include "servertrash.h"
 #include "previewsource.h"
+#include "checksums.h"
 #ifdef __APPLE__
 #include "quicklook.h"
 #endif
@@ -3793,6 +3794,22 @@ int main(int argc, char ** argv)
   // The selected file against the file of the same name in the other panel; or, when the other
   // panel has no such file, against the single file selected there.
   static int compareSeq = 0;
+  auto doChecksum = [&](bool compare) {
+    if (busy()) return;
+    QList<checksums::File> files;
+    const QList<FilePanel*> panes = compare ? QList<FilePanel*>{left,right} : QList<FilePanel*>{active};
+    for (auto *pane : panes) {
+      const auto selected = pane->selectedFiles();
+      if (selected.size()!=1 || pane->selectedItems().size()!=1) {
+        window.statusBar()->showMessage(FscText::tr("Select one file per panel to check."));
+        return;
+      }
+      files.append(checksums::File{QDir(pane->path()).filePath(selected.first()),pane->isRemote()});
+    }
+    gTransferRunning=true;
+    auto release=qScopeGuard([&]{ gTransferRunning=false; dispatch(); });
+    checksums::run(&window,files);
+  };
   auto doCompareFiles = [&]() -> QString {
     FilePanel * other = (active == left) ? right : left;
     QStringList sel = active->selectedFiles();
@@ -4745,6 +4762,8 @@ int main(int argc, char ** argv)
     mFiles->addAction(appIcon("properties"), FscText::tr("&Properties\tF9"), doProps);
     mFiles->addSeparator();
     mFiles->addAction(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"), doCopyPath);
+    mFiles->addAction(FscText::tr("Calculate checksum…"),[&]{ doChecksum(false); });
+    mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
     mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
     mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
@@ -5501,6 +5520,7 @@ int main(int argc, char ** argv)
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"
 #include "tests/searchdriver.h"
+#include "tests/checksumdriver.h"
 #ifdef __APPLE__
 #include "tests/quicklookdriver.h"
 #endif

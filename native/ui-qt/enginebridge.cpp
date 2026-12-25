@@ -1719,6 +1719,33 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
+bool serverSha256Supported() {
+  ENGINE_LOCK;
+  try {
+    if (!remoteConnected() || !g_terminal->IsCapable[fcCalculatingChecksum]) return false;
+    TStringList algorithms;
+    g_terminal->GetSupportedChecksumAlgs(&algorithms);
+    return algorithms.IndexOf(Sha256ChecksumAlg)>=0;
+  } catch (...) { return false; }
+}
+
+std::string serverSha256(const std::string &path) {
+  ENGINE_LOCK;
+  if (!serverSha256Supported()) return {};
+  try {
+    std::unique_ptr<TRemoteFileList> owner;
+    auto *file = queuedFile(path,owner);
+    if (!file || file->IsDirectory || file->IsSymLink) return {};
+    TStringList files;
+    files.AddObject(FromU8(path),file);
+    std::string result;
+    g_lastTransferError.clear();
+    g_terminal->CalculateFilesChecksum(Sha256ChecksumAlg,&files,
+      [&](const UnicodeString &,const UnicodeString &,const UnicodeString &hash) { result=ToU8(hash); });
+    return g_lastTransferError.empty() ? result : std::string();
+  } catch (...) { return {}; }
+}
+
 bool exclusiveRenameSupported() {
   ENGINE_LOCK;
   return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && !g_terminal->SessionData->UsePosixRename;
