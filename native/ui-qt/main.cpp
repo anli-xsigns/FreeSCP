@@ -411,6 +411,8 @@ int main(int argc, char ** argv)
     bool lost = false;
     bool pinned = false;
     quint64 identity = ++nextTab;
+    FilePanel::History localHistory = std::make_shared<FilePanel::Navigation>();
+    FilePanel::History otherHistory = std::make_shared<FilePanel::Navigation>();
   };
   class SessionTabs final : public QTabBar {
   public:
@@ -2043,6 +2045,8 @@ int main(int argc, char ** argv)
     const auto color = tabColor::saved(u8(o.siteId), symbol);
     tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol,
                            {o.host, o.user, o.port, o.protocol, o.tls, o.ftpExplicitTls}, engine::activeSessionId()});
+    tabSessions.back().localHistory=left->history;
+    tabSessions.back().otherHistory=right->history;
     tabBar->refreshIcon(i);
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
@@ -2053,6 +2057,9 @@ int main(int argc, char ** argv)
   };
   // Switch panels to reflect tab i (assumes engine session i is/should be active).
   auto activateTab = [&](int i) {
+    if (i<0 || i>=int(tabSessions.size())) return;
+    left->useHistory(tabSessions[i].localHistory);
+    right->useHistory(tabSessions[i].otherHistory);
     QStringList st = tabBar->tabData(i).toStringList();
     const int session = (i >= 0 && i < (int)tabSessions.size()) ? tabSessions[i].session : -1;
     if (session < 0)
@@ -2249,6 +2256,8 @@ int main(int argc, char ** argv)
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
     tabSessions.push_back({-1, "Local", {}, {}, {}, {}});
+    left->useHistory(tabSessions.back().localHistory);
+    right->useHistory(tabSessions.back().otherHistory);
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -2261,6 +2270,9 @@ int main(int argc, char ** argv)
   //--- operations ---------------------------------------------------------
   // After a successful connect (interactive or scripted): show the session in the remote panel.
   auto sessionOpened = [&](const engine::ConnectOptions & o, const engine::ConnectResult & r) {
+    left->useHistory(std::make_shared<FilePanel::Navigation>());
+    right->useHistory(std::make_shared<FilePanel::Navigation>());
+    if (o.localDir.empty()) { left->history->paths << left->path(); left->history->index=0; }
     right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)));
     remoteHome = u8(r.currentDir);
     connOpts = o;

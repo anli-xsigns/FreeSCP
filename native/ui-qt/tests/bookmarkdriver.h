@@ -107,6 +107,55 @@
         require(scope==bookmarkScope(right),"same stable id");
       }
     }
+    if (first) {
+      for (auto * pane : {left,right}) {
+        const auto base = pane==left ? qEnvironmentVariable("SYNC_ROOT")+"/a/right" : QString();
+        auto jump = [&](bool forward,int index,QStringList expected) {
+          auto * button = pane->findChild<QToolButton *>(forward ? "historyForward" : "historyBack");
+          require(button && button->isEnabled(),"direction");
+          button->customContextMenuRequested(QPoint(3,3));
+          auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+          require(menu && menu->actions().size()>=expected.size(),"history menu");
+          for (int i=0; i<expected.size(); ++i)
+            require(menu->actions()[i]->data()==base+expected[i],"nearest first");
+          if (index>=0) menu->actions()[index]->trigger();
+          menu->close();
+        };
+        for (QString p : {"/first","/second","/global","/common"}) pane->navigate(base+p);
+        jump(false,-1,{"/global","/second"});
+        require(pane->path()==base+"/common","cancel");
+        jump(false,1,{"/global","/second","/first"});
+        require(pane->path()==base+"/second","direct jump");
+        jump(true,0,{"/global","/common"});
+        pane->goBack();
+        pane->navigate(base+"/first");
+        require(!pane->findChild<QToolButton *>("historyForward")->isEnabled(),"new branch");
+        jump(false,1,{"/second","/first"});
+        pane->goForward();
+        require(pane->path()==base+"/second","repeat distinct");
+        const auto tab = tabBar->currentIndex();
+        auto original=pane->history;
+        tabBar->setCurrentIndex(tab-1);
+        require(original!=pane->history,"different history");
+        tabBar->setCurrentIndex(tab);
+        require(original==pane->history && pane->path()==base+"/second","restored history");
+        jump(true,0,{"/first"});
+        if (pane==left) {
+          const auto missing=base+"/removed";
+          require(QDir().mkdir(missing),"fixture");
+          pane->navigate(missing);
+          pane->navigate(base+"/common");
+          require(QDir().rmdir(missing),"removed");
+          const auto before=pane->history->index;
+          auto report=pane->onListError;
+          pane->onListError=nullptr;
+          pane->goBack();
+          pane->onListError=report;
+          require(before==pane->history->index && pane->path()==base+"/common","failed jump");
+        }
+      }
+      qInfo() << "PASS history directions, cancellation, repeated visits, tab restoration, branching and unreachable target";
+    }
     if (!first) {
       deleteSite("Second");
       require(bookmarkScope(right).isEmpty() && bookmarkList()==QStringList{"/global"},"global only");
