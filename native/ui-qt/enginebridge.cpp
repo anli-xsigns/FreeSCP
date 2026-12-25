@@ -1388,6 +1388,7 @@ std::mutex g_poolMtx;
 
 // FTP's single-connection state machine doesn't run reliably in parallel instances; gate it out.
 // A login that needed one-time codes cannot be repeated without asking the user again; stay serial.
+bool canDetachTransfer() { return g_lastParams.valid && !g_lastParams.interactive; }
 bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
 
 int openParallelConnection(std::string * error)
@@ -2428,6 +2429,11 @@ void disconnectSftp()   // closes + removes the ACTIVE session (tab)
 //--- session tabs ---
 int sessionCount() { ENGINE_LOCK; return (int)g_sess.size(); }
 int activeSession() { ENGINE_LOCK; return g_active; }
+int sessionIndex(int id) {
+  ENGINE_LOCK;
+  for (int i = 0; i < int(g_sess.size()); ++i) if (g_sess[i]->id == id) return i;
+  return -1;
+}
 int activeSessionId() { ENGINE_LOCK; return (g_active >= 0 && g_active < (int)g_sess.size()) ? g_sess[g_active]->id : 0; }
 std::string sessionLabel(int i) { ENGINE_LOCK; return (i >= 0 && i < (int)g_sess.size()) ? g_sess[i]->label : std::string(); }
 void switchSession(int i) { ENGINE_LOCK; if (i >= 0 && i < (int)g_sess.size()) g_active = i; }

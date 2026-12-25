@@ -2,11 +2,23 @@
 
 namespace tabTest {
 template<class Submit>
-void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * model, QPushButton * clear, Submit submit)
+void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStandardItemModel * model, QPushButton * clear, Submit submit, const std::function<void()> & removeFiles)
 {
   using syncTest::require;
   const auto root = qEnvironmentVariable("SYNC_ROOT");
   const auto base = root + "/jobs";
+  transfer::Job copy, second;
+  copy.source = "/local/file";
+  copy.destination = "/remote/file";
+  copy.upload = true;
+  second.source = "/remote";
+  second.destination = "/out";
+  second.download = true;
+  require(copy.conflicts(second), "directory overlaps a write");
+  second.source = "/remote/file.filepart";
+  require(copy.conflicts(second), "partial path protected");
+  second.source = "/remote/other";
+  require(!copy.conflicts(second), "independent files");
   transfer::Totals totals;
   totals.add(1, 100);
   totals.add(2, 200);
@@ -269,6 +281,54 @@ void jobs(bool ssh, FilePanel * left, FilePanel * right, QStandardItemModel * mo
   engine::setTransferSettings(settings);
   if (ssh) {
     require(right->path() == "/Slow", "ssh session");
+    auto limited = original;
+    limited.speedLimitKB = 384;
+    limited.resume = 2;
+    engine::setTransferSettings(limited);
+    const auto payload = QByteArray("slow-data").repeated(128 * 1024);
+    write(base + "/one/nav.bin", payload);
+    write(root + "/Fast/mark", "selected");
+    write(root + "/Fast/nav.bin", "other");
+    require(QDir().mkpath(root + "/Slow/sub"), "remote subdirectory");
+    for (bool upload : {true, false}) {
+      if (upload) right->onDropExternal(right, {base + "/one/nav.bin"});
+      else left->onDropFiles(right, {"nav.bin"});
+      require(status(0) == "active" && queueNavigation, "detached worker");
+      if (upload) {
+        left->navigate(base + "/one");
+        left->onActivated();
+        left->selectNames({"nav.bin"});
+        removeFiles();
+        require(read(base + "/one/nav.bin") == payload &&
+                static_cast<QMainWindow *>(left->window())->statusBar()->currentMessage().contains("Transfer in progress"),
+                "source deletion guarded");
+      }
+      left->navigate(base + "/other");
+      right->navigate("/Slow/sub");
+      require(left->path() == base + "/other" && right->path() == "/Slow/sub", "both panels navigate");
+      tabs->setCurrentIndex(0);
+      require(!right->isRemote(), "switch local");
+      tabs->setCurrentIndex(1);
+      require(right->path() == "/Fast" && status(0) == "active", "switch remote");
+      right->selectNames({"mark"});
+      if (upload) {
+        left->navigate(base + "/other");
+        left->onDropFiles(right, {"nav.bin"});
+        require(model->rowCount() == 2 && model->item(1, 7)->text().endsWith("/Fast/nav.bin") &&
+                model->item(0, 9)->text() != model->item(1, 9)->text(), "other session queued");
+      }
+      wait();
+      require(status(0) == "done" && tabs->currentIndex() == 1 && right->path() == "/Fast" &&
+              right->selectedItems().contains("mark"), "no jump or selection loss");
+      require(read(upload ? root + "/Slow/nav.bin" : base + "/out/nav.bin") == payload, "original target bytes");
+      if (upload) require(status(1) == "done" && read(base + "/other/nav.bin") == "other", "other session bytes");
+      clear->click();
+      tabs->setCurrentIndex(2);
+      right->navigate("/Slow");
+      left->navigate(base + "/out");
+    }
+    qInfo("PASS navigation during slow upload and download");
+    engine::setTransferSettings(settings);
     right->onDropExternal(right, {base + "/one/a.dat", base + "/two/b.dat"});
     require(model->rowCount() == 2 && status(0) == "active" && status(1) == "active", "parallel uploads");
     engine::setTransferSettings(original);
@@ -998,7 +1058,8 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     transfer();
     require(gTransferRunning.load(), "transfer started");
     drag(1, 0);
-    require(tabs->currentIndex() == 2 && tabs->tabText(1).startsWith("Fast@"), "drag guarded");
+    require(tabs->tabText(1).startsWith("Fast@"), "drag guarded");
+    tabs->setCurrentIndex(2);
     command(1, "Duplicate Connection", false);
     command(1, "Pin Tab", false);
     for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);

@@ -80,3 +80,14 @@ The file contains paths and settings in plain text and is owner-only. Editor
 temporary files are excluded. The queue never logs in. Select the intended
 connection before resuming. Restored moves retain the source for inspection.
 Unverified partial files are left in place and a full restart needs confirmation.
+
+### Navigation with active jobs (FSC-035)
+
+The tab_ssh.py test throttles a single upload and download to 384 KiB/s.
+During each it navigates both panels, switches to the local tab and a second
+SFTP server and selects a different file. It checks deletion refusal, queues a
+same-name download from that second server and verifies both contents, tab and
+selection. The FTP jobs and close tests cover serial operation and tab guards.
+If a separate connection cannot be opened, the foreground session remains
+locked for that transfer. This also applies to moves, editor uploads and
+interactive authentication. A paused FTP socket pump cannot handle navigation.

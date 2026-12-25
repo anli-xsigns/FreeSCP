@@ -7,6 +7,7 @@
 // Directory / F8 Delete / ...). Both panels talk to the ported engine through enginebridge.
 //---------------------------------------------------------------------------
 #include "translations.h"
+#include <QScopeGuard>
 #include <cstdlib>
 #include <cstdio>
 #include <QScreen>
@@ -389,6 +390,7 @@ int main(int argc, char ** argv)
     QString color;
     QString symbol;
     Endpoint endpoint;
+    int sessionId = 0; // immutable even when earlier tabs close
     bool lost = false;
     bool pinned = false;
   };
@@ -445,7 +447,7 @@ int main(int argc, char ** argv)
       }
     }
     void mousePressEvent(QMouseEvent * event) override {
-      if (event->button() == Qt::LeftButton && gTransferRunning.load()) { event->accept(); return; }
+      if (event->button() == Qt::LeftButton && gTransferRunning.load() && !queueNavigation) { event->accept(); return; }
       QTabBar::mousePressEvent(event);
     }
     void mouseMoveEvent(QMouseEvent * event) override {
@@ -530,7 +532,7 @@ int main(int argc, char ** argv)
   };
   // Ask the engine about the active session (not while a transfer holds it).
   auto readSessionStatus = [&] {
-    if (gTransferRunning.load()) return;
+    if (gTransferRunning.load() && !queueNavigation) return;
     if (!engine::remoteConnected()) { sessProtocol.clear(); sessEncrypted = false; sessLoginWall = 0; }
     else
     {
@@ -877,7 +879,9 @@ int main(int argc, char ** argv)
         const auto result = connectShowing(connOpts, true);
         if (result.cancelled) return QString("cancelled");
         if (!result.ok) return "failed: " + u8(result.error);
-        const int tab = tabBar->currentIndex();
+        int tab = -1;
+        for (int i = 0; i < int(tabSessions.size()); ++i)
+          if (tabSessions[i].session == engine::activeSession()) tab = i;
         if (tab >= 0) {
           tabSessions[tab].lost = false;
           tabBar->refreshIcon(tab);
@@ -1005,14 +1009,42 @@ int main(int argc, char ** argv)
       draining = true;
       gTransferRunning = true;
     }
+    if (!running.isEmpty() && !poolOpen) return;
     auto parallelJob = [&](const transfer::Job & job) {
       return (job.download || job.upload) && !job.move && !job.editor &&
              job.session == queueSession && engine::parallelSupported();
     };
     while (!pendingTransfers.isEmpty() && !queuePaused) {
       if (poolOpen && availableHandles.isEmpty()) return;
-      QSet<QString> targets;
-      for (const auto id : running) targets.insert(records[id].destination.toCaseFolded());
+      // Resolve by immutable ID before preflight and opening any new handles.
+      // No running transfer may change pools. The selected tab never changes here.
+      const int visible = engine::activeSession();
+      int background = -1;
+      const auto restoreSession = qScopeGuard([&] {
+        if (background >= 0) engine::switchSession(visible);
+      });
+      if (running.isEmpty()) {
+        for (const auto id : pendingTransfers) {
+          const auto candidate = records.value(id);
+          if (candidate.retryAt || candidate.pause->pending() || candidate.cancelled->load()) continue;
+          if (poolOpen && queueSession != candidate.session) {
+            engine::closeParallelConnections();
+            availableHandles.clear();
+            poolOpen = false;
+          }
+          queueSession = candidate.session;
+          const int owner = engine::sessionIndex(queueSession);
+          if (owner >= 0 && owner != visible) background = owner;
+          break;
+        }
+      } else if (poolOpen) {
+        const int owner = engine::sessionIndex(queueSession);
+        if (owner >= 0 && owner != visible) background = owner;
+      }
+      if (background >= 0) engine::switchSession(background);
+      // Compare both ends, including directory trees and temporary transfer files.
+      QList<transfer::Job> occupied;
+      for (const auto id : running) occupied.append(records.value(id));
       Jobs jobs;
       const int limit = poolOpen ? int(availableHandles.size()) : qBound(1, gParallelMax, 9);
       const auto waiting = pendingTransfers;
@@ -1020,9 +1052,10 @@ int main(int argc, char ** argv)
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.pause->pending() || job.cancelled->load()) continue;
         if ((!jobs.empty() || !running.isEmpty()) && !parallelJob(job)) continue;
+        if (job.session && job.session != queueSession) break;
         if (!jobs.empty() && !parallelJob(jobs.front())) break;
-        const auto key = job.destination.toCaseFolded();
-        if (targets.contains(key)) continue;
+        if (std::any_of(occupied.cbegin(), occupied.cend(),
+                        [&](const auto & activeJob) { return job.conflicts(activeJob); })) continue;
         const auto rejection = preflight(job);
         if (job.cancelled->load() || !records.contains(id) || job.pause->pending()) continue;
         if (!rejection.isEmpty()) { completeAttempt(id, rejection); continue; }
@@ -1030,18 +1063,24 @@ int main(int argc, char ** argv)
           if (job.upload || job.download) job.settings.resume = 2;
           if (job.move) job.move = false;
         }
-        targets.insert(key);
+        occupied.append(job);
         jobs.push_back(job);
         if (int(jobs.size()) == limit || !parallelJob(job)) break;
       }
-      if (jobs.empty()) break;
-      if (!poolOpen && jobs.size() > 1) {
+      if (jobs.empty()) {
+        if (running.isEmpty() && pendingTransfers != waiting) continue;
+        break;
+      }
+      const auto & first = jobs.front();
+      const bool detached = (first.upload || first.download) && !first.move && !first.editor &&
+                            engine::canDetachTransfer();
+      if (!poolOpen && detached) {
         for (size_t i = 0; i < jobs.size(); ++i) {
           int h = engine::openParallelConnection(nullptr);
           if (h <= 0) break;
           availableHandles.append(h);
         }
-        if (availableHandles.size() < 2) {
+        if (availableHandles.isEmpty()) {
           engine::closeParallelConnections();
           availableHandles.clear();
           jobs.resize(1);
@@ -1050,11 +1089,16 @@ int main(int argc, char ** argv)
           jobs.resize(availableHandles.size());
         }
       }
-      if (poolOpen && !parallelJob(jobs.front())) {
+      if (poolOpen && !detached) {
         engine::closeParallelConnections();
         availableHandles.clear();
         poolOpen = false;
       }
+      if (!poolOpen && background >= 0) {
+        finishJob(first.id, "failed: switch to the original tab and retry");
+        continue;
+      }
+      queueNavigation = poolOpen || (!first.upload && !first.download);
       btnCancel->setEnabled(true);
       for (const auto & job : jobs) {
         pendingTransfers.removeOne(job.id);
@@ -1125,8 +1169,14 @@ int main(int argc, char ** argv)
     poolOpen = false;
     btnCancel->setEnabled(false);
     draining = false;
+    queueNavigation = false;
     gTransferRunning = false;
-    left->refresh();
+    auto refreshPanel = [](FilePanel * panel) {
+      const auto selected = panel->selectedItems();
+      panel->refresh();
+      if (!selected.isEmpty()) panel->selectNames(selected);
+    };
+    refreshPanel(left);
     if (engine::sessionLost()) {
       engine::acknowledgeLost();
       const int tab = tabBar->currentIndex();
@@ -1135,7 +1185,7 @@ int main(int argc, char ** argv)
         tabBar->refreshIcon(tab);
         tabBar->setTabToolTip(tab, "Connection lost");
       }
-    } else right->refresh();
+    } else refreshPanel(right);
     window.statusBar()->showMessage(pendingTransfers.empty() ? FscText::tr("Transfer queue finished") : FscText::tr("Transfers pending"));
   };
 
@@ -1329,6 +1379,8 @@ int main(int argc, char ** argv)
       const bool requested = queuePaused || pause->individual;
       if (pause->pending() == requested) continue;
       pause->set(requested);
+      // The FTP backend parks its shared socket pump while paused.
+      if (running.contains(id) && pause->ftp) queueNavigation = poolOpen && !requested;
       queueStatus(rowOf(id), running.contains(id) ? (requested ? "pause requested" : "active")
                                                  : (requested ? "paused" : records[id].retryAt ? records[id].retryLabel() : QString("waiting")));
     }
@@ -1410,11 +1462,15 @@ int main(int argc, char ** argv)
     for (auto * action : selectionActions) if (action->isEnabled()) menu->addAction(action);
     menu->popup(queueView->viewport()->mapToGlobal(point));
   });
+  auto visibleSession = [&] {
+    const int index = tabBar->currentIndex();
+    return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
+  };
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
                     bool move, bool editor = false, int session = 0) {
     if (paths.isEmpty()) return;
     const auto settings = engine::transferSettings();
-    if ((download || upload) && !editor) session = draining ? queueSession : engine::activeSessionId();
+    if ((download || upload) && !editor) session = visibleSession();
     Jobs jobs;
     for (const auto & path : paths) {
       const QFileInfo file(path);
@@ -1501,7 +1557,7 @@ int main(int argc, char ** argv)
     auto it = watchRemoteDir->find(localPath);
     if (it == watchRemoteDir->end()) return;
     // the same path may exist on the server of another tab: never upload there
-    if (watchSession->value(localPath) != (draining ? queueSession : engine::activeSessionId()))
+    if (watchSession->value(localPath) != visibleSession())
     {
       window.statusBar()->showMessage(FscText::tr("Not uploaded: ") + QFileInfo(localPath).fileName() + " belongs to another session. Switch to its tab and save again.");
       if (QFileInfo::exists(localPath) && !watcher->files().contains(localPath)) watcher->addPath(localPath);
@@ -1555,7 +1611,7 @@ int main(int argc, char ** argv)
     QString symbol;
     const auto color = tabColor::saved(u8(o.siteId), symbol);
     tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol,
-                           {o.host, o.user, o.port, o.protocol, o.tls, o.ftpExplicitTls}});
+                           {o.host, o.user, o.port, o.protocol, o.tls, o.ftpExplicitTls}, engine::activeSessionId()});
     tabBar->refreshIcon(i);
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
@@ -1605,8 +1661,8 @@ int main(int argc, char ** argv)
   };
   QObject::connect(tabBar, &QTabBar::currentChanged, [&](int i) {
     if (tabSwitching || i < 0 || i == curTab) return;
-    // not while a batch runs: its remaining files (and a move's deletes) would go to the other server
-    if (gTransferRunning.load() && curTab >= 0 && curTab < tabBar->count() && i != curTab)
+    // Only isolated workers can release the foreground connection.
+    if (gTransferRunning.load() && !queueNavigation && curTab >= 0 && curTab < tabBar->count() && i != curTab)
     {
       tabSwitching = true; tabBar->setCurrentIndex(curTab); tabSwitching = false;
       window.statusBar()->showMessage(FscText::tr("Transfer in progress\xE2\x80\xA6 the tab can be changed when it has finished"));
@@ -1679,7 +1735,7 @@ int main(int argc, char ** argv)
   QObject::connect(tabBar, &QTabBar::tabCloseRequested, [&](int i) { closeTab(i); });
 
   auto addLocalTab = [&] {
-    if (busy()) return;
+    if (!queueNavigation && busy()) return;
     const QString home = u8(engine::homeDir());
     const QString newLeftPath = left->isRemote() ? home : left->path();
     const QString newRightPath = right->isRemote() ? home : right->path();
@@ -2282,7 +2338,7 @@ int main(int argc, char ** argv)
 
   // Create a new empty file (Shift+F4) — WinSCP's "New > File".
   auto doNewFile = [&] {
-    if (active->isRemote() && busy()) return;
+    if (busy()) return;
     bool okIn = false;
     QString name = QInputDialog::getText(&window, "Create file", "New file name:", QLineEdit::Normal, "", &okIn);
     if (!okIn || name.isEmpty()) return;
@@ -2348,7 +2404,7 @@ int main(int argc, char ** argv)
   };
   // Properties (F9) of the selected entries: permissions, and on servers that allow it owner and group.
   auto doProps = [&] {
-    if (active->isRemote() && busy()) return;
+    if (busy()) return;
     FilePanel * panel = active;
     const QStringList sel = panel->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
@@ -2437,7 +2493,7 @@ int main(int argc, char ** argv)
     return ok;
   };
   auto doNewLink = [&] {
-    if (active->isRemote() && busy()) return;
+    if (busy()) return;
     FilePanel * panel = active;
     using C = engine::Capability;
     const bool canSym = !panel->isRemote() || engine::remoteCapable(C::SymbolicLink);
@@ -2522,7 +2578,7 @@ int main(int argc, char ** argv)
     return localPath;
   };
   auto doOpen = [&] {
-    if (active->isRemote() && busy()) return;
+    if (busy()) return;
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to open")); return; }
     QString f = sel.first();
@@ -2564,7 +2620,7 @@ int main(int argc, char ** argv)
   // writes it back (and uploads it for a remote file). The file's encoding and line endings are kept.
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
   auto doEdit = [&] {
-    if (active->isRemote() && busy()) return;
+    if (busy()) return;
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
@@ -2601,7 +2657,7 @@ int main(int argc, char ** argv)
       return false;
     };
     ed->onSave = [=, &window, &left, &right](const QByteArray & out) -> bool {
-      if (remote && gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
+      if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
       if (remote && !sameSession("Save")) return false;
       // a local file is replaced in one step (a full disk must not leave half a file); the copy of a
       // remote file is ours alone
@@ -3905,7 +3961,7 @@ int main(int argc, char ** argv)
       [&] { startTransfer(right, left, {"probe.bin"}, false); });
     if (a.value(0) == "ssh") gEndurance.reopenAuto = 300;
     if (a.value(0) == "jobs" || a.value(0) == "ssh")
-      tabTest::jobs(a.value(0) == "ssh", left, right, queueModel, btnClear, submit);
+      tabTest::jobs(a.value(0) == "ssh", tabBar, left, right, queueModel, btnClear, submit, doDelete);
   };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);
