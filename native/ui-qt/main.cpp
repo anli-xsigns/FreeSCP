@@ -121,6 +121,7 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "bookmarkbar.h"
+#include "directorypairs.h"
 #include "serverpair.h"
 #include "serversync.h"
 #ifdef Q_OS_MACOS
@@ -4195,6 +4196,41 @@ int main(int argc, char ** argv)
       m->addAction(appIcon("refresh"), FscText::tr("&Refresh\tCtrl+R"), on([&]{ active->refresh(); }));
       m->addSeparator();
       m->addAction(appIcon("bookmark"), FscText::tr("&Add Path to Bookmarks\tCtrl+B"), on(addBookmark));
+      auto * pairs = m->addMenu(FscText::tr("Directory pairs"));
+      pairs->setObjectName(pn==left ? "pairsLeft" : "pairsRight");
+      QObject::connect(pairs,&QMenu::aboutToShow,&window,[&,pairs] {
+        pairs->clear();
+        const auto scope=bookmarkScope(right);
+        if (scope.isEmpty() || left->isRemote() || !right->isRemote()) {
+          pairs->addAction(FscText::tr("Connect with a saved profile first."))->setEnabled(false);
+          return;
+        }
+        auto valid = [&,scope] { return !busy() && right->isRemote() && scope==bookmarkScope(right); };
+        pairs->addAction(FscText::tr("Save current pair…"),[&,scope,valid] {
+          if (valid()) directoryPairs::edit(&window,scope,{{},left->path(),right->path()});
+        });
+        const auto entries = directoryPairs::read(scope);
+        if (entries.isEmpty()) return;
+        auto * edit = pairs->addMenu(FscText::tr("Edit pair"));
+        auto * remove = pairs->addMenu(FscText::tr("Remove pair"));
+        pairs->addSeparator();
+        for (const auto & p : entries) {
+          const auto label=QString(p.name).replace("&","&&");
+          edit->addAction(label,[&,valid,scope,p] { if (valid()) directoryPairs::edit(&window,scope,p); });
+          remove->addAction(label,[&,valid,scope,p] {
+            if (valid() && QMessageBox::question(&window,FscText::tr("Remove pair"),
+                FscText::tr("Remove directory pair %1?").arg(p.name),QMessageBox::Yes|QMessageBox::Cancel,
+                QMessageBox::Cancel)==QMessageBox::Yes) directoryPairs::store(scope,p.name,{});
+          });
+          auto * action = pairs->addAction(label,[&,valid,p] {
+            if (!valid()) return;
+            const auto error=directoryPairs::open(left,right,p);
+            if (!error.isEmpty()) appMessage(&window,FscText::tr("Directory pair"),error);
+          });
+          action->setData(p.name);
+          action->setStatusTip(p.local+" ↔ "+p.remote);
+        }
+      });
       auto * bm = m->addMenu(FscText::tr("&Bookmarks"));
       bm->setObjectName(pn==left ? "bookmarksLeft" : "bookmarksRight");
       QObject::connect(bm, &QMenu::aboutToShow, [&, bm, pn]{

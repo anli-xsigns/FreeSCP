@@ -93,6 +93,46 @@
       require(strip->isHidden(),"hide");
       toggleBookmarks->trigger();
       require(!strip->isHidden(),"show");
+      auto * pairs=window.findChild<QMenu *>("pairsRight");
+      auto local=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+      if (!i) {
+        if (first) {
+          left->navigate(local+"/global");
+          right->navigate("/first");
+          auto editPair = [&](QString name, QAction * item) {
+            QTimer::singleShot(0,&window,[&] {
+              auto * d=QApplication::activeModalWidget();
+              d->findChild<QLineEdit *>("pairName")->setText(name);
+              d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+            });
+            item->trigger();
+          };
+          pairs->aboutToShow();
+          editPair("One",pairs->actions().first());
+          pairs->aboutToShow();
+          editPair("Project",pairs->actions()[1]->menu()->actions().first());
+          require(directoryPairs::store(scope,{},{"Other",local+"/common","/second"}),"other pair");
+          require(!directoryPairs::store(scope,{},{"project",local,"/"}),"duplicate rejected");
+          require(directoryPairs::store(scope,{},{"Temporary",local,"/"}) &&
+                  directoryPairs::store(scope,"Temporary",{}),"remove pair");
+        }
+        pairs->aboutToShow();
+        require(directoryPairs::read(scope).size()==2,"restored pairs");
+        actSync->setChecked(true);
+        const auto priorJob=nextJob;
+        for (auto name : {"Other","Project"}) {
+          for (auto * item : pairs->actions()) if (item->data()==name) item->trigger();
+          const bool project=QString(name)=="Project";
+          require(left->path()==local+(project?"/global":"/common") && right->path()==(project?"/first":"/second"),"open pair");
+        }
+        require(actSync->isChecked() && nextJob==priorJob,"no other operation");
+        actSync->setChecked(false);
+        auto failed=directoryPairs::open(left,right,{"bad",local+"/missing","/second"});
+        require(failed.contains("local") && failed.contains(local+"/missing"),"local error");
+        failed=directoryPairs::open(left,right,{"bad",local+"/common","/missing"});
+        require(failed.contains("remote") && failed.contains("/missing"),"remote error");
+        require(left->path()==local+"/global" && right->path()=="/first" && !QFile::exists(local+"/missing"),"unchanged");
+      } else require(directoryPairs::read(scope).isEmpty(),"separate pairs");
       if (first && !i) {
         for (auto * pane : {left,right}) {
           const auto root = pane==left ? qEnvironmentVariable("SYNC_ROOT")+"/a/right" : QString();
