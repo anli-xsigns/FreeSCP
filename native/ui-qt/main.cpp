@@ -6025,6 +6025,7 @@ int main(int argc, char ** argv)
 #include "tests/servermovedriver.h"
 #include "tests/serversyncdriver.h"
 #include "tests/syncprofiledriver.h"
+#include "tests/syncfilterdriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"

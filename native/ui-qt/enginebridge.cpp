@@ -2540,7 +2540,7 @@ SessionInformation sessionInformation()
 //=== directory synchronization =============================================
 namespace {
 TSynchronizeChecklist * g_checklist = nullptr;
-std::string syncMask;
+std::string syncMask, syncLocalRoot, syncRemoteRoot;
 }
 
 std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std::string & remoteDir,
@@ -2567,6 +2567,9 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
       syncMask += syncMask.find('|') == std::string::npos ? " | " : "; ";
       syncMask += exclusions;
       cp.IncludeFileMask.Masks = FromU8(syncMask);
+      syncLocalRoot=localDir;
+      syncRemoteRoot=remoteDir;
+      cp.IncludeFileMask.SetRoots(FromU8(localDir),FromU8(remoteDir));
     }
     struct ResetRetry { ~ResetRetry() { winscp::retryDirection = {}; } } resetRetry;
     if (g_terminal->FSProtocol == cfsSCP && retry && retry->pending()) {
@@ -2811,7 +2814,10 @@ bool synchronizeApply(std::string * error, ScpRetry * retry)
   try
   {
     TCopyParamType cp; FillCopyParam(cp);
-    if (!syncMask.empty()) cp.IncludeFileMask.Masks = FromU8(syncMask);
+    if (!syncMask.empty()) {
+      cp.IncludeFileMask.Masks = FromU8(syncMask);
+      cp.IncludeFileMask.SetRoots(FromU8(syncLocalRoot),FromU8(syncRemoteRoot));
+    }
     g_lastTransferError.clear();
     struct ResetActive { ~ResetActive() { activeRetry = nullptr; } } resetActive;
     if (g_terminal->FSProtocol == cfsSCP && retry) activeRetry = retry;
@@ -2825,7 +2831,7 @@ bool synchronizeApply(std::string * error, ScpRetry * retry)
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
-void synchronizeRelease() { delete g_checklist; g_checklist = nullptr; syncMask.clear(); }
+void synchronizeRelease() { delete g_checklist; g_checklist = nullptr; syncMask.clear(); syncLocalRoot.clear(); syncRemoteRoot.clear(); }
 
 //=== find files / directory sizes ===========================================
 bool remoteFind(const std::string & dir, const std::string & mask,

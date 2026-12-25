@@ -49,7 +49,7 @@ void History::collect(const fs::path & parent, QJsonObject & result)
   for (const auto & [base, a] : list(0, parent)) {
     auto it = right.find(base);
     if (it == right.end() || a.link || it->second.link || a.dir != it->second.dir ||
-        exclusions.matches(base, a.dir)) continue;
+        exclusions.matches(parent / base, a.dir)) continue;
     const auto name = parent / base;
     if (a.dir) {
       result.insert(id(name), true);
@@ -79,7 +79,7 @@ bool History::unchanged(const Removal & r)
       !previous.contains(id(r.name))) return false;
   fs::path parent;
   for (const auto & part : r.name.parent_path()) {
-    if (part == "." || part == ".." || exclusions.matches(part, true)) return false;
+    if (part == "." || part == ".." || exclusions.matches(parent / part, true)) return false;
     for (int side : {0,1}) {
       const auto & entries = list(side, parent);
       auto i = entries.find(part);
@@ -88,7 +88,7 @@ bool History::unchanged(const Removal & r)
     parent /= part;
   }
   const auto base = r.name.filename();
-  if (base == "." || base == ".." || exclusions.matches(base, r.directory) || list(1-r.side, parent).count(base)) return false;
+  if (base == "." || base == ".." || exclusions.matches(r.name, r.directory) || list(1-r.side, parent).count(base)) return false;
   const auto & missing = trees[1-r.side].confirmMissing;
   if (missing && !missing(r.name)) return false;
   const auto & entries = list(r.side, parent);
@@ -103,7 +103,7 @@ bool History::inspect(const Removal & dir, FolderPlan & plan)
   bool keep = false;
   for (const auto & [base, file] : list(dir.side, dir.name)) {
     if (base.empty() || base == "." || base == ".." || base.has_parent_path()) return false;
-    if (file.link || exclusions.matches(base, file.dir)) { keep = true; continue; }
+    if (file.link || exclusions.matches(dir.name / base, file.dir)) { keep = true; continue; }
     Removal child{dir.name / base, dir.side, dir.index, file.dir};
     if (file.dir) {
       if (!inspect(child, plan)) return false;
