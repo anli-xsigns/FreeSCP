@@ -381,10 +381,45 @@ int main(int argc, char ** argv)
     QString symbol;
     Endpoint endpoint;
     bool lost = false;
+    bool pinned = false;
   };
   class SessionTabs final : public QTabBar {
   public:
     std::vector<TabInfo> metadata;
+    int pinnedCount() const {
+      return int(std::count_if(metadata.begin(), metadata.end(), [](const TabInfo & t) { return t.pinned; }));
+    }
+    void togglePin(int i) {
+      if (gTransferRunning.load() || i < 0 || i >= count()) return;
+      const int boundary = pinnedCount();
+      const bool pin = !metadata[i].pinned;
+      metadata[i].pinned = pin;
+      const auto side = style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition) == QTabBar::LeftSide
+                      ? QTabBar::RightSide : QTabBar::LeftSide;
+      if (pin) {
+        auto * marker = new QLabel(this);
+        marker->setAttribute(Qt::WA_TransparentForMouseEvents);
+        marker->setAccessibleName("Pinned");
+        marker->setFixedSize(14, 16);
+        QPixmap image(28, 32);
+        image.setDevicePixelRatio(2);
+        image.fill(Qt::transparent);
+        QPainter p(&image);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setBrush(QColor("#e69925"));
+        p.setPen(QPen(palette().windowText(), 1));
+        p.drawPolygon(QPolygonF{{3,2},{11,2},{10,4},{10,8},{13,10},{1,10},{4,8},{4,4}});
+        p.drawLine(7,10,7,15);
+        p.end();
+        marker->setPixmap(image);
+        setTabButton(i, side, marker);
+      } else {
+        auto * marker = tabButton(i, side);
+        setTabButton(i, side, nullptr);
+        if (marker) marker->deleteLater();
+      }
+      moveTab(i, pin ? boundary : boundary - 1);
+    }
     void refreshIcon(int index) {
       const auto & t = metadata.at(index);
       if (t.session >= 0) setTabIcon(index, tabColor::icon(t.symbol, t.color, t.lost));
@@ -406,6 +441,10 @@ int main(int argc, char ** argv)
     }
     void mouseMoveEvent(QMouseEvent * event) override {
       if (gTransferRunning.load()) return;
+      if (event->buttons() & Qt::LeftButton) {
+        const int target = tabAt(event->pos());
+        if (target < 0 || currentIndex() < 0 || metadata[target].pinned != metadata[currentIndex()].pinned) return;
+      }
       QTabBar::mouseMoveEvent(event);
     }
   };
@@ -1049,6 +1088,10 @@ int main(int argc, char ** argv)
   window.addAction(reopen);
   auto closeTab = [&](int i) {
     if (busy() || i < 0 || i >= tabBar->count()) return;
+    if (tabSessions[i].pinned &&
+        QMessageBox::question(&window, "Close Pinned Tab", "Close the pinned tab “" + tabBar->tabText(i) + "”?",
+                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+      return;
     const QStringList oldPaths = tabBar->tabData(i).toStringList();
     const bool localTab = tabSessions[i].session < 0;
     const QString oldLocal = (i == curTab) ? left->path() : (localTab ? oldPaths.value(0) : oldPaths.value(1));
@@ -1272,24 +1315,28 @@ int main(int argc, char ** argv)
     });
     duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index].session));
     menu->addSeparator();
+    auto * pin = menu->addAction(tabSessions[index].pinned ? "Unpin Tab" : "Pin Tab",
+                                [=] { tabBar->togglePin(index); });
+    pin->setEnabled(!gTransferRunning.load());
     menu->addAction(reopen);
     auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
     auto * others = menu->addAction("Close Other Tabs", [&, index] {
       if (busy()) return;
       tabBar->setCurrentIndex(index);
       for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != index) closeTab(i);
+        if (i != index && !tabSessions[i].pinned) closeTab(i);
     });
     auto * all = menu->addAction("Close All Tabs", [&] {
       if (busy()) return;
       for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != curTab) closeTab(i);
-      closeTab(curTab);
+        if (i != curTab && !tabSessions[i].pinned) closeTab(i);
+      if (curTab >= 0 && !tabSessions[curTab].pinned) closeTab(curTab);
     });
     const bool idle = !gTransferRunning.load();
     one->setEnabled(idle);
-    others->setEnabled(idle && tabBar->count() > 1);
-    all->setEnabled(idle);
+    const int closable = tabBar->count() - tabBar->pinnedCount();
+    others->setEnabled(idle && closable > (tabSessions[index].pinned ? 0 : 1));
+    all->setEnabled(idle && closable > 0);
     menu->popup(tabBar->mapToGlobal(pos));
   });
 

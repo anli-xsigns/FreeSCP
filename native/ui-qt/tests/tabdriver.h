@@ -217,6 +217,36 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     qInfo("PASS tab color defaults, independent changes, light/dark images, reconnect and reset");
     return;
   }
+  if (mode == "pin") {
+    const auto slow = engine::activeSessionId();
+    command(1, "Pin Tab");
+    command(2, "Pin Tab");
+    require(tabs->currentIndex() == 1 && engine::activeSessionId() == slow && right->path() == "/Slow", "pin order");
+    require(tabs->tabButton(1, QTabBar::LeftSide) && tabs->tabButton(1, QTabBar::RightSide) &&
+            !tabs->tabIcon(1).isNull(), "visible pin and symbol");
+    drag(1, 0);
+    require(tabs->tabText(0).startsWith("Slow@"), "drag inside pinned group");
+    drag(2, 1);
+    require(tabs->tabText(2) == "Local", "group boundary");
+    command(2, "Close Other Tabs", false);
+    command(0, "Close All Tabs");
+    require(tabs->count() == 2, "keep pinned");
+    command(0, "Close All Tabs", false);
+    command(1, "Close Other Tabs", false);
+    QTimer::singleShot(0, [] {
+      auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      require(box && box->defaultButton() == box->button(QMessageBox::Cancel), "cancel by default");
+      box->reject();
+    });
+    tabs->tabCloseRequested(0);
+    require(tabs->count() == 2, "cancel close");
+    command(0, "Unpin Tab");
+    require(tabs->tabText(1).startsWith("Slow@"), "unpin order");
+    command(0, "Close Other Tabs");
+    require(tabs->count() == 1 && right->path() == "/Fast", "keep pinned session");
+    qInfo("PASS pin, drag boundaries, bulk protection, cancel and unpin");
+    return;
+  }
   if (mode == "reopen") {
     auto * action = tabs->window()->findChild<QAction *>("reopenTab");
     require(action && !action->isEnabled() && action->shortcut() == QKeySequence("Ctrl+Shift+T"), "empty history");
@@ -365,6 +395,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     drag(1, 0);
     require(tabs->currentIndex() == 2 && tabs->tabText(1).startsWith("Fast@"), "drag guarded");
     command(1, "Duplicate Connection", false);
+    command(1, "Pin Tab", false);
     for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);
     tabs->tabCloseRequested(2);
     require(tabs->count() == 3 && tabs->currentIndex() == 2, "close guarded");
