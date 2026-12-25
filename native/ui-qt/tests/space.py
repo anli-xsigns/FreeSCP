@@ -20,6 +20,7 @@ async def run(root):
             (folder / name).write_bytes(b"x"*size)
             os.utime(folder / name, (stamp, stamp))
         (folder / ".folder").mkdir()
+        (folder / "empty").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
         for name in ["zero","slow","late","absent","denied"]:
@@ -52,6 +53,7 @@ async def run(root):
                 await app.wait()
         assert calls.count("") == 2, calls
         assert all(x in calls for x in ["zero","slow","late","absent","denied"]), calls
+    print("PASS mixed counts and partial sizes, empty folder, repeated updates, filter and tooltip")
     print("PASS local and SFTP space, quota, zero, unsupported, denial, late result, timeout, refresh and selection")
 
 

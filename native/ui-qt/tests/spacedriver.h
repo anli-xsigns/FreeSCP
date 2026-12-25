@@ -25,6 +25,32 @@
     expect("16.0 KiB free of 512.0 KiB");
     QStorageInfo disk(left->path());
     require(value(left).endsWith("free of "+u8(engine::formatSize(disk.bytesTotal()))),"local capacity");
+    for (auto * pane : {left,right}) {
+      const auto prior = gShowHidden;
+      gShowHidden = false;
+      pane->setFilter("|zero/;slow/;late/;absent/;denied/");
+      pane->selectNames({"plain","alpha","empty",".."});
+      auto * status = pane->findChild<QLabel *>("selectionSummary");
+      qInfo() << pane->path() << status->text();
+      require(status->text().startsWith("Files 2/3 · Folders 1/1 · 7 B + 1 unknown"),"mixed selection");
+      require(!pane->hasDirSize("empty"),"no scan");
+      pane->setDirSize(pane->path(),"empty",0);
+      require(status->text().endsWith("7 B of 107 B"),"empty known");
+      gShowHidden = true;
+      pane->setFilter("|zero/;slow/;late/;absent/;denied/");
+      pane->selectNames({"alpha",".folder","empty"});
+      require(status->text().contains("Folders 2/2 · 2 B + 1 unknown"),"partial sum");
+      pane->setDirSize(pane->path(),".folder",17);
+      pane->setDirSize(pane->path(),".folder",17);
+      require(status->text().contains("19 B of") && !status->text().contains("unknown"),"idempotent sum");
+      pane->setFilter("alpha");
+      pane->selectNames({"alpha"});
+      require(status->text().startsWith("Files 1/1") && !pane->statusRightText().isEmpty(),"filtered counts");
+      status->resize(30,status->height());
+      require(status->toolTip()==pane->statusText(),"full tooltip");
+      gShowHidden = prior;
+      pane->setFilter({});
+    }
     right->selectNames({"plain"});
     wait(700);
     right->refresh();

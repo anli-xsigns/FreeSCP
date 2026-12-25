@@ -325,8 +325,13 @@ public:
     auto * stLay = new QHBoxLayout(status);
     stLay->setContentsMargins(6, 2, 6, 2); stLay->setSpacing(10);
     FStatus = new QLabel; FStatusRight = new QLabel;
+    FStatus->setObjectName("selectionSummary");
+    FStatus->setTextFormat(Qt::PlainText);
+    FStatusRight->setTextFormat(Qt::PlainText);
+    FStatusRight->setMinimumWidth(0);
+    FStatusRight->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     FStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    stLay->addWidget(FStatus, 1); stLay->addWidget(FStatusRight);
+    stLay->addWidget(FStatus, 4); stLay->addWidget(FStatusRight, 1);
     FSpace = new QLabel;
     FSpace->setObjectName("availableSpace");
     FSpace->setTextFormat(Qt::PlainText);
@@ -453,7 +458,7 @@ public:
   // A calculated directory size ("Calculate Directory Sizes"): shown in the Size column until the
   // panel moves to another directory. Ignored if the panel is no longer showing `forPath`.
   void setDirSize(const QString & forPath, const QString & name, qint64 bytes) {
-    if (forPath != FPath) return;
+    if (forPath != FPath || bytes < 0) return;
     FDirSizes.insert(name, bytes);
     for (int r = 0; r < (int)FEntries.size(); ++r)
       if (FEntries[r].isDir && !FEntries[r].isParent && u8(FEntries[r].name) == name && FModel->item(r, 1))
@@ -670,14 +675,34 @@ public:
     if (onStatusChanged) onStatusChanged();
   }
 
-  // Per-panel status, as WinSCP words it: "<selected size> of <total size> in <selected> of <total>".
   QString statusText() const
   {
-    qint64 total = 0, selBytes = 0; int count = 0;
-    for (const auto & e : FEntries) { if (e.isParent) continue; ++count; total += e.isDir ? FDirSizes.value(u8(e.name), 0) : (qint64)e.size; }
-    const QStringList sel = selectedItems();
-    for (const QString & n : sel) selBytes += sizeOf(n);
-    return QString("%1 of %2 in %3 of %4").arg(u8(engine::formatSize(selBytes)), u8(engine::formatSize(total))).arg(sel.size()).arg(count);
+    struct Counts {
+      qint64 bytes = 0;
+      int files = 0, folders = 0, unknown = 0;
+      QString amount() const {
+        const auto known = u8(engine::formatSize(bytes));
+        if (unknown==1) return FscText::tr("%1 + 1 unknown folder").arg(known);
+        return unknown ? FscText::tr("%1 + %2 unknown folders").arg(known).arg(unknown) : known;
+      }
+    } selected, visible;
+    const auto * selection = FView->selectionModel();
+    for (int r=0; r<int(FEntries.size()); ++r) {
+      const auto & e = FEntries[r];
+      if (e.isParent) continue;
+      const auto size = e.isDir ? FDirSizes.value(u8(e.name),-1) : qint64(e.size);
+      auto count = [&](Counts & c) {
+        if (e.isDir) ++c.folders;
+        else ++c.files;
+        if (size>=0) c.bytes += size;
+        else if (e.isDir) ++c.unknown;
+      };
+      count(visible);
+      if (selection && selection->isSelected(FModel->index(r,0))) count(selected);
+    }
+    return FscText::tr("Files %1/%2 · Folders %3/%4 · %5 of %6")
+        .arg(selected.files).arg(visible.files).arg(selected.folders).arg(visible.folders)
+        .arg(selected.amount(),visible.amount());
   }
   QString statusRightText() const
   {
@@ -686,7 +711,13 @@ public:
     if (FHiddenCount > 0) parts << QString("%1 hidden").arg(FHiddenCount);
     return parts.join("   ");
   }
-  void updateStatus() { FStatus->setText(statusText()); FStatusRight->setText(statusRightText()); }
+  void updateStatus() {
+    FStatus->setText(statusText());
+    FStatus->setToolTip(FStatus->text());
+    FStatusRight->setText(statusRightText());
+    FStatusRight->setToolTip(FStatusRight->text());
+    FStatusRight->setVisible(!FStatusRight->text().isEmpty());
+  }
 
   // Selected real files only (excludes dirs + "..").
   QStringList selectedFiles() const { return selected(false); }
