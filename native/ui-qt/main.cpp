@@ -1001,32 +1001,6 @@ int main(int argc, char ** argv)
   };
   QObject::connect(tabBar, &QTabBar::tabCloseRequested, [&](int i) { closeTab(i); });
 
-  tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
-  QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
-    const int index = tabBar->tabAt(pos);
-    if (index < 0) return;
-    auto * menu = new QMenu(tabBar);
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
-    auto * others = menu->addAction("Close Other Tabs", [&, index] {
-      if (busy()) return;
-      tabBar->setCurrentIndex(index);
-      for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != index) closeTab(i);
-    });
-    auto * all = menu->addAction("Close All Tabs", [&] {
-      if (busy()) return;
-      for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != curTab) closeTab(i);
-      closeTab(curTab);
-    });
-    const bool idle = !gTransferRunning.load();
-    one->setEnabled(idle);
-    others->setEnabled(idle && tabBar->count() > 1);
-    all->setEnabled(idle);
-    menu->popup(tabBar->mapToGlobal(pos));
-  });
-
   auto addLocalTab = [&] {
     if (busy()) return;
     const QString home = u8(engine::homeDir());
@@ -1097,8 +1071,10 @@ int main(int argc, char ** argv)
     QApplication::processEvents();
     // Remember where the current tab is before another session takes over the panels (it used to
     // come back at the directory it was opened in, not the one the user had navigated to).
-    if (curTab >= 0 && curTab < tabBar->count() && right->isRemote())
-      saveRemotePaths();
+    if (curTab >= 0 && curTab < tabBar->count()) {
+      if (tabSessions[curTab] < 0) tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+      else saveRemotePaths();
+    }
     engine::ConnectResult r = connectShowing(o, false);
     // A laptop waking up, a VPN/Wi-Fi route being installed, or a network interface changing
     // can make the first connect return ENETUNREACH/"No route to host" even though the host is
@@ -1135,6 +1111,43 @@ int main(int argc, char ** argv)
     window.statusBar()->clearMessage();      // not "Connecting..." left behind
     return true;
   };
+  tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
+  QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
+    const int index = tabBar->tabAt(pos);
+    if (index < 0) return;
+    auto * menu = new QMenu(tabBar);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto * duplicate = menu->addAction("Duplicate Connection", [&, index] {
+      if (busy() || index >= tabBar->count()) return;
+      engine::ConnectOptions options;
+      if (!engine::connectedSession(tabSessions[index], &options)) return;
+      const auto paths = tabBar->tabData(index).toStringList();
+      options.remoteDir = s8(index == curTab ? right->path() : paths.value(0));
+      options.localDir = s8(index == curTab ? left->path() : paths.value(1));
+      connectWith(options);
+    });
+    duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index]));
+    menu->addSeparator();
+    auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
+    auto * others = menu->addAction("Close Other Tabs", [&, index] {
+      if (busy()) return;
+      tabBar->setCurrentIndex(index);
+      for (int i = tabBar->count() - 1; i >= 0; --i)
+        if (i != index) closeTab(i);
+    });
+    auto * all = menu->addAction("Close All Tabs", [&] {
+      if (busy()) return;
+      for (int i = tabBar->count() - 1; i >= 0; --i)
+        if (i != curTab) closeTab(i);
+      closeTab(curTab);
+    });
+    const bool idle = !gTransferRunning.load();
+    one->setEnabled(idle);
+    others->setEnabled(idle && tabBar->count() > 1);
+    all->setEnabled(idle);
+    menu->popup(tabBar->mapToGlobal(pos));
+  });
+
   auto connectSites = [&](const QStringList & names) {
     BatchLogin batch(&window);
     batch.run(names, [&](const auto & options, const auto & result) {
@@ -2909,7 +2922,7 @@ int main(int argc, char ** argv)
     engine::ConnectOptions o; if (loadSite(a.value(0), o)) connectWith(o);
   };
 #ifdef FREESCP_SYNC_TEST
-  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab,
+  uiCmd["tab-test"] = [&](const QStringList & a) { tabTest::run(a.value(0), tabBar, left, right, logView, addLocalTab, doConnect, closeTab, connectWith,
       [&] { startTransfer(right, left, {"probe.bin"}, false, {}); }); };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);

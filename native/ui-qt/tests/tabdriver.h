@@ -4,6 +4,7 @@ namespace tabTest {
 inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePanel * right,
                 QPlainTextEdit * log, const std::function<void()> & local,
                 const std::function<void()> & login, const std::function<void(int)> & close,
+                const std::function<bool(const engine::ConnectOptions &)> & direct,
                 const std::function<void()> & transfer)
 {
   using syncTest::require;
@@ -120,12 +121,53 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     }
     qFatal("missing tab command");
   };
+  if (mode == "duplicate") {
+    const auto profiles = savedSiteNames();
+    const int slow = engine::activeSessionId();
+    command(0, "Duplicate Connection", false);
+    command(1, "Duplicate Connection");
+    require(tabs->count() == 4 && tabs->currentIndex() == 3 && engine::activeSessionId() != fast &&
+            right->path() == "/Fast" && left->path() == root + "/Fast", "inactive duplicate");
+    const int copy = engine::activeSessionId();
+    right->navigate("/");
+    left->navigate(root);
+    command(3, "Duplicate Connection");
+    require(tabs->count() == 5 && tabs->currentIndex() == 4 && engine::activeSessionId() != copy &&
+            right->path() == "/" && left->path() == root, "active duplicate");
+    command(3, "Close Tab");
+    tabs->setCurrentIndex(1);
+    require(engine::activeSessionId() == fast && right->path() == "/Fast", "independent source");
+    engine::ConnectOptions options;
+    require(engine::connectedSession(engine::activeSession(), &options), "direct options");
+    options.siteId.clear();
+    options.remoteDir = "/";
+    options.localDir = root.toStdString();
+    require(direct(options), "unsaved connection");
+    command(4, "Duplicate Connection");
+    require(tabs->count() == 6 && right->path() == "/" && left->path() == root, "direct duplicate");
+    const int active = engine::activeSessionId();
+    qputenv("WINSCP_CONNECT_CANCEL_MS", "150");
+    command(2, "Duplicate Connection");
+    qunsetenv("WINSCP_CONNECT_CANCEL_MS");
+    require(tabs->count() == 6 && engine::activeSessionId() == active && log->toPlainText().contains("Connection cancelled"), "cancel duplicate");
+    QFile reject(root + "/reject");
+    require(reject.open(QIODevice::WriteOnly), "reject fixture");
+    reject.close();
+    command(1, "Duplicate Connection");
+    require(tabs->count() == 6 && engine::activeSessionId() == active && log->toPlainText().contains("FAILED:"), "failed duplicate");
+    require(reject.remove(), "remove fixture");
+    tabs->setCurrentIndex(2);
+    require(engine::activeSessionId() == slow && savedSiteNames() == profiles, "unchanged original profiles");
+    qInfo("PASS direct, active, inactive duplicate, independent paths, failure and cancel");
+    return;
+  }
   if (mode == "close") {
     const int slow = engine::activeSessionId();
     command(0, "Close Tab", true, false);
     require(tabs->currentIndex() == 2 && engine::activeSessionId() == slow, "dismiss menu");
     transfer();
     require(gTransferRunning.load(), "transfer started");
+    command(1, "Duplicate Connection", false);
     for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);
     tabs->tabCloseRequested(2);
     require(tabs->count() == 3 && tabs->currentIndex() == 2, "close guarded");
