@@ -115,6 +115,10 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#ifdef Q_OS_MACOS
+#include "finderdrag.h"
+#include <QTemporaryDir>
+#endif
 #ifdef FREESCP_SYNC_TEST
 #include "tests/syncdriver.h"
 #include "tests/tabdriver.h"
@@ -711,7 +715,7 @@ int main(int argc, char ** argv)
       if (!running.contains(id) && !pendingTransfers.contains(id)) continue;
       auto j = records.value(id);
       if (j.cancelled->load() && !suspending.contains(id)) continue;
-      if (j.editor) {
+      if (j.editor || j.promised) {
         if (verify) return false;
         continue;
       }
@@ -902,7 +906,9 @@ int main(int argc, char ** argv)
     scheduleQuit(false);
     window.close();
   });
-  auto finishJob = [&](quint64 id, const QString & status) {
+  QHash<quint64, std::function<QString(QString)>> deliveries;
+  auto finishJob = [&](quint64 id, QString status) {
+    if (auto deliver = deliveries.take(id)) status = deliver(status);
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
     parked.remove(id);
@@ -1491,11 +1497,11 @@ int main(int argc, char ** argv)
         pause |= !records.value(id).pause->individual;
         resume |= records.value(id).pause->individual;
       }
-      retry |= canRetry(status);
+      retry |= canRetry(status) && !records.value(id).promised;
     }
     for (auto it = jobRows.cbegin(); it != jobRows.cend(); ++it) {
       const auto status = statusOf(it.key());
-      failed |= status.startsWith("failed");
+      failed |= status.startsWith("failed") && !records.value(it.key()).promised;
       completed |= !canCancel(status) && status != "cancelling";
       if (failed && completed) break;
     }
@@ -1642,6 +1648,7 @@ int main(int argc, char ** argv)
     std::sort(ids.begin(), ids.end(), [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
     const auto retryBatch = nextJob + 1;
     for (const auto old : ids) {
+      if (records.value(old).promised) continue;
       const auto status = statusOf(old);
       if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
       const int row = rowOf(old);
@@ -1694,7 +1701,8 @@ int main(int argc, char ** argv)
   };
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
                     bool move, bool editor = false, int session = 0,
-                    const engine::TransferSettings * overrideSettings = nullptr) {
+                    const engine::TransferSettings * overrideSettings = nullptr,
+                    std::function<QString(QString)> deliver = {}) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -1725,6 +1733,10 @@ int main(int argc, char ** argv)
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
         if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
+      }
+      if (deliver) {
+        jobs.back().promised = true;
+        deliveries.insert(id, deliver);
       }
       jobs.back().batch = jobs.front().id;
       jobs.back().rules = jobs.front().rules;
@@ -1769,6 +1781,38 @@ int main(int argc, char ** argv)
     submit(paths, dest->path(), false, dest->isRemote(), false);
   };
   left->onDropExternal = importFiles; right->onDropExternal = importFiles;
+#ifdef Q_OS_MACOS
+  auto finderDelivery = [&]() -> finder::Receive {
+    const auto session = visibleSession();
+    const auto source = right->path();
+    auto settings = profileTransfers(transferSite());
+    settings.fileNameCase = 0; // Finder has already chosen the destination names.
+    QPointer<QWidget> guard(&window);
+    return [&, guard, session, source, settings](QString name, QString dest, finder::Result result) {
+        if (!guard || session != visibleSession() || source != right->path() ||
+            !QDir::isAbsolutePath(dest) || name.isEmpty() || name == "." || name == ".." || name.contains('/')) {
+          result(false);
+          return;
+        }
+        // Stage beside the target. Publish the complete item atomically, without replacing a raced destination.
+        auto stage = std::make_shared<QTemporaryDir>(QFileInfo(dest).path() + "/.freescp-XXXXXX");
+        if (!stage->isValid()) { result(false); return; }
+        submit({u8(engine::joinPath(s8(source), s8(name)))}, stage->path(), true, false, false, false, 0, &settings,
+          [stage, name, dest, result](QString status) {
+            if (status == "done" && renamex_np(QFile::encodeName(stage->filePath(name)),
+                                               QFile::encodeName(dest), RENAME_EXCL) != 0)
+              status = "failed: " + FscText::tr("Finder destination unavailable");
+            result(status == "done");
+            return status;
+          });
+      };
+  };
+  right->onPromiseDrag = [&](const QStringList & names, std::function<void()> ended) {
+    QSet<QString> folders;
+    for (const auto & entry : right->entries()) if (entry.isDir) folders.insert(u8(entry.name));
+    return finder::drag(right, names, folders, finderDelivery(), std::move(ended));
+  };
+#endif
 
   // A remote directory that cannot be opened is an error the user sees (WinSCP does the same),
   // not an empty panel.
@@ -4389,6 +4433,9 @@ int main(int argc, char ** argv)
 #include "tests/recoverydriver.h"
 #include "tests/presetdriver.h"
 #include "tests/profiledriver.h"
+#ifdef Q_OS_MACOS
+#include "tests/finderdriver.h"
+#endif
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"

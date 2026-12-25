@@ -60,10 +60,10 @@ target_link_libraries(winscp-qt PRIVATE
   OpenSSL::SSL OpenSSL::Crypto)
 if(APPLE)
   enable_language(OBJCXX)
-  target_sources(winscp-qt PRIVATE sessionauth.mm)
-  set_source_files_properties(sessionauth.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm)
+  set_source_files_properties(sessionauth.mm finderdrag.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(winscp-qt PROPERTIES OBJCXX_STANDARD 17)
-  target_link_libraries(winscp-qt PRIVATE "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication")
+  target_link_libraries(winscp-qt PRIVATE "-framework AppKit" "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication")
   set(FREESCP_SIGN_IDENTITY "" CACHE STRING "Optional local macOS code signing identity")
   if(FREESCP_SIGN_IDENTITY)
     # Keep the designated application identity stable for the macOS Keychain even for local
