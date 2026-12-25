@@ -4937,6 +4937,7 @@ int main(int argc, char ** argv)
 #include "tests/servermovedriver.h"
 #include "tests/serversyncdriver.h"
 #include "tests/paneldriver.h"
+#include "tests/spacedriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
@@ -5054,6 +5055,7 @@ int main(int argc, char ** argv)
   // A background job (transfer, size calculation, search) still running holds references to the
   // window: leave without running destructors rather than let it touch freed objects.
   if (gTransferRunning.load()) { fflush(nullptr); std::_Exit(rc); }
+  if (!FilePanel::spaceWorkers().waitForDone(3000)) { fflush(nullptr); std::_Exit(rc); }
   if (!engine::shutdown(3000)) { fflush(nullptr); std::_Exit(rc); }
   return rc;
 }

@@ -1408,17 +1408,14 @@ std::mutex g_poolMtx;
 bool canDetachTransfer() { return g_lastParams.valid && !g_lastParams.interactive; }
 bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
 
-int openParallelConnection(std::string * error)
+static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
-  if (!g_lastParams.valid) { if (error) *error = "no primary connection"; return 0; }
-  try
-  {
-    EnsureEngineInited();
     auto c = std::make_unique<ParConn>();
     c->data.reset(new TSessionData(L""));
-    const engine::ConnectOptions po = g_lastParams.o;   // includes a password typed at the login prompt
+    engine::ConnectOptions po = params.o;
+    if (probe) po.timeout = 4;   // includes a password typed at the login prompt
     ConfigureSessionData(c->data.get(), po, c->tempKeys);
-    PinVerifiedKeys(c->data.get(), g_lastParams);   // the server the user verified, no other
+    PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
     c->term.reset(new TTerminal(c->data.get(), Configuration));
     c->term->OnPromptUser = [po, cp](TTerminal *, TPromptKind, UnicodeString, UnicodeString Instructions, TStrings *, TStrings * Results, bool & Result, void *)
@@ -1434,8 +1431,57 @@ int openParallelConnection(std::string * error)
         if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
     c->term->OnShowExtendedException = [](TTerminal *, Exception * E, void *)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
+    if (probe) {
+      c->term->OnQueryUser = [](TObject *, const UnicodeString &, TStrings *, unsigned int answers,
+                               const TQueryParams *, unsigned int & answer, TQueryType, void *) {
+        g_lastTransferError = "Space query failed";
+        answer = (answers & qaAbort) ? qaAbort : (answers & qaCancel) ? qaCancel : qaNo;
+      };
+      c->term->OnPromptUser = [](TTerminal *, TPromptKind, UnicodeString, UnicodeString, TStrings *, TStrings *, bool & result, void *) {
+        result = false;
+      };
+    }
     try { c->term->Open(); } catch (...) { RemoveTempKeys(c->tempKeys); throw; }
     RemoveTempKeys(c->tempKeys);
+    return c;
+}
+
+SpaceProbe spaceProbe(int sessionId, const std::string & path)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock) return {};
+  for (const auto & session : g_sess) {
+    if (session->id != sessionId || !session->term || !session->term->Active) continue;
+    const auto & params = session->params;
+    // Do not repeat interactive logins or run two instances of the FTP state machine.
+    if (!params.valid || params.interactive || params.o.protocol == Protocol::Ftp ||
+        !session->term->IsCapable[fcCheckingSpaceAvailable]) return {};
+    if (params.o.protocol == Protocol::Sftp && params.hostKey.IsEmpty()) return {};
+    return [params,path](SpaceInfo & info) {
+      try {
+        g_lastTransferError.clear();
+        auto connection = openPrivateTerminal(params,true);
+        if (!connection->term->IsCapable[fcCheckingSpaceAvailable]) return false;
+        TSpaceAvailable space;
+        space.UnusedBytesAvailableToUser = -1;
+        connection->term->SpaceAvailable(FromU8(path),space);
+        if (!g_lastTransferError.empty() || space.UnusedBytesAvailableToUser < 0) return false;
+        info = {space.BytesOnDevice,space.UnusedBytesOnDevice,
+                space.BytesAvailableToUser,space.UnusedBytesAvailableToUser};
+        return true;
+      } catch (...) { return false; }
+    };
+  }
+  return {};
+}
+
+int openParallelConnection(std::string * error)
+{
+  if (!g_lastParams.valid) { if (error) *error = "no primary connection"; return 0; }
+  try
+  {
+    EnsureEngineInited();
+    auto c = openPrivateTerminal(g_lastParams,false);
     std::lock_guard<std::mutex> pk(g_poolMtx);
     for (size_t i = 0; i < g_pool.size(); ++i)
       if (!g_pool[i]) { g_pool[i] = std::move(c); return int(i + 1); }

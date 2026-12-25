@@ -355,6 +355,9 @@ bool remoteCapable(Capability capability);
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).
 struct SpaceInfo { std::int64_t total = 0, unused = 0, totalForUser = 0, unusedForUser = 0; };
+// Create on the UI thread, execute on a worker. No foreground terminal access from the worker.
+using SpaceProbe = std::function<bool(SpaceInfo &)>;
+SpaceProbe spaceProbe(int sessionId, const std::string & path);
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error = nullptr);
 
 // "Server and protocol information" of the active session, as label/value rows per section.

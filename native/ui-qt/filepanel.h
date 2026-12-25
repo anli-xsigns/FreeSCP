@@ -39,6 +39,10 @@
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStorageInfo>
+#include <QThreadPool>
+#include <QTimer>
+#include <future>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -141,6 +145,11 @@ public:
     }
   }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
+  int spaceSession = 0; // paired panel, otherwise use the active session at navigation
+  static QThreadPool & spaceWorkers() {
+    static QThreadPool pool;
+    return pool;
+  }
   std::vector<engine::DirEntry> listRemote(const QString & path, std::string * error = nullptr) {
     return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
   }
@@ -316,8 +325,18 @@ public:
     auto * stLay = new QHBoxLayout(status);
     stLay->setContentsMargins(6, 2, 6, 2); stLay->setSpacing(10);
     FStatus = new QLabel; FStatusRight = new QLabel;
+    FStatus->setObjectName("selectionSummary");
+    FStatus->setTextFormat(Qt::PlainText);
+    FStatusRight->setTextFormat(Qt::PlainText);
+    FStatusRight->setMinimumWidth(0);
+    FStatusRight->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     FStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    stLay->addWidget(FStatus, 1); stLay->addWidget(FStatusRight);
+    stLay->addWidget(FStatus, 4); stLay->addWidget(FStatusRight, 1);
+    FSpace = new QLabel;
+    FSpace->setObjectName("availableSpace");
+    FSpace->setTextFormat(Qt::PlainText);
+    stLay->addWidget(FSpace);
+    spaceWorkers().setMaxThreadCount(2);
     status->setStyleSheet("QWidget { border-top:1px solid palette(mid); } QLabel { border:none; }");
 
     // Optional directory tree (WinSCP-style), hidden by default; lazy-loaded, click navigates.
@@ -439,7 +458,7 @@ public:
   // A calculated directory size ("Calculate Directory Sizes"): shown in the Size column until the
   // panel moves to another directory. Ignored if the panel is no longer showing `forPath`.
   void setDirSize(const QString & forPath, const QString & name, qint64 bytes) {
-    if (forPath != FPath) return;
+    if (forPath != FPath || bytes < 0) return;
     FDirSizes.insert(name, bytes);
     for (int r = 0; r < (int)FEntries.size(); ++r)
       if (FEntries[r].isDir && !FEntries[r].isParent && u8(FEntries[r].name) == name && FModel->item(r, 1))
@@ -478,6 +497,7 @@ public:
   {
     const bool changed = FRemote;
     FRemote = false; FLabel.clear();
+    requestSpace(false);
     FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
     FTransferBtn->setToolTip(FscText::tr("Upload / copy the selected files to the other panel (F5)"));
     if (changed) { configureColumns(); loadRecent(); }
@@ -486,6 +506,7 @@ public:
   {
     const bool changed = !FRemote || FLabel != label;
     FRemote = true; FLabel = label;
+    requestSpace(false);
     FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
     FTransferBtn->setToolTip(FscText::tr("Download the selected files to the other panel (F5)"));
     if (changed) { configureColumns(); loadRecent(); }
@@ -531,8 +552,10 @@ public:
       if (FHistory.isEmpty() || FHistory.last() != path) { FHistory.append(path); FHistIdx = FHistory.size() - 1; }
     }
     FPath = path;
+    requestSpace(listError.empty());
     FCaption->setPath(FPath);
-    if (FPath != FListedPath) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
+    if (FPath != FListedPath || FListedSession != spaceOwner) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
+    FListedSession = spaceOwner;
     FListedPath = FPath;
     FAll = entries;
     applyFilters();
@@ -652,14 +675,34 @@ public:
     if (onStatusChanged) onStatusChanged();
   }
 
-  // Per-panel status, as WinSCP words it: "<selected size> of <total size> in <selected> of <total>".
   QString statusText() const
   {
-    qint64 total = 0, selBytes = 0; int count = 0;
-    for (const auto & e : FEntries) { if (e.isParent) continue; ++count; total += e.isDir ? FDirSizes.value(u8(e.name), 0) : (qint64)e.size; }
-    const QStringList sel = selectedItems();
-    for (const QString & n : sel) selBytes += sizeOf(n);
-    return QString("%1 of %2 in %3 of %4").arg(u8(engine::formatSize(selBytes)), u8(engine::formatSize(total))).arg(sel.size()).arg(count);
+    struct Counts {
+      qint64 bytes = 0;
+      int files = 0, folders = 0, unknown = 0;
+      QString amount() const {
+        const auto known = u8(engine::formatSize(bytes));
+        if (unknown==1) return FscText::tr("%1 + 1 unknown folder").arg(known);
+        return unknown ? FscText::tr("%1 + %2 unknown folders").arg(known).arg(unknown) : known;
+      }
+    } selected, visible;
+    const auto * selection = FView->selectionModel();
+    for (int r=0; r<int(FEntries.size()); ++r) {
+      const auto & e = FEntries[r];
+      if (e.isParent) continue;
+      const auto size = e.isDir ? FDirSizes.value(u8(e.name),-1) : qint64(e.size);
+      auto count = [&](Counts & c) {
+        if (e.isDir) ++c.folders;
+        else ++c.files;
+        if (size>=0) c.bytes += size;
+        else if (e.isDir) ++c.unknown;
+      };
+      count(visible);
+      if (selection && selection->isSelected(FModel->index(r,0))) count(selected);
+    }
+    return FscText::tr("Files %1/%2 · Folders %3/%4 · %5 of %6")
+        .arg(selected.files).arg(visible.files).arg(selected.folders).arg(visible.folders)
+        .arg(selected.amount(),visible.amount());
   }
   QString statusRightText() const
   {
@@ -668,7 +711,13 @@ public:
     if (FHiddenCount > 0) parts << QString("%1 hidden").arg(FHiddenCount);
     return parts.join("   ");
   }
-  void updateStatus() { FStatus->setText(statusText()); FStatusRight->setText(statusRightText()); }
+  void updateStatus() {
+    FStatus->setText(statusText());
+    FStatus->setToolTip(FStatus->text());
+    FStatusRight->setText(statusRightText());
+    FStatusRight->setToolTip(FStatusRight->text());
+    FStatusRight->setVisible(!FStatusRight->text().isEmpty());
+  }
 
   // Selected real files only (excludes dirs + "..").
   QStringList selectedFiles() const { return selected(false); }
@@ -1080,7 +1129,54 @@ private:
   QAction * FNewLinkAct = nullptr;
   QTableView * FView;
   QStandardItemModel * FModel;
-  QLabel * FStatus, * FStatusRight;
+  QLabel * FStatus, * FStatusRight, * FSpace;
+  int FListedSession = 0, spaceOwner = 0;
+  unsigned long long spaceGeneration = 0;
+  void requestSpace(bool readable) {
+    const auto generation = ++spaceGeneration;
+    const auto unavailable = FscText::tr("Not available");
+    FSpace->setText(unavailable);
+    if (!readable) return;
+    const auto path = FPath;
+    const int id = !FRemote ? 0 : spaceSession ? spaceSession : engine::activeSessionId();
+    spaceOwner = id;
+    if (FRemote && !id) return;
+    QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
+      if (generation!=spaceGeneration) return;
+      auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();
+      if (id && !probe) return;
+      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable] {
+        qint64 free = -1, total = 0;
+        if (probe) {
+          engine::SpaceInfo info;
+          if (!probe(info)) return unavailable;
+          free = info.unusedForUser;
+          total = info.totalForUser > 0 ? info.totalForUser : info.total;
+        } else {
+          QStorageInfo disk(path);
+          if (!disk.isValid() || !disk.isReady()) return unavailable;
+          free = disk.bytesAvailable();
+          total = disk.bytesTotal();
+        }
+        if (free < 0) return unavailable;
+        const auto amount = u8(engine::formatSize(free));
+        return total > 0 ? FscText::tr("%1 free of %2").arg(amount,u8(engine::formatSize(total))) :
+                           FscText::tr("%1 free").arg(amount);
+      });
+      auto result = task->get_future().share();
+      if (!spaceWorkers().tryStart([task] { (*task)(); })) return;
+      auto * poll = new QTimer(this);
+      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,attempts=0]() mutable {
+        if (generation==spaceGeneration && ++attempts<100) {
+          if (result.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+          try { FSpace->setText(result.get()); } catch (...) {}
+        }
+        poll->stop();
+        poll->deleteLater();
+      });
+      poll->start(50);
+    });
+  }
   QTreeView * FTree = nullptr;
   QStandardItemModel * FTreeModel = nullptr;
   bool FTreePopulating = false;
