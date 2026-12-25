@@ -135,6 +135,48 @@
         else submit({root + "/b1", root + "/b2", root + "/b3"}, "/", false, true, false);
       }
       const int serverB = tabBar->currentIndex();
+      if (args.first() == "close") {
+        auto choose = [&](int count, QString choice) {
+          QTimer::singleShot(0, [count, choice] {
+            auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            syncTest::require(box && box->text().endsWith(": " + QString::number(count)) &&
+                              box->defaultButton() == box->escapeButton(), "combined count and default");
+            if (choice.isEmpty()) { box->close(); return; }
+            for (auto * button : box->buttons()) if (button->text() == choice) { button->click(); return; }
+            qFatal("missing transfer choice");
+          });
+        };
+        const int first = serverB - 2;
+        const int id = tabSessions[first].sessionId;
+        choose(5, {});
+        QList<int> all;
+        for (int i = 0; i <= serverB; ++i) all.append(i);
+        closeTabs(all);
+        require(tabBar->count() == all.size() && pendingTransfers.size() == 5, "dismiss keeps paused queue");
+        configure(2, 0);
+        resumeAll->trigger();
+        until([&] { return QFileInfo(root + "/A/a1").size() > 65536; });
+        queueView->selectRow(2);
+        pauseSelected->trigger();
+        until([&] { return state(2) == "paused"; });
+        tabBar->setCurrentIndex(first);
+        choose(1, "Cancel transfers and close");
+        doDisconnect();
+        until([&] { return state(0) == "cancelled" && engine::sessionIndex(id) < 0; });
+        require(state(2) == "paused" && state(1) == "active" && state(4) == "waiting", "other sessions intact");
+        const auto order = pendingTransfers;
+        all.removeLast();
+        choose(4, "Continue in background");
+        closeTabs(all);
+        require(!tabBar->count() && queueDock->isVisible() && pendingTransfers == order &&
+                state(2) == "paused", "last close keeps order and queue");
+        queueView->selectRow(2);
+        resumeSelected->trigger();
+        until([&] { return !gTransferRunning.load() && !engine::sessionCount(); });
+        for (int i = 1; i < 5; ++i) require(state(i) == "done", "completed hidden job");
+        qInfo("PASS close last, resume, cancellation and session release");
+        return;
+      }
       resumeAll->trigger();
       require(state(0) == "active" && state(1) == "waiting" && state(2) == "active" &&
               state(3) == "active" && state(4) == "waiting", "global three and server one");

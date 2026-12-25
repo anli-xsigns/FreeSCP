@@ -1116,9 +1116,17 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     tabs->setCurrentIndex(2);
     command(1, "Duplicate Connection", false);
     command(1, "Pin Tab", false);
-    for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);
+    for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, true, false);
+    QTimer::singleShot(0, [] {
+      auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      syncTest::require(box && box->defaultButton()->text() == "Keep tabs open" &&
+                        box->escapeButton() == box->defaultButton() && box->text().endsWith(": 1"), "safe default");
+      box->reject();
+    });
     tabs->tabCloseRequested(2);
     require(tabs->count() == 3 && tabs->currentIndex() == 2, "close guarded");
+    command(0, "Close Tab");
+    require(tabs->count() == 2 && gTransferRunning.load(), "unrelated close during download");
     QEventLoop wait;
     QTimer poll;
     QObject::connect(&poll, &QTimer::timeout, [&] { if (!gTransferRunning.load()) wait.quit(); });
@@ -1126,7 +1134,6 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     QTimer::singleShot(12000, &wait, &QEventLoop::quit);
     wait.exec();
     require(!gTransferRunning.load() && QFileInfo(root + "/Slow/probe.bin").size() == 12 * 8192, "download finished");
-    command(0, "Close Tab");
     require(tabs->count() == 2 && tabs->currentIndex() == 1 && engine::activeSessionId() == slow &&
             left->path() == root + "/Slow" && right->path() == "/Slow", "inactive close");
     local();

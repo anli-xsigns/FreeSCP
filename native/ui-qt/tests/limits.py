@@ -10,6 +10,7 @@ import asyncssh
 async def run(root):
     (root / ".sync-test").touch()
     samples = {}
+    closing = "--close" in sys.argv
     rates = "--rates" in sys.argv
 
     class Login(asyncssh.SSHServer):
@@ -41,7 +42,7 @@ async def run(root):
         files = ("a1", "a2", "b1") if rates else ("a1", "a2", "b1", "b2", "b3")
         for name in files:
             (root / name).write_bytes(os.urandom((24 if rates else 1) * 1024 * 1024))
-        for phase in (("set", "rates") if rates else ("set", "transfer", "reset")):
+        for phase in (("set", "rates") if rates else ("set", "close") if closing else ("set", "transfer", "reset")):
             env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                        QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root), FREESCP_KEYCHAIN="off",
                        WINSCP_UITEST="limits-test|" + phase, WINSCP_QUERY_ANSWER="Connect Once",
@@ -53,9 +54,16 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+        if closing:
+            assert (root / "a1").stat().st_size == 1024 * 1024
+            assert not (root / "A/a1").exists() or (root / "A/a1").stat().st_size < 1024 * 1024
+            files = files[1:]
         for name in files:
             assert (root / name).read_bytes() == (root / name[0].upper() / name).read_bytes()
             print(name, samples[name][0], samples[name][-1])
+        if closing:
+            print("PASS isolated cancellation, source retained and four background files identical")
+            return
         if rates:
             print("PASS bandwidth and byte comparison")
             return
