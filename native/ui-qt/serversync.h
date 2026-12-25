@@ -1,5 +1,7 @@
 #pragma once
 #include "transfermetadata.h"
+#include "syncprofiles.h"
+#include "syncexclusions.h"
 #include "translations.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,7 +19,7 @@
 #include <QVBoxLayout>
 
 namespace serverSync {
-struct Remote { int session; QString label, root, identity; };
+struct Remote { int session; QString label, root, identity, siteId; };
 using Tree = QMap<QString,QByteArray>;
 enum Action { Ignore, ToRight, ToLeft, DeleteLeft, DeleteRight };
 struct Change {
@@ -34,6 +36,7 @@ inline QByteArray hash(const QByteArray & data) {
 class Comparison {
   Remote sides[2];
   QString group;
+  directorySync::Exclusions exclusions;
   Tree trees[2];
   QSettings settings;
   static QString key(const QString & path) { return QString::fromLatin1(hash(path.toUtf8())); }
@@ -73,6 +76,7 @@ class Comparison {
       if (e.isParent) continue;
       const auto name = QString::fromStdString(e.name);
       const auto path = prefix + name;
+      if (exclusions.matches(QFile::encodeName(name).constData(),e.isDir)) continue;
       if (e.isLink || !valid(name) || trees[i].contains(path) || cancelled()) return false;
       if (e.isDir) {
         trees[i][path] = "dir";
@@ -109,10 +113,24 @@ public:
   std::function<bool()> cancelled = [] { return false; };
   QList<Change> changes;
   bool complete = false;
-  Comparison(Remote a, Remote b) : sides{a,b} {
-    group = "serverSync/" + key(a.identity + "\n" + a.root + "\n" + b.identity + "\n" + b.root) + "/";
-  }
+  Comparison(Remote a, Remote b) : sides{a,b} {}
   bool compare(int direction, bool remove) {
+    directorySync::NamedPair pair{sides[0].root,sides[1].root,
+      {sides[0].siteId+"@"+sides[0].identity,sides[1].siteId+"@"+sides[1].identity},{},{},{}};
+    pair.options.direction=directorySync::Direction(direction);
+    pair.options.deleteOneWay=remove;
+    return compare(direction,remove,pair);
+  }
+  bool compare(int direction, bool remove, const directorySync::NamedPair &pair) {
+    sides[0].root=pair.left;
+    sides[1].root=pair.right;
+    if (!pair.valid()) return false;
+    const auto left=QDir::cleanPath(pair.left)+"/", right=QDir::cleanPath(pair.right)+"/";
+    if (sides[0].identity==sides[1].identity && (left=="//" || right=="//" ||
+        left.startsWith(right,Qt::CaseInsensitive) || right.startsWith(left,Qt::CaseInsensitive))) return false;
+    exclusions=directorySync::Exclusions(pair.options.exclusions);
+    const auto fingerprint=QJsonDocument(QJsonArray{pair.left,pair.right,pair.scope()}).toJson(QJsonDocument::Compact);
+    group="serverSync/"+QString::fromLatin1(hash(fingerprint))+"/";
     complete = false;
     changes.clear();
     for (int i : {0,1}) {
@@ -190,6 +208,16 @@ public:
 
 class Preview : public QDialog {
   Comparison plan;
+  directorySync::NamedPair pair;
+  directorySync::ProfileBar *profiles;
+  QLineEdit *exclude=new QLineEdit;
+  directorySync::NamedPair current() const {
+    auto p=pair;
+    p.options.direction=directorySync::Direction(direction->currentIndex());
+    p.options.deleteOneWay=remove->isChecked();
+    if (!p.options.setExclusions(exclude->text())) p.left.clear();
+    return p;
+  }
   QTableWidget * rows = new QTableWidget;
   QComboBox * direction = new QComboBox;
   QCheckBox * remove = new QCheckBox(FscText::tr("Allow deletions"));
@@ -211,14 +239,14 @@ class Preview : public QDialog {
   void busy(bool value) {
     working = value;
     stop = false;
-    for (auto * w : QList<QWidget *>{rows,direction,remove,compare}) w->setEnabled(!value);
+    for (auto * w : QList<QWidget *>{rows,direction,remove,compare,exclude,profiles}) w->setEnabled(!value);
     cancel->setText(value ? FscText::tr("Stop") : FscText::tr("Close"));
     apply->setEnabled(false);
   }
   void preview() {
     reset();
     busy(true);
-    const bool ok = plan.compare(direction->currentIndex(),remove->isChecked());
+    const bool ok = plan.compare(direction->currentIndex(),remove->isChecked(),current());
     busy(false);
     if (!ok) {
       status->setText(FscText::tr("Incomplete comparison. No changes allowed."));
@@ -286,13 +314,31 @@ public:
     setWindowTitle(FscText::tr("Synchronize servers"));
     resize(910,530);
     auto * layout = new QVBoxLayout(this);
-    for (const auto & line : {FscText::tr("Left") + " · " + left.label + " · " + left.root,
-                             FscText::tr("Right") + " · " + right.label + " · " + right.root}) {
-      auto * text = new QLabel;
-      text->setTextFormat(Qt::PlainText);
-      text->setText(line);
-      layout->addWidget(text);
-    }
+    pair={left.root,right.root,{left.siteId+"@"+left.identity,right.siteId+"@"+right.identity},{},{},{}};
+    auto *targets=new QLabel;
+    targets->setTextFormat(Qt::PlainText);
+    targets->setWordWrap(true);
+    auto describe=[this,targets,a=left.label,b=right.label] {
+      targets->setText(FscText::tr("Left")+" · "+a+" · "+pair.left+"\n"+
+                       FscText::tr("Right")+" · "+b+" · "+pair.right);
+    };
+    describe();
+    layout->addWidget(targets);
+    exclude->setObjectName("serverExclusions");
+    exclude->setPlaceholderText(FscText::tr("No exclusions"));
+    layout->addWidget(exclude);
+    connect(exclude,&QLineEdit::textChanged,this,&Preview::reset);
+    profiles=new directorySync::ProfileBar(this);
+    profiles->current=[this] { return current(); };
+    profiles->load=[this,describe](const directorySync::NamedPair &p) {
+      reset();
+      pair=p;
+      describe();
+      direction->setCurrentIndex(int(p.options.direction));
+      remove->setChecked(p.options.deleteOneWay);
+      exclude->setText(p.options.exclusions.join("; "));
+    };
+    layout->addWidget(profiles);
     auto * options = new QHBoxLayout;
     direction->setObjectName("direction");
     direction->addItems({FscText::tr("Left to right"), FscText::tr("Right to left"), FscText::tr("Both directions")});

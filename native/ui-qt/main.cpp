@@ -4026,7 +4026,7 @@ int main(int argc, char ** argv)
     const auto tab = tabBar->tabData(curTab).toStringList();
     const auto profile = rp->isRemote() ? directorySync::Profile{tab.value(2), tab.value(3)}
                                         : directorySync::Profile::local(lp->path(), rp->path());
-    directorySync::showDialog(&window, lp->path(), rp->path(), !rp->isRemote(), profile, tabBar->tabText(curTab));
+    directorySync::showDialog(&window, lp->path(), rp->path(), !rp->isRemote(), profile, tabBar->tabText(curTab), bookmarkScope(rp));
     lp->refresh();
     rp->refresh();
   };
@@ -4432,7 +4432,7 @@ int main(int argc, char ** argv)
         if (tab < 0) return;
         const auto * pane = pairView->panel(i);
         if (!pane->path().startsWith('/')) return;
-        sides[i] = {pairView->id(i),pane->label(),pane->path(),transfer::endpointId(tabSessions[tab].endpoint)};
+        sides[i] = {pairView->id(i),pane->label(),pane->path(),transfer::endpointId(tabSessions[tab].endpoint),tabSessions[tab].siteId};
       }
       if (sides[0].identity == sides[1].identity) {
         const auto a = QDir::cleanPath(sides[0].root) + "/";
@@ -6024,6 +6024,7 @@ int main(int argc, char ** argv)
 #include "tests/servercopydriver.h"
 #include "tests/servermovedriver.h"
 #include "tests/serversyncdriver.h"
+#include "tests/syncprofiledriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
