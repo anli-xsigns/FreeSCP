@@ -95,6 +95,7 @@
 #include "enginebridge.h"
 #include "uicommon.h"
 #include "logindialog.h"
+#include "tabcolor.h"
 #include "batchlogin.h"
 #include "terminallogic.h"
 #include "transferdialog.h"
@@ -363,7 +364,26 @@ int main(int argc, char ** argv)
   centralLay->setContentsMargins(0, 0, 0, 0);
   centralLay->setSpacing(0);
   // Session tab bar (one tab per open connection); hidden until the first connect.
+  struct TabInfo {
+    int session;
+    QString standardTitle;
+    QString siteId;
+    QString color;
+  };
   class SessionTabs final : public QTabBar {
+  public:
+    std::vector<TabInfo> metadata;
+    void paintEvent(QPaintEvent * event) override {
+      QTabBar::paintEvent(event);
+      QPainter paint(this);
+      for (int i = 0; i < count() && i < int(metadata.size()); ++i) {
+        if (metadata[i].color.isEmpty()) continue;
+        auto strip = tabRect(i).adjusted(5, 1, -5, 0);
+        strip.setHeight(4);
+        paint.fillRect(strip, QColor("#696969"));
+        paint.fillRect(strip.adjusted(0, 0, 0, -1), QColor(metadata[i].color));
+      }
+    }
     void mousePressEvent(QMouseEvent * event) override {
       if (event->button() == Qt::LeftButton && gTransferRunning.load()) { event->accept(); return; }
       QTabBar::mousePressEvent(event);
@@ -376,12 +396,7 @@ int main(int argc, char ** argv)
   auto * tabBar = new SessionTabs;
   tabBar->setMovable(true);
   // Only the presentation order changes. A local tab has no engine session.
-  struct TabInfo {
-    int session;
-    QString standardTitle;
-    QString siteId;
-  };
-  std::vector<TabInfo> tabSessions;
+  auto & tabSessions = tabBar->metadata;
   auto rememberTab = [&](int i, const QString & path) {
     const auto & tab = tabSessions.at(i);
     if (tab.session >= 0) rememberSiteLocalDir(tab.standardTitle, path, tab.siteId);
@@ -932,7 +947,7 @@ int main(int argc, char ** argv)
   auto addSessionTab = [&](const QString & label, const engine::ConnectOptions & o) {
     tabSwitching = true;
     int i = tabBar->addTab(label);
-    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId)});
+    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), tabColor::saved(u8(o.siteId))});
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
     tabBar->setCurrentIndex(i);
@@ -1051,7 +1066,7 @@ int main(int argc, char ** argv)
     }
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
-    tabSessions.push_back({-1, "Local", {}});
+    tabSessions.push_back({-1, "Local", {}, {}});
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -1151,6 +1166,10 @@ int main(int argc, char ** argv)
     if (index < 0) return;
     auto * menu = new QMenu(tabBar);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    tabColor::populate(menu->addMenu("Tab Color"), tabSessions[index].color, false, [&, index](QString value) {
+      tabSessions[index].color = value;
+      tabBar->update();
+    });
     menu->addAction("Rename Tab…", [&, index] {
       if (index >= tabBar->count()) return;
       bool accepted = false;
