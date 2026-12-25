@@ -1719,6 +1719,28 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
+bool editorSftp() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP;
+}
+
+bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {
+  ENGINE_LOCK;
+  if (!editorSftp() || from==to || UnixExtractFilePath(FromU8(from))!=UnixExtractFilePath(FromU8(to))) return false;
+  try {
+    auto *fs=g_terminal->GetFileSystemForCapability(fcRename);
+    if (!fs) return false;
+    const bool previous=g_terminal->SessionData->UsePosixRename;
+    g_terminal->SessionData->UsePosixRename=replace;
+    try { fs->RenameFile(FromU8(from),nullptr,FromU8(to),replace); }
+    catch (...) { g_terminal->SessionData->UsePosixRename=previous; throw; }
+    g_terminal->SessionData->UsePosixRename=previous;
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+  catch (...) { error="Could not publish editor file"; }
+  return false;
+}
+
 bool serverSha256Supported() {
   ENGINE_LOCK;
   try {
@@ -1797,7 +1819,8 @@ std::string remoteFileOctal(const std::string & nameUtf8)
 {
   ENGINE_LOCK;
   if (!remoteConnected()) return std::string();
-  TRemoteFile * rf = FindInListing(FromU8(nameUtf8));
+  std::unique_ptr<TRemoteFileList> owner;
+  TRemoteFile * rf = !nameUtf8.empty() && nameUtf8.front()=='/' ? queuedFile(nameUtf8,owner) : FindInListing(FromU8(nameUtf8));
   if ((rf == nullptr) || (rf->Rights == nullptr)) return std::string();
   return ToU8(rf->Rights->Octal);
 }

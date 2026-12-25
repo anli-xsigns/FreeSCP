@@ -105,6 +105,7 @@ struct Job {
   quint64 batch = 0;
   int conflictNumber = 0;
   quint64 localTab = 0; // process-local, never restored from disk
+  QByteArray editorExpected;
   bool conflicts(const Job & other) const {
     auto overlaps = [](const QString & path, const QString & otherPath) {
       const auto a = QDir::cleanPath(path).toCaseFolded(), b = QDir::cleanPath(otherPath).toCaseFolded();

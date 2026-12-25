@@ -115,6 +115,7 @@
 #include "servertrash.h"
 #include "previewsource.h"
 #include "checksums.h"
+#include "editguard.h"
 #ifdef __APPLE__
 #include "quicklook.h"
 #endif
@@ -968,7 +969,20 @@ int main(int argc, char ** argv)
     window.close();
   });
   QHash<quint64, std::function<QString(QString)>> deliveries;
+  QHash<QString,QByteArray> watchedVersion;
+  struct EditorUpload {
+    std::shared_ptr<QTemporaryDir> stage;
+    QString path;
+    QByteArray digest;
+  };
+  QHash<quint64,EditorUpload> editUploads;
   auto finishJob = [&](quint64 id, QString status) {
+    if (editUploads.contains(id)) {
+      const auto copy=editUploads.take(id);
+      const auto path=records.value(id).source;
+      if (status=="done") watchedVersion[path]=copy.digest;
+      else if (editguard::preserve(&window,copy.path).isEmpty()) copy.stage->setAutoRemove(false);
+    }
     if (auto deliver = deliveries.take(id)) status = deliver(status);
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
@@ -1081,7 +1095,41 @@ int main(int argc, char ** argv)
   // separate consent from the final comparison.
   auto checkOverwrite = [&](transfer::Job & job, bool & prompted) {
     using transfer::Decision;
-    if (job.editor) return QString();
+    if (job.editor) {
+      const auto path=job.source;
+      if (!watchedVersion.contains(path) || job.session!=engine::activeSessionId())
+        return QString("failed: editor session unavailable");
+      auto temp=std::make_shared<QTemporaryDir>();
+      const auto snapshot=temp->filePath(QFileInfo(path).fileName());
+      if (!temp->isValid() || QFileInfo(path).isSymLink() || !QFileInfo(path).isFile() || !QFile::copy(path,snapshot))
+        return QString("failed: cannot snapshot editor changes");
+      const auto hash=editguard::version(snapshot,false);
+      if (hash.size()!=64 || hash!=editguard::version(path,false)) return QString("failed: working copy changed");
+      if (hash==watchedVersion.value(path)) return QString("skipped");
+      prompted=true;
+      const auto action=editguard::decide(&window,job.destination,job.session,watchedVersion.value(path),job.editorExpected);
+      if (action==editguard::Action::Copy) editguard::preserve(&window,snapshot);
+      if (action==editguard::Action::Reload && hash==editguard::version(path,false)) {
+        engine::TransferSettings binary;
+        binary.resume=2;
+        std::string error;
+        QTemporaryDir fresh;
+        if (!fresh.isValid() || !engine::downloadFromRemote(s8(job.destination),s8(fresh.path()),&error,false,&binary))
+          return QString("failed: reload unavailable");
+        QFile input(fresh.filePath(QFileInfo(path).fileName()));
+        QSaveFile output(path);
+        if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) return QString("failed: reload");
+        auto bytes=input.readAll();
+        if (input.error()!=QFileDevice::NoError || output.write(bytes)!=bytes.size() ||
+            hash!=editguard::version(path,false) || !output.commit()) return QString("failed: reload");
+        watchedVersion[path]=editguard::digest(bytes);
+      }
+      if (action!=editguard::Action::Write) return QString("skipped");
+      if (job.cancelled->load() || job.pause->pending() || !records.contains(job.id)) return QString("cancelled");
+      editUploads.insert(job.id,EditorUpload{temp,snapshot,hash});
+      job.source=snapshot;
+      return QString();
+    }
     // Nested files have no per-file prefix check. Do not let the engine
     // append to an arbitrary pre-existing partial inside a directory.
     if (job.folder) job.settings.resume = 2;
@@ -1491,7 +1539,10 @@ int main(int argc, char ** argv)
           };
           if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
           engine::setQueueWorker(true, job.rate.get());
-          const auto status = job.execute(handle, checkpoint);
+          std::string editError;
+          const auto status = job.editor ?
+              (editguard::upload(job.source,job.destination,job.editorExpected,editError,checkpoint) ?
+                 QString("done") : QString("failed: ")+u8(editError)) : job.execute(handle, checkpoint);
           engine::setQueueWorker(false);
           if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
           QMetaObject::invokeMethod(&window, [&, id = job.id, session = job.session, status, handle] {
@@ -2048,7 +2099,9 @@ int main(int argc, char ** argv)
       if (QFileInfo::exists(localPath) && !watcher->files().contains(localPath)) watcher->addPath(localPath);
       return;
     }
-    submit({localPath}, it.value(), false, true, false, true, watchSession->value(localPath));   // shows in the transfer queue
+    const auto current=editguard::version(localPath,false);
+    if (current.size()==64 && current!=watchedVersion.value(localPath))
+      submit({localPath}, it.value(), false, true, false, true, watchSession->value(localPath));   // shows in the transfer queue
     if (QFileInfo::exists(localPath) && !watcher->files().contains(localPath)) watcher->addPath(localPath);  // editors that save-by-rename drop the watch
   };
   QObject::connect(watcher, &QFileSystemWatcher::fileChanged, &window, [&window, reupload](const QString & p) { afterEngine(&window, [reupload, p] { reupload(p); }); });
@@ -3378,6 +3431,8 @@ int main(int argc, char ** argv)
     { appMessage(&window, what, "Could not download: " + u8(err)); return QString(); }
     const QString localPath = tmp + "/" + f;
     // watch the temp copy: any save (this app's editor or an external one) re-uploads it
+    watchedVersion[localPath]=editguard::version(localPath,false);
+    if (watchedVersion[localPath].size()!=64) return {};
     (*watchRemoteDir)[localPath] = directory;
     (*watchSession)[localPath] = session;
     if (!watcher->files().contains(localPath)) watcher->addPath(localPath);
@@ -3593,9 +3648,17 @@ int main(int argc, char ** argv)
       appMessage(&window, what, "This file belongs to another session. Switch to its tab first:\nthe same path may exist on the server of the tab that is open now.");
       return false;
     };
+    auto baseline=std::make_shared<QByteArray>(editguard::digest(bytes));
+    ed->onLoaded=[baseline](const QByteArray &value){ *baseline=editguard::digest(value); };
     ed->onSave = [=, &window, &left, &right](const QByteArray & out) -> bool {
       if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
       if (remote && !sameSession("Save")) return false;
+      const auto target=remote ? QDir(remoteDir).filePath(f) : localPath;
+      QByteArray expected;
+      const auto action=editguard::decide(ed,target,sessionId,*baseline,expected);
+      if (action==editguard::Action::Copy) editguard::preserve(ed,target,&out);
+      if (action==editguard::Action::Reload) ed->reloadConfirmed();
+      if (action!=editguard::Action::Write || (remote && !sameSession("Save"))) return false;
       // a local file is replaced in one step (a full disk must not leave half a file); the copy of a
       // remote file is ours alone
       QSaveFile o(localPath);
@@ -3604,6 +3667,7 @@ int main(int argc, char ** argv)
       { appMessage(&window, FscText::tr("Save"), FscText::tr("Cannot write the file:\n") + o.errorString()); return false; }
       if (!remote)
       {
+        *baseline=editguard::digest(out);
         window.statusBar()->showMessage(FscText::tr("Saved ") + f);
         for (FilePanel * p : { left, right }) if (!p->isRemote()) p->refresh();
         return true;
@@ -3612,15 +3676,17 @@ int main(int argc, char ** argv)
       window.statusBar()->showMessage(FscText::tr("Uploading ") + f + "\xE2\x80\xA6");
       QApplication::setOverrideCursor(Qt::BusyCursor);
       std::string err;
-      const bool ok = engine::uploadToRemote(s8(localPath), s8(remoteDir), &err, true);
+      const bool ok = editguard::upload(localPath,target,expected,err);
       QApplication::restoreOverrideCursor();
       if (!ok)
       {
+        editguard::preserve(ed,target,&out);
         window.statusBar()->showMessage(FscText::tr("Upload failed: ") + f);
         appMessage(&window, FscText::tr("Save"), FscText::tr("The file was not uploaded:\n\n%1").arg(u8(err).trimmed()));
         if (engine::sessionLost()) offerReconnect(u8(err));
         return false;
       }
+      *baseline=editguard::digest(out);
       window.statusBar()->showMessage(FscText::tr("Uploaded ") + f);
       for (FilePanel * p : { left, right }) if (p->isRemote()) p->refresh();
       return true;
@@ -5526,6 +5592,7 @@ int main(int argc, char ** argv)
 #include "tests/previewdriver.h"
 #include "tests/searchdriver.h"
 #include "tests/editordriver.h"
+#include "tests/editguarddriver.h"
 #include "tests/checksumdriver.h"
 #ifdef __APPLE__
 #include "tests/quicklookdriver.h"
