@@ -112,6 +112,7 @@
 #include "overwrite.h"
 #include "duplicatetree.h"
 #include "servertrash.h"
+#include "previewsource.h"
 #include "queuetotals.h"
 #include "queueview.h"
 #include <QTextDocument>
@@ -3383,6 +3384,42 @@ int main(int argc, char ** argv)
         QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return QString();
     return QFileDialog::getOpenFileName(&window,FscText::tr("Choose application"));
   };
+  auto doPreview = [&] {
+    if (busy()) return;
+    auto *pane = active;
+    const auto selection = pane->selectedFiles();
+    if (selection.size()!=1) {
+      window.statusBar()->showMessage(FscText::tr("Select one file to preview"));
+      return;
+    }
+    const auto name = selection.first();
+    const auto dir = pane->path();
+    const auto *entry = pane->entryNamed(name);
+    if (!entry || entry->isLink || entry->isDir) return;
+    if (entry->size>64*1024*1024) {
+      appMessage(&window,FscText::tr("Preview"),FscText::tr("Preview size limit is 64 MiB."));
+      return;
+    }
+    const int index = tabBar->currentIndex();
+    const int session = visibleSession();
+    auto current = [&] {
+      return tabBar->currentIndex()==index && visibleSession()==session && pane==active &&
+             pane->path()==dir && pane->selectedFiles()==selection;
+    };
+    PreviewSource source;
+    QString failure;
+    if (!source.load(&window,QDir(dir).filePath(name),pane->isRemote(),current,failure)) {
+      if (current() && !failure.isEmpty()) appMessage(&window,FscText::tr("Preview"),failure);
+      return;
+    }
+    if (!current()) return;
+    PreviewDialog dialog(&window);
+    if (!dialog.load(source.path)) {
+      appMessage(&window,FscText::tr("Preview"),FscText::tr("Unsupported, damaged or oversized file."));
+      return;
+    }
+    if (current()) dialog.exec();
+  };
   auto doOpen = [&] {
     if (busy()) return;
     QStringList sel = active->selectedFiles();
@@ -4046,6 +4083,7 @@ int main(int argc, char ** argv)
       auto add = [&](const QString & icon, const QString & text, const std::function<void()> & fn, bool enabled = true) {
         QAction * a = menu.addAction(appIcon(icon), text, fn); a->setEnabled(enabled); return a;
       };
+      add("preview", "Preview", doPreview, panel->selectedFiles().size() == 1);
       add("open", "Open\tF3", ctxOpen, panel->selectedFiles().size() == 1);
       auto * once=menu.addMenu(FscText::tr("Open with…"));
       openWith(once);
@@ -4600,6 +4638,7 @@ int main(int argc, char ** argv)
     mNew->addAction(appIcon("newdir"), FscText::tr("&Directory\xE2\x80\xA6\tF7"), doMkdir);
     mNew->addAction(appIcon("link"), FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
     mFiles->addSeparator();
+    mFiles->addAction(FscText::tr("Preview"), doPreview);
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);
     auto * once=mFiles->addMenu(FscText::tr("Open with…"));
     once->setObjectName("openWith");
@@ -5379,6 +5418,7 @@ int main(int argc, char ** argv)
 #include "tests/storagedriver.h"
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
+#include "tests/previewdriver.h"
 #include "tests/fileopsdriver.h"
 #include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS
