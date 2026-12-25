@@ -2255,7 +2255,7 @@ bool syncCanRemoveFolders()
   return remoteConnected() && (g_terminal->FSProtocol == cfsSCP || g_terminal->FSProtocol == cfsSFTP);
 }
 
-bool syncRemoveEntry(const std::string & path, bool directory, std::string & error)
+bool syncRemoveEntry(const std::string & path, bool directory, std::string & error, bool allowFtp)
 {
   ENGINE_LOCK;
   if (!remoteConnected() || path.empty() || path.front() != '/' || path == "/" ||
@@ -2269,7 +2269,7 @@ bool syncRemoveEntry(const std::string & path, bool directory, std::string & err
       // The normal SCP deletion command is recursive. Never use it on a subtree.
       const UnicodeString cmd = UnicodeString(directory ? L"rmdir \"" : L"rm \"") + DelimitStr(full) + UnicodeString(L"\"");
       g_terminal->AnyCommand(cmd, nullptr);
-    } else if (g_terminal->FSProtocol == cfsSFTP) {
+    } else if (g_terminal->FSProtocol == cfsSFTP || (allowFtp && g_terminal->FSProtocol == cfsFTP)) {
       int flags = dfNoRecursive | dfForceDelete;
       g_terminal->DeleteFile(full, file.get(), &flags);
     } else return false;

@@ -73,7 +73,8 @@ inline bool validTargetName(const QString & name) {
 struct ServerCopy {
   int from = 0, to = 0;
   QString connections, source, destination, server, site, endpoint;
-  bool ftp = false, sftp = false;
+  bool ftp = false, sftp = false, move = false;
+  QString origin, journal;
   engine::TransferSettings settings;
 };
 
