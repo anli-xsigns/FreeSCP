@@ -84,7 +84,7 @@ struct Job {
   bool sftp = false;
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
-  bool promised = false;
+  bool promised = false, pasted = false;
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;

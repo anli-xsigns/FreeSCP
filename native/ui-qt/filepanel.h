@@ -110,6 +110,18 @@ class FilePanel : public QWidget
 public:
   enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup };
 
+  std::function<void(bool)> onClipboardCopy;
+  std::function<void()> onClipboardPaste;
+  std::function<bool(const QString &)> cutItem;
+  void markCutItems() {
+    for (int r = 0; r < int(FEntries.size()); ++r) {
+      auto * item = FModel->item(r, 0);
+      if (!item) continue;
+      auto font = item->font();
+      font.setStrikeOut(cutItem && cutItem(u8(FEntries[r].name)));
+      item->setFont(font);
+    }
+  }
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -547,6 +559,7 @@ public:
       }
       FModel->appendRow(row);
     }
+    if (cutItem) markCutItems();
     if (FModel->rowCount() > 0) FView->selectRow(0);
   }
 
@@ -732,6 +745,16 @@ protected:
     if (ev->type() == QEvent::KeyPress)
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
+      if (obj == FView && FView->hasFocus()) {
+        if (onClipboardCopy && (ke->matches(QKeySequence::Copy) || ke->matches(QKeySequence::Cut))) {
+          if (!ke->isAutoRepeat()) onClipboardCopy(ke->matches(QKeySequence::Cut));
+          return true;
+        }
+        if (onClipboardPaste && ke->matches(QKeySequence::Paste)) {
+          if (!ke->isAutoRepeat()) onClipboardPaste();
+          return true;
+        }
+      }
       if (ke->key() == Qt::Key_Backspace) { goUp(); return true; }
       if (ke->key() == Qt::Key_Tab) { if (onSwitchPanel) onSwitchPanel(); return true; }
       if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
