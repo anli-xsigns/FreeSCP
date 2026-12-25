@@ -19,7 +19,7 @@
       const int n = pane->isRemote() ? 6 : 4;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      require(popup && popup->actions().size()==n+2,"columns");
+      require(popup && popup->actions().size()==n+3,"columns");
       auto actions = popup->actions();
       require(!actions[0]->isEnabled() && actions[0]->isChecked(),"name fixed");
       require(actions[index]->isChecked()!=hidden && header->isSectionHidden(index)==hidden,"column state");
@@ -38,6 +38,54 @@
       if (initial) {
         menu(pane,index,true,true);
         menu(pane,index,false,true);
+      }
+    }
+    for (auto * pane : {left,right}) {
+      auto * h = pane->view()->horizontalHeader();
+      auto * port = h->viewport();
+      auto mouse = [&](QEvent::Type event,int x) {
+        const QPoint p(x,h->height()/2);
+        QMouseEvent e(event,QPointF(p),QPointF(port->mapToGlobal(p)),
+            event==QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+            event==QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(port,&e);
+      };
+      auto drag = [&](int x,int to) {
+        mouse(QEvent::MouseButtonPress,x);
+        mouse(QEvent::MouseMove,(x+to)/2);
+        mouse(QEvent::MouseMove,to);
+        mouse(QEvent::MouseButtonRelease,to);
+      };
+      auto title = [&](int col) { return pane->view()->model()->headerData(col,Qt::Horizontal).toString(); };
+      const int col = pane==left ? 2 : 1;
+      const int width = pane==left ? 143 : 110;
+      if (args.first()=="initial") {
+        const auto before = title(0);
+        drag(h->sectionViewportPosition(col)+h->sectionSize(col)-1,h->sectionViewportPosition(col)+width-1);
+        require(h->sectionSize(col)==width,"mouse resize");
+        drag(h->sectionViewportPosition(col)+20,8);
+        require(title(0)==before,"no accidental sorting");
+        menu(pane,col,false,true);
+        menu(pane,col,true,true);
+        const auto prior = title(col);
+        mouse(QEvent::MouseButtonPress,15);
+        mouse(QEvent::MouseButtonRelease,15);
+        require(title(col)!=prior && title(0)!=before,"logical click after move");
+        pane->selectNames({"plain"});
+        require(pane->selectedItems().contains("plain") &&
+                !pane->view()->currentIndex().siblingAtColumn(0).data(Qt::DecorationRole).isNull(),"name and icon");
+      }
+      if (args.first()=="reset" && pane==left) {
+        require(h->logicalIndex(0)==0 && h->sectionSize(col)==118,"layout reset");
+      } else {
+        require(h->visualIndex(col)==0 && h->sectionSize(col)==width,"layout retained");
+      }
+      if (args.first()=="restart" && pane==left) {
+        h->customContextMenuRequested(QPoint(10,10));
+        auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        popup->actions().at(h->count()+1)->trigger();
+        popup->close();
+        menu(pane,1,true,false);
       }
     }
     tabBar->setCurrentIndex(tabs[1]);
