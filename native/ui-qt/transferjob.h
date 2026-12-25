@@ -69,7 +69,7 @@ struct Job {
   int retries = 0;
   qint64 retryAt = 0, firstFailure = 0, modified = 0;
   bool sftp = false;
-  QString site, endpoint;
+  QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
   bool conflicts(const Job & other) const {
     auto overlaps = [](const QString & path, const QString & otherPath) {
