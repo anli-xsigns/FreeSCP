@@ -1,0 +1,185 @@
+// Test the real login dialog with a temporary profile and no system keychain backend.
+#include "keychain.h"
+#include "logindialog.h"
+#include <QApplication>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QProcess>
+#include <QPushButton>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QUuid>
+
+#define CHECK(expr) do { if (!(expr)) qFatal("line %d: %s", __LINE__, #expr); } while (0)
+
+namespace keychain {
+bool available() { return true; }
+bool authorize(QString *, bool) { return true; }
+bool sessionLocked() { return false; }
+bool biometricAvailable() { return false; }
+bool biometricWanted() { return false; }
+void lockSession() {}
+QString describe() { return "test"; }
+Result read(const Item &, QByteArray &, QString *) { return Result::NotFound; }
+bool write(const Item &, const QByteArray &, QString *) { qFatal("Unexpected password write"); }
+bool remove(const Item & item, QString *)
+{
+  QSettings().remove("mock/" + item.account + "/" + item.service);
+  return true;
+}
+}
+
+static const QMap<QString, QString> sites = {
+  {"Hidden", "A/Kunde/Sub/Deep"}, {"Visible", "A/Kunde"}, {"Single", ""},
+  {"Neighbour", "A/Kunde Alt"}, {"Other", "B/Kunde"}
+};
+
+static void verify(const QStringList & deleted)
+{
+  QSettings s;
+  for (auto it = sites.begin(); it != sites.end(); ++it) {
+    const auto name = it.key();
+    const bool keep = !deleted.contains(name);
+    CHECK(s.contains("sites/" + name + "/host") == keep);
+    CHECK(s.contains("sync/sites/" + s.value("ids/" + name).toString() + "/history") == keep);
+    for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
+      CHECK(s.contains("mock/" + name + "/" + service + " [DeleteTest]") == keep);
+    if (keep) {
+      CHECK(s.value("sites/" + name + "/folder").toString() == it.value());
+      CHECK(s.value("sites/" + name + "/pass") == "keychain:");
+    }
+  }
+}
+
+static void exercise(bool reopen)
+{
+  auto * dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+  CHECK(dlg);
+  auto * tree = dlg->findChild<QTreeWidget *>();
+  auto * search = dlg->findChild<QLineEdit *>("siteSearch");
+  QAction * action = nullptr;
+  for (auto * a : tree->actions()) if (a->text() == "&Delete") action = a;
+  CHECK(action && !action->isEnabled() && search);
+  auto find = [&](QString path) {
+    auto * node = tree->invisibleRootItem();
+    for (const auto & part : path.split('/')) {
+      QTreeWidgetItem * next = nullptr;
+      for (int i = 0; i < node->childCount(); ++i)
+        if (node->child(i)->text(0) == part) next = node->child(i);
+      if (!next) return next;
+      node = next;
+    }
+    return node;
+  };
+  if (!reopen) {
+    auto * folder = find("A/Kunde");
+    CHECK(folder);
+    tree->expandAll();
+    folder->setExpanded(false);
+    tree->setCurrentItem(folder);
+    CHECK(action->isEnabled());
+    tree->customContextMenuRequested(tree->visualItemRect(folder).center());
+    auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    CHECK(menu && menu->actions().contains(action) && action->isEnabled());
+    menu->close();
+    search->setText("Visible");
+    CHECK(find("A/Kunde/Sub/Deep/Hidden")->isHidden());
+    tree->setCurrentItem(folder);
+    const auto before = QSettings().value("siteFolders");
+    enum Choice { Cancel, Escape, Close, Confirm };
+    auto attempt = [&](Choice choice, bool branch, bool shortcut = false) {
+      if (shortcut) {
+        dlg->activateWindow();
+        tree->setFocus();
+        QApplication::processEvents();
+        CHECK(tree->hasFocus());
+      }
+      bool asked = false;
+      QTimer::singleShot(0, [&] {
+        auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        CHECK(box && box->defaultButton() == box->button(QMessageBox::Cancel));
+        if (branch) {
+          for (auto text : {"A/Kunde", "Subfolders: 3", "Saved sites: 2", "passwords", "sync history"})
+            CHECK(box->text().contains(text));
+        }
+        asked = true;
+        if (choice == Escape) QTest::keyClick(box, Qt::Key_Escape);
+        else if (choice == Close) box->close();
+        else if (choice == Cancel) box->defaultButton()->click();
+        else {
+          for (auto * button : box->buttons())
+            if (button->text() == (branch ? "Delete folder and contents" : "Delete")) {
+              button->click();
+              return;
+            }
+          qFatal("Missing delete button");
+        }
+      });
+      CHECK(action->isEnabled());
+      if (shortcut) {
+        QTest::keyClick(tree, Qt::Key_Backspace, Qt::ShiftModifier);
+      } else action->trigger();
+      CHECK(asked);
+    };
+    for (auto choice : {Cancel, Escape, Close}) {
+      attempt(choice, true, choice == Escape);
+      verify({});
+      CHECK(QSettings().value("siteFolders") == before && find("A/Kunde") == folder);
+    }
+    attempt(Confirm, true);
+    verify({"Hidden", "Visible"});
+    CHECK(!find("A/Kunde") && !action->isEnabled());
+    for (auto path : {"Empty", "Single"}) {
+      CHECK(find(path));
+      tree->setCurrentItem(find(path));
+      attempt(Confirm, false);
+    }
+  }
+  verify({"Hidden", "Visible", "Single"});
+  CHECK(!find("A/Kunde") && !find("Empty") && !find("Single"));
+  CHECK(find("A/Kunde Alt/Neighbour") && find("B/Kunde/Other"));
+  CHECK(QSettings().value("siteFolders").toStringList() == QStringList({"A", "A/Kunde Alt", "B/Kunde"}));
+  qInfo("PASS %s", reopen ? "reopened profile" : "delete, cancellation, shortcut and mock keychain");
+  dlg->reject();
+}
+
+int main(int argc, char ** argv)
+{
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qunsetenv("WINSCP_LOGIN_SELECT_SITE");
+  qunsetenv("WINSCP_LOGIN_SAVE_AS");
+  QApplication app(argc, argv);
+  QTemporaryDir temp;
+  CHECK(temp.isValid());
+  const bool reopen = argc == 2;
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, reopen ? argv[1] : temp.path());
+  app.setOrganizationName("DeleteTest");
+  if (!reopen) {
+    QSettings s;
+    s.setValue("siteFolders", QStringList{"A", "A/Kunde", "A/Kunde/Sub/Deep", "A/Kunde/Leer",
+                                         "A/Kunde Alt", "B/Kunde", "Empty"});
+    for (auto it = sites.begin(); it != sites.end(); ++it) {
+      const auto name = it.key();
+      const auto id = QUuid::createUuid().toString();
+      s.setValue("ids/" + name, id);
+      s.setValue("sites/" + name + "/siteId", id);
+      s.setValue("sites/" + name + "/host", "test.invalid");
+      s.setValue("sites/" + name + "/folder", it.value());
+      s.setValue("sync/sites/" + id + "/history", true);
+      for (QString key : {"pass", "proxyPass", "tunnelPass"})
+        s.setValue("sites/" + name + "/" + key, "keychain:");
+      for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
+        s.setValue("mock/" + name + "/" + service + " [DeleteTest]", true);
+    }
+  }
+  bool tested = false;
+  QTimer::singleShot(0, [&] { exercise(reopen); tested = true; });
+  showLoginDialog(nullptr);
+  CHECK(tested);
+  if (!reopen) CHECK(QProcess::execute(app.applicationFilePath(), {temp.path()}) == 0);
+}
