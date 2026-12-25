@@ -274,6 +274,21 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
     }
     QObject::disconnect(trace);
     engine::setTransferSettings(original);
+    QSettings saved(root + "/state/transfer-history.ini", QSettings::IniFormat);
+    saved.beginGroup("completed");
+    for (const QString file : {"retry-up.bin", "retry-down.bin", "retry-forever.bin"}) {
+      int found = 0;
+      for (const auto & key : saved.childKeys()) {
+        const auto row = QJsonDocument::fromJson(saved.value(key).toByteArray()).array();
+        if (QFileInfo(row[4].toString()).fileName() != file) continue;
+        ++found;
+        const bool failed = file == "retry-forever.bin";
+        qInfo() << "history" << file << row[6].toInteger() << row[7].toString() << row[8].toInt();
+        require(row[8].toInt() == (failed ? 4 : 2) && row[7].toString() == (failed ? "Failed" : "Success") &&
+                row[6].toInteger() > 0, "one history record with total attempts and bytes");
+      }
+      require(found == 1, "no duplicate retry history");
+    }
     qInfo("PASS outage recovery");
   };
   auto settings = original;

@@ -1014,7 +1014,7 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
         {
           TransferProgress tp;
           tp.file = ToU8(P.FileName);
-          tp.transferred = P.TransferredSize;
+          tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred;
           tp.total = P.TransferSize;
           tp.cps = (std::int64_t)P.CPS();
           if (g_progressCb(tp)) P.SetCancel(csCancel);   // sink requested cancel
@@ -1431,7 +1431,7 @@ int openParallelConnection(std::string * error)
         else Answer = (Answers & qaYes) ? qaYes : ((Answers & qaOK) ? qaOK : Answers); };
     c->term->OnProgress = [cp](TFileOperationProgressType & P)
       { if (queueRate) P.SetCPSLimit(queueRate->load());
-        if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
+        if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
     c->term->OnShowExtendedException = [](TTerminal *, Exception * E, void *)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
     try { c->term->Open(); } catch (...) { RemoveTempKeys(c->tempKeys); throw; }

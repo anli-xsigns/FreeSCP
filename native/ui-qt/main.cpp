@@ -105,6 +105,7 @@
 #include "transferlimits.h"
 #include "bandwidth.h"
 #include "queuestore.h"
+#include "transferhistory.h"
 #include "overwrite.h"
 #include "queuetotals.h"
 #include "queueview.h"
@@ -601,6 +602,10 @@ int main(int argc, char ** argv)
   queueLay->setContentsMargins(0, 0, 0, 0); queueLay->setSpacing(2);
   auto * queueBtns = new QHBoxLayout; queueBtns->setContentsMargins(3, 2, 3, 0);
   auto * btnCancel = new QPushButton(FscText::tr("Cancel active")); btnCancel->setEnabled(false);
+  transfer::History history;
+  auto * btnHistory = new QPushButton(FscText::tr("History…"));
+  queueBtns->addWidget(btnHistory);
+  QObject::connect(btnHistory, &QPushButton::clicked, &window, [&] { history.show(&window); });
   auto * btnClear = new QPushButton(FscText::tr("Clear finished"));
   queueBtns->addWidget(btnCancel); queueBtns->addWidget(btnClear); queueBtns->addStretch(1);
   auto * copyPaths = new QPushButton(FscText::tr("Copy paths"));
@@ -919,6 +924,7 @@ int main(int argc, char ** argv)
     totals.remove(id);
     showTotals();
     btnClear->setEnabled(true);
+    if (row >= 0) history.finish(records.value(id), queueModel->item(row, 9)->text(), status);
     queueStatus(row, status);
     if (status.startsWith("failed") || status.startsWith("partial")) {
       ++failures;
@@ -1258,6 +1264,9 @@ int main(int argc, char ** argv)
         const bool detached = (job.upload || job.download) && !job.move && !job.editor &&
                               owner >= 0 && engine::canDetachTransfer();
         if (!occupied.isEmpty() && !detached) continue;
+        auto & attempt = records[id];
+        if (!attempt.started) attempt.started = QDateTime::currentMSecsSinceEpoch();
+        attempt.historyAttempts = attempt.retries + 1;
         const auto rejection = preflight(job);
         if (job.cancelled->load() || !records.contains(id) || job.pause->pending()) continue;
         if (!rejection.isEmpty()) { completeAttempt(id, rejection); continue; }
@@ -1337,7 +1346,9 @@ int main(int argc, char ** argv)
             });
             return cancel->load();
           };
+          const auto priorBytes = job.historyBytes->load();
           auto progress = [&, id = job.id, checkpoint](const engine::TransferProgress & tp) {
+            job.historyBytes->store(priorBytes + tp.operationBytes);
             const int percent = tp.total > 0 ? int(tp.transferred * 100 / tp.total) : 0;
             const auto bytes = tp.transferred;
             const auto speed = tp.cps;
@@ -1659,6 +1670,10 @@ int main(int argc, char ** argv)
       job.rules = std::make_shared<transfer::ConflictRules>();
       job.batch = retryBatch;
       job.conflictNumber = 0;
+      job.manualRetry = true;
+      job.started = 0;
+      job.historyAttempts = 0;
+      job.historyBytes = std::make_shared<std::atomic<qint64>>(0);
       job.id = ++nextJob;  // never accept late samples from the previous attempt
       job.cancelled = std::make_shared<std::atomic<bool>>(false);
       const bool ftp = job.pause->ftp;
@@ -1704,7 +1719,7 @@ int main(int argc, char ** argv)
                     bool move, bool editor = false, int session = 0,
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
-                    const QMap<QString, engine::DirEntry> * copied = nullptr) {
+                    const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {}) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -1746,6 +1761,7 @@ int main(int argc, char ** argv)
       }
       if (deliver) {
         jobs.back().promised = true;
+        jobs.back().deliveryTarget = finderTarget;
         deliveries.insert(id, deliver);
       }
       jobs.back().batch = jobs.front().id;
@@ -1814,7 +1830,7 @@ int main(int argc, char ** argv)
               status = "failed: " + FscText::tr("Finder destination unavailable");
             result(status == "done");
             return status;
-          });
+          }, nullptr, dest);
       };
   };
   right->onPromiseDrag = [&](const QStringList & names, std::function<void()> ended) {
@@ -3858,6 +3874,7 @@ int main(int argc, char ** argv)
     actTree->setText(FscText::tr("Directory &Tree in Both Panels\tCtrl+Alt+T"));
     mOptions->addAction(actTree);
     mOptions->addSeparator();
+    mOptions->addAction(FscText::tr("Transfer history…"), [&]{ history.show(&window); });
     auto * queueAction = mOptions->addAction(appIcon("queue"), FscText::tr("Transfer &Queue"), [&]{ queueDock->setVisible(!queueDock->isVisible()); });
 #ifdef Q_OS_MACOS
     // Qt maps physical Control to Meta and Command to Ctrl on macOS.
@@ -4112,6 +4129,7 @@ int main(int argc, char ** argv)
 #endif
   QList<transfer::Job> recovered;
   const auto queueError = store.load(queueDirectory, recovered);
+  history.open(queueDirectory);
   if (!queueError.isEmpty()) {
     auto * warning = new QMessageBox(QMessageBox::Warning, "Transfer queue", queueError, QMessageBox::Ok, &window);
     warning->setTextFormat(Qt::PlainText);
@@ -4540,6 +4558,7 @@ int main(int argc, char ** argv)
 #include "tests/presetdriver.h"
 #include "tests/profiledriver.h"
 #include "tests/clipboarddriver.h"
+#include "tests/historydriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif

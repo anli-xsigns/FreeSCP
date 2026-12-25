@@ -85,6 +85,11 @@ struct Job {
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
   bool promised = false, pasted = false;
+  qint64 started = 0;
+  int historyAttempts = 0;
+  bool manualRetry = false;
+  QString deliveryTarget;
+  std::shared_ptr<std::atomic<qint64>> historyBytes = std::make_shared<std::atomic<qint64>>(0);
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;
@@ -173,6 +178,7 @@ struct Job {
         const auto n = input.read(block.data(), amount);
         if (n < 0 || output.write(block.constData(), n) != n) return false;
         if (!n) return !checkpoint() && output.commit();
+        *historyBytes += n;
       }
     };
     try {

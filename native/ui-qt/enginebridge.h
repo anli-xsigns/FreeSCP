@@ -199,6 +199,7 @@ struct TransferProgress
   std::int64_t transferred = 0; // bytes transferred for this file
   std::int64_t total = 0;       // total bytes for this file (0 if unknown)
   std::int64_t cps = 0;         // current speed, bytes/sec
+  std::int64_t operationBytes = 0; // all files in this transfer
 };
 // Register a transfer-progress sink. Return TRUE to request cancellation of the current transfer.
 // Pass an empty std::function to clear. Fired on the thread running the transfer.
