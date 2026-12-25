@@ -6,6 +6,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
                 const std::function<void()> & login, const std::function<void(int)> & close)
 {
   using syncTest::require;
+  const bool folder = mode == "folder" || mode == "ssh";
   const QString root = qEnvironmentVariable("SYNC_ROOT");
   const auto ports = qEnvironmentVariable("TEST_PORTS").split(',');
   const QStringList names{"Slow", "Fast", "Cancel", "Failed"};
@@ -21,7 +22,15 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     o.localDir = (root + "/" + name).toStdString();
     o.remoteDir = "/" + o.user;
     require(saveSite(name, o), "save fixture");
-    QSettings().setValue("sites/" + name + "/folder", i ? "B" : "A");
+    const QString path = folder ? (i ? "A/Group/Sub" : "A/Group") : (i ? "B" : "A");
+    QSettings().setValue("sites/" + name + "/folder", path);
+  }
+  if (folder) {
+    QSettings s;
+    s.setValue("siteFolders", QStringList{"Empty/Sub"});
+    s.setValue("sites/Outside/folder", "B/Group");
+    s.setValue("sites/Outside/host", "127.0.0.1");
+    s.setValue("sites/Outside/port", 1);
   }
   local();
   int ticks = 0;
@@ -48,6 +57,31 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     require(dialog && dialog->windowTitle() == "Login", "login dialog");
     auto * tree = dialog->findChild<QTreeWidget *>();
     tree->expandAll();
+    if (folder) {
+      auto command = [&](QTreeWidgetItem * item) -> QAction * {
+        tree->scrollToItem(item);
+        tree->customContextMenuRequested(tree->visualItemRect(item).center());
+        auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        require(menu, "context menu");
+        menu->close();
+        for (auto * action : menu->actions())
+          if (action->isVisible() && action->text().startsWith("Open all sites")) return action;
+        qFatal("missing folder action");
+      };
+      auto * empty = command(tree->findItems("Empty", Qt::MatchExactly).first());
+      require(!empty->isEnabled() && empty->text().contains("(0)"), "empty branch");
+      auto * group = tree->findItems("Slow", Qt::MatchRecursive | Qt::MatchExactly).first()->parent();
+      auto * outside = tree->findItems("Outside", Qt::MatchRecursive | Qt::MatchExactly).first();
+      tree->setCurrentItem(outside, 0, QItemSelectionModel::ClearAndSelect);
+      group->setExpanded(false);
+      require(command(group)->text().contains("(4)"), "only selected branch");
+      dialog->findChild<QLineEdit *>("siteSearch")->setText("Slow");
+      group->setExpanded(false);
+      auto * action = command(group);
+      require(action->isEnabled() && action->text().contains("(4)") && action->text().contains("hidden"), "filtered count");
+      action->trigger();
+      return;
+    }
     tree->clearSelection();
     for (const auto & name : names) tree->findItems(name, Qt::MatchRecursive | Qt::MatchExactly).first()->setSelected(true);
     for (auto * button : dialog->findChildren<QPushButton *>()) {
@@ -63,6 +97,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
   login();
   beat.stop();
   qInfo() << tabs->count() << log->toPlainText();
+  require(!log->toPlainText().contains("Outside"), "unrelated folder excluded");
   require(ticks > 5 && fastVisible && stopped && tabs->count() == 3, "parallel results and cancel");
   require(log->toPlainText().contains("Failed —") && log->toPlainText().contains("Cancel — Cancelled"), "failure attribution");
   require(tabs->tabText(1).startsWith("Fast@"), "fast tab first");

@@ -9,6 +9,7 @@ import time
 
 from pyftpdlib.authorizers import DummyAuthorizer
 from pyftpdlib.handlers import FTPHandler
+from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import ThreadedFTPServer
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -38,14 +39,22 @@ with tempfile.TemporaryDirectory() as tmp:
                 fast.set()
 
     servers = []
+    threads = []
+    stop = threading.Event()
+
+    def serve(server):
+        while not stop.is_set():
+            server.serve_forever(timeout=0.05, blocking=False, handle_exit=False)
+
     for name in ("Slow", "Fast", "Cancel"):
         home = root / name
         (home / name).mkdir(parents=True)
         Handler.authorizer.add_user(name, "test-" + name, str(home), perm="el")
-        server = ThreadedFTPServer(("127.0.0.1", 0), Handler)
+        server = ThreadedFTPServer(("127.0.0.1", 0), Handler, ioloop=IOLoop())
         servers.append(server)
-        threading.Thread(target=server.serve_forever, kwargs={"handle_exit": False},
-                         daemon=True).start()
+        thread = threading.Thread(target=serve, args=(server,), daemon=True)
+        threads.append(thread)
+        thread.start()
     try:
         for mode in sys.argv[2:]:
             slow.clear()
@@ -59,5 +68,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert overlap.is_set()
             print("PASS", mode, "concurrent server logins")
     finally:
+        stop.set()
+        for thread in threads:
+            thread.join()
         for server in servers:
             server.close_all()
