@@ -3,7 +3,8 @@
 namespace tabTest {
 inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePanel * right,
                 QPlainTextEdit * log, const std::function<void()> & local,
-                const std::function<void()> & login, const std::function<void(int)> & close)
+                const std::function<void()> & login, const std::function<void(int)> & close,
+                const std::function<void()> & transfer)
 {
   using syncTest::require;
   const bool folder = mode == "folder" || mode == "ssh";
@@ -106,6 +107,54 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
   require(left->path() == root + "/Fast" && right->path() == "/Fast", "fast directories");
   tabs->setCurrentIndex(2);
   require(engine::activeSessionId() != fast && left->path() == root + "/Slow" && right->path() == "/Slow", "slow directories");
+  auto command = [&](int index, QString title, bool enabled = true, bool trigger = true) {
+    tabs->customContextMenuRequested(tabs->tabRect(index).center());
+    auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    require(menu, "tab context menu");
+    for (auto * action : menu->actions()) {
+      if (action->text() != title) continue;
+      require(action->isEnabled() == enabled, "command enabled state");
+      menu->close();
+      if (enabled && trigger) action->trigger();
+      return;
+    }
+    qFatal("missing tab command");
+  };
+  if (mode == "close") {
+    const int slow = engine::activeSessionId();
+    command(0, "Close Tab", true, false);
+    require(tabs->currentIndex() == 2 && engine::activeSessionId() == slow, "dismiss menu");
+    transfer();
+    require(gTransferRunning.load(), "transfer started");
+    for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);
+    tabs->tabCloseRequested(2);
+    require(tabs->count() == 3 && tabs->currentIndex() == 2, "close guarded");
+    QEventLoop wait;
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, [&] { if (!gTransferRunning.load()) wait.quit(); });
+    poll.start(25);
+    QTimer::singleShot(12000, &wait, &QEventLoop::quit);
+    wait.exec();
+    require(!gTransferRunning.load() && QFileInfo(root + "/Slow/probe.bin").size() == 12 * 8192, "download finished");
+    command(0, "Close Tab");
+    require(tabs->count() == 2 && tabs->currentIndex() == 1 && engine::activeSessionId() == slow &&
+            left->path() == root + "/Slow" && right->path() == "/Slow", "inactive close");
+    local();
+    local();
+    command(2, "Close Tab");
+    require(tabs->currentIndex() == 2 && !right->isRemote(), "inactive identical local tab");
+    command(0, "Close Other Tabs");
+    require(tabs->count() == 1 && engine::activeSessionId() == fast && right->path() == "/Fast", "keep remote");
+    command(0, "Close Other Tabs", false);
+    local();
+    command(0, "Close All Tabs");
+    require(!tabs->count() && !tabs->isVisible() && !right->isRemote() && !engine::sessionCount(), "all closed");
+    local();
+    command(0, "Close Tab");
+    require(!tabs->count() && savedSiteNames().contains("Slow"), "reopen and close last");
+    qInfo("PASS tab context menu, live transfer guard and close actions");
+    return;
+  }
   close(2);
   require(tabs->count() == 2 && engine::activeSessionId() == fast, "remaining session");
   tabs->setCurrentIndex(0);

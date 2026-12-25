@@ -22,6 +22,10 @@ with tempfile.TemporaryDirectory() as tmp:
     class Handler(FTPHandler):
         authorizer = DummyAuthorizer()
 
+        def ftp_RETR(self, file):
+            time.sleep(0.6)
+            return super().ftp_RETR(file)
+
         def ftp_PASS(self, line):
             if self.username == "Slow":
                 slow.set()
@@ -49,7 +53,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("Slow", "Fast", "Cancel"):
         home = root / name
         (home / name).mkdir(parents=True)
-        Handler.authorizer.add_user(name, "test-" + name, str(home), perm="el")
+        (home / name / "probe.bin").write_bytes(b"tab-transfer" * 8192)
+        Handler.authorizer.add_user(name, "test-" + name, str(home), perm="elr")
         server = ThreadedFTPServer(("127.0.0.1", 0), Handler, ioloop=IOLoop())
         servers.append(server)
         thread = threading.Thread(target=serve, args=(server,), daemon=True)
