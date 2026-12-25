@@ -113,6 +113,11 @@ async def sftp_server(root):
     server.first_offsets = []
 
     class Audit(asyncssh.SFTPServer):
+        async def statvfs(self, path):
+            if hasattr(server, "space"):
+                return await server.space(path)
+            return super().statvfs(path)
+
         def record(self, handle, offset):
             if not hasattr(handle, "_first_offset"):
                 handle._first_offset = offset

@@ -39,6 +39,10 @@
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStorageInfo>
+#include <QThreadPool>
+#include <QTimer>
+#include <future>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -141,6 +145,11 @@ public:
     }
   }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
+  int spaceSession = 0; // paired panel, otherwise use the active session at navigation
+  static QThreadPool & spaceWorkers() {
+    static QThreadPool pool;
+    return pool;
+  }
   std::vector<engine::DirEntry> listRemote(const QString & path, std::string * error = nullptr) {
     return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
   }
@@ -318,6 +327,11 @@ public:
     FStatus = new QLabel; FStatusRight = new QLabel;
     FStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     stLay->addWidget(FStatus, 1); stLay->addWidget(FStatusRight);
+    FSpace = new QLabel;
+    FSpace->setObjectName("availableSpace");
+    FSpace->setTextFormat(Qt::PlainText);
+    stLay->addWidget(FSpace);
+    spaceWorkers().setMaxThreadCount(2);
     status->setStyleSheet("QWidget { border-top:1px solid palette(mid); } QLabel { border:none; }");
 
     // Optional directory tree (WinSCP-style), hidden by default; lazy-loaded, click navigates.
@@ -478,6 +492,7 @@ public:
   {
     const bool changed = FRemote;
     FRemote = false; FLabel.clear();
+    requestSpace(false);
     FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
     FTransferBtn->setToolTip(FscText::tr("Upload / copy the selected files to the other panel (F5)"));
     if (changed) { configureColumns(); loadRecent(); }
@@ -486,6 +501,7 @@ public:
   {
     const bool changed = !FRemote || FLabel != label;
     FRemote = true; FLabel = label;
+    requestSpace(false);
     FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
     FTransferBtn->setToolTip(FscText::tr("Download the selected files to the other panel (F5)"));
     if (changed) { configureColumns(); loadRecent(); }
@@ -531,8 +547,10 @@ public:
       if (FHistory.isEmpty() || FHistory.last() != path) { FHistory.append(path); FHistIdx = FHistory.size() - 1; }
     }
     FPath = path;
+    requestSpace(listError.empty());
     FCaption->setPath(FPath);
-    if (FPath != FListedPath) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
+    if (FPath != FListedPath || FListedSession != spaceOwner) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
+    FListedSession = spaceOwner;
     FListedPath = FPath;
     FAll = entries;
     applyFilters();
@@ -1080,7 +1098,54 @@ private:
   QAction * FNewLinkAct = nullptr;
   QTableView * FView;
   QStandardItemModel * FModel;
-  QLabel * FStatus, * FStatusRight;
+  QLabel * FStatus, * FStatusRight, * FSpace;
+  int FListedSession = 0, spaceOwner = 0;
+  unsigned long long spaceGeneration = 0;
+  void requestSpace(bool readable) {
+    const auto generation = ++spaceGeneration;
+    const auto unavailable = FscText::tr("Not available");
+    FSpace->setText(unavailable);
+    if (!readable) return;
+    const auto path = FPath;
+    const int id = !FRemote ? 0 : spaceSession ? spaceSession : engine::activeSessionId();
+    spaceOwner = id;
+    if (FRemote && !id) return;
+    QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
+      if (generation!=spaceGeneration) return;
+      auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();
+      if (id && !probe) return;
+      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable] {
+        qint64 free = -1, total = 0;
+        if (probe) {
+          engine::SpaceInfo info;
+          if (!probe(info)) return unavailable;
+          free = info.unusedForUser;
+          total = info.totalForUser > 0 ? info.totalForUser : info.total;
+        } else {
+          QStorageInfo disk(path);
+          if (!disk.isValid() || !disk.isReady()) return unavailable;
+          free = disk.bytesAvailable();
+          total = disk.bytesTotal();
+        }
+        if (free < 0) return unavailable;
+        const auto amount = u8(engine::formatSize(free));
+        return total > 0 ? FscText::tr("%1 free of %2").arg(amount,u8(engine::formatSize(total))) :
+                           FscText::tr("%1 free").arg(amount);
+      });
+      auto result = task->get_future().share();
+      if (!spaceWorkers().tryStart([task] { (*task)(); })) return;
+      auto * poll = new QTimer(this);
+      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,attempts=0]() mutable {
+        if (generation==spaceGeneration && ++attempts<100) {
+          if (result.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+          try { FSpace->setText(result.get()); } catch (...) {}
+        }
+        poll->stop();
+        poll->deleteLater();
+      });
+      poll->start(50);
+    });
+  }
   QTreeView * FTree = nullptr;
   QStandardItemModel * FTreeModel = nullptr;
   bool FTreePopulating = false;

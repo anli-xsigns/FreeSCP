@@ -120,6 +120,7 @@ private:
     panels[i].insert(session, p);
     stacks[i]->addWidget(p);
     stacks[i]->setCurrentWidget(p);
+    p->spaceSession = session;
     p->setRemote(lists[i]->currentText());
     p->setTransferCaption(FscText::tr("Copy (F5)"), "copy");
     p->sessionList = [this,session](const QString & path, std::string * error) {
