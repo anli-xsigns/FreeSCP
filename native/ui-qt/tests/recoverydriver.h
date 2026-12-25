@@ -38,7 +38,7 @@
       require(unfinished.open(QIODevice::WriteOnly) && unfinished.write("incomplete") > 0, "unfinished save");
       unfinished.cancelWriting();
     } else if (phase == "local") {
-      require(queueModel->rowCount() == 3 && queueModel->item(0, 10)->text() == "High" &&
+      require(queueModel->rowCount() == 3 && queueModel->item(0, 10)->text() == FscText::tr("High") &&
               status(1).contains("paused") && status(0).contains("2/3"), "restart state");
       choose(2);
       removeSelected->trigger();

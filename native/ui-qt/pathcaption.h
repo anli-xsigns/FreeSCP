@@ -1,5 +1,6 @@
 #pragma once
 
+#include "translations.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QContextMenuEvent>
@@ -88,13 +89,13 @@ class PathCaption : public QStackedWidget
   {
     QMenu menu;
     if (input) {
-      menu.addAction("Cut", edit, &QLineEdit::cut)->setEnabled(edit->hasSelectedText());
-      menu.addAction("Copy", edit, &QLineEdit::copy)->setEnabled(edit->hasSelectedText());
-      menu.addAction("Select All", edit, &QLineEdit::selectAll);
+      menu.addAction(FscText::tr("Cut"), edit, &QLineEdit::cut)->setEnabled(edit->hasSelectedText());
+      menu.addAction(FscText::tr("Copy"), edit, &QLineEdit::copy)->setEnabled(edit->hasSelectedText());
+      menu.addAction(FscText::tr("Select All"), edit, &QLineEdit::selectAll);
       menu.addSeparator();
     }
-    menu.addAction("Copy path", [this] { QApplication::clipboard()->setText(path); });
-    menu.addAction("Paste", [this] { paste(); });
+    menu.addAction(FscText::tr("Copy path"), [this] { QApplication::clipboard()->setText(path); });
+    menu.addAction(FscText::tr("Paste"), [this] { paste(); });
     menu.exec(pos);
   }
 

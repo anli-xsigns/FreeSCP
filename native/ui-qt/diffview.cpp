@@ -5,6 +5,7 @@
 // two panes always have the same number of blocks and scroll together; a row with no line on one
 // side is an empty filler block there. A gutter shows the real line numbers.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "diffview.h"
 #include "textdiff.h"
 #include "uicommon.h"
@@ -176,7 +177,7 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
   if (!li.isFile() || !ri.isFile())
   {
     QString m = "Cannot compare: " + (li.isFile() ? right.path : left.path) + " is not a file.";
-    appMessage(parent, "Compare Files", m);
+    appMessage(parent, FscText::tr("Compare Files"), m);
     return m;
   }
   const QString sizes = QString("%1: %2 bytes\n%3: %4 bytes").arg(left.title).arg(li.size()).arg(right.title).arg(ri.size());
@@ -189,21 +190,21 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
     bool same = (li.size() == ri.size()) && fa.open(QIODevice::ReadOnly) && fb.open(QIODevice::ReadOnly);
     while (same && !fa.atEnd()) same = (fa.read(1 << 20) == fb.read(1 << 20));
     QString m = QString(same ? "The files are identical." : "The files are different.") + " (Too large to show side by side.)";
-    appMessage(parent, "Compare Files", m + "\n\n" + sizes);
+    appMessage(parent, FscText::tr("Compare Files"), m + "\n\n" + sizes);
     return m;
   }
-  if (!readAll(left.path, la, &err) || !readAll(right.path, ra, &err)) { appMessage(parent, "Compare Files", err); return err; }
+  if (!readAll(left.path, la, &err) || !readAll(right.path, ra, &err)) { appMessage(parent, FscText::tr("Compare Files"), err); return err; }
   if (la == ra)
   {
     QString m = "The files are identical.";
-    appMessage(parent, "Compare Files", m + "\n\n" + sizes);
+    appMessage(parent, FscText::tr("Compare Files"), m + "\n\n" + sizes);
     return m;
   }
   const std::string ls(la.constData(), (size_t)la.size()), rs(ra.constData(), (size_t)ra.size());
   if (textdiff::looksBinary(ls) || textdiff::looksBinary(rs))
   {
     QString m = "The files are different (binary files, not shown as text).";
-    appMessage(parent, "Compare Files", m + "\n\n" + sizes);
+    appMessage(parent, FscText::tr("Compare Files"), m + "\n\n" + sizes);
     return m;
   }
 
@@ -211,18 +212,18 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
   const std::vector<std::string> ll = textdiff::splitLines(ls, &lcrlf), rl = textdiff::splitLines(rs, &rcrlf);
 
   QDialog d(parent);
-  d.setWindowTitle("Compare Files");
+  d.setWindowTitle(FscText::tr("Compare Files"));
   d.resize(1100, 680);
   d.setWindowFlag(Qt::WindowMaximizeButtonHint, true);
   auto * lay = new QVBoxLayout(&d);
 
   auto * bar = new QHBoxLayout;
-  auto * prevBtn = new QPushButton("\xE2\x96\xB2 Previous difference");
-  auto * nextBtn = new QPushButton("\xE2\x96\xBC Next difference");
+  auto * prevBtn = new QPushButton(FscText::tr("\xE2\x96\xB2 Previous difference"));
+  auto * nextBtn = new QPushButton(FscText::tr("\xE2\x96\xBC Next difference"));
   prevBtn->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7)); nextBtn->setShortcut(QKeySequence(Qt::Key_F7));
-  prevBtn->setToolTip("Shift+F7"); nextBtn->setToolTip("F7");
-  auto * cbSpace = new QCheckBox("Ignore trailing &whitespace");
-  auto * cbCase = new QCheckBox("Ignore &case");
+  prevBtn->setToolTip(FscText::tr("Shift+F7")); nextBtn->setToolTip(FscText::tr("F7"));
+  auto * cbSpace = new QCheckBox(FscText::tr("Ignore trailing &whitespace"));
+  auto * cbCase = new QCheckBox(FscText::tr("Ignore &case"));
   auto * summary = new QLabel; summary->setTextFormat(Qt::PlainText);
   bar->addWidget(prevBtn); bar->addWidget(nextBtn); bar->addSpacing(12);
   bar->addWidget(cbSpace); bar->addWidget(cbCase); bar->addStretch(1); bar->addWidget(summary);
@@ -273,7 +274,7 @@ QString showFileComparison(QWidget * parent, const DiffSide & left, const DiffSi
     try { rows = textdiff::diff(ll, rl, o); }
     catch (const std::exception & e)
     {
-      appMessage(&d, "Compare Files", QString("The files could not be compared safely:\n%1").arg(e.what()));
+      appMessage(&d, FscText::tr("Compare Files"), FscText::tr("The files could not be compared safely:\n%1").arg(e.what()));
       d.reject();
       return;
     }

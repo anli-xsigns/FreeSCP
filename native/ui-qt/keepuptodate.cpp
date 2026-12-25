@@ -6,6 +6,7 @@
 // difference is synchronized through the engine's own Synchronize (local -> remote), restricted to
 // the directories that changed (keeplogic.h), on a worker thread so Stop stays responsive.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "synclabels.h"
 #include "keepuptodate.h"
 
@@ -62,15 +63,15 @@ class KeepDialog : public QDialog
 public:
   KeepDialog(QWidget * parent, const KeepUpToDateContext & ctx) : QDialog(parent), FCtx(ctx)
   {
-    setWindowTitle("Keep remote directory up to date");
+    setWindowTitle(FscText::tr("Keep remote directory up to date"));
     resize(620, 460);
     auto * lay = new QVBoxLayout(this);
 
-    auto * watchLabel = new QLabel("&Watch for changes in the local directory:");
+    auto * watchLabel = new QLabel(FscText::tr("&Watch for changes in the local directory:"));
     lay->addWidget(watchLabel);
     auto * localRow = new QHBoxLayout;
     FLocal = new QLineEdit(ctx.localDir); FLocal->setObjectName("local"); watchLabel->setBuddy(FLocal);
-    auto * browse = new QPushButton("B&rowse\xE2\x80\xA6");
+    auto * browse = new QPushButton(FscText::tr("B&rowse\xE2\x80\xA6"));
     localRow->addWidget(FLocal, 1); localRow->addWidget(browse);
     lay->addLayout(localRow);
     if (auto * l = qobject_cast<QLabel *>(lay->itemAt(0)->widget())) l->setBuddy(FLocal);
@@ -79,14 +80,14 @@ public:
     remoteLabel->setBuddy(FRemote);
     lay->addWidget(remoteLabel); lay->addWidget(FRemote);
 
-    auto * opts = new QGroupBox("Synchronize options");
+    auto * opts = new QGroupBox(FscText::tr("Synchronize options"));
     auto * ol = new QVBoxLayout(opts);
     QSettings s;
-    FDelete = new QCheckBox("&Delete files (a file removed locally is removed on the server)"); FDelete->setObjectName("delete");
+    FDelete = new QCheckBox(FscText::tr("&Delete files (a file removed locally is removed on the server)")); FDelete->setObjectName("delete");
     FDelete->setChecked(s.value("keepuptodate/delete", false).toBool());
-    FSubdirs = new QCheckBox("Update &subdirectories"); FSubdirs->setObjectName("subdirs");
+    FSubdirs = new QCheckBox(FscText::tr("Update &subdirectories")); FSubdirs->setObjectName("subdirs");
     FSubdirs->setChecked(s.value("keepuptodate/subdirs", true).toBool());
-    FInitial = new QCheckBox("Synchronize the whole directory when &starting"); FInitial->setObjectName("initial");
+    FInitial = new QCheckBox(FscText::tr("Synchronize the whole directory when &starting")); FInitial->setObjectName("initial");
     FInitial->setChecked(s.value("keepuptodate/initial", false).toBool());
     ol->addWidget(FDelete); ol->addWidget(FSubdirs); ol->addWidget(FInitial);
     lay->addWidget(opts);
@@ -94,13 +95,13 @@ public:
     FLog = new QListWidget; FLog->setObjectName("log");
     FLog->setAlternatingRowColors(true);
     lay->addWidget(FLog, 1);
-    FStatus = new QLabel("Not watching."); FStatus->setStyleSheet("color: gray;");
+    FStatus = new QLabel(FscText::tr("Not watching.")); FStatus->setStyleSheet("color: gray;");
     lay->addWidget(FStatus);
 
     auto * btns = new QHBoxLayout;
-    FStart = new QPushButton("&Start"); FStart->setDefault(true);
-    FStop = new QPushButton("S&top"); FStop->setEnabled(false);
-    FClose = new QPushButton("&Close");
+    FStart = new QPushButton(FscText::tr("&Start")); FStart->setDefault(true);
+    FStop = new QPushButton(FscText::tr("S&top")); FStop->setEnabled(false);
+    FClose = new QPushButton(FscText::tr("&Close"));
     btns->addStretch(1); btns->addWidget(FStart); btns->addWidget(FStop); btns->addWidget(FClose);
     lay->addLayout(btns);
 
@@ -122,14 +123,14 @@ public:
     FRemoteRoot = FRemote->text().trimmed();
     while (FRemoteRoot.size() > 1 && FRemoteRoot.endsWith('/')) FRemoteRoot.chop(1);
     if (FRoot.isEmpty() || !QFileInfo(FRoot).isDir())
-    { appMessage(this, windowTitle(), QString("The local directory \"%1\" does not exist.").arg(FLocal->text())); return; }
+    { appMessage(this, windowTitle(), FscText::tr("The local directory \"%1\" does not exist.").arg(FLocal->text())); return; }
     if (FRemoteRoot.isEmpty()) { appMessage(this, windowTitle(), "Enter the remote directory."); return; }
     // the remote directory must exist and be readable before anything is deleted or uploaded on its account
     if (!FCtx.acquire || !FCtx.acquire()) { appMessage(this, windowTitle(), "Another operation is running. Try again when it has finished."); return; }
     std::string err;
     engine::listRemoteDir(s8(FRemoteRoot), &err);
     if (FCtx.release) FCtx.release();
-    if (!err.empty()) { appMessage(this, windowTitle(), QString("The remote directory \"%1\" cannot be opened:\n\n%2").arg(FRemoteRoot, u8(err))); return; }
+    if (!err.empty()) { appMessage(this, windowTitle(), FscText::tr("The remote directory \"%1\" cannot be opened:\n\n%2").arg(FRemoteRoot, u8(err))); return; }
 
     QSettings s;
     s.setValue("keepuptodate/delete", FDelete->isChecked()); s.setValue("keepuptodate/subdirs", FSubdirs->isChecked());
@@ -149,7 +150,7 @@ public:
   {
     if (!FWatching) return;
     FTimer->stop();
-    if (FBusy) { FStopping = true; FStatus->setText("Stopping after the current synchronization\xE2\x80\xA6"); FStop->setEnabled(false); return; }
+    if (FBusy) { FStopping = true; FStatus->setText(FscText::tr("Stopping after the current synchronization\xE2\x80\xA6")); FStop->setEnabled(false); return; }
     FWatching = false; FStopping = false;
     for (QWidget * w : std::initializer_list<QWidget *>{ FLocal, FRemote, FDelete, FSubdirs, FInitial, FStart }) w->setEnabled(true);
     FStop->setEnabled(false);
@@ -234,7 +235,7 @@ private:
   {
     if (!FCtx.acquire || !FCtx.acquire()) { line("Another operation is running: will retry."); FRetry = roots; FRetryTimer.start(); return; }
     FBusy = true;
-    FStatus->setText("Synchronizing\xE2\x80\xA6");
+    FStatus->setText(FscText::tr("Synchronizing\xE2\x80\xA6"));
     const std::string local = s8(FRoot), remote = s8(FRemoteRoot);
     const bool del = FDelete->isChecked(), subdirs = FSubdirs->isChecked();
     struct Result { QStringList lines; int done = 0, errors = 0; std::vector<std::string> failed; };

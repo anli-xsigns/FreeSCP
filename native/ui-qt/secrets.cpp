@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 // secrets.cpp — see secrets.h.
 //---------------------------------------------------------------------------
+#include "translations.h"
 #include "secrets.h"
 
 #include <QApplication>
@@ -95,7 +96,7 @@ void keychainRefused(const QString & error, QWidget * parent)
   gKeychainLost = true;
   fprintf(stderr, "[keychain] %s\n", error.toUtf8().constData());
   if (!gKeychainWarned && !uiScripted())
-    appMessage(parent, "Saved passwords", "The saved password could not be read from " + keychain::describe()
+    appMessage(parent, FscText::tr("Saved passwords"), FscText::tr("The saved password could not be read from ") + keychain::describe()
                + ". Type the password when you connect.\n\n" + error);
   gKeychainWarned = true;
 }
@@ -298,7 +299,7 @@ bool unlock(QWidget * parent)
     if (!okIn) { gDeclined = true; return false; }
     if (engine::masterVerify(s8(given), s8(v))) { gMaster = given; gHaveMaster = true; return true; }
   }
-  appMessage(parent, "Master password", "The master password was wrong three times.");
+  appMessage(parent, FscText::tr("Master password"), FscText::tr("The master password was wrong three times."));
   gDeclined = true;
   return false;
 }
@@ -335,7 +336,7 @@ QString toStored(const QString & site, const QString & key, const QString & plai
     // never as plain text because the keychain refused: the site is not saved
     fprintf(stderr, "[keychain] %s\n", error.toUtf8().constData());
     if (!uiScripted())
-      appMessage(parent, "Saved passwords", "The password could not be stored in " + keychain::describe()
+      appMessage(parent, FscText::tr("Saved passwords"), FscText::tr("The password could not be stored in ") + keychain::describe()
                  + ", so the site was not saved.\n\n" + error
                  + "\n\nTo store passwords without it, turn it off in Preferences > Security.");
     if (ok) *ok = false;
@@ -468,7 +469,7 @@ bool showMasterPasswordDialog(QWidget * parent)
 {
   const bool had = masterEnabled();
   QDialog d(parent);
-  d.setWindowTitle(had ? "Change master password" : "Set master password");
+  d.setWindowTitle(had ? FscText::tr("Change master password") : FscText::tr("Set master password"));
   auto * lay = new QVBoxLayout(&d);
   auto * intro = new QLabel(had
     ? (keychainWanted() ? "Enter the current master password, and a new one - or tick \"Remove\" to keep the passwords in " + keychain::describe() + " again."
@@ -482,9 +483,9 @@ bool showMasterPasswordDialog(QWidget * parent)
   auto * cur = new QLineEdit; cur->setEchoMode(QLineEdit::Password); cur->setObjectName("current");
   auto * pw1 = new QLineEdit; pw1->setEchoMode(QLineEdit::Password); pw1->setObjectName("new");
   auto * pw2 = new QLineEdit; pw2->setEchoMode(QLineEdit::Password); pw2->setObjectName("confirm");
-  if (had) form->addRow("&Current master password:", cur); else cur->hide();
-  form->addRow("&New master password:", pw1);
-  form->addRow("&Repeat it:", pw2);
+  if (had) form->addRow(FscText::tr("&Current master password:"), cur); else cur->hide();
+  form->addRow(FscText::tr("&New master password:"), pw1);
+  form->addRow(FscText::tr("&Repeat it:"), pw2);
   lay->addLayout(form);
   auto * remove = new QCheckBox(keychainWanted() ? QString("Re&move the master password (keep the passwords in the keychain instead)")
                                                  : QString("Re&move the master password (store passwords unprotected)")); remove->setObjectName("remove");
