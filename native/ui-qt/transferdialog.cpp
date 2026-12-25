@@ -29,20 +29,20 @@ QString transferSummary(const engine::TransferSettings & x)
 {
   const engine::TransferSettings d;
   QStringList parts;
-  if (x.mode == 1) parts << "Text mode";
-  else if (x.mode == 2) parts << "Automatic text/binary";
-  if (!x.preserveTime) parts << "no timestamp";
-  if (x.setRights) parts << "permissions " + u8(x.rightsOctal);
-  if (x.fileNameCase == 1) parts << "UPPER CASE names";
-  else if (x.fileNameCase == 2) parts << "lower case names";
-  if (!x.fileMask.empty()) parts << "mask: " + u8(x.fileMask);
-  if (x.excludeHidden) parts << "no hidden files";
-  if (x.newerOnly) parts << "newer only";
-  if (x.resume == 0) parts << "resume all files";
-  else if (x.resume == 2) parts << "no resume";
-  else if (x.resumeThresholdKB != d.resumeThresholdKB) parts << QString("resume above %1 KB").arg(x.resumeThresholdKB);
+  if (x.mode == 1) parts << FscText::tr("Text mode");
+  else if (x.mode == 2) parts << FscText::tr("Automatic text/binary");
+  if (!x.preserveTime) parts << FscText::tr("no timestamp");
+  if (x.setRights) parts << FscText::tr("permissions ") + u8(x.rightsOctal);
+  if (x.fileNameCase == 1) parts << FscText::tr("UPPER CASE names");
+  else if (x.fileNameCase == 2) parts << FscText::tr("lower case names");
+  if (!x.fileMask.empty()) parts << FscText::tr("mask: ") + u8(x.fileMask);
+  if (x.excludeHidden) parts << FscText::tr("no hidden files");
+  if (x.newerOnly) parts << FscText::tr("newer only");
+  if (x.resume == 0) parts << FscText::tr("resume all files");
+  else if (x.resume == 2) parts << FscText::tr("no resume");
+  else if (x.resumeThresholdKB != d.resumeThresholdKB) parts << FscText::tr("resume above %1 KB").arg(x.resumeThresholdKB);
   if (x.speedLimitKB > 0) parts << QString("%1 KB/s").arg(x.speedLimitKB);
-  return parts.isEmpty() ? QStringLiteral("Default transfer settings") : parts.join(" \xC2\xB7 ");
+  return parts.isEmpty() ? FscText::tr("Default transfer settings") : parts.join(" \xC2\xB7 ");
 }
 
 static engine::TransferSettings readSettings(const QString & group)
@@ -99,12 +99,12 @@ bool validateTransferSettings(const engine::TransferSettings & x, QString * erro
 {
   std::string why;
   if (!x.textMask.empty() && !engine::validateFileMask(x.textMask, &why))
-  { if (error) *error = "The text file mask is not valid.\n" + u8(why); return false; }
+  { if (error) *error = FscText::tr("The text file mask is not valid.\n") + u8(why); return false; }
   if (!x.fileMask.empty() && !engine::validateFileMask(x.fileMask, &why))
-  { if (error) *error = "The file mask is not valid.\n" + u8(why); return false; }
+  { if (error) *error = FscText::tr("The file mask is not valid.\n") + u8(why); return false; }
   if (x.setRights && !QRegularExpression("^[0-7]{3,4}$").match(u8(x.rightsOctal)).hasMatch())
-  { if (error) *error = "Permissions must be 3 or 4 octal digits, for example 644."; return false; }
-  if (x.resumeThresholdKB < 0) { if (error) *error = "The resume threshold cannot be negative."; return false; }
+  { if (error) *error = FscText::tr("Permissions must be 3 or 4 octal digits, for example 644."); return false; }
+  if (x.resumeThresholdKB < 0) { if (error) *error = FscText::tr("The resume threshold cannot be negative."); return false; }
   return true;
 }
 
@@ -140,7 +140,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   auto * commonBox = new QGroupBox(FscText::tr("Common options"));
   auto * commonLay = new QFormLayout(commonBox);
   auto * cbTime = new QCheckBox(FscText::tr("&Preserve timestamp")); cbTime->setChecked(settings.preserveTime);
-  auto * nameCase = new QComboBox; nameCase->addItems({ "No change", "Upper case", "Lower case" });
+  auto * nameCase = new QComboBox; nameCase->addItems({ FscText::tr("No change"), FscText::tr("Upper case"), FscText::tr("Lower case") });
   nameCase->setCurrentIndex(qBound(0, settings.fileNameCase, 2));
   commonLay->addRow(cbTime);
   commonLay->addRow(FscText::tr("File &name modification:"), nameCase);
@@ -169,7 +169,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   otherLay->addRow(cbHidden);
   otherLay->addRow(cbNewer);
   auto * resume = new QComboBox;
-  resume->addItems({ "All files", "Files above the size below", "Disable" });
+  resume->addItems({ FscText::tr("All files"), FscText::tr("Files above the size below"), FscText::tr("Disable") });
   resume->setCurrentIndex(qBound(0, settings.resume, 2));
   auto * threshold = new QSpinBox; threshold->setRange(0, 100000000); threshold->setSuffix(" KB");
   threshold->setValue((int)std::min<std::int64_t>(std::max<std::int64_t>(settings.resumeThresholdKB, 0), 100000000));

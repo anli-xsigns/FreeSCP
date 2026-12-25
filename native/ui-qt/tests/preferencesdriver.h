@@ -18,12 +18,13 @@
           results->setCurrentRow(0);
           QApplication::processEvents();
         };
-        find("pPeArAn");
+        const bool german=qEnvironmentVariable("FREESCP_LANGUAGE").startsWith("de");
+        find(german ? "aRsTeLl" : "pPeArAn");
         require(mode->isVisible() && mode->findChild<QFrame*>("settingHighlight"),"focus and highlight");
         mode->setCurrentIndex(initial ? 2 : 1);
-        find("SECuri");
+        find(german ? "sIcher" : "SECuri");
         require(d->findChild<QLineEdit*>("agentSocket")->isVisible(),"category");
-        find("parallel tran");
+        find(german ? "parallele Über" : "parallel tran");
         require(d->findChild<QSpinBox*>("globalLimit")->isVisible(),"form field");
         search->setText("no_such_option");
         require(!results->count() && d->findChild<QLabel*>("settingsEmpty")->isVisible(),"no matches");

@@ -20,8 +20,8 @@ namespace directorySync {
 bool confirmReset(QWidget * parent, const QString & key, const QString & scope)
 {
   if (!Profile::hasHistory(key)) return false;
-  QMessageBox confirm(QMessageBox::Question, "Reset sync history",
-    QString("Reset sync history for %1?\n\nFiles and settings will be kept. The next two-way sync will start without a previous baseline. Files present on only one side may be copied back.").arg(scope),
+  QMessageBox confirm(QMessageBox::Question, FscText::tr("Reset sync history"),
+    FscText::tr("Reset sync history for %1?\n\nFiles and settings will be kept. The next two-way sync will start without a previous baseline. Files present on only one side may be copied back.").arg(scope),
     QMessageBox::Cancel, parent);
   confirm.setTextFormat(Qt::PlainText);
   auto * reset = confirm.addButton(FscText::tr("Reset history"), QMessageBox::DestructiveRole);
@@ -61,12 +61,12 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
 
   auto * v = new QVBoxLayout(&dlg);
   auto * form = new QFormLayout;
-  form->addRow(local ? "Left:" : "Local:", new QLabel(leftPath));
-  form->addRow(local ? "Right:" : "Remote:", new QLabel(rightPath));
-  auto * dir = new QComboBox; dir->addItems({ "Local \xE2\x86\x92 Remote (upload)", "Remote \xE2\x86\x92 Local (download)", "Both directions" });
+  form->addRow(local ? FscText::tr("Left:") : FscText::tr("Local:"), new QLabel(leftPath));
+  form->addRow(local ? FscText::tr("Right:") : FscText::tr("Remote:"), new QLabel(rightPath));
+  auto * dir = new QComboBox; dir->addItems({ FscText::tr("Local \xE2\x86\x92 Remote (upload)"), FscText::tr("Remote \xE2\x86\x92 Local (download)"), FscText::tr("Both directions") });
   if (local) {
-    dir->setItemText(0, "Left → Right");
-    dir->setItemText(1, "Right → Left");
+    dir->setItemText(0, FscText::tr("Left → Right"));
+    dir->setItemText(1, FscText::tr("Right → Left"));
   }
   dir->setCurrentIndex(int(options.direction));
   form->addRow(FscText::tr("Direction:"), dir);
@@ -135,8 +135,8 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     dlg.setWindowTitle(FscText::tr("Synchronize"));
   };
   QObject::connect(bReset, &QPushButton::clicked, &dlg, [&] {
-    const auto scope = local ? QString("this local folder pair") :
-      QString("all folder pairs of “%1”").arg(label);
+    const auto scope = local ? FscText::tr("this local folder pair") :
+      FscText::tr("all folder pairs of “%1”").arg(label);
     if (!confirmReset(&dlg, key, scope)) return;
     resetPreview();
     updateControls();
@@ -189,7 +189,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       if (!preview) return;
       const auto confirmation = DialogModel::confirmation(*preview);
       if (confirmation == DialogModel::Confirmation::History && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
-          QString("Permanently delete %1 item(s) listed in the preview and apply the other changes?")
+          FscText::tr("Permanently delete %1 item(s) listed in the preview and apply the other changes?")
             .arg(preview->historyDeletions), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
       if (confirmation == DialogModel::Confirmation::Mirror && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
           FscText::tr("Apply the preview with deletion enabled?"), QMessageBox::Yes | QMessageBox::Cancel,
@@ -200,8 +200,8 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       const bool historyOnly = previewModel->rowCount() == 0;
       resetPreview();
       const auto message = historyOnly
-        ? QStringLiteral("No file changes were needed. Sync history could not be saved.")
-        : QStringLiteral("File synchronization finished, but sync history could not be updated.");
+        ? FscText::tr("No file changes were needed. Sync history could not be saved.")
+        : FscText::tr("File synchronization finished, but sync history could not be updated.");
       appMessage(&dlg, FscText::tr("Sync history"), message + "\n\n" + QString::fromUtf8(error.what()));
       dlg.accept();
     } catch (const std::exception & error) {

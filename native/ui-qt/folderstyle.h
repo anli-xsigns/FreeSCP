@@ -3,7 +3,7 @@
 
 namespace folderStyle {
 inline constexpr tabColor::Choice symbols[] = {
-  {"Default Folder", ""}, {"Star", "star"}, {"Circle", "circle"}, {"Diamond", "diamond"}
+  {QT_TRANSLATE_NOOP("FscText","Default Folder"), ""}, {QT_TRANSLATE_NOOP("FscText","Star"), "star"}, {QT_TRANSLATE_NOOP("FscText","Circle"), "circle"}, {QT_TRANSLATE_NOOP("FscText","Diamond"), "diamond"}
 };
 
 inline QIcon icon(const QString & value, const QString & symbol)

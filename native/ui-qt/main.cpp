@@ -235,9 +235,9 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
   edGrid->addWidget(rbExternal, 1, 0, 1, 3);
   auto * cmdRow = new QHBoxLayout; cmdRow->addSpacing(20); cmdRow->addWidget(cmd, 1); cmdRow->addWidget(browse);
   edGrid->addLayout(cmdRow, 2, 0, 1, 3);
-  auto * cmdHint = new QLabel("The file is passed at the end of the command, or where !.! is written."
+  auto * cmdHint = new QLabel(FscText::tr("The file is passed at the end of the command, or where !.! is written.")
 #ifdef __APPLE__
-                              " An application (.app) opens the file in its running window."
+                              + FscText::tr(" An application (.app) opens the file in its running window.")
 #endif
                               );
   cmdHint->setWordWrap(true); cmdHint->setStyleSheet("color: gray;");
@@ -304,7 +304,12 @@ int main(int argc, char ** argv)
 {
   engine::installCrashHandler();   // dump a backtrace to the log on a hard crash (BEFORE anything else)
   QApplication app(argc, argv);
-  QTranslator catalog;
+#ifdef FREESCP_SYNC_TEST
+  // Scripted tests which locate controls by their English labels must be
+  // independent of the host language. Locale tests opt in explicitly.
+  if (!qEnvironmentVariableIsSet("FREESCP_LANGUAGE")) qputenv("FREESCP_LANGUAGE","en_US");
+#endif
+  AppCatalog catalog;
   FscText::install(catalog);
 #ifdef FREESCP_SYNC_TEST
   syncTest::isolateSettings();
@@ -644,7 +649,7 @@ int main(int argc, char ** argv)
     for (FilePanel * p : { left, right })
     {
       FilePanel * other = (p == left) ? right : left;
-      if (!p->isRemote()) p->setTransferCaption(other->isRemote() ? "Upload" : "Copy", other->isRemote() ? "upload" : "copy");
+      if (!p->isRemote()) p->setTransferCaption(other->isRemote() ? FscText::tr("Upload") : FscText::tr("Copy"), other->isRemote() ? "upload" : "copy");
       p->setLinkEnabled(!p->isRemote() || (!gTransferRunning.load() && engine::remoteCapable(engine::Capability::SymbolicLink)));
     }
   };
@@ -690,7 +695,7 @@ int main(int argc, char ** argv)
   right->onSwitchPanel = [&] { if (!explorer->isChecked()) left->view()->setFocus(); };
 
   // Session log dock (see what the engine does — invaluable for testing).
-  auto * logDock = new QDockWidget("Session log", &window);
+  auto * logDock = new QDockWidget(FscText::tr("Session log"), &window);
   auto * logView = new QPlainTextEdit; logView->setReadOnly(true);
   logView->setMaximumBlockCount(2000);
   logDock->setWidget(logView);
@@ -699,7 +704,7 @@ int main(int argc, char ** argv)
   auto log = [&](const QString & s) { logView->appendPlainText(s); engine::logLine("[ui] " + s8(s)); };
 
   // The GUI receives absolute progress samples from transfer workers.
-  auto * queueDock = new QDockWidget("Transfer queue", &window);
+  auto * queueDock = new QDockWidget(FscText::tr("Transfer queue"), &window);
   auto * queueWidget = new QWidget;
   auto * queueLay = new QVBoxLayout(queueWidget);
   queueLay->setContentsMargins(0, 0, 0, 0); queueLay->setSpacing(2);
@@ -723,9 +728,10 @@ int main(int argc, char ** argv)
   queueView->setSelectionMode(QAbstractItemView::ExtendedSelection);
   queueView->setContextMenuPolicy(Qt::CustomContextMenu);
   auto * queueModel = new QStandardItemModel(0, 11, &window);
-  queueModel->setHorizontalHeaderLabels({ "Operation", "File", "Size", "Progress", "Speed", "Time left", "Status", "Source", "Destination", "Connection", "Priority" });
+  queueModel->setHorizontalHeaderLabels({ FscText::tr("Operation"), FscText::tr("File"), FscText::tr("Size"), FscText::tr("Progress"), FscText::tr("Speed"), FscText::tr("Time left"), FscText::tr("Status"), FscText::tr("Source"), FscText::tr("Destination"), FscText::tr("Connection"), FscText::tr("Priority") });
   queueModel->setSortRole(Qt::UserRole + 2);
   queueView->setModel(queueModel);
+  for (int column : {0,6,10}) queueView->setItemDelegateForColumn(column,new transfer::QueueLabel(queueView));
   queueView->verticalHeader()->setVisible(false);
   auto refreshStyles = [&] {
     auto table = [](QTableView *view, const editorfont::Style &style, int minimum) {
@@ -2448,7 +2454,7 @@ int main(int argc, char ** argv)
       }
     }
     tabSwitching = true;
-    const int i = tabBar->addTab("Local");
+    const int i = tabBar->addTab(FscText::tr("Local"));
     tabSessions.push_back({-1, "Local", {}, {}, {}, {}});
     left->useHistory(tabSessions.back().localHistory);
     right->useHistory(tabSessions.back().otherHistory);
@@ -2673,7 +2679,7 @@ int main(int argc, char ** argv)
     for (const auto & t : layout) {
       if (progress) {
         progress->setValue(number);
-        progress->setLabelText(QString("Restoring tab %1 of %2").arg(number + 1).arg(layout.size()));
+        progress->setLabelText(FscText::tr("Restoring tab %1 of %2").arg(number + 1).arg(layout.size()));
         QApplication::processEvents();
         if (progress->wasCanceled()) break;
       }
@@ -2844,7 +2850,7 @@ int main(int argc, char ** argv)
       {
         bool ok = false;
         QString p = QInputDialog::getText(&window, "Open Terminal",
-          QString("Passphrase for the %1 key \"%2\":").arg(what, u8(keyFile)), QLineEdit::Password, QString(), &ok);
+          FscText::tr("Passphrase for the %1 key \"%2\":").arg(what, u8(keyFile)), QLineEdit::Password, QString(), &ok);
         if (!ok) return false;
         k = engine::terminalKeyFile(keyFile, s8(p));
       }
@@ -2962,7 +2968,7 @@ int main(int argc, char ** argv)
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Copy"), FscText::tr("Remote-to-remote copy is not supported yet.")); return; }
     engine::TransferSettings selected;
-    QString target = showCopyDialog("Copy", files.size(), dst->path(), selected);
+    QString target = showCopyDialog(FscText::tr("Copy"), files.size(), dst->path(), selected);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
     if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
@@ -2988,7 +2994,7 @@ int main(int argc, char ** argv)
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Move"), FscText::tr("Remote-to-remote move is not supported yet.")); return; }
     engine::TransferSettings selected;
-    QString target = showCopyDialog("Move", files.size(), dst->path(), selected);
+    QString target = showCopyDialog(FscText::tr("Move"), files.size(), dst->path(), selected);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
     if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
@@ -3022,8 +3028,8 @@ int main(int argc, char ** argv)
     QString detail = u8(err).trimmed();
     window.statusBar()->showMessage(FscText::tr("Create folder failed"));
     appMessage(&window, FscText::tr("Create folder"),
-               QString("Error creating folder \"%1\".\n\n%2")
-                   .arg(name, detail.isEmpty() ? QStringLiteral("The operation failed.") : detail),
+               FscText::tr("Error creating folder \"%1\".\n\n%2")
+                   .arg(name, detail.isEmpty() ? FscText::tr("The operation failed.") : detail),
                QMessageBox::Ok);
   };
 
@@ -3362,7 +3368,7 @@ int main(int argc, char ** argv)
     else
     {
       window.statusBar()->showMessage(FscText::tr("Create link failed"));
-      appMessage(&window, FscText::tr("Add Link"), FscText::tr("Error creating link \"%1\".\n\n%2").arg(name, error.trimmed().isEmpty() ? QString("The operation failed.") : error.trimmed()));
+      appMessage(&window, FscText::tr("Add Link"), FscText::tr("Error creating link \"%1\".\n\n%2").arg(name, error.trimmed().isEmpty() ? FscText::tr("The operation failed.") : error.trimmed()));
     }
     return ok;
   };
@@ -4664,7 +4670,7 @@ int main(int argc, char ** argv)
     auto * edBox = new QGroupBox(FscText::tr("Editor preference"));
     auto * edBoxLay = new QHBoxLayout(edBox);
     auto * edList = new QTreeWidget; edList->setObjectName("editorList");
-    edList->setRootIsDecorated(false); edList->setHeaderLabels({ "Editor", "Mask" });
+    edList->setRootIsDecorated(false); edList->setHeaderLabels({ FscText::tr("Editor"), FscText::tr("Mask") });
     edList->setColumnWidth(0, 260);
     auto edItems = std::make_shared<std::vector<exteditor::Editor>>(gEditors);
     auto fillEd = [edList, edItems](int select) {
@@ -5145,14 +5151,14 @@ int main(int argc, char ** argv)
     fkLay->addWidget(b, 1);
     return b;
   };
-  addFKey("rename", "F2 Rename", doRename);
-  addFKey("edit", "F4 Edit", doEdit);
-  addFKey("copy", "F5 Copy", doCopy);
-  addFKey("move", "F6 Move", doMove);
-  addFKey("newdir", "F7 Create Directory", doMkdir);
-  addFKey("delete", "F8 Delete", doDelete);
-  addFKey("properties", "F9 Properties", doProps);
-  addFKey("quit", "F10 Quit", doQuit);
+  addFKey("rename", FscText::tr("F2 Rename"), doRename);
+  addFKey("edit", FscText::tr("F4 Edit"), doEdit);
+  addFKey("copy", FscText::tr("F5 Copy"), doCopy);
+  addFKey("move", FscText::tr("F6 Move"), doMove);
+  addFKey("newdir", FscText::tr("F7 Create Directory"), doMkdir);
+  addFKey("delete", FscText::tr("F8 Delete"), doDelete);
+  addFKey("properties", FscText::tr("F9 Properties"), doProps);
+  addFKey("quit", FscText::tr("F10 Quit"), doQuit);
 
   //--- toolbar / shortcuts ------------------------------------------------
   QObject::connect(tbSyncDirs, &QAction::triggered, doSync);
@@ -5473,7 +5479,8 @@ int main(int argc, char ** argv)
   // Commands are registered in uiCmd by the features they exercise; the generic ones are below.
   // Arguments are separated by '|'. Each command runs to completion before the next starts.
   uiCmd["language-test"] = [&](const QStringList &) {
-    const bool translated = qEnvironmentVariable("FREESCP_LANGUAGE") == "test";
+    const bool german=qEnvironmentVariable("FREESCP_LANGUAGE").startsWith("de");
+    const bool translated = german || qEnvironmentVariable("FREESCP_LANGUAGE") == "test";
     auto * files = window.findChild<QMenu *>("filesMenu");
     const QString raw = "/Ready/Login/%1.txt";
     const auto error = FscText::tr("Connect failed: %1").arg(raw);
@@ -5481,7 +5488,8 @@ int main(int argc, char ** argv)
         newTabTool->toolTip() == (translated ? "Remote- oder lokalen Tab öffnen" : "Open a remote or local tab") &&
         window.statusBar()->currentMessage() == (translated ? "Bereit" : "Ready") &&
         error == (translated ? "Verbindung fehlgeschlagen – " : "Connect failed: ") + raw &&
-        tbQueue->text() == "Queue" && high->text() == (translated ? "Hoch" : "High") &&
+        tbQueue->text() == (german ? "Warteschlange" : "Queue") && high->text() == (translated ? "Hoch" : "High") &&
+        FscText::tr("Login (%n)", nullptr, 0) == (translated ? "Anmelden (0 Profile)" : "Login (0)") &&
         FscText::tr("Login (%n)", nullptr, 1) == (translated ? "Anmelden (1 Profil)" : "Login (1)") &&
         FscText::tr("Login (%n)", nullptr, 2) == (translated ? "Anmelden (2 Profile)" : "Login (2)");
     bool login = false;
@@ -5803,6 +5811,7 @@ int main(int argc, char ** argv)
 #include "tests/shortcutdriver.h"
 #include "tests/explorerdriver.h"
 #include "tests/preferencesdriver.h"
+#include "tests/germandriver.h"
 #include "tests/editguarddriver.h"
 #include "tests/versiondriver.h"
 #include "tests/comparetoolsdriver.h"

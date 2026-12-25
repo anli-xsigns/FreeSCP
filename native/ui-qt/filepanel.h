@@ -295,16 +295,16 @@ public:
     FDirCombo->setMinimumContentsLength(14);
     FDirCombo->setMaximumWidth(230);
     FDirCombo->setToolTip(FscText::tr("Current directory: its parent directories and the directories visited recently"));
-    auto * openBtn = toolBtn("opendir", "Open directory / bookmark (Ctrl+O)");
-    FFilterBtn = toolBtn("filter", "Filter: show only the files matching a mask"); FFilterBtn->setCheckable(true);
-    FBackBtn = toolBtn("back", "Back (Alt+Left)");
-    FFwdBtn = toolBtn("forward", "Forward (Alt+Right)");
-    auto * upBtn = toolBtn("parent", "Parent directory (Backspace)");
-    auto * rootBtn = toolBtn("root", "Root directory (Ctrl+\\)");
-    auto * homeBtn = toolBtn("home", "Home directory");
-    auto * rfBtn = toolBtn("refresh", "Refresh (Ctrl+R)");
-    auto * findBtn = toolBtn("find", "Find files (Ctrl+Alt+F)");
-    FTreeBtn = toolBtn("tree", "Directory tree"); FTreeBtn->setCheckable(true);
+    auto * openBtn = toolBtn("opendir", FscText::tr("Open directory / bookmark (Ctrl+O)"));
+    FFilterBtn = toolBtn("filter", FscText::tr("Filter: show only the files matching a mask")); FFilterBtn->setCheckable(true);
+    FBackBtn = toolBtn("back", FscText::tr("Back (Alt+Left)"));
+    FFwdBtn = toolBtn("forward", FscText::tr("Forward (Alt+Right)"));
+    auto * upBtn = toolBtn("parent", FscText::tr("Parent directory (Backspace)"));
+    auto * rootBtn = toolBtn("root", FscText::tr("Root directory (Ctrl+\\)"));
+    auto * homeBtn = toolBtn("home", FscText::tr("Home directory"));
+    auto * rfBtn = toolBtn("refresh", FscText::tr("Refresh (Ctrl+R)"));
+    auto * findBtn = toolBtn("find", FscText::tr("Find files (Ctrl+Alt+F)"));
+    FTreeBtn = toolBtn("tree", FscText::tr("Directory tree")); FTreeBtn->setCheckable(true);
     navLay->addWidget(FDirCombo, 1);
     FBackBtn->setObjectName("historyBack");
     FFwdBtn->setObjectName("historyForward");
@@ -353,20 +353,20 @@ public:
     auto * opsLay = new QHBoxLayout(ops);
     opsLay->setContentsMargins(2, 0, 2, 2); opsLay->setSpacing(1);
     ops->setStyleSheet(kFlatButtons);
-    FTransferBtn = toolBtn("upload", "Copy the selected files to the other panel (F5)", "Upload");
-    auto * editBtn = toolBtn("edit", "Edit the selected file (F4)", "Edit");
-    auto * delBtn = toolBtn("delete", "Delete the selected files (F8)");
-    auto * propsBtn = toolBtn("properties", "Properties of the selected files (F9)", "Properties");
-    auto * newBtn = toolBtn("newfile", "Create a file, a directory or a link", "New \xE2\x96\xBE");
+    FTransferBtn = toolBtn("upload", FscText::tr("Copy the selected files to the other panel (F5)"), FscText::tr("Upload"));
+    auto * editBtn = toolBtn("edit", FscText::tr("Edit the selected file (F4)"), FscText::tr("Edit"));
+    auto * delBtn = toolBtn("delete", FscText::tr("Delete the selected files (F8)"));
+    auto * propsBtn = toolBtn("properties", FscText::tr("Properties of the selected files (F9)"), FscText::tr("Properties"));
+    auto * newBtn = toolBtn("newfile", FscText::tr("Create a file, a directory or a link"), FscText::tr("New \xE2\x96\xBE"));
     newBtn->setPopupMode(QToolButton::InstantPopup);
     auto * newMenu = new QMenu(newBtn);
     newMenu->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), [this] { activateSelf(); if (onCommand) onCommand("newfile"); });
     newMenu->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), [this] { activateSelf(); if (onCommand) onCommand("newdir"); });
     FNewLinkAct = newMenu->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), [this] { activateSelf(); if (onCommand) onCommand("newlink"); });
     newBtn->setMenu(newMenu);
-    auto * selBtn = toolBtn("select", "Select files by mask (Ctrl++)");
-    auto * unselBtn = toolBtn("unselect", "Unselect files by mask (Ctrl+-)");
-    auto * allBtn = toolBtn("selectall", "Select all (Ctrl+A)");
+    auto * selBtn = toolBtn("select", FscText::tr("Select files by mask (Ctrl++)"));
+    auto * unselBtn = toolBtn("unselect", FscText::tr("Unselect files by mask (Ctrl+-)"));
+    auto * allBtn = toolBtn("selectall", FscText::tr("Select all (Ctrl+A)"));
     opsLay->addWidget(FTransferBtn); opsLay->addWidget(editBtn); opsLay->addWidget(delBtn); opsLay->addWidget(propsBtn);
     opsLay->addWidget(newBtn); opsLay->addWidget(sep());
     opsLay->addWidget(selBtn); opsLay->addWidget(unselBtn); opsLay->addWidget(allBtn); opsLay->addStretch(1);
@@ -885,8 +885,8 @@ public:
   QString statusRightText() const
   {
     QStringList parts;
-    if (!FFilter.isEmpty()) parts << QString("%1 filtered (%2)").arg(FFilteredCount).arg(FFilter);
-    if (FHiddenCount > 0) parts << QString("%1 hidden").arg(FHiddenCount);
+    if (!FFilter.isEmpty()) parts << FscText::tr("%1 filtered (%2)").arg(FFilteredCount).arg(FFilter);
+    if (FHiddenCount > 0) parts << FscText::tr("%1 hidden").arg(FHiddenCount);
     return parts.join("   ");
   }
   void updateStatus() {
@@ -1011,14 +1011,14 @@ public:
   }
   // The "Type" column: what kind of file this is, from its name.
   static QString typeOf(const engine::DirEntry & e) {
-    if (e.isParent) return "Parent directory";
-    if (e.isLink) return e.isDir ? "Link to folder" : "Symbolic link";
-    if (e.isDir) return "File folder";
+    if (e.isParent) return FscText::tr("Parent directory");
+    if (e.isLink) return e.isDir ? FscText::tr("Link to folder") : FscText::tr("Symbolic link");
+    if (e.isDir) return FscText::tr("File folder");
     static QMimeDatabase db;
     static QHash<QString, QString> byExt;
     const QString n = u8(e.name); const int dot = n.lastIndexOf('.');
     const QString ext = (dot > 0) ? n.mid(dot + 1).toLower() : QString();
-    if (ext.isEmpty()) return "File";
+    if (ext.isEmpty()) return FscText::tr("File");
     auto it = byExt.find(ext);
     if (it != byExt.end()) return it.value();
     const QMimeType mt = db.mimeTypeForFile("x." + ext, QMimeDatabase::MatchExtension);
@@ -1180,8 +1180,8 @@ private:
 
   static QString columnTitle(Column c)
   {
-    switch (c) { case ColName: return "Name"; case ColSize: return "Size"; case ColType: return "Type";
-                 case ColChanged: return "Changed"; case ColRights: return "Rights"; case ColOwner: return "Owner"; case ColGroup: return "Group"; case ColUsage: return FscText::tr("Storage share"); }
+    switch (c) { case ColName: return FscText::tr("Name"); case ColSize: return FscText::tr("Size"); case ColType: return FscText::tr("Type");
+                 case ColChanged: return FscText::tr("Changed"); case ColRights: return FscText::tr("Rights"); case ColOwner: return FscText::tr("Owner"); case ColGroup: return FscText::tr("Group"); case ColUsage: return FscText::tr("Storage share"); }
     return QString();
   }
   static int defaultWidth(Column c)
