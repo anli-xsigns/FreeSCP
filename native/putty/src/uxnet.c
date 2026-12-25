@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -43,6 +45,7 @@ typedef struct NetSocket {
     Socket sock;              /* vt first */
     Plug *plug;
     int fd;
+    pid_t helper;
     bool connected;
     bool listener;            /* listening socket (port forwarding): readable = a connection to accept */
     bool localhost_only;      /* listener: refuse peers that are not this machine */
@@ -262,6 +265,22 @@ static void ns_close(Socket *ss)
         do_select(s->plug, s->fd, false);   /* as windows/network.c: unselect before closing */
         close(s->fd);
     }
+    if (s->helper > 0) {
+        int status;
+        pid_t child;
+        do child = waitpid(s->helper, &status, WNOHANG); while (child < 0 && errno == EINTR);
+        if (child == 0) {
+            kill(s->helper, SIGTERM);
+            for (int n = 0; n < 10 && child == 0; ++n) {
+                usleep(5000);
+                do child = waitpid(s->helper, &status, WNOHANG); while (child < 0 && errno == EINTR);
+            }
+            if (child == 0) {
+                kill(s->helper, SIGKILL);
+                while (waitpid(s->helper, &status, 0) < 0 && errno == EINTR) {}
+            }
+        }
+    }
     bufchain_clear(&s->output);
     sk_addr_free(s->addr);
     sfree(s);
@@ -374,6 +393,82 @@ Socket *sk_new(SockAddr *addr, int port, bool privport, bool oobinline,
      * WSAEventSelect), only after the connect — mirrors windows/network.c under MPEXT. */
     const char *err = do_select(s->plug, s->fd, true);
     if (err && !s->error) s->error = err;
+    return &s->sock;
+}
+
+/* A user-approved executable receives two data arguments and a duplex
+ * byte stream. No shell, substitutions, inherited credentials or stderr. */
+Socket *platform_new_connection(SockAddr *addr, const char *hostname, int port,
+                                bool privport, bool oobinline, bool nodelay, bool keepalive,
+                                Plug *plug, Conf *conf, Interactor *itr)
+{
+    (void)privport; (void)oobinline; (void)nodelay; (void)keepalive; (void)itr;
+    if (conf_get_int(conf, CONF_proxy_type) != PROXY_CMD) return NULL;
+
+    NetSocket *s = snew(NetSocket);
+    memset(s, 0, sizeof(*s));
+    s->sock.vt = &NetSocket_vt;
+    s->plug = plug;
+    s->fd = -1;
+    s->addr = sk_addr_dup(addr);
+    s->port = port;
+    bufchain_init(&s->output);
+    s->error = "Cannot start approved local proxy program";
+
+#if defined(__GLIBC__)
+#if __GLIBC_PREREQ(2, 34)
+#define FREESCP_SPAWN_CLOSEFROM 1
+#endif
+#endif
+#if defined(__APPLE__) || defined(FREESCP_SPAWN_CLOSEFROM)
+    const char *path = conf_get_str(conf, CONF_proxy_telnet_command);
+    int pair[2];
+    if (!path || path[0] != '/' || !hostname || !*hostname || *hostname == '-' ||
+        socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) return &s->sock;
+    if (pair[0] < 3 || pair[1] < 3 || pair[0] >= FD_SETSIZE) goto failed;
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+    if (posix_spawn_file_actions_init(&actions)) goto failed;
+    if (posix_spawnattr_init(&attr)) {
+        posix_spawn_file_actions_destroy(&actions);
+        goto failed;
+    }
+    char number[16];
+    snprintf(number, sizeof(number), "%d", port);
+    char *args[] = {(char *)path, (char *)hostname, number, NULL};
+    char *env[] = {"PATH=/usr/bin:/bin", NULL};
+    pid_t child;
+    int error = posix_spawn_file_actions_adddup2(&actions, pair[1], STDIN_FILENO) ||
+        posix_spawn_file_actions_adddup2(&actions, pair[1], STDOUT_FILENO) ||
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) ||
+#ifdef __APPLE__
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT) ||
+#else
+        posix_spawn_file_actions_addclosefrom_np(&actions, 3) ||
+#endif
+        posix_spawn(&child, path, &actions, &attr, args, env);
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&actions);
+    if (error) goto failed;
+    close(pair[1]);
+    s->helper = child;
+    s->fd = pair[0];
+    fcntl(s->fd, F_SETFD, FD_CLOEXEC);
+    set_nonblock(s->fd);
+#ifdef SO_NOSIGPIPE
+    int one = 1;
+    setsockopt(s->fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+    s->connected = s->notify_connected = true;
+    ns_link(s);
+    s->error = do_select(plug, s->fd, true);
+    return &s->sock;
+failed:
+    close(pair[0]);
+    close(pair[1]);
+#else
+    s->error = "Local proxy programs are unsupported on this platform";
+#endif
     return &s->sock;
 }
 

@@ -1,5171 +1,5215 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="de_DE" sourcelanguage="en">
-    <context>
-        <name>FscText</name>
-        <message>
-            <source>&amp;Files</source>
-            <translation>&amp;Dateien</translation>
-        </message>
-        <message>
-            <source>…</source>
-            <translation>…</translation>
-        </message>
-        <message>
-            <source>Advanced Site Settings</source>
-            <translation>Erweiterte Verbindungseinstellungen</translation>
-        </message>
-        <message>
-            <source>&amp;Passive mode (FTP)</source>
-            <translation>&amp;Passiver Modus (FTP)</translation>
-        </message>
-        <message>
-            <source>Server uses CR/&amp;LF line endings (Windows server)</source>
-            <translation>Server verwendet CR/&amp;LF als Zeilenende (Windows)</translation>
-        </message>
-        <message>
-            <source>Used by text-mode transfers over SFTP and SCP to convert line endings. Leave it off for Unix servers.</source>
-            <translation>Für Textübertragungen über SFTP und SCP werden die Zeilenenden umgewandelt. Bei Unix-Servern deaktiviert lassen.</translation>
-        </message>
-        <message>
-            <source>Auto</source>
-            <translation>Automatisch</translation>
-        </message>
-        <message>
-            <source>On</source>
-            <translation>Ein</translation>
-        </message>
-        <message>
-            <source>Off</source>
-            <translation>Aus</translation>
-        </message>
-        <message>
-            <source>&amp;UTF-8 encoding for filenames:</source>
-            <translation>Dateinamen in &amp;UTF-8 kodieren:</translation>
-        </message>
-        <message>
-            <source>Choose On if file names with accents or non-Latin characters look wrong or cannot be transferred (typically SCP, or FTP servers that do not announce UTF-8).</source>
-            <translation>Wählen Sie „Ein“, wenn Dateinamen mit Akzenten oder nichtlateinischen Zeichen falsch erscheinen oder sich nicht übertragen lassen. Das betrifft meist SCP oder FTP-Server, die UTF-8 nicht ankündigen.</translation>
-        </message>
-        <message>
-            <source>Timeouts</source>
-            <translation>Zeitlimits</translation>
-        </message>
-        <message>
-            <source>Server &amp;response timeout:</source>
-            <translation>Zeitlimit für die Server&amp;antwort:</translation>
-        </message>
-        <message>
-            <source>seconds</source>
-            <translation>Sekunden</translation>
-        </message>
-        <message>
-            <source>Keepalives</source>
-            <translation>Verbindung aufrechterhalten</translation>
-        </message>
-        <message>
-            <source>&amp;Off</source>
-            <translation>&amp;Aus</translation>
-        </message>
-        <message>
-            <source>Seconds &amp;between keepalives:</source>
-            <translation>Sekunden &amp;zwischen den Signalen:</translation>
-        </message>
-        <message>
-            <source>Connection</source>
-            <translation>Verbindung</translation>
-        </message>
-        <message>
-            <source>Detect the time difference automatically</source>
-            <translation>Zeitunterschied automatisch ermitteln</translation>
-        </message>
-        <message>
-            <source>Subtract</source>
-            <translation>Abziehen</translation>
-        </message>
-        <message>
-            <source> h</source>
-            <translation> Std.</translation>
-        </message>
-        <message>
-            <source> min</source>
-            <translation> Min.</translation>
-        </message>
-        <message>
-            <source>Adjust for daylight saving time at the file date</source>
-            <translation>Sommerzeit am Dateidatum berücksichtigen</translation>
-        </message>
-        <message>
-            <source>Only local FTP listing times are corrected. UTC timestamps remain unchanged.</source>
-            <translation>Nur lokale Zeitangaben in FTP-Listen werden korrigiert. UTC-Zeitstempel bleiben unverändert.</translation>
-        </message>
-        <message>
-            <source>Correct the server clock in SCP listings. The daylight saving option applies to Unix timestamps.</source>
-            <translation>Serverzeit in SCP-Listen korrigieren. Die Sommerzeiteinstellung gilt für Unix-Zeitstempel.</translation>
-        </message>
-        <message>
-            <source>SFTP reports Unix timestamps. No manual clock offset is needed.</source>
-            <translation>SFTP liefert Unix-Zeitstempel. Eine manuelle Zeitkorrektur ist unnötig.</translation>
-        </message>
-        <message>
-            <source>Reset time settings</source>
-            <translation>Zeiteinstellungen zurücksetzen</translation>
-        </message>
-        <message>
-            <source>None</source>
-            <translation>Kein Proxy</translation>
-        </message>
-        <message>
-            <source>proxy host name</source>
-            <translation>Proxy-Hostname</translation>
-        </message>
-        <message>
-            <source>Proxy &amp;type:</source>
-            <translation>Proxy&amp;typ:</translation>
-        </message>
-        <message>
-            <source>Proxy &amp;host name:</source>
-            <translation>Proxy-&amp;Hostname:</translation>
-        </message>
-        <message>
-            <source>Po&amp;rt number:</source>
-            <translation>Po&amp;rtnummer:</translation>
-        </message>
-        <message>
-            <source>&amp;User name:</source>
-            <translation>&amp;Benutzername:</translation>
-        </message>
-        <message>
-            <source>Pass&amp;word:</source>
-            <translation>&amp;Passwort:</translation>
-        </message>
-        <message>
-            <source>SFTP and SCP connections to this computer (localhost) are never sent through the proxy.</source>
-            <translation>SFTP- und SCP-Verbindungen zu diesem Rechner (localhost) laufen nie über den Proxy.</translation>
-        </message>
-        <message>
-            <source>Proxy</source>
-            <translation>Proxy</translation>
-        </message>
-        <message>
-            <source>&amp;Connect through SSH tunnel</source>
-            <translation>Über SSH-Tunnel &amp;verbinden</translation>
-        </message>
-        <message>
-            <source>SSH server to tunnel through (jump host)</source>
-            <translation>SSH-Server für den Tunnel (Sprungserver)</translation>
-        </message>
-        <message>
-            <source>password (or key passphrase)</source>
-            <translation>Passwort oder Schlüsselpassphrase</translation>
-        </message>
-        <message>
-            <source>(optional) SSH private key</source>
-            <translation>Privater SSH-Schlüssel (optional)</translation>
-        </message>
-        <message>
-            <source>&amp;Host name:</source>
-            <translation>&amp;Hostname:</translation>
-        </message>
-        <message>
-            <source>Private &amp;key:</source>
-            <translation>Privater &amp;Schlüssel:</translation>
-        </message>
-        <message>
-            <source>The session is opened from the tunnel's SSH server: the host name on the Login dialog is resolved and reached from there. FTP data connections cannot be tunnelled.</source>
-            <translation>Die Sitzung wird vom SSH-Server des Tunnels aus geöffnet. Er löst den Hostnamen aus dem Anmeldedialog auf und baut die Verbindung auf. FTP-Datenverbindungen unterstützen keine Tunnel.</translation>
-        </message>
-        <message>
-            <source>Tunnel</source>
-            <translation>Tunnel</translation>
-        </message>
-        <message>
-            <source>Attempt authentication using the SSH &amp;agent</source>
-            <translation>Anmeldung über SSH-&amp;Agent versuchen</translation>
-        </message>
-        <message>
-            <source>An agent is running: </source>
-            <translation>Agent aktiv: </translation>
-        </message>
-        <message>
-            <source>No agent found: the SSH_AUTH_SOCK environment variable is not set. You can enter the agent's socket in Preferences &gt; Security.</source>
-            <translation>Kein Agent gefunden. SSH_AUTH_SOCK ist nicht gesetzt. Sie können den Socket unter „Einstellungen › Sicherheit“ angeben.</translation>
-        </message>
-        <message>
-            <source>No agent found at %1. You can enter the agent's socket in Preferences &gt; Security.</source>
-            <translation>Kein Agent unter %1 gefunden. Sie können den Socket unter „Einstellungen › Sicherheit“ angeben.</translation>
-        </message>
-        <message>
-            <source>Forward the SSH agent to this server</source>
-            <translation>SSH-Agent an diesen Server weiterleiten</translation>
-        </message>
-        <message>
-            <source>Only enable for a trusted server. During this session it can request signatures from your agent using any available key, even if you selected one key for login. Available for direct SFTP and SCP sessions only.</source>
-            <translation>Nur für vertrauenswürdige Server aktivieren. Der Server kann während dieser Sitzung Signaturen mit jedem verfügbaren Schlüssel beim Agenten anfordern, auch wenn Sie für die Anmeldung einen bestimmten Schlüssel gewählt haben. Nur für direkte SFTP- und SCP-Verbindungen verfügbar.</translation>
-        </message>
-        <message>
-            <source>For SFTP and SCP sites, and for the SSH tunnel of any site. The keys held by the agent are tried before the private key file and the password. If the agent holds many keys and the server gives up ("Too many authentication failures"), enter the public key file (.pub) of the key to use as the site's private key: only that key is then requested from the agent.</source>
-            <translation>Gilt für SFTP, SCP und SSH-Tunnel aller Verbindungen. Die Schlüssel des Agenten werden vor der privaten Schlüsseldatei und dem Passwort ausprobiert. Bricht der Server bei vielen Schlüsseln mit „Too many authentication failures“ ab, geben Sie die öffentliche Schlüsseldatei (.pub) als privaten Schlüssel der Verbindung an. Dann wird nur dieser Schlüssel beim Agenten angefordert.</translation>
-        </message>
-        <message>
-            <source>Refresh agent keys</source>
-            <translation>Agentenschlüssel aktualisieren</translation>
-        </message>
-        <message>
-            <source>Automatic selection</source>
-            <translation>Automatische Auswahl</translation>
-        </message>
-        <message>
-            <source>Selected key missing. Choose another key, refresh or cancel.</source>
-            <translation>Der gewählte Schlüssel fehlt. Anderen Schlüssel wählen, aktualisieren oder abbrechen.</translation>
-        </message>
-        <message>
-            <source>Reading agent keys…</source>
-            <translation>Agentenschlüssel werden gelesen…</translation>
-        </message>
-        <message>
-            <source>Agent unavailable. Check the socket and refresh or cancel.</source>
-            <translation>Agent nicht erreichbar. Socket prüfen und aktualisieren oder abbrechen.</translation>
-        </message>
-        <message>
-            <source>No keys in the agent.</source>
-            <translation>Keine Schlüssel im Agenten.</translation>
-        </message>
-        <message>
-            <source>Authentication</source>
-            <translation>Authentifizierung</translation>
-        </message>
-        <message>
-            <source>(home directory)</source>
-            <translation>(Persönlicher Ordner)</translation>
-        </message>
-        <message>
-            <source>(unchanged)</source>
-            <translation>(Unverändert)</translation>
-        </message>
-        <message>
-            <source>Select local directory</source>
-            <translation>Lokalen Ordner auswählen</translation>
-        </message>
-        <message>
-            <source>&amp;Remote directory:</source>
-            <translation>&amp;Entfernter Ordner:</translation>
-        </message>
-        <message>
-            <source>&amp;Local directory:</source>
-            <translation>&amp;Lokaler Ordner:</translation>
-        </message>
-        <message>
-            <source>The directories the panels open when the session connects.</source>
-            <translation>Diese Ordner öffnen sich beim Verbindungsaufbau.</translation>
-        </message>
-        <message>
-            <source>Directories</source>
-            <translation>Ordner</translation>
-        </message>
-        <message>
-            <source>Server time</source>
-            <translation>Serverzeit</translation>
-        </message>
-        <message>
-            <source>Please enter the proxy host name.</source>
-            <translation>Geben Sie den Proxy-Hostnamen ein.</translation>
-        </message>
-        <message>
-            <source>Please enter the host name of the SSH server to tunnel through.</source>
-            <translation>Geben Sie den Hostnamen des SSH-Servers für den Tunnel ein.</translation>
-        </message>
-        <message>
-            <source>SSH tunnel via %1%2</source>
-            <translation>SSH-Tunnel über %1%2</translation>
-        </message>
-        <message>
-            <source>active mode</source>
-            <translation>Aktiver Modus</translation>
-        </message>
-        <message>
-            <source>Import SSH sessions</source>
-            <translation>SSH-Sitzungen importieren</translation>
-        </message>
-        <message>
-            <source>Could not read the file:
+<context>
+    <name>FscText</name>
+    <message>
+        <source>&amp;Files</source>
+        <translation>&amp;Dateien</translation>
+    </message>
+    <message>
+        <source>…</source>
+        <translation>…</translation>
+    </message>
+    <message>
+        <source>Advanced Site Settings</source>
+        <translation>Erweiterte Verbindungseinstellungen</translation>
+    </message>
+    <message>
+        <source>&amp;Passive mode (FTP)</source>
+        <translation>&amp;Passiver Modus (FTP)</translation>
+    </message>
+    <message>
+        <source>Server uses CR/&amp;LF line endings (Windows server)</source>
+        <translation>Server verwendet CR/&amp;LF als Zeilenende (Windows)</translation>
+    </message>
+    <message>
+        <source>Used by text-mode transfers over SFTP and SCP to convert line endings. Leave it off for Unix servers.</source>
+        <translation>Für Textübertragungen über SFTP und SCP werden die Zeilenenden umgewandelt. Bei Unix-Servern deaktiviert lassen.</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automatisch</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Ein</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>&amp;UTF-8 encoding for filenames:</source>
+        <translation>Dateinamen in &amp;UTF-8 kodieren:</translation>
+    </message>
+    <message>
+        <source>Choose On if file names with accents or non-Latin characters look wrong or cannot be transferred (typically SCP, or FTP servers that do not announce UTF-8).</source>
+        <translation>Wählen Sie „Ein“, wenn Dateinamen mit Akzenten oder nichtlateinischen Zeichen falsch erscheinen oder sich nicht übertragen lassen. Das betrifft meist SCP oder FTP-Server, die UTF-8 nicht ankündigen.</translation>
+    </message>
+    <message>
+        <source>Timeouts</source>
+        <translation>Zeitlimits</translation>
+    </message>
+    <message>
+        <source>Server &amp;response timeout:</source>
+        <translation>Zeitlimit für die Server&amp;antwort:</translation>
+    </message>
+    <message>
+        <source>seconds</source>
+        <translation>Sekunden</translation>
+    </message>
+    <message>
+        <source>Keepalives</source>
+        <translation>Verbindung aufrechterhalten</translation>
+    </message>
+    <message>
+        <source>&amp;Off</source>
+        <translation>&amp;Aus</translation>
+    </message>
+    <message>
+        <source>Seconds &amp;between keepalives:</source>
+        <translation>Sekunden &amp;zwischen den Signalen:</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>Detect the time difference automatically</source>
+        <translation>Zeitunterschied automatisch ermitteln</translation>
+    </message>
+    <message>
+        <source>Subtract</source>
+        <translation>Abziehen</translation>
+    </message>
+    <message>
+        <source> h</source>
+        <translation> Std.</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> Min.</translation>
+    </message>
+    <message>
+        <source>Adjust for daylight saving time at the file date</source>
+        <translation>Sommerzeit am Dateidatum berücksichtigen</translation>
+    </message>
+    <message>
+        <source>Only local FTP listing times are corrected. UTC timestamps remain unchanged.</source>
+        <translation>Nur lokale Zeitangaben in FTP-Listen werden korrigiert. UTC-Zeitstempel bleiben unverändert.</translation>
+    </message>
+    <message>
+        <source>Correct the server clock in SCP listings. The daylight saving option applies to Unix timestamps.</source>
+        <translation>Serverzeit in SCP-Listen korrigieren. Die Sommerzeiteinstellung gilt für Unix-Zeitstempel.</translation>
+    </message>
+    <message>
+        <source>SFTP reports Unix timestamps. No manual clock offset is needed.</source>
+        <translation>SFTP liefert Unix-Zeitstempel. Eine manuelle Zeitkorrektur ist unnötig.</translation>
+    </message>
+    <message>
+        <source>Reset time settings</source>
+        <translation>Zeiteinstellungen zurücksetzen</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Kein Proxy</translation>
+    </message>
+    <message>
+        <source>Telnet proxy</source>
+        <translation>Telnet-Proxy</translation>
+    </message>
+    <message>
+        <source>Local program</source>
+        <translation>Lokales Programm</translation>
+    </message>
+    <message>
+        <source>Exact host names, separated by commas</source>
+        <translation>Genaue Hostnamen, durch Kommas getrennt</translation>
+    </message>
+    <message>
+        <source>Use the proxy for local SSH targets</source>
+        <translation>Proxy für lokale SSH-Ziele verwenden</translation>
+    </message>
+    <message>
+        <source>Allow FreeSCP to run this program for this profile</source>
+        <translation>FreeSCP darf dieses Programm für dieses Profil ausführen</translation>
+    </message>
+    <message>
+        <source>proxy host name</source>
+        <translation>Proxy-Hostname</translation>
+    </message>
+    <message>
+        <source>Proxy &amp;type:</source>
+        <translation>Proxy&amp;typ:</translation>
+    </message>
+    <message>
+        <source>Proxy &amp;host name:</source>
+        <translation>Proxy-&amp;Hostname:</translation>
+    </message>
+    <message>
+        <source>Po&amp;rt number:</source>
+        <translation>Po&amp;rtnummer:</translation>
+    </message>
+    <message>
+        <source>&amp;User name:</source>
+        <translation>&amp;Benutzername:</translation>
+    </message>
+    <message>
+        <source>Pass&amp;word:</source>
+        <translation>&amp;Passwort:</translation>
+    </message>
+    <message>
+        <source>Connect directly to</source>
+        <translation>Direkt verbinden mit</translation>
+    </message>
+    <message>
+        <source>Absolute program path</source>
+        <translation>Absoluter Programmpfad</translation>
+    </message>
+    <message>
+        <source>Only allow trusted executables. The program receives the host and port as separate arguments and uses standard input and output. No shell is started.</source>
+        <translation>Nur vertrauenswürdige Programme zulassen. Das Programm erhält Host und Port als getrennte Argumente und verwendet die Standardein- und -ausgabe. Es wird keine Shell gestartet.</translation>
+    </message>
+    <message>
+        <source>Sends connect HOST PORT followed by a newline. No proxy credentials are sent.</source>
+        <translation>Sendet „connect HOST PORT“ mit anschließendem Zeilenumbruch. Es werden keine Proxy-Zugangsdaten gesendet.</translation>
+    </message>
+    <message>
+        <source>Local SSH targets normally bypass the proxy.</source>
+        <translation>Lokale SSH-Ziele umgehen den Proxy normalerweise.</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>Proxy</translation>
+    </message>
+    <message>
+        <source>&amp;Connect through SSH tunnel</source>
+        <translation>Über SSH-Tunnel &amp;verbinden</translation>
+    </message>
+    <message>
+        <source>SSH server to tunnel through (jump host)</source>
+        <translation>SSH-Server für den Tunnel (Sprungserver)</translation>
+    </message>
+    <message>
+        <source>password (or key passphrase)</source>
+        <translation>Passwort oder Schlüsselpassphrase</translation>
+    </message>
+    <message>
+        <source>(optional) SSH private key</source>
+        <translation>Privater SSH-Schlüssel (optional)</translation>
+    </message>
+    <message>
+        <source>&amp;Host name:</source>
+        <translation>&amp;Hostname:</translation>
+    </message>
+    <message>
+        <source>Private &amp;key:</source>
+        <translation>Privater &amp;Schlüssel:</translation>
+    </message>
+    <message>
+        <source>The session is opened from the tunnel&apos;s SSH server: the host name on the Login dialog is resolved and reached from there. FTP data connections cannot be tunnelled.</source>
+        <translation>Die Sitzung wird vom SSH-Server des Tunnels aus geöffnet. Er löst den Hostnamen aus dem Anmeldedialog auf und baut die Verbindung auf. FTP-Datenverbindungen unterstützen keine Tunnel.</translation>
+    </message>
+    <message>
+        <source>Tunnel</source>
+        <translation>Tunnel</translation>
+    </message>
+    <message>
+        <source>Attempt authentication using the SSH &amp;agent</source>
+        <translation>Anmeldung über SSH-&amp;Agent versuchen</translation>
+    </message>
+    <message>
+        <source>An agent is running: </source>
+        <translation>Agent aktiv: </translation>
+    </message>
+    <message>
+        <source>No agent found: the SSH_AUTH_SOCK environment variable is not set. You can enter the agent&apos;s socket in Preferences &gt; Security.</source>
+        <translation>Kein Agent gefunden. SSH_AUTH_SOCK ist nicht gesetzt. Sie können den Socket unter „Einstellungen › Sicherheit“ angeben.</translation>
+    </message>
+    <message>
+        <source>No agent found at %1. You can enter the agent&apos;s socket in Preferences &gt; Security.</source>
+        <translation>Kein Agent unter %1 gefunden. Sie können den Socket unter „Einstellungen › Sicherheit“ angeben.</translation>
+    </message>
+    <message>
+        <source>Forward the SSH agent to this server</source>
+        <translation>SSH-Agent an diesen Server weiterleiten</translation>
+    </message>
+    <message>
+        <source>Only enable for a trusted server. During this session it can request signatures from your agent using any available key, even if you selected one key for login. Available for direct SFTP and SCP sessions only.</source>
+        <translation>Nur für vertrauenswürdige Server aktivieren. Der Server kann während dieser Sitzung Signaturen mit jedem verfügbaren Schlüssel beim Agenten anfordern, auch wenn Sie für die Anmeldung einen bestimmten Schlüssel gewählt haben. Nur für direkte SFTP- und SCP-Verbindungen verfügbar.</translation>
+    </message>
+    <message>
+        <source>For SFTP and SCP sites, and for the SSH tunnel of any site. The keys held by the agent are tried before the private key file and the password. If the agent holds many keys and the server gives up (&quot;Too many authentication failures&quot;), enter the public key file (.pub) of the key to use as the site&apos;s private key: only that key is then requested from the agent.</source>
+        <translation>Gilt für SFTP, SCP und SSH-Tunnel aller Verbindungen. Die Schlüssel des Agenten werden vor der privaten Schlüsseldatei und dem Passwort ausprobiert. Bricht der Server bei vielen Schlüsseln mit „Too many authentication failures“ ab, geben Sie die öffentliche Schlüsseldatei (.pub) als privaten Schlüssel der Verbindung an. Dann wird nur dieser Schlüssel beim Agenten angefordert.</translation>
+    </message>
+    <message>
+        <source>Refresh agent keys</source>
+        <translation>Agentenschlüssel aktualisieren</translation>
+    </message>
+    <message>
+        <source>Automatic selection</source>
+        <translation>Automatische Auswahl</translation>
+    </message>
+    <message>
+        <source>Selected key missing. Choose another key, refresh or cancel.</source>
+        <translation>Der gewählte Schlüssel fehlt. Anderen Schlüssel wählen, aktualisieren oder abbrechen.</translation>
+    </message>
+    <message>
+        <source>Reading agent keys…</source>
+        <translation>Agentenschlüssel werden gelesen…</translation>
+    </message>
+    <message>
+        <source>Agent unavailable. Check the socket and refresh or cancel.</source>
+        <translation>Agent nicht erreichbar. Socket prüfen und aktualisieren oder abbrechen.</translation>
+    </message>
+    <message>
+        <source>No keys in the agent.</source>
+        <translation>Keine Schlüssel im Agenten.</translation>
+    </message>
+    <message>
+        <source>Authentication</source>
+        <translation>Authentifizierung</translation>
+    </message>
+    <message>
+        <source>(home directory)</source>
+        <translation>(Persönlicher Ordner)</translation>
+    </message>
+    <message>
+        <source>(unchanged)</source>
+        <translation>(Unverändert)</translation>
+    </message>
+    <message>
+        <source>Select local directory</source>
+        <translation>Lokalen Ordner auswählen</translation>
+    </message>
+    <message>
+        <source>&amp;Remote directory:</source>
+        <translation>&amp;Entfernter Ordner:</translation>
+    </message>
+    <message>
+        <source>&amp;Local directory:</source>
+        <translation>&amp;Lokaler Ordner:</translation>
+    </message>
+    <message>
+        <source>The directories the panels open when the session connects.</source>
+        <translation>Diese Ordner öffnen sich beim Verbindungsaufbau.</translation>
+    </message>
+    <message>
+        <source>Directories</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Server time</source>
+        <translation>Serverzeit</translation>
+    </message>
+    <message>
+        <source>Choose a supported proxy. Telnet and local programs require SFTP or SCP without a tunnel.</source>
+        <translation>Wählen Sie einen unterstützten Proxy. Telnet und lokale Programme erfordern SFTP oder SCP ohne Tunnel.</translation>
+    </message>
+    <message>
+        <source>Enter an executable path and explicitly allow this program.</source>
+        <translation>Geben Sie den Pfad einer ausführbaren Datei an und erlauben Sie dieses Programm ausdrücklich.</translation>
+    </message>
+    <message>
+        <source>Please enter the proxy host name.</source>
+        <translation>Geben Sie den Proxy-Hostnamen ein.</translation>
+    </message>
+    <message>
+        <source>Please enter the host name of the SSH server to tunnel through.</source>
+        <translation>Geben Sie den Hostnamen des SSH-Servers für den Tunnel ein.</translation>
+    </message>
+    <message>
+        <source>SSH tunnel via %1%2</source>
+        <translation>SSH-Tunnel über %1%2</translation>
+    </message>
+    <message>
+        <source>active mode</source>
+        <translation>Aktiver Modus</translation>
+    </message>
+    <message>
+        <source>Import SSH sessions</source>
+        <translation>SSH-Sitzungen importieren</translation>
+    </message>
+    <message>
+        <source>Could not read the file:
 </source>
-            <translation>Datei konnte nicht gelesen werden:
+        <translation>Datei konnte nicht gelesen werden:
 </translation>
-        </message>
-        <message>
-            <source>No concrete Host blocks were found in the file.</source>
-            <translation>Die Datei enthält keine konkreten Host-Blöcke.</translation>
-        </message>
-        <message>
-            <source>Imported %1 of %2 SSH session(s). Passwords were not imported.</source>
-            <translation>%1 von %2 SSH-Sitzungen importiert. Passwörter wurden ausgelassen.</translation>
-        </message>
-        <message>
-            <source>Import WebSSH connections</source>
-            <translation>WebSSH-Verbindungen importieren</translation>
-        </message>
-        <message>
-            <source>The file is not valid WebSSH JSON:
+    </message>
+    <message>
+        <source>No concrete Host blocks were found in the file.</source>
+        <translation>Die Datei enthält keine konkreten Host-Blöcke.</translation>
+    </message>
+    <message>
+        <source>Imported %1 of %2 SSH session(s). Passwords were not imported.</source>
+        <translation>%1 von %2 SSH-Sitzungen importiert. Passwörter wurden ausgelassen.</translation>
+    </message>
+    <message>
+        <source>Import WebSSH connections</source>
+        <translation>WebSSH-Verbindungen importieren</translation>
+    </message>
+    <message>
+        <source>The file is not valid WebSSH JSON:
 </source>
-            <translation>Ungültiges WebSSH-JSON:
+        <translation>Ungültiges WebSSH-JSON:
 </translation>
-        </message>
-        <message>
-            <source>The file contains no connections.</source>
-            <translation>Die Datei enthält keine Verbindungen.</translation>
-        </message>
-        <message>
-            <source>No usable connections were found.</source>
-            <translation>Keine verwendbaren Verbindungen gefunden.</translation>
-        </message>
-        <message>
-            <source>Import passwords</source>
-            <translation>Passwörter importieren</translation>
-        </message>
-        <message>
-            <source>This WebSSH file contains passwords. Only passwords for new sites will be stored. Existing passwords will remain unchanged. Continue?</source>
-            <translation>Diese WebSSH-Datei enthält Passwörter. Nur Passwörter neuer Verbindungen werden gespeichert. Bestehende Passwörter bleiben unverändert. Fortfahren?</translation>
-        </message>
-        <message>
-            <source>New: %1
+    </message>
+    <message>
+        <source>The file contains no connections.</source>
+        <translation>Die Datei enthält keine Verbindungen.</translation>
+    </message>
+    <message>
+        <source>No usable connections were found.</source>
+        <translation>Keine verwendbaren Verbindungen gefunden.</translation>
+    </message>
+    <message>
+        <source>Import passwords</source>
+        <translation>Passwörter importieren</translation>
+    </message>
+    <message>
+        <source>This WebSSH file contains passwords. Only passwords for new sites will be stored. Existing passwords will remain unchanged. Continue?</source>
+        <translation>Diese WebSSH-Datei enthält Passwörter. Nur Passwörter neuer Verbindungen werden gespeichert. Bestehende Passwörter bleiben unverändert. Fortfahren?</translation>
+    </message>
+    <message>
+        <source>New: %1
 Moved: %2
 Unchanged: %3</source>
-            <translation>Neu: %1
+        <translation>Neu: %1
 Verschoben: %2
 Unverändert: %3</translation>
-        </message>
-        <message>
-            <source>
+    </message>
+    <message>
+        <source>
 Skipped (multiple matching sites): %1</source>
-            <translation>
+        <translation>
 Übersprungen (mehrere passende Verbindungen): %1</translation>
-        </message>
-        <message>
-            <source>
+    </message>
+    <message>
+        <source>
 Could not save: %1</source>
-            <translation>
+        <translation>
 Nicht gespeichert: %1</translation>
-        </message>
-        <message>
-            <source>Login</source>
-            <translation>Anmelden</translation>
-        </message>
-        <message>
-            <source>Search name or host</source>
-            <translation>Name oder Host suchen</translation>
-        </message>
-        <message>
-            <source>New Site</source>
-            <translation>Neue Verbindung</translation>
-        </message>
-        <message>
-            <source>Session</source>
-            <translation>Sitzung</translation>
-        </message>
-        <message>
-            <source>Encryption:</source>
-            <translation>Verschlüsselung:</translation>
-        </message>
-        <message>
-            <source>hostname or IP</source>
-            <translation>Hostname oder IP-Adresse</translation>
-        </message>
-        <message>
-            <source>username</source>
-            <translation>Benutzername</translation>
-        </message>
-        <message>
-            <source>Private key:</source>
-            <translation>Privater Schlüssel:</translation>
-        </message>
-        <message>
-            <source>&amp;File protocol:</source>
-            <translation>&amp;Dateiprotokoll:</translation>
-        </message>
-        <message>
-            <source>&amp;Encryption:</source>
-            <translation>&amp;Verschlüsselung:</translation>
-        </message>
-        <message>
-            <source>&amp;Password:</source>
-            <translation>&amp;Passwort:</translation>
-        </message>
-        <message>
-            <source>&amp;Save…</source>
-            <translation>&amp;Speichern…</translation>
-        </message>
-        <message>
-            <source>&amp;Advanced…</source>
-            <translation>&amp;Erweitert…</translation>
-        </message>
-        <message>
-            <source>Tab color:</source>
-            <translation>Tabfarbe:</translation>
-        </message>
-        <message>
-            <source>Notes:</source>
-            <translation>Notizen:</translation>
-        </message>
-        <message>
-            <source>Local plain text. Do not enter credentials here.</source>
-            <translation>Lokaler Klartext. Hier keine Zugangsdaten eingeben.</translation>
-        </message>
-        <message>
-            <source>Direct connection</source>
-            <translation>Direkte Verbindung</translation>
-        </message>
-        <message>
-            <source>No encryption</source>
-            <translation>Keine Verschlüsselung</translation>
-        </message>
-        <message>
-            <source>TLS/SSL Explicit encryption</source>
-            <translation>Explizite TLS/SSL-Verschlüsselung</translation>
-        </message>
-        <message>
-            <source>TLS/SSL Implicit encryption</source>
-            <translation>Implizite TLS/SSL-Verschlüsselung</translation>
-        </message>
-        <message>
-            <source>TLS/SSL</source>
-            <translation>TLS/SSL</translation>
-        </message>
-        <message>
-            <source>Saved password</source>
-            <translation>Gespeichertes Passwort</translation>
-        </message>
-        <message>
-            <source>&amp;Manage</source>
-            <translation>&amp;Verwalten</translation>
-        </message>
-        <message>
-            <source>Import &amp;WebSSH JSON…</source>
-            <translation>&amp;WebSSH-JSON importieren…</translation>
-        </message>
-        <message>
-            <source>&amp;Import SSH sessions…</source>
-            <translation>SSH-Sitzungen &amp;importieren…</translation>
-        </message>
-        <message>
-            <source>New &amp;Folder…</source>
-            <translation>Neuer &amp;Ordner…</translation>
-        </message>
-        <message>
-            <source>D&amp;uplicate…</source>
-            <translation>&amp;Duplizieren…</translation>
-        </message>
-        <message>
-            <source>Transfer defaults…</source>
-            <translation>Übertragungsvorgaben…</translation>
-        </message>
-        <message>
-            <source>Reset sync history…</source>
-            <translation>Synchronisierungsverlauf zurücksetzen…</translation>
-        </message>
-        <message>
-            <source>&amp;Rename…</source>
-            <translation>&amp;Umbenennen…</translation>
-        </message>
-        <message>
-            <source>Add to Favorites</source>
-            <translation>Zu Favoriten hinzufügen</translation>
-        </message>
-        <message>
-            <source>Remove from Favorites</source>
-            <translation>Aus Favoriten entfernen</translation>
-        </message>
-        <message>
-            <source>Symbol</source>
-            <translation>Symbol</translation>
-        </message>
-        <message>
-            <source>Tab Color</source>
-            <translation>Tabfarbe</translation>
-        </message>
-        <message>
-            <source>Folder Color</source>
-            <translation>Ordnerfarbe</translation>
-        </message>
-        <message>
-            <source>Folder Symbol</source>
-            <translation>Ordnersymbol</translation>
-        </message>
-        <message>
-            <source>Open all sites in tabs</source>
-            <translation>Alle Verbindungen in Tabs öffnen</translation>
-        </message>
-        <message>
-            <source>&amp;Move to…</source>
-            <translation>&amp;Verschieben nach…</translation>
-        </message>
-        <message>
-            <source>&amp;Delete</source>
-            <translation>&amp;Löschen</translation>
-        </message>
-        <message>
-            <source>all folder pairs of “%1”</source>
-            <translation>alle Ordnerpaare von „%1“</translation>
-        </message>
-        <message>
-            <source>Default Symbol</source>
-            <translation>Standardsymbol</translation>
-        </message>
-        <message>
-            <source>Open all sites in tabs (%1)</source>
-            <translation>Alle Verbindungen in Tabs öffnen (%1)</translation>
-        </message>
-        <message>
-            <source>New folder</source>
-            <translation>Neuer Ordner</translation>
-        </message>
-        <message>
-            <source>Folder name:</source>
-            <translation>Ordnername:</translation>
-        </message>
-        <message>
-            <source>Duplicate site</source>
-            <translation>Verbindung duplizieren</translation>
-        </message>
-        <message>
-            <source>Name for the copy:</source>
-            <translation>Name der Kopie:</translation>
-        </message>
-        <message>
-            <source>A site with this name already exists.</source>
-            <translation>Eine Verbindung mit diesem Namen ist bereits vorhanden.</translation>
-        </message>
-        <message>
-            <source>Could not copy the saved site and its credentials.</source>
-            <translation>Verbindung und Zugangsdaten konnten nicht kopiert werden.</translation>
-        </message>
-        <message>
-            <source>Rename folder</source>
-            <translation>Ordner umbenennen</translation>
-        </message>
-        <message>
-            <source>New folder name:</source>
-            <translation>Neuer Ordnername:</translation>
-        </message>
-        <message>
-            <source>Enter a folder name other than . or .. without slashes.</source>
-            <translation>Geben Sie einen Namen ohne Schrägstriche ein. „.“ und „..“ sind unzulässig.</translation>
-        </message>
-        <message>
-            <source>This name is already in use in this folder.</source>
-            <translation>Dieser Name ist im Ordner bereits vergeben.</translation>
-        </message>
-        <message>
-            <source>Could not save the folder structure.</source>
-            <translation>Die Ordnerstruktur konnte nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>Rename site</source>
-            <translation>Verbindung umbenennen</translation>
-        </message>
-        <message>
-            <source>New site name:</source>
-            <translation>Neuer Verbindungsname:</translation>
-        </message>
-        <message>
-            <source>A site named "%1" already exists.</source>
-            <translation>Eine Verbindung namens „%1“ ist bereits vorhanden.</translation>
-        </message>
-        <message>
-            <source>The site was not renamed: its password could not be read or stored (master password / keychain).</source>
-            <translation>Die Verbindung wurde nicht umbenannt. Das Passwort konnte nicht gelesen oder gespeichert werden (Masterpasswort oder Schlüsselbund).</translation>
-        </message>
-        <message>
-            <source>Save session</source>
-            <translation>Sitzung speichern</translation>
-        </message>
-        <message>
-            <source>Site name:</source>
-            <translation>Verbindungsname:</translation>
-        </message>
-        <message>
-            <source>The site could not be saved. Check the password store and settings.</source>
-            <translation>Verbindung konnte nicht gespeichert werden. Prüfen Sie den Passwortspeicher und die Einstellungen.</translation>
-        </message>
-        <message>
-            <source>Delete saved sites</source>
-            <translation>Gespeicherte Verbindungen löschen</translation>
-        </message>
-        <message>
-            <source>Delete %1 saved sites and their saved passwords and sync history?
+    </message>
+    <message>
+        <source>Login</source>
+        <translation>Anmelden</translation>
+    </message>
+    <message>
+        <source>Search name or host</source>
+        <translation>Name oder Host suchen</translation>
+    </message>
+    <message>
+        <source>New Site</source>
+        <translation>Neue Verbindung</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Sitzung</translation>
+    </message>
+    <message>
+        <source>Encryption:</source>
+        <translation>Verschlüsselung:</translation>
+    </message>
+    <message>
+        <source>hostname or IP</source>
+        <translation>Hostname oder IP-Adresse</translation>
+    </message>
+    <message>
+        <source>username</source>
+        <translation>Benutzername</translation>
+    </message>
+    <message>
+        <source>Private key:</source>
+        <translation>Privater Schlüssel:</translation>
+    </message>
+    <message>
+        <source>&amp;File protocol:</source>
+        <translation>&amp;Dateiprotokoll:</translation>
+    </message>
+    <message>
+        <source>&amp;Encryption:</source>
+        <translation>&amp;Verschlüsselung:</translation>
+    </message>
+    <message>
+        <source>&amp;Password:</source>
+        <translation>&amp;Passwort:</translation>
+    </message>
+    <message>
+        <source>&amp;Save…</source>
+        <translation>&amp;Speichern…</translation>
+    </message>
+    <message>
+        <source>&amp;Advanced…</source>
+        <translation>&amp;Erweitert…</translation>
+    </message>
+    <message>
+        <source>Tab color:</source>
+        <translation>Tabfarbe:</translation>
+    </message>
+    <message>
+        <source>Notes:</source>
+        <translation>Notizen:</translation>
+    </message>
+    <message>
+        <source>Local plain text. Do not enter credentials here.</source>
+        <translation>Lokaler Klartext. Hier keine Zugangsdaten eingeben.</translation>
+    </message>
+    <message>
+        <source>Direct connection</source>
+        <translation>Direkte Verbindung</translation>
+    </message>
+    <message>
+        <source>No encryption</source>
+        <translation>Keine Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>TLS/SSL Explicit encryption</source>
+        <translation>Explizite TLS/SSL-Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>TLS/SSL Implicit encryption</source>
+        <translation>Implizite TLS/SSL-Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>TLS/SSL</source>
+        <translation>TLS/SSL</translation>
+    </message>
+    <message>
+        <source>Saved password</source>
+        <translation>Gespeichertes Passwort</translation>
+    </message>
+    <message>
+        <source>&amp;Manage</source>
+        <translation>&amp;Verwalten</translation>
+    </message>
+    <message>
+        <source>Import &amp;WebSSH JSON…</source>
+        <translation>&amp;WebSSH-JSON importieren…</translation>
+    </message>
+    <message>
+        <source>&amp;Import SSH sessions…</source>
+        <translation>SSH-Sitzungen &amp;importieren…</translation>
+    </message>
+    <message>
+        <source>New &amp;Folder…</source>
+        <translation>Neuer &amp;Ordner…</translation>
+    </message>
+    <message>
+        <source>D&amp;uplicate…</source>
+        <translation>&amp;Duplizieren…</translation>
+    </message>
+    <message>
+        <source>Transfer defaults…</source>
+        <translation>Übertragungsvorgaben…</translation>
+    </message>
+    <message>
+        <source>Reset sync history…</source>
+        <translation>Synchronisierungsverlauf zurücksetzen…</translation>
+    </message>
+    <message>
+        <source>&amp;Rename…</source>
+        <translation>&amp;Umbenennen…</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>Zu Favoriten hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>Aus Favoriten entfernen</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>Tab Color</source>
+        <translation>Tabfarbe</translation>
+    </message>
+    <message>
+        <source>Folder Color</source>
+        <translation>Ordnerfarbe</translation>
+    </message>
+    <message>
+        <source>Folder Symbol</source>
+        <translation>Ordnersymbol</translation>
+    </message>
+    <message>
+        <source>Open all sites in tabs</source>
+        <translation>Alle Verbindungen in Tabs öffnen</translation>
+    </message>
+    <message>
+        <source>&amp;Move to…</source>
+        <translation>&amp;Verschieben nach…</translation>
+    </message>
+    <message>
+        <source>&amp;Delete</source>
+        <translation>&amp;Löschen</translation>
+    </message>
+    <message>
+        <source>all folder pairs of “%1”</source>
+        <translation>alle Ordnerpaare von „%1“</translation>
+    </message>
+    <message>
+        <source>Default Symbol</source>
+        <translation>Standardsymbol</translation>
+    </message>
+    <message>
+        <source>Open all sites in tabs (%1)</source>
+        <translation>Alle Verbindungen in Tabs öffnen (%1)</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Neuer Ordner</translation>
+    </message>
+    <message>
+        <source>Folder name:</source>
+        <translation>Ordnername:</translation>
+    </message>
+    <message>
+        <source>Duplicate site</source>
+        <translation>Verbindung duplizieren</translation>
+    </message>
+    <message>
+        <source>Name for the copy:</source>
+        <translation>Name der Kopie:</translation>
+    </message>
+    <message>
+        <source>A site with this name already exists.</source>
+        <translation>Eine Verbindung mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Could not copy the saved site and its credentials.</source>
+        <translation>Verbindung und Zugangsdaten konnten nicht kopiert werden.</translation>
+    </message>
+    <message>
+        <source>Rename folder</source>
+        <translation>Ordner umbenennen</translation>
+    </message>
+    <message>
+        <source>New folder name:</source>
+        <translation>Neuer Ordnername:</translation>
+    </message>
+    <message>
+        <source>Enter a folder name other than . or .. without slashes.</source>
+        <translation>Geben Sie einen Namen ohne Schrägstriche ein. „.“ und „..“ sind unzulässig.</translation>
+    </message>
+    <message>
+        <source>This name is already in use in this folder.</source>
+        <translation>Dieser Name ist im Ordner bereits vergeben.</translation>
+    </message>
+    <message>
+        <source>Could not save the folder structure.</source>
+        <translation>Die Ordnerstruktur konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Rename site</source>
+        <translation>Verbindung umbenennen</translation>
+    </message>
+    <message>
+        <source>New site name:</source>
+        <translation>Neuer Verbindungsname:</translation>
+    </message>
+    <message>
+        <source>A site named &quot;%1&quot; already exists.</source>
+        <translation>Eine Verbindung namens „%1“ ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>The site was not renamed: its password could not be read or stored (master password / keychain).</source>
+        <translation>Die Verbindung wurde nicht umbenannt. Das Passwort konnte nicht gelesen oder gespeichert werden (Masterpasswort oder Schlüsselbund).</translation>
+    </message>
+    <message>
+        <source>Save session</source>
+        <translation>Sitzung speichern</translation>
+    </message>
+    <message>
+        <source>Site name:</source>
+        <translation>Verbindungsname:</translation>
+    </message>
+    <message>
+        <source>The site could not be saved. Check the password store and settings.</source>
+        <translation>Verbindung konnte nicht gespeichert werden. Prüfen Sie den Passwortspeicher und die Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Delete saved sites</source>
+        <translation>Gespeicherte Verbindungen löschen</translation>
+    </message>
+    <message>
+        <source>Delete %1 saved sites and their saved passwords and sync history?
 
 %2</source>
-            <translation>%1 gespeicherte Verbindungen samt Passwörtern und Synchronisierungsverlauf löschen?
+        <translation>%1 gespeicherte Verbindungen samt Passwörtern und Synchronisierungsverlauf löschen?
 
 %2</translation>
-        </message>
-        <message>
-            <source>Delete sites</source>
-            <translation>Verbindungen löschen</translation>
-        </message>
-        <message>
-            <source>Delete the saved site “%1” and its saved passwords?</source>
-            <translation>Gespeicherte Verbindung „%1“ und zugehörige Passwörter löschen?</translation>
-        </message>
-        <message>
-            <source>Remove folder “%1”?
+    </message>
+    <message>
+        <source>Delete sites</source>
+        <translation>Verbindungen löschen</translation>
+    </message>
+    <message>
+        <source>Delete the saved site “%1” and its saved passwords?</source>
+        <translation>Gespeicherte Verbindung „%1“ und zugehörige Passwörter löschen?</translation>
+    </message>
+    <message>
+        <source>Remove folder “%1”?
 Subfolders: %2
 Saved sites: %3
 
 Move contents up to %4 to keep all sites and subfolders.
 Deleting the contents also deletes saved passwords and sync history.</source>
-            <translation>Ordner „%1“ entfernen?
+        <translation>Ordner „%1“ entfernen?
 Unterordner: %2
 Gespeicherte Verbindungen: %3
 
 Verschieben Sie den Inhalt nach oben in %4, um alle Verbindungen und Unterordner zu behalten.
 Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchronisierungsverlauf gelöscht.</translation>
-        </message>
-        <message>
-            <source>the main list</source>
-            <translation>die Hauptliste</translation>
-        </message>
-        <message>
-            <source>Delete the empty folder “%1”?</source>
-            <translation>Leeren Ordner „%1“ löschen?</translation>
-        </message>
-        <message>
-            <source>Delete folder</source>
-            <translation>Ordner löschen</translation>
-        </message>
-        <message>
-            <source>Move contents up and delete folder</source>
-            <translation>Inhalt eine Ebene nach oben verschieben und Ordner löschen</translation>
-        </message>
-        <message>
-            <source>Delete folder and contents</source>
-            <translation>Ordner samt Inhalt löschen</translation>
-        </message>
-        <message>
-            <source>Move contents</source>
-            <translation>Inhalt verschieben</translation>
-        </message>
-        <message>
-            <source>Folder “%1” already exists. Nothing was moved.</source>
-            <translation>Ordner „%1“ ist bereits vorhanden. Nichts wurde verschoben.</translation>
-        </message>
-        <message numerus="yes">
-            <source>Login (%n)</source>
-            <translation>
-                <numerusform>Anmelden (%n Profil)</numerusform>
-                <numerusform>Anmelden (%n Profile)</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>&lt;b&gt;SSH tunnel&lt;/b&gt;</source>
-            <translation>&lt;b&gt;SSH-Tunnel&lt;/b&gt;</translation>
-        </message>
-        <message>
-            <source>Response:</source>
-            <translation>Antwort:</translation>
-        </message>
-        <message>
-            <source>Add Editor</source>
-            <translation>Editor hinzufügen</translation>
-        </message>
-        <message>
-            <source>Edit Editor</source>
-            <translation>Editor bearbeiten</translation>
-        </message>
-        <message>
-            <source>&amp;Internal editor</source>
-            <translation>&amp;Interner Editor</translation>
-        </message>
-        <message>
-            <source>&amp;External editor:</source>
-            <translation>&amp;Externer Editor:</translation>
-        </message>
-        <message>
-            <source>&amp;Associated application</source>
-            <translation>&amp;Zugeordnete Anwendung</translation>
-        </message>
-        <message>
-            <source>/Applications/BBEdit.app</source>
-            <translation>/Applications/BBEdit.app</translation>
-        </message>
-        <message>
-            <source>gedit !.!</source>
-            <translation>gedit !.!</translation>
-        </message>
-        <message>
-            <source>The file is passed at the end of the command, or where !.! is written.</source>
-            <translation>Die Datei wird am Ende des Befehls oder anstelle von !.! übergeben.</translation>
-        </message>
-        <message>
-            <source> An application (.app) opens the file in its running window.</source>
-            <translation> Eine Anwendung (.app) öffnet die Datei im laufenden Fenster.</translation>
-        </message>
-        <message>
-            <source>Editor autoselection</source>
-            <translation>Automatische Editorwahl</translation>
-        </message>
-        <message>
-            <source>Use this editor for &amp;following files:</source>
-            <translation>Diesen Editor für &amp;folgende Dateien verwenden:</translation>
-        </message>
-        <message>
-            <source>For example *.php; *.html. *.* is every file. The first editor of the list whose mask matches is used.</source>
-            <translation>Beispiel *.php; *.html. *.* steht für alle Dateien. Der erste Editor mit passender Maske wird verwendet.</translation>
-        </message>
-        <message>
-            <source>Enter the external editor's command, or select it with Browse.</source>
-            <translation>Geben Sie den Editorbefehl ein oder wählen Sie ihn über „Durchsuchen“ aus.</translation>
-        </message>
-        <message>
-            <source>Enter the files this editor is used for (*.* for every file).</source>
-            <translation>Geben Sie die Dateimaske für diesen Editor ein (*.* für alle Dateien).</translation>
-        </message>
-        <message>
-            <source>FreeSCP</source>
-            <translation>FreeSCP</translation>
-        </message>
-        <message>
-            <source>New Tab</source>
-            <translation>Neuer Tab</translation>
-        </message>
-        <message>
-            <source>Open a remote or local tab</source>
-            <translation>Remote- oder lokalen Tab öffnen</translation>
-        </message>
-        <message>
-            <source>Disconnect</source>
-            <translation>Trennen</translation>
-        </message>
-        <message>
-            <source>Synchronize</source>
-            <translation>Synchronisieren</translation>
-        </message>
-        <message>
-            <source>Synchronize the local directory with the remote one (Ctrl+S)</source>
-            <translation>Lokalen und entfernten Ordner synchronisieren (Ctrl+S)</translation>
-        </message>
-        <message>
-            <source>Compare</source>
-            <translation>Vergleichen</translation>
-        </message>
-        <message>
-            <source>Compare directories: mark the files that differ (Shift+F2)</source>
-            <translation>Abweichende Dateien markieren (Shift+F2)</translation>
-        </message>
-        <message>
-            <source>Sync browsing</source>
-            <translation>Parallel navigieren</translation>
-        </message>
-        <message>
-            <source>Synchronized browsing: changing directory in one panel does the same in the other</source>
-            <translation>Bei einem Ordnerwechsel folgt das andere Dateifenster</translation>
-        </message>
-        <message>
-            <source>Terminal</source>
-            <translation>Terminal</translation>
-        </message>
-        <message>
-            <source>Open the server in a terminal (Ctrl+T)</source>
-            <translation>Server im Terminal öffnen (Ctrl+T)</translation>
-        </message>
-        <message>
-            <source>Transfer queue (Ctrl+Q)</source>
-            <translation>Warteschlange (Ctrl+Q)</translation>
-        </message>
-        <message>
-            <source>Session log (Ctrl+L)</source>
-            <translation>Sitzungsprotokoll (Ctrl+L)</translation>
-        </message>
-        <message>
-            <source>Transfer Settings</source>
-            <translation>Übertragungseinstellungen</translation>
-        </message>
-        <message>
-            <source>How files are transferred: text/binary, timestamps, masks, speed limit</source>
-            <translation>Text- oder Binärmodus, Zeitstempel, Masken und Geschwindigkeit</translation>
-        </message>
-        <message>
-            <source>Preferences</source>
-            <translation>Einstellungen</translation>
-        </message>
-        <message>
-            <source>Directory &amp;tree</source>
-            <translation>Ordner&amp;baum</translation>
-        </message>
-        <message>
-            <source>Pinned</source>
-            <translation>Angeheftet</translation>
-        </message>
-        <message>
-            <source>New session (Ctrl+N)</source>
-            <translation>Neue Sitzung (Ctrl+N)</translation>
-        </message>
-        <message>
-            <source>Explorer mode</source>
-            <translation>Explorer-Modus</translation>
-        </message>
-        <message>
-            <source>Show other side</source>
-            <translation>Andere Seite anzeigen</translation>
-        </message>
-        <message>
-            <source>Show right side</source>
-            <translation>Rechte Seite anzeigen</translation>
-        </message>
-        <message>
-            <source>Show left side</source>
-            <translation>Linke Seite anzeigen</translation>
-        </message>
-        <message>
-            <source>The connection is encrypted</source>
-            <translation>Die Verbindung ist verschlüsselt</translation>
-        </message>
-        <message>
-            <source>The connection is NOT encrypted</source>
-            <translation>Die Verbindung ist NICHT verschlüsselt</translation>
-        </message>
-        <message>
-            <source>Cancel active</source>
-            <translation>Laufende abbrechen</translation>
-        </message>
-        <message>
-            <source>History…</source>
-            <translation>Verlauf…</translation>
-        </message>
-        <message>
-            <source>Clear finished</source>
-            <translation>Erledigte entfernen</translation>
-        </message>
-        <message>
-            <source>Copy paths</source>
-            <translation>Pfade kopieren</translation>
-        </message>
-        <message>
-            <source>Operation</source>
-            <translation>Vorgang</translation>
-        </message>
-        <message>
-            <source>Progress</source>
-            <translation>Fortschritt</translation>
-        </message>
-        <message>
-            <source>Speed</source>
-            <translation>Geschwindigkeit</translation>
-        </message>
-        <message>
-            <source>Time left</source>
-            <translation>Restzeit</translation>
-        </message>
-        <message>
-            <source>Remaining: %1   Speed: %2   Time left: %3</source>
-            <translation>Verbleibend: %1   Tempo: %2   Restzeit: %3</translation>
-        </message>
-        <message>
-            <source>Session %1</source>
-            <translation>Sitzung %1</translation>
-        </message>
-        <message>
-            <source>Normal</source>
-            <translation>Normal</translation>
-        </message>
-        <message>
-            <source>Low</source>
-            <translation>Niedrig</translation>
-        </message>
-        <message>
-            <source>Could not save pending transfers</source>
-            <translation>Ausstehende Übertragungen konnten nicht gespeichert werden</translation>
-        </message>
-        <message>
-            <source>Cancelling…</source>
-            <translation>Abbruch läuft…</translation>
-        </message>
-        <message>
-            <source>Disconnected</source>
-            <translation>Getrennt</translation>
-        </message>
-        <message>
-            <source>Reconnecting…</source>
-            <translation>Verbindung wird wiederhergestellt…</translation>
-        </message>
-        <message>
-            <source>Reconnected</source>
-            <translation>Wieder verbunden</translation>
-        </message>
-        <message>
-            <source>Transfer in progress… please wait</source>
-            <translation>Übertragung läuft… Bitte warten</translation>
-        </message>
-        <message>
-            <source>Cancel scheduled quit</source>
-            <translation>Geplantes Beenden abbrechen</translation>
-        </message>
-        <message>
-            <source>Partial transfer</source>
-            <translation>Teilübertragung</translation>
-        </message>
-        <message>
-            <source>Restart from the beginning and keep the unverified partial file?
+    </message>
+    <message>
+        <source>the main list</source>
+        <translation>die Hauptliste</translation>
+    </message>
+    <message>
+        <source>Delete the empty folder “%1”?</source>
+        <translation>Leeren Ordner „%1“ löschen?</translation>
+    </message>
+    <message>
+        <source>Delete folder</source>
+        <translation>Ordner löschen</translation>
+    </message>
+    <message>
+        <source>Move contents up and delete folder</source>
+        <translation>Inhalt eine Ebene nach oben verschieben und Ordner löschen</translation>
+    </message>
+    <message>
+        <source>Delete folder and contents</source>
+        <translation>Ordner samt Inhalt löschen</translation>
+    </message>
+    <message>
+        <source>Move contents</source>
+        <translation>Inhalt verschieben</translation>
+    </message>
+    <message>
+        <source>Folder “%1” already exists. Nothing was moved.</source>
+        <translation>Ordner „%1“ ist bereits vorhanden. Nichts wurde verschoben.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Login (%n)</source>
+        <translation>
+            <numerusform>Anmelden (%n Profil)</numerusform>
+            <numerusform>Anmelden (%n Profile)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;SSH tunnel&lt;/b&gt;</source>
+        <translation>&lt;b&gt;SSH-Tunnel&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Response:</source>
+        <translation>Antwort:</translation>
+    </message>
+    <message>
+        <source>Add Editor</source>
+        <translation>Editor hinzufügen</translation>
+    </message>
+    <message>
+        <source>Edit Editor</source>
+        <translation>Editor bearbeiten</translation>
+    </message>
+    <message>
+        <source>&amp;Internal editor</source>
+        <translation>&amp;Interner Editor</translation>
+    </message>
+    <message>
+        <source>&amp;External editor:</source>
+        <translation>&amp;Externer Editor:</translation>
+    </message>
+    <message>
+        <source>&amp;Associated application</source>
+        <translation>&amp;Zugeordnete Anwendung</translation>
+    </message>
+    <message>
+        <source>/Applications/BBEdit.app</source>
+        <translation>/Applications/BBEdit.app</translation>
+    </message>
+    <message>
+        <source>gedit !.!</source>
+        <translation>gedit !.!</translation>
+    </message>
+    <message>
+        <source>The file is passed at the end of the command, or where !.! is written.</source>
+        <translation>Die Datei wird am Ende des Befehls oder anstelle von !.! übergeben.</translation>
+    </message>
+    <message>
+        <source> An application (.app) opens the file in its running window.</source>
+        <translation> Eine Anwendung (.app) öffnet die Datei im laufenden Fenster.</translation>
+    </message>
+    <message>
+        <source>Editor autoselection</source>
+        <translation>Automatische Editorwahl</translation>
+    </message>
+    <message>
+        <source>Use this editor for &amp;following files:</source>
+        <translation>Diesen Editor für &amp;folgende Dateien verwenden:</translation>
+    </message>
+    <message>
+        <source>For example *.php; *.html. *.* is every file. The first editor of the list whose mask matches is used.</source>
+        <translation>Beispiel *.php; *.html. *.* steht für alle Dateien. Der erste Editor mit passender Maske wird verwendet.</translation>
+    </message>
+    <message>
+        <source>Enter the external editor&apos;s command, or select it with Browse.</source>
+        <translation>Geben Sie den Editorbefehl ein oder wählen Sie ihn über „Durchsuchen“ aus.</translation>
+    </message>
+    <message>
+        <source>Enter the files this editor is used for (*.* for every file).</source>
+        <translation>Geben Sie die Dateimaske für diesen Editor ein (*.* für alle Dateien).</translation>
+    </message>
+    <message>
+        <source>FreeSCP</source>
+        <translation>FreeSCP</translation>
+    </message>
+    <message>
+        <source>New Tab</source>
+        <translation>Neuer Tab</translation>
+    </message>
+    <message>
+        <source>Open a remote or local tab</source>
+        <translation>Remote- oder lokalen Tab öffnen</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Trennen</translation>
+    </message>
+    <message>
+        <source>Synchronize</source>
+        <translation>Synchronisieren</translation>
+    </message>
+    <message>
+        <source>Synchronize the local directory with the remote one (Ctrl+S)</source>
+        <translation>Lokalen und entfernten Ordner synchronisieren (Ctrl+S)</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Vergleichen</translation>
+    </message>
+    <message>
+        <source>Compare directories: mark the files that differ (Shift+F2)</source>
+        <translation>Abweichende Dateien markieren (Shift+F2)</translation>
+    </message>
+    <message>
+        <source>Sync browsing</source>
+        <translation>Parallel navigieren</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing: changing directory in one panel does the same in the other</source>
+        <translation>Bei einem Ordnerwechsel folgt das andere Dateifenster</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Open the server in a terminal (Ctrl+T)</source>
+        <translation>Server im Terminal öffnen (Ctrl+T)</translation>
+    </message>
+    <message>
+        <source>Transfer queue (Ctrl+Q)</source>
+        <translation>Warteschlange (Ctrl+Q)</translation>
+    </message>
+    <message>
+        <source>Session log (Ctrl+L)</source>
+        <translation>Sitzungsprotokoll (Ctrl+L)</translation>
+    </message>
+    <message>
+        <source>Transfer Settings</source>
+        <translation>Übertragungseinstellungen</translation>
+    </message>
+    <message>
+        <source>How files are transferred: text/binary, timestamps, masks, speed limit</source>
+        <translation>Text- oder Binärmodus, Zeitstempel, Masken und Geschwindigkeit</translation>
+    </message>
+    <message>
+        <source>Preferences</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Directory &amp;tree</source>
+        <translation>Ordner&amp;baum</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>Angeheftet</translation>
+    </message>
+    <message>
+        <source>New session (Ctrl+N)</source>
+        <translation>Neue Sitzung (Ctrl+N)</translation>
+    </message>
+    <message>
+        <source>Explorer mode</source>
+        <translation>Explorer-Modus</translation>
+    </message>
+    <message>
+        <source>Show other side</source>
+        <translation>Andere Seite anzeigen</translation>
+    </message>
+    <message>
+        <source>Show right side</source>
+        <translation>Rechte Seite anzeigen</translation>
+    </message>
+    <message>
+        <source>Show left side</source>
+        <translation>Linke Seite anzeigen</translation>
+    </message>
+    <message>
+        <source>The connection is encrypted</source>
+        <translation>Die Verbindung ist verschlüsselt</translation>
+    </message>
+    <message>
+        <source>The connection is NOT encrypted</source>
+        <translation>Die Verbindung ist NICHT verschlüsselt</translation>
+    </message>
+    <message>
+        <source>Cancel active</source>
+        <translation>Laufende abbrechen</translation>
+    </message>
+    <message>
+        <source>History…</source>
+        <translation>Verlauf…</translation>
+    </message>
+    <message>
+        <source>Clear finished</source>
+        <translation>Erledigte entfernen</translation>
+    </message>
+    <message>
+        <source>Copy paths</source>
+        <translation>Pfade kopieren</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Vorgang</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>Fortschritt</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Geschwindigkeit</translation>
+    </message>
+    <message>
+        <source>Time left</source>
+        <translation>Restzeit</translation>
+    </message>
+    <message>
+        <source>Remaining: %1   Speed: %2   Time left: %3</source>
+        <translation>Verbleibend: %1   Tempo: %2   Restzeit: %3</translation>
+    </message>
+    <message>
+        <source>Session %1</source>
+        <translation>Sitzung %1</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Niedrig</translation>
+    </message>
+    <message>
+        <source>Could not save pending transfers</source>
+        <translation>Ausstehende Übertragungen konnten nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>Abbruch läuft…</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Getrennt</translation>
+    </message>
+    <message>
+        <source>Reconnecting…</source>
+        <translation>Verbindung wird wiederhergestellt…</translation>
+    </message>
+    <message>
+        <source>Reconnected</source>
+        <translation>Wieder verbunden</translation>
+    </message>
+    <message>
+        <source>Transfer in progress… please wait</source>
+        <translation>Übertragung läuft… Bitte warten</translation>
+    </message>
+    <message>
+        <source>Cancel scheduled quit</source>
+        <translation>Geplantes Beenden abbrechen</translation>
+    </message>
+    <message>
+        <source>Partial transfer</source>
+        <translation>Teilübertragung</translation>
+    </message>
+    <message>
+        <source>Restart from the beginning and keep the unverified partial file?
 </source>
-            <translation>Von vorn beginnen und die ungeprüfte Teildatei behalten?
+        <translation>Von vorn beginnen und die ungeprüfte Teildatei behalten?
 </translation>
-        </message>
-        <message>
-            <source>Enter a different file name without paths or wildcards.</source>
-            <translation>Geben Sie einen anderen Dateinamen ohne Pfad oder Platzhalter ein.</translation>
-        </message>
-        <message>
-            <source>3/3 Verify</source>
-            <translation>3/3 Prüfen</translation>
-        </message>
-        <message>
-            <source>Rechecking both servers</source>
-            <translation>Beide Server werden erneut geprüft</translation>
-        </message>
-        <message>
-            <source>Transfer queue finished</source>
-            <translation>Warteschlange abgearbeitet</translation>
-        </message>
-        <message>
-            <source>Transfers pending</source>
-            <translation>Ausstehende Übertragungen</translation>
-        </message>
-        <message>
-            <source>Move up</source>
-            <translation>Nach oben</translation>
-        </message>
-        <message>
-            <source>Move down</source>
-            <translation>Nach unten</translation>
-        </message>
-        <message>
-            <source>Pause</source>
-            <translation>Pausieren</translation>
-        </message>
-        <message>
-            <source>Resume</source>
-            <translation>Fortsetzen</translation>
-        </message>
-        <message>
-            <source>Pause all</source>
-            <translation>Alle pausieren</translation>
-        </message>
-        <message>
-            <source>Resume all</source>
-            <translation>Alle fortsetzen</translation>
-        </message>
-        <message>
-            <source>Retry</source>
-            <translation>Erneut versuchen</translation>
-        </message>
-        <message>
-            <source>Retry all failed</source>
-            <translation>Alle fehlgeschlagenen wiederholen</translation>
-        </message>
-        <message>
-            <source>Priority</source>
-            <translation>Priorität</translation>
-        </message>
-        <message>
-            <source>Bookmark bars</source>
-            <translation>Lesezeichenleisten</translation>
-        </message>
-        <message>
-            <source>%1 · Session %2</source>
-            <translation>%1 · Sitzung %2</translation>
-        </message>
-        <message>
-            <source>Finder destination unavailable</source>
-            <translation>Finder-Ziel nicht verfügbar</translation>
-        </message>
-        <message>
-            <source>Error listing directory</source>
-            <translation>Fehler beim Auflisten des Ordners</translation>
-        </message>
-        <message>
-            <source>Error</source>
-            <translation>Fehler</translation>
-        </message>
-        <message>
-            <source>Not uploaded: </source>
-            <translation>Nicht hochgeladen: </translation>
-        </message>
-        <message>
-            <source>Transfer in progress… the tab can be changed when it has finished</source>
-            <translation>Übertragung läuft… Danach ist ein Tabwechsel möglich</translation>
-        </message>
-        <message>
-            <source>Reopen Closed Tab</source>
-            <translation>Geschlossenen Tab wieder öffnen</translation>
-        </message>
-        <message>
-            <source>Reopen tab</source>
-            <translation>Tab wieder öffnen</translation>
-        </message>
-        <message>
-            <source>Close Pinned Tab</source>
-            <translation>Angehefteten Tab schließen</translation>
-        </message>
-        <message>
-            <source>Close the pinned tab “</source>
-            <translation>Angehefteten Tab schließen: „</translation>
-        </message>
-        <message>
-            <source>Close Tabs</source>
-            <translation>Tabs schließen</translation>
-        </message>
-        <message>
-            <source>Open transfers in the selected tabs: %1</source>
-            <translation>Offene Übertragungen in den gewählten Tabs: %1</translation>
-        </message>
-        <message>
-            <source>Keep tabs open</source>
-            <translation>Tabs offen lassen</translation>
-        </message>
-        <message>
-            <source>Continue in background</source>
-            <translation>Im Hintergrund fortsetzen</translation>
-        </message>
-        <message>
-            <source>Cancel transfers and close</source>
-            <translation>Übertragungen abbrechen und schließen</translation>
-        </message>
-        <message>
-            <source>%1@%2 — FreeSCP</source>
-            <translation>%1@%2 — FreeSCP</translation>
-        </message>
-        <message>
-            <source>Connecting…</source>
-            <translation>Verbindung wird aufgebaut…</translation>
-        </message>
-        <message>
-            <source>Network route not ready; retrying (%1/2)…</source>
-            <translation>Netzwerk noch nicht bereit. Neuer Versuch (%1/2)…</translation>
-        </message>
-        <message>
-            <source>Connection cancelled</source>
-            <translation>Verbindungsaufbau abgebrochen</translation>
-        </message>
-        <message>
-            <source>Connection failed</source>
-            <translation>Verbindung fehlgeschlagen</translation>
-        </message>
-        <message>
-            <source>Workspace</source>
-            <translation>Arbeitsbereich</translation>
-        </message>
-        <message>
-            <source>Enter a name without path separators.</source>
-            <translation>Geben Sie einen Namen ohne Pfadtrenner ein.</translation>
-        </message>
-        <message>
-            <source>Replace Workspace</source>
-            <translation>Arbeitsbereich ersetzen</translation>
-        </message>
-        <message>
-            <source>Replace the saved workspace?</source>
-            <translation>Gespeicherten Arbeitsbereich ersetzen?</translation>
-        </message>
-        <message>
-            <source>Create Profile</source>
-            <translation>Profil erstellen</translation>
-        </message>
-        <message>
-            <source>Skip Tab</source>
-            <translation>Tab überspringen</translation>
-        </message>
-        <message>
-            <source>Choose a new profile name without path separators.</source>
-            <translation>Wählen Sie einen neuen Profilnamen ohne Pfadtrenner.</translation>
-        </message>
-        <message>
-            <source>Could not create the connection profile.</source>
-            <translation>Verbindungsprofil konnte nicht erstellt werden.</translation>
-        </message>
-        <message>
-            <source>Could not save the workspace.</source>
-            <translation>Arbeitsbereich konnte nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>Restoring tab %1 of %2</source>
-            <translation>Tab %1 von %2 wird wiederhergestellt</translation>
-        </message>
-        <message>
-            <source>No saved workspaces.</source>
-            <translation>Keine gespeicherten Arbeitsbereiche.</translation>
-        </message>
-        <message>
-            <source>Delete Workspace</source>
-            <translation>Arbeitsbereich löschen</translation>
-        </message>
-        <message>
-            <source>Delete this workspace?</source>
-            <translation>Diesen Arbeitsbereich löschen?</translation>
-        </message>
-        <message>
-            <source>Invalid workspace.</source>
-            <translation>Ungültiger Arbeitsbereich.</translation>
-        </message>
-        <message>
-            <source>Rename Tab…</source>
-            <translation>Tab umbenennen…</translation>
-        </message>
-        <message>
-            <source>Duplicate Connection</source>
-            <translation>Verbindung duplizieren</translation>
-        </message>
-        <message>
-            <source>Unpin Tab</source>
-            <translation>Tab lösen</translation>
-        </message>
-        <message>
-            <source>Pin Tab</source>
-            <translation>Tab anheften</translation>
-        </message>
-        <message>
-            <source>Close Tab</source>
-            <translation>Tab schließen</translation>
-        </message>
-        <message>
-            <source>Close Other Tabs</source>
-            <translation>Andere Tabs schließen</translation>
-        </message>
-        <message>
-            <source>Close All Tabs</source>
-            <translation>Alle Tabs schließen</translation>
-        </message>
-        <message>
-            <source>Please enter a host name.</source>
-            <translation>Geben Sie einen Hostnamen ein.</translation>
-        </message>
-        <message>
-            <source>Remote Tab…</source>
-            <translation>Entfernter Tab…</translation>
-        </message>
-        <message>
-            <source>Local Tab</source>
-            <translation>Lokaler Tab</translation>
-        </message>
-        <message>
-            <source>Open Terminal needs an active SFTP/SCP session</source>
-            <translation>Das Terminal benötigt eine aktive SFTP- oder SCP-Sitzung</translation>
-        </message>
-        <message>
-            <source>Passphrase for the %1 key "%2":</source>
-            <translation>Passphrase für den %1-Schlüssel „%2“:</translation>
-        </message>
-        <message>
-            <source>Open Terminal</source>
-            <translation>Terminal öffnen</translation>
-        </message>
-        <message>
-            <source>The selected agent key is unavailable.</source>
-            <translation>Der ausgewählte Agentenschlüssel ist nicht verfügbar.</translation>
-        </message>
-        <message>
-            <source>Cannot create the terminal script.</source>
-            <translation>Terminalskript konnte nicht erstellt werden.</translation>
-        </message>
-        <message>
-            <source>Opened terminal: </source>
-            <translation>Terminal geöffnet: </translation>
-        </message>
-        <message>
-            <source>Transfer settings: </source>
-            <translation>Übertragungseinstellungen: </translation>
-        </message>
-        <message numerus="yes">
-            <source>%1 %n item(s) to:</source>
-            <translation>
-                <numerusform>%1: %n Element nach:</numerusform>
-                <numerusform>%1: %n Elemente nach:</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>Local computer</source>
-            <translation>Lokaler Rechner</translation>
-        </message>
-        <message>
-            <source>Transfer preset</source>
-            <translation>Übertragungsvorlage</translation>
-        </message>
-        <message>
-            <source>Could not save the transfer presets.</source>
-            <translation>Übertragungsvorlagen konnten nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>No files selected</source>
-            <translation>Keine Dateien ausgewählt</translation>
-        </message>
-        <message>
-            <source>Copy</source>
-            <translation>Kopieren</translation>
-        </message>
-        <message>
-            <source>Remote-to-remote copy is not supported yet.</source>
-            <translation>Direktes Kopieren zwischen Servern wird hier noch nicht unterstützt.</translation>
-        </message>
-        <message>
-            <source>Copy cancelled: cannot open </source>
-            <translation>Kopieren abgebrochen. Nicht zu öffnen: </translation>
-        </message>
-        <message>
-            <source>Move</source>
-            <translation>Verschieben</translation>
-        </message>
-        <message>
-            <source>Remote-to-remote move is not supported yet.</source>
-            <translation>Direktes Verschieben zwischen Servern wird hier noch nicht unterstützt.</translation>
-        </message>
-        <message>
-            <source>Move cancelled: cannot open </source>
-            <translation>Verschieben abgebrochen. Nicht zu öffnen: </translation>
-        </message>
-        <message>
-            <source>Created </source>
-            <translation>Erstellt: </translation>
-        </message>
-        <message>
-            <source>Create folder failed</source>
-            <translation>Ordner konnte nicht erstellt werden</translation>
-        </message>
-        <message>
-            <source>Create folder</source>
-            <translation>Ordner erstellen</translation>
-        </message>
-        <message>
-            <source>Error creating folder "%1".
+    </message>
+    <message>
+        <source>Enter a different file name without paths or wildcards.</source>
+        <translation>Geben Sie einen anderen Dateinamen ohne Pfad oder Platzhalter ein.</translation>
+    </message>
+    <message>
+        <source>3/3 Verify</source>
+        <translation>3/3 Prüfen</translation>
+    </message>
+    <message>
+        <source>Rechecking both servers</source>
+        <translation>Beide Server werden erneut geprüft</translation>
+    </message>
+    <message>
+        <source>Transfer queue finished</source>
+        <translation>Warteschlange abgearbeitet</translation>
+    </message>
+    <message>
+        <source>Transfers pending</source>
+        <translation>Ausstehende Übertragungen</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Nach oben</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Nach unten</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausieren</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsetzen</translation>
+    </message>
+    <message>
+        <source>Pause all</source>
+        <translation>Alle pausieren</translation>
+    </message>
+    <message>
+        <source>Resume all</source>
+        <translation>Alle fortsetzen</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Retry all failed</source>
+        <translation>Alle fehlgeschlagenen wiederholen</translation>
+    </message>
+    <message>
+        <source>Priority</source>
+        <translation>Priorität</translation>
+    </message>
+    <message>
+        <source>Bookmark bars</source>
+        <translation>Lesezeichenleisten</translation>
+    </message>
+    <message>
+        <source>%1 · Session %2</source>
+        <translation>%1 · Sitzung %2</translation>
+    </message>
+    <message>
+        <source>Finder destination unavailable</source>
+        <translation>Finder-Ziel nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Error listing directory</source>
+        <translation>Fehler beim Auflisten des Ordners</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Fehler</translation>
+    </message>
+    <message>
+        <source>Not uploaded: </source>
+        <translation>Nicht hochgeladen: </translation>
+    </message>
+    <message>
+        <source>Transfer in progress… the tab can be changed when it has finished</source>
+        <translation>Übertragung läuft… Danach ist ein Tabwechsel möglich</translation>
+    </message>
+    <message>
+        <source>Reopen Closed Tab</source>
+        <translation>Geschlossenen Tab wieder öffnen</translation>
+    </message>
+    <message>
+        <source>Reopen tab</source>
+        <translation>Tab wieder öffnen</translation>
+    </message>
+    <message>
+        <source>Close Pinned Tab</source>
+        <translation>Angehefteten Tab schließen</translation>
+    </message>
+    <message>
+        <source>Close the pinned tab “</source>
+        <translation>Angehefteten Tab schließen: „</translation>
+    </message>
+    <message>
+        <source>Close Tabs</source>
+        <translation>Tabs schließen</translation>
+    </message>
+    <message>
+        <source>Open transfers in the selected tabs: %1</source>
+        <translation>Offene Übertragungen in den gewählten Tabs: %1</translation>
+    </message>
+    <message>
+        <source>Keep tabs open</source>
+        <translation>Tabs offen lassen</translation>
+    </message>
+    <message>
+        <source>Continue in background</source>
+        <translation>Im Hintergrund fortsetzen</translation>
+    </message>
+    <message>
+        <source>Cancel transfers and close</source>
+        <translation>Übertragungen abbrechen und schließen</translation>
+    </message>
+    <message>
+        <source>%1@%2 — FreeSCP</source>
+        <translation>%1@%2 — FreeSCP</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Verbindung wird aufgebaut…</translation>
+    </message>
+    <message>
+        <source>Network route not ready; retrying (%1/2)…</source>
+        <translation>Netzwerk noch nicht bereit. Neuer Versuch (%1/2)…</translation>
+    </message>
+    <message>
+        <source>Connection cancelled</source>
+        <translation>Verbindungsaufbau abgebrochen</translation>
+    </message>
+    <message>
+        <source>Connection failed</source>
+        <translation>Verbindung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Workspace</source>
+        <translation>Arbeitsbereich</translation>
+    </message>
+    <message>
+        <source>Enter a name without path separators.</source>
+        <translation>Geben Sie einen Namen ohne Pfadtrenner ein.</translation>
+    </message>
+    <message>
+        <source>Replace Workspace</source>
+        <translation>Arbeitsbereich ersetzen</translation>
+    </message>
+    <message>
+        <source>Replace the saved workspace?</source>
+        <translation>Gespeicherten Arbeitsbereich ersetzen?</translation>
+    </message>
+    <message>
+        <source>Create Profile</source>
+        <translation>Profil erstellen</translation>
+    </message>
+    <message>
+        <source>Skip Tab</source>
+        <translation>Tab überspringen</translation>
+    </message>
+    <message>
+        <source>Choose a new profile name without path separators.</source>
+        <translation>Wählen Sie einen neuen Profilnamen ohne Pfadtrenner.</translation>
+    </message>
+    <message>
+        <source>Could not create the connection profile.</source>
+        <translation>Verbindungsprofil konnte nicht erstellt werden.</translation>
+    </message>
+    <message>
+        <source>Could not save the workspace.</source>
+        <translation>Arbeitsbereich konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Restoring tab %1 of %2</source>
+        <translation>Tab %1 von %2 wird wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>No saved workspaces.</source>
+        <translation>Keine gespeicherten Arbeitsbereiche.</translation>
+    </message>
+    <message>
+        <source>Delete Workspace</source>
+        <translation>Arbeitsbereich löschen</translation>
+    </message>
+    <message>
+        <source>Delete this workspace?</source>
+        <translation>Diesen Arbeitsbereich löschen?</translation>
+    </message>
+    <message>
+        <source>Invalid workspace.</source>
+        <translation>Ungültiger Arbeitsbereich.</translation>
+    </message>
+    <message>
+        <source>Rename Tab…</source>
+        <translation>Tab umbenennen…</translation>
+    </message>
+    <message>
+        <source>Duplicate Connection</source>
+        <translation>Verbindung duplizieren</translation>
+    </message>
+    <message>
+        <source>Unpin Tab</source>
+        <translation>Tab lösen</translation>
+    </message>
+    <message>
+        <source>Pin Tab</source>
+        <translation>Tab anheften</translation>
+    </message>
+    <message>
+        <source>Close Tab</source>
+        <translation>Tab schließen</translation>
+    </message>
+    <message>
+        <source>Close Other Tabs</source>
+        <translation>Andere Tabs schließen</translation>
+    </message>
+    <message>
+        <source>Close All Tabs</source>
+        <translation>Alle Tabs schließen</translation>
+    </message>
+    <message>
+        <source>Please enter a host name.</source>
+        <translation>Geben Sie einen Hostnamen ein.</translation>
+    </message>
+    <message>
+        <source>Remote Tab…</source>
+        <translation>Entfernter Tab…</translation>
+    </message>
+    <message>
+        <source>Local Tab</source>
+        <translation>Lokaler Tab</translation>
+    </message>
+    <message>
+        <source>Open Terminal needs an active SFTP/SCP session</source>
+        <translation>Das Terminal benötigt eine aktive SFTP- oder SCP-Sitzung</translation>
+    </message>
+    <message>
+        <source>Passphrase for the %1 key &quot;%2&quot;:</source>
+        <translation>Passphrase für den %1-Schlüssel „%2“:</translation>
+    </message>
+    <message>
+        <source>Open Terminal</source>
+        <translation>Terminal öffnen</translation>
+    </message>
+    <message>
+        <source>The selected agent key is unavailable.</source>
+        <translation>Der ausgewählte Agentenschlüssel ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Cannot create the terminal script.</source>
+        <translation>Terminalskript konnte nicht erstellt werden.</translation>
+    </message>
+    <message>
+        <source>Opened terminal: </source>
+        <translation>Terminal geöffnet: </translation>
+    </message>
+    <message>
+        <source>Transfer settings: </source>
+        <translation>Übertragungseinstellungen: </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n item(s) to:</source>
+        <translation>
+            <numerusform>%1: %n Element nach:</numerusform>
+            <numerusform>%1: %n Elemente nach:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Local computer</source>
+        <translation>Lokaler Rechner</translation>
+    </message>
+    <message>
+        <source>Transfer preset</source>
+        <translation>Übertragungsvorlage</translation>
+    </message>
+    <message>
+        <source>Could not save the transfer presets.</source>
+        <translation>Übertragungsvorlagen konnten nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>No files selected</source>
+        <translation>Keine Dateien ausgewählt</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Remote-to-remote copy is not supported yet.</source>
+        <translation>Direktes Kopieren zwischen Servern wird hier noch nicht unterstützt.</translation>
+    </message>
+    <message>
+        <source>Copy cancelled: cannot open </source>
+        <translation>Kopieren abgebrochen. Nicht zu öffnen: </translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Verschieben</translation>
+    </message>
+    <message>
+        <source>Remote-to-remote move is not supported yet.</source>
+        <translation>Direktes Verschieben zwischen Servern wird hier noch nicht unterstützt.</translation>
+    </message>
+    <message>
+        <source>Move cancelled: cannot open </source>
+        <translation>Verschieben abgebrochen. Nicht zu öffnen: </translation>
+    </message>
+    <message>
+        <source>Created </source>
+        <translation>Erstellt: </translation>
+    </message>
+    <message>
+        <source>Create folder failed</source>
+        <translation>Ordner konnte nicht erstellt werden</translation>
+    </message>
+    <message>
+        <source>Create folder</source>
+        <translation>Ordner erstellen</translation>
+    </message>
+    <message>
+        <source>Error creating folder &quot;%1&quot;.
 
 %2</source>
-            <translation>Fehler beim Erstellen des Ordners „%1“.
+        <translation>Fehler beim Erstellen des Ordners „%1“.
 
 %2</translation>
-        </message>
-        <message>
-            <source>The operation failed.</source>
-            <translation>Vorgang fehlgeschlagen.</translation>
-        </message>
-        <message>
-            <source>Filter</source>
-            <translation>Filter</translation>
-        </message>
-        <message>
-            <source>The file mask is not valid:
+    </message>
+    <message>
+        <source>The operation failed.</source>
+        <translation>Vorgang fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filter</translation>
+    </message>
+    <message>
+        <source>The file mask is not valid:
 </source>
-            <translation>Ungültige Dateimaske:
+        <translation>Ungültige Dateimaske:
 </translation>
-        </message>
-        <message>
-            <source>Filter removed</source>
-            <translation>Filter entfernt</translation>
-        </message>
-        <message>
-            <source>Filter: </source>
-            <translation>Filter: </translation>
-        </message>
-        <message>
-            <source>Create file</source>
-            <translation>Datei erstellen</translation>
-        </message>
-        <message>
-            <source>The file name cannot contain "/".</source>
-            <translation>Der Dateiname darf kein „/“ enthalten.</translation>
-        </message>
-        <message>
-            <source>"%1" already exists.</source>
-            <translation>„%1“ ist bereits vorhanden.</translation>
-        </message>
-        <message>
-            <source>Created %1</source>
-            <translation>%1 erstellt</translation>
-        </message>
-        <message>
-            <source>Create file failed — %1</source>
-            <translation>Datei konnte nicht erstellt werden – %1</translation>
-        </message>
-        <message numerus="yes">
-            <source>Copied %n path(s) to clipboard</source>
-            <translation>
-                <numerusform>%n Pfad in die Zwischenablage kopiert</numerusform>
-                <numerusform>%n Pfade in die Zwischenablage kopiert</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>Select exactly one item to rename</source>
-            <translation>Wählen Sie genau ein Element zum Umbenennen aus</translation>
-        </message>
-        <message>
-            <source>Renamed to %1</source>
-            <translation>Umbenannt in %1</translation>
-        </message>
-        <message>
-            <source>Rename failed — %1</source>
-            <translation>Umbenennen fehlgeschlagen – %1</translation>
-        </message>
-        <message>
-            <source>Analyze storage usage</source>
-            <translation>Speicherbelegung analysieren</translation>
-        </message>
-        <message>
-            <source>List all subfolders recursively? This may take a long time. Only logical file sizes will be counted.</source>
-            <translation>Alle Unterordner rekursiv auflisten? Dies kann lange dauern. Es zählen nur logische Dateigrößen.</translation>
-        </message>
-        <message>
-            <source>Measure disk blocks recursively using the server shell?</source>
-            <translation>Belegte Blöcke rekursiv über die Server-Shell messen?</translation>
-        </message>
-        <message>
-            <source>%1 entries</source>
-            <translation>Einträge: %1</translation>
-        </message>
-        <message>
-            <source>Block measurement unavailable. Analyze the whole tree again to change units.</source>
-            <translation>Blockmessung nicht verfügbar. Analysieren Sie zum Wechsel der Einheit den gesamten Baum erneut.</translation>
-        </message>
-        <message>
-            <source>Measured</source>
-            <translation>Gemessen</translation>
-        </message>
-        <message>
-            <source>Server trash</source>
-            <translation>Serverpapierkorb</translation>
-        </message>
-        <message>
-            <source>Connect using a saved SFTP profile with non-overwriting rename support.</source>
-            <translation>Verbinden Sie sich über ein gespeichertes SFTP-Profil mit Unterstützung für Umbenennen ohne Überschreiben.</translation>
-        </message>
-        <message>
-            <source>Use Server trash to manage these items.</source>
-            <translation>Verwalten Sie diese Elemente im Serverpapierkorb.</translation>
-        </message>
-        <message>
-            <source>Trash unavailable for this connection. Nothing was deleted.</source>
-            <translation>Papierkorb für diese Verbindung nicht verfügbar. Nichts wurde gelöscht.</translation>
-        </message>
-        <message numerus="yes">
-            <source>Move %n item(s) to server trash?</source>
-            <translation>
-                <numerusform>%n Element in den Serverpapierkorb verschieben?</numerusform>
-                <numerusform>%n Elemente in den Serverpapierkorb verschieben?</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>Moved %1/%2 to trash</source>
-            <translation>%1 von %2 in den Papierkorb verschoben</translation>
-        </message>
-        <message>
-            <source>Delete</source>
-            <translation>Löschen</translation>
-        </message>
-        <message numerus="yes">
-            <source>Delete %n item(s)?</source>
-            <translation>
-                <numerusform>%n Element löschen?</numerusform>
-                <numerusform>%n Elemente löschen?</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>Deleted %1/%2 item(s)</source>
-            <translation>%1 von %2 Elementen gelöscht</translation>
-        </message>
-        <message>
-            <source>Some items could not be deleted:
+    </message>
+    <message>
+        <source>Filter removed</source>
+        <translation>Filter entfernt</translation>
+    </message>
+    <message>
+        <source>Filter: </source>
+        <translation>Filter: </translation>
+    </message>
+    <message>
+        <source>Create file</source>
+        <translation>Datei erstellen</translation>
+    </message>
+    <message>
+        <source>The file name cannot contain &quot;/&quot;.</source>
+        <translation>Der Dateiname darf kein „/“ enthalten.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; already exists.</source>
+        <translation>„%1“ ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Created %1</source>
+        <translation>%1 erstellt</translation>
+    </message>
+    <message>
+        <source>Create file failed — %1</source>
+        <translation>Datei konnte nicht erstellt werden – %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n path(s) to clipboard</source>
+        <translation>
+            <numerusform>%n Pfad in die Zwischenablage kopiert</numerusform>
+            <numerusform>%n Pfade in die Zwischenablage kopiert</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Select exactly one item to rename</source>
+        <translation>Wählen Sie genau ein Element zum Umbenennen aus</translation>
+    </message>
+    <message>
+        <source>Renamed to %1</source>
+        <translation>Umbenannt in %1</translation>
+    </message>
+    <message>
+        <source>Rename failed — %1</source>
+        <translation>Umbenennen fehlgeschlagen – %1</translation>
+    </message>
+    <message>
+        <source>Analyze storage usage</source>
+        <translation>Speicherbelegung analysieren</translation>
+    </message>
+    <message>
+        <source>List all subfolders recursively? This may take a long time. Only logical file sizes will be counted.</source>
+        <translation>Alle Unterordner rekursiv auflisten? Dies kann lange dauern. Es zählen nur logische Dateigrößen.</translation>
+    </message>
+    <message>
+        <source>Measure disk blocks recursively using the server shell?</source>
+        <translation>Belegte Blöcke rekursiv über die Server-Shell messen?</translation>
+    </message>
+    <message>
+        <source>%1 entries</source>
+        <translation>Einträge: %1</translation>
+    </message>
+    <message>
+        <source>Block measurement unavailable. Analyze the whole tree again to change units.</source>
+        <translation>Blockmessung nicht verfügbar. Analysieren Sie zum Wechsel der Einheit den gesamten Baum erneut.</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Gemessen</translation>
+    </message>
+    <message>
+        <source>Server trash</source>
+        <translation>Serverpapierkorb</translation>
+    </message>
+    <message>
+        <source>Connect using a saved SFTP profile with non-overwriting rename support.</source>
+        <translation>Verbinden Sie sich über ein gespeichertes SFTP-Profil mit Unterstützung für Umbenennen ohne Überschreiben.</translation>
+    </message>
+    <message>
+        <source>Use Server trash to manage these items.</source>
+        <translation>Verwalten Sie diese Elemente im Serverpapierkorb.</translation>
+    </message>
+    <message>
+        <source>Trash unavailable for this connection. Nothing was deleted.</source>
+        <translation>Papierkorb für diese Verbindung nicht verfügbar. Nichts wurde gelöscht.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n item(s) to server trash?</source>
+        <translation>
+            <numerusform>%n Element in den Serverpapierkorb verschieben?</numerusform>
+            <numerusform>%n Elemente in den Serverpapierkorb verschieben?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Moved %1/%2 to trash</source>
+        <translation>%1 von %2 in den Papierkorb verschoben</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n item(s)?</source>
+        <translation>
+            <numerusform>%n Element löschen?</numerusform>
+            <numerusform>%n Elemente löschen?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Deleted %1/%2 item(s)</source>
+        <translation>%1 von %2 Elementen gelöscht</translation>
+    </message>
+    <message>
+        <source>Some items could not be deleted:
 </source>
-            <translation>Einige Elemente konnten nicht gelöscht werden:
+        <translation>Einige Elemente konnten nicht gelöscht werden:
 </translation>
-        </message>
-        <message>
-            <source>Could not verify modification time</source>
-            <translation>Änderungszeit konnte nicht geprüft werden</translation>
-        </message>
-        <message>
-            <source>Properties changed for %1 of %2 item(s)</source>
-            <translation>Eigenschaften von %1 von %2 Elementen geändert</translation>
-        </message>
-        <message>
-            <source>Properties</source>
-            <translation>Eigenschaften</translation>
-        </message>
-        <message>
-            <source>Changed</source>
-            <translation>Geändert</translation>
-        </message>
-        <message>
-            <source>Created link </source>
-            <translation>Verknüpfung erstellt: </translation>
-        </message>
-        <message>
-            <source>Create link failed</source>
-            <translation>Verknüpfung konnte nicht erstellt werden</translation>
-        </message>
-        <message>
-            <source>Add Link</source>
-            <translation>Verknüpfung hinzufügen</translation>
-        </message>
-        <message>
-            <source>Error creating link "%1".
+    </message>
+    <message>
+        <source>Could not verify modification time</source>
+        <translation>Änderungszeit konnte nicht geprüft werden</translation>
+    </message>
+    <message>
+        <source>Properties changed for %1 of %2 item(s)</source>
+        <translation>Eigenschaften von %1 von %2 Elementen geändert</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Eigenschaften</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Geändert</translation>
+    </message>
+    <message>
+        <source>Created link </source>
+        <translation>Verknüpfung erstellt: </translation>
+    </message>
+    <message>
+        <source>Create link failed</source>
+        <translation>Verknüpfung konnte nicht erstellt werden</translation>
+    </message>
+    <message>
+        <source>Add Link</source>
+        <translation>Verknüpfung hinzufügen</translation>
+    </message>
+    <message>
+        <source>Error creating link &quot;%1&quot;.
 
 %2</source>
-            <translation>Fehler beim Erstellen der Verknüpfung „%1“.
+        <translation>Fehler beim Erstellen der Verknüpfung „%1“.
 
 %2</translation>
-        </message>
-        <message>
-            <source>Edit link target</source>
-            <translation>Verknüpfungsziel bearbeiten</translation>
-        </message>
-        <message>
-            <source>Cannot read the current link target.</source>
-            <translation>Aktuelles Verknüpfungsziel nicht lesbar.</translation>
-        </message>
-        <message>
-            <source>Invalid target or changed session.</source>
-            <translation>Ungültiges Ziel oder geänderte Sitzung.</translation>
-        </message>
-        <message>
-            <source>Cannot verify target %1. Keep this target anyway?</source>
-            <translation>Ziel %1 konnte nicht geprüft werden. Trotzdem beibehalten?</translation>
-        </message>
-        <message>
-            <source>Link changed or atomic replacement unavailable. Check the refreshed listing.</source>
-            <translation>Verknüpfung geändert oder atomarer Austausch nicht möglich. Prüfen Sie die aktualisierte Liste.</translation>
-        </message>
-        <message>
-            <source>The server does not support links.</source>
-            <translation>Der Server unterstützt keine Verknüpfungen.</translation>
-        </message>
-        <message>
-            <source>Unable to back up destination.</source>
-            <translation>Ziel konnte nicht gesichert werden.</translation>
-        </message>
-        <message>
-            <source>%1 %2 of %3 item(s)</source>
-            <translation>%1: %2 von %3 Elementen</translation>
-        </message>
-        <message>
-            <source>Invalid source or symbolic link.</source>
-            <translation>Ungültige Quelle oder symbolische Verknüpfung.</translation>
-        </message>
-        <message>
-            <source>Select one folder to duplicate.</source>
-            <translation>Wählen Sie einen Ordner zum Duplizieren aus.</translation>
-        </message>
-        <message>
-            <source>%1 copy</source>
-            <translation>%1 Kopie</translation>
-        </message>
-        <message>
-            <source>Incomplete duplicate</source>
-            <translation>Unvollständiges Duplikat</translation>
-        </message>
-        <message>
-            <source>Duplicated %1</source>
-            <translation>%1 dupliziert</translation>
-        </message>
-        <message>
-            <source>Server and Protocol Information</source>
-            <translation>Server- und Protokollinformationen</translation>
-        </message>
-        <message>
-            <source>Connect a remote session first.</source>
-            <translation>Stellen Sie zuerst eine Verbindung zum Server her.</translation>
-        </message>
-        <message>
-            <source>Opening </source>
-            <translation>Öffne: </translation>
-        </message>
-        <message>
-            <source>Application unavailable</source>
-            <translation>Anwendung nicht verfügbar</translation>
-        </message>
-        <message>
-            <source>Cannot open with %1. Choose another application?</source>
-            <translation>Öffnen mit %1 nicht möglich. Andere Anwendung wählen?</translation>
-        </message>
-        <message>
-            <source>Choose application</source>
-            <translation>Anwendung auswählen</translation>
-        </message>
-        <message>
-            <source>Select one file to preview</source>
-            <translation>Wählen Sie eine Datei für die Vorschau aus</translation>
-        </message>
-        <message>
-            <source>Preview</source>
-            <translation>Vorschau</translation>
-        </message>
-        <message>
-            <source>Preview size limit is 64 MiB.</source>
-            <translation>Vorschau bis 64 MiB möglich.</translation>
-        </message>
-        <message>
-            <source>Unsupported, damaged or oversized file.</source>
-            <translation>Datei nicht unterstützt, beschädigt oder zu groß.</translation>
-        </message>
-        <message>
-            <source>Quick Look</source>
-            <translation>Quick Look</translation>
-        </message>
-        <message>
-            <source>Select one file to open</source>
-            <translation>Wählen Sie eine Datei zum Öffnen aus</translation>
-        </message>
-        <message>
-            <source>Open</source>
-            <translation>Öffnen</translation>
-        </message>
-        <message>
-            <source>Could not start the selected application.</source>
-            <translation>Die gewählte Anwendung konnte nicht gestartet werden.</translation>
-        </message>
-        <message>
-            <source>Opened </source>
-            <translation>Geöffnet: </translation>
-        </message>
-        <message>
-            <source>Edit</source>
-            <translation>Bearbeiten</translation>
-        </message>
-        <message>
-            <source>The editor could not be started:
+    </message>
+    <message>
+        <source>Edit link target</source>
+        <translation>Verknüpfungsziel bearbeiten</translation>
+    </message>
+    <message>
+        <source>Cannot read the current link target.</source>
+        <translation>Aktuelles Verknüpfungsziel nicht lesbar.</translation>
+    </message>
+    <message>
+        <source>Invalid target or changed session.</source>
+        <translation>Ungültiges Ziel oder geänderte Sitzung.</translation>
+    </message>
+    <message>
+        <source>Cannot verify target %1. Keep this target anyway?</source>
+        <translation>Ziel %1 konnte nicht geprüft werden. Trotzdem beibehalten?</translation>
+    </message>
+    <message>
+        <source>Link changed or atomic replacement unavailable. Check the refreshed listing.</source>
+        <translation>Verknüpfung geändert oder atomarer Austausch nicht möglich. Prüfen Sie die aktualisierte Liste.</translation>
+    </message>
+    <message>
+        <source>The server does not support links.</source>
+        <translation>Der Server unterstützt keine Verknüpfungen.</translation>
+    </message>
+    <message>
+        <source>Unable to back up destination.</source>
+        <translation>Ziel konnte nicht gesichert werden.</translation>
+    </message>
+    <message>
+        <source>%1 %2 of %3 item(s)</source>
+        <translation>%1: %2 von %3 Elementen</translation>
+    </message>
+    <message>
+        <source>Invalid source or symbolic link.</source>
+        <translation>Ungültige Quelle oder symbolische Verknüpfung.</translation>
+    </message>
+    <message>
+        <source>Select one folder to duplicate.</source>
+        <translation>Wählen Sie einen Ordner zum Duplizieren aus.</translation>
+    </message>
+    <message>
+        <source>%1 copy</source>
+        <translation>%1 Kopie</translation>
+    </message>
+    <message>
+        <source>Incomplete duplicate</source>
+        <translation>Unvollständiges Duplikat</translation>
+    </message>
+    <message>
+        <source>Duplicated %1</source>
+        <translation>%1 dupliziert</translation>
+    </message>
+    <message>
+        <source>Server and Protocol Information</source>
+        <translation>Server- und Protokollinformationen</translation>
+    </message>
+    <message>
+        <source>Connect a remote session first.</source>
+        <translation>Stellen Sie zuerst eine Verbindung zum Server her.</translation>
+    </message>
+    <message>
+        <source>Opening </source>
+        <translation>Öffne: </translation>
+    </message>
+    <message>
+        <source>Application unavailable</source>
+        <translation>Anwendung nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Cannot open with %1. Choose another application?</source>
+        <translation>Öffnen mit %1 nicht möglich. Andere Anwendung wählen?</translation>
+    </message>
+    <message>
+        <source>Choose application</source>
+        <translation>Anwendung auswählen</translation>
+    </message>
+    <message>
+        <source>Select one file to preview</source>
+        <translation>Wählen Sie eine Datei für die Vorschau aus</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Vorschau</translation>
+    </message>
+    <message>
+        <source>Preview size limit is 64 MiB.</source>
+        <translation>Vorschau bis 64 MiB möglich.</translation>
+    </message>
+    <message>
+        <source>Unsupported, damaged or oversized file.</source>
+        <translation>Datei nicht unterstützt, beschädigt oder zu groß.</translation>
+    </message>
+    <message>
+        <source>Quick Look</source>
+        <translation>Quick Look</translation>
+    </message>
+    <message>
+        <source>Select one file to open</source>
+        <translation>Wählen Sie eine Datei zum Öffnen aus</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
+    </message>
+    <message>
+        <source>Could not start the selected application.</source>
+        <translation>Die gewählte Anwendung konnte nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <source>Opened </source>
+        <translation>Geöffnet: </translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Bearbeiten</translation>
+    </message>
+    <message>
+        <source>The editor could not be started:
 
 </source>
-            <translation>Editor konnte nicht gestartet werden:
+        <translation>Editor konnte nicht gestartet werden:
 
 </translation>
-        </message>
-        <message>
-            <source>Select one file to edit</source>
-            <translation>Wählen Sie eine Datei zum Bearbeiten aus</translation>
-        </message>
-        <message>
-            <source>Could not download: </source>
-            <translation>Herunterladen fehlgeschlagen: </translation>
-        </message>
-        <message>
-            <source>Cannot open the file:
+    </message>
+    <message>
+        <source>Select one file to edit</source>
+        <translation>Wählen Sie eine Datei zum Bearbeiten aus</translation>
+    </message>
+    <message>
+        <source>Could not download: </source>
+        <translation>Herunterladen fehlgeschlagen: </translation>
+    </message>
+    <message>
+        <source>Cannot open the file:
 </source>
-            <translation>Datei kann nicht geöffnet werden:
+        <translation>Datei kann nicht geöffnet werden:
 </translation>
-        </message>
-        <message>
-            <source>The file is too large for the internal editor (over 64 MB). Open it with F3 instead.</source>
-            <translation>Die Datei ist für den internen Editor zu groß (über 64 MB). Öffnen Sie sie mit F3.</translation>
-        </message>
-        <message>
-            <source>A transfer is running. Save again when it has finished.</source>
-            <translation>Eine Übertragung läuft. Speichern Sie nach Abschluss erneut.</translation>
-        </message>
-        <message>
-            <source>Backup could not be verified. The destination was kept.</source>
-            <translation>Sicherung konnte nicht geprüft werden. Das Ziel blieb unverändert.</translation>
-        </message>
-        <message>
-            <source>Cannot write the file:
+    </message>
+    <message>
+        <source>The file is too large for the internal editor (over 64 MB). Open it with F3 instead.</source>
+        <translation>Die Datei ist für den internen Editor zu groß (über 64 MB). Öffnen Sie sie mit F3.</translation>
+    </message>
+    <message>
+        <source>A transfer is running. Save again when it has finished.</source>
+        <translation>Eine Übertragung läuft. Speichern Sie nach Abschluss erneut.</translation>
+    </message>
+    <message>
+        <source>Backup could not be verified. The destination was kept.</source>
+        <translation>Sicherung konnte nicht geprüft werden. Das Ziel blieb unverändert.</translation>
+    </message>
+    <message>
+        <source>Cannot write the file:
 </source>
-            <translation>Datei kann nicht geschrieben werden:
+        <translation>Datei kann nicht geschrieben werden:
 </translation>
-        </message>
-        <message>
-            <source>Saved </source>
-            <translation>Gespeichert: </translation>
-        </message>
-        <message>
-            <source>Uploading </source>
-            <translation>Wird hochgeladen: </translation>
-        </message>
-        <message>
-            <source>Upload failed: </source>
-            <translation>Hochladen fehlgeschlagen: </translation>
-        </message>
-        <message>
-            <source>The file was not uploaded:
+    </message>
+    <message>
+        <source>Saved </source>
+        <translation>Gespeichert: </translation>
+    </message>
+    <message>
+        <source>Uploading </source>
+        <translation>Wird hochgeladen: </translation>
+    </message>
+    <message>
+        <source>Upload failed: </source>
+        <translation>Hochladen fehlgeschlagen: </translation>
+    </message>
+    <message>
+        <source>The file was not uploaded:
 
 %1</source>
-            <translation>Die Datei wurde nicht hochgeladen:
+        <translation>Die Datei wurde nicht hochgeladen:
 
 %1</translation>
-        </message>
-        <message>
-            <source>Uploaded </source>
-            <translation>Hochgeladen: </translation>
-        </message>
-        <message>
-            <source>Select one file</source>
-            <translation>Wählen Sie eine Datei aus</translation>
-        </message>
-        <message>
-            <source>Internal editor</source>
-            <translation>Interner Editor</translation>
-        </message>
-        <message>
-            <source>System application</source>
-            <translation>Systemanwendung</translation>
-        </message>
-        <message>
-            <source>Application · %1</source>
-            <translation>Anwendung · %1</translation>
-        </message>
-        <message>
-            <source>No directories here</source>
-            <translation>Keine Ordner vorhanden</translation>
-        </message>
-        <message numerus="yes">
-            <source>Calculating directory sizes (%n)…</source>
-            <translation>
-                <numerusform>Ordnergröße wird berechnet (%n)…</numerusform>
-                <numerusform>Ordnergrößen werden berechnet (%n)…</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>Calculating sizes… %1/%2</source>
-            <translation>Größen werden berechnet… %1/%2</translation>
-        </message>
-        <message numerus="yes">
-            <source>Directories: %n · Size: %1 · Files: %2%3</source>
-            <translation>
-                <numerusform>Ordner: %n · Größe: %1 · Dateien: %2%3</numerusform>
-                <numerusform>Ordner: %n · Größe: %1 · Dateien: %2%3</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source> (cancelled)</source>
-            <translation> (abgebrochen)</translation>
-        </message>
-        <message>
-            <source>Calculate Directory Sizes</source>
-            <translation>Ordnergrößen berechnen</translation>
-        </message>
-        <message>
-            <source>Some directories could not be read:
+    </message>
+    <message>
+        <source>Uploaded </source>
+        <translation>Hochgeladen: </translation>
+    </message>
+    <message>
+        <source>Select one file</source>
+        <translation>Wählen Sie eine Datei aus</translation>
+    </message>
+    <message>
+        <source>Internal editor</source>
+        <translation>Interner Editor</translation>
+    </message>
+    <message>
+        <source>System application</source>
+        <translation>Systemanwendung</translation>
+    </message>
+    <message>
+        <source>Application · %1</source>
+        <translation>Anwendung · %1</translation>
+    </message>
+    <message>
+        <source>No directories here</source>
+        <translation>Keine Ordner vorhanden</translation>
+    </message>
+    <message numerus="yes">
+        <source>Calculating directory sizes (%n)…</source>
+        <translation>
+            <numerusform>Ordnergröße wird berechnet (%n)…</numerusform>
+            <numerusform>Ordnergrößen werden berechnet (%n)…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Calculating sizes… %1/%2</source>
+        <translation>Größen werden berechnet… %1/%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Directories: %n · Size: %1 · Files: %2%3</source>
+        <translation>
+            <numerusform>Ordner: %n · Größe: %1 · Dateien: %2%3</numerusform>
+            <numerusform>Ordner: %n · Größe: %1 · Dateien: %2%3</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> (cancelled)</source>
+        <translation> (abgebrochen)</translation>
+    </message>
+    <message>
+        <source>Calculate Directory Sizes</source>
+        <translation>Ordnergrößen berechnen</translation>
+    </message>
+    <message>
+        <source>Some directories could not be read:
 </source>
-            <translation>Einige Ordner konnten nicht gelesen werden:
+        <translation>Einige Ordner konnten nicht gelesen werden:
 </translation>
-        </message>
-        <message>
-            <source>Compare directories: no differences (by </source>
-            <translation>Ordnervergleich ohne Unterschiede (nach </translation>
-        </message>
-        <message>
-            <source>Compare Directories</source>
-            <translation>Ordner vergleichen</translation>
-        </message>
-        <message>
-            <source>No differences found (compared by </source>
-            <translation>Keine Unterschiede gefunden (Vergleich nach </translation>
-        </message>
-        <message>
-            <source>Compare directories (by %1): %2 file(s) marked on the left, %3 on the right</source>
-            <translation>Ordnervergleich nach %1: links %2, rechts %3 Dateien markiert</translation>
-        </message>
-        <message>
-            <source>Select one file per panel to check.</source>
-            <translation>Wählen Sie in jedem Dateifenster eine Datei zum Prüfen aus.</translation>
-        </message>
-        <message>
-            <source>Download cancelled.</source>
-            <translation>Download abgebrochen.</translation>
-        </message>
-        <message>
-            <source>Move to another server</source>
-            <translation>Auf anderen Server verschieben</translation>
-        </message>
-        <message>
-            <source>Copy to another server</source>
-            <translation>Auf anderen Server kopieren</translation>
-        </message>
-        <message>
-            <source>From</source>
-            <translation>Von</translation>
-        </message>
-        <message>
-            <source>Source</source>
-            <translation>Quelle</translation>
-        </message>
-        <message>
-            <source>Selection</source>
-            <translation>Auswahl</translation>
-        </message>
-        <message>
-            <source>Open a second server connection first.</source>
-            <translation>Öffnen Sie zuerst eine zweite Serververbindung.</translation>
-        </message>
-        <message>
-            <source>To</source>
-            <translation>Nach</translation>
-        </message>
-        <message>
-            <source>Destination folder</source>
-            <translation>Zielordner</translation>
-        </message>
-        <message>
-            <source>Upload settings</source>
-            <translation>Upload-Einstellungen</translation>
-        </message>
-        <message>
-            <source>Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again.</source>
-            <translation>Binärübertragung. Originale erst nach Prüfung beider Server löschen. Bei einem ausstehenden Verschiebevorgang wird die vorhandene Kopie ohne erneuten Upload geprüft.</translation>
-        </message>
-        <message>
-            <source>Move and verify</source>
-            <translation>Verschieben und prüfen</translation>
-        </message>
-        <message>
-            <source>Binary, all files, unchanged names</source>
-            <translation>Binär, alle Dateien, Namen unverändert</translation>
-        </message>
-        <message>
-            <source>Enter an absolute destination path.</source>
-            <translation>Geben Sie einen absoluten Zielpfad ein.</translation>
-        </message>
-        <message>
-            <source>Target connection unavailable.</source>
-            <translation>Zielverbindung nicht verfügbar.</translation>
-        </message>
-        <message>
-            <source>Invalid server path.</source>
-            <translation>Ungültiger Serverpfad.</translation>
-        </message>
-        <message>
-            <source>Cannot copy a source onto or inside itself.</source>
-            <translation>Eine Quelle kann nicht auf sich selbst oder in sich selbst kopiert werden.</translation>
-        </message>
-        <message>
-            <source>Two remote folders</source>
-            <translation>Zwei entfernte Ordner</translation>
-        </message>
-        <message>
-            <source>Select one file on each side.</source>
-            <translation>Wählen Sie auf jeder Seite eine Datei aus.</translation>
-        </message>
-        <message>
-            <source>Cannot copy this selection or symbolic link.</source>
-            <translation>Diese Auswahl oder symbolische Verknüpfung kann nicht kopiert werden.</translation>
-        </message>
-        <message>
-            <source>Paste into a local folder in the original session.</source>
-            <translation>Fügen Sie die Dateien in einen lokalen Ordner der ursprünglichen Sitzung ein.</translation>
-        </message>
-        <message>
-            <source>Source unavailable or invalid destination.</source>
-            <translation>Quelle nicht verfügbar oder Ziel ungültig.</translation>
-        </message>
-        <message>
-            <source>Open with…</source>
-            <translation>Öffnen mit…</translation>
-        </message>
-        <message>
-            <source>Copy to another server…</source>
-            <translation>Auf anderen Server kopieren…</translation>
-        </message>
-        <message>
-            <source>Move to another server…</source>
-            <translation>Auf anderen Server verschieben…</translation>
-        </message>
-        <message>
-            <source>Edit link target…</source>
-            <translation>Verknüpfungsziel bearbeiten…</translation>
-        </message>
-        <message>
-            <source>New</source>
-            <translation>Neu</translation>
-        </message>
-        <message>
-            <source>Cut</source>
-            <translation>Ausschneiden</translation>
-        </message>
-        <message>
-            <source>Paste</source>
-            <translation>Einfügen</translation>
-        </message>
-        <message>
-            <source>Analyze storage usage…</source>
-            <translation>Speicherbelegung analysieren…</translation>
-        </message>
-        <message>
-            <source>Recalculate folder…</source>
-            <translation>Ordner neu berechnen…</translation>
-        </message>
-        <message>
-            <source>Welcome to FreeSCP</source>
-            <translation>Willkommen bei FreeSCP</translation>
-        </message>
-        <message>
-            <source>Support FreeSCP</source>
-            <translation>FreeSCP unterstützen</translation>
-        </message>
-        <message>
-            <source>About FreeSCP</source>
-            <translation>Über FreeSCP</translation>
-        </message>
-        <message>
-            <source>Show &amp;hidden files</source>
-            <translation>&amp;Versteckte Dateien anzeigen</translation>
-        </message>
-        <message>
-            <source>Maximum parallel transfers:</source>
-            <translation>Maximale parallele Übertragungen:</translation>
-        </message>
-        <message>
-            <source>Total speed (KB/s):</source>
-            <translation>Gesamtgeschwindigkeit (KB/s):</translation>
-        </message>
-        <message>
-            <source>Current connection (KB/s):</source>
-            <translation>Aktuelle Verbindung (KB/s):</translation>
-        </message>
-        <message>
-            <source>Current profile (KB/s):</source>
-            <translation>Aktuelles Profil (KB/s):</translation>
-        </message>
-        <message>
-            <source>Limits…</source>
-            <translation>Grenzwerte…</translation>
-        </message>
-        <message>
-            <source>Transfer limits</source>
-            <translation>Übertragungsgrenzen</translation>
-        </message>
-        <message>
-            <source>Selected transfer (KB/s):</source>
-            <translation>Gewählte Übertragung (KB/s):</translation>
-        </message>
-        <message>
-            <source>System language</source>
-            <translation>Systemsprache</translation>
-        </message>
-        <message>
-            <source>Language</source>
-            <translation>Sprache</translation>
-        </message>
-        <message>
-            <source>Language changes take effect the next time you start FreeSCP.</source>
-            <translation>Die Sprachänderung gilt ab dem nächsten Start von FreeSCP.</translation>
-        </message>
-        <message>
-            <source>Show hidden files</source>
-            <translation>Versteckte Dateien anzeigen</translation>
-        </message>
-        <message>
-            <source>Confirm file deletion</source>
-            <translation>Löschen von Dateien bestätigen</translation>
-        </message>
-        <message>
-            <source>Confirm overwrites</source>
-            <translation>Überschreiben bestätigen</translation>
-        </message>
-        <message>
-            <source>Restore open tabs at startup (local tabs and saved connections)</source>
-            <translation>Offene Tabs beim Start wiederherstellen (lokale Tabs und gespeicherte Verbindungen)</translation>
-        </message>
-        <message>
-            <source>Check for new &amp;versions at startup</source>
-            <translation>Beim Start nach neuen &amp;Versionen suchen</translation>
-        </message>
-        <message>
-            <source>Asks GitHub for the latest version number, at most once a day. Nothing about you or this computer is sent, and nothing is downloaded.</source>
-            <translation>Fragt höchstens einmal täglich die neueste Versionsnummer bei GitHub ab. Es werden weder persönliche Daten noch Rechnerdaten übermittelt oder Dateien heruntergeladen.</translation>
-        </message>
-        <message>
-            <source>Environment</source>
-            <translation>Umgebung</translation>
-        </message>
-        <message>
-            <source>Transfer settings…</source>
-            <translation>Übertragungseinstellungen…</translation>
-        </message>
-        <message>
-            <source>Transfer settings:</source>
-            <translation>Übertragungseinstellungen:</translation>
-        </message>
-        <message>
-            <source>Transfer settings saved in this subdialog take effect immediately.</source>
-            <translation>In diesem Unterdialog gespeicherte Einstellungen gelten sofort.</translation>
-        </message>
-        <message>
-            <source>Transfer</source>
-            <translation>Übertragung</translation>
-        </message>
-        <message>
-            <source>Automatic reconnect</source>
-            <translation>Automatisch neu verbinden</translation>
-        </message>
-        <message>
-            <source>&amp;Automatically reconnect session, if it breaks during transfer</source>
-            <translation>Bei Abbruch während der Übertragung &amp;automatisch neu verbinden</translation>
-        </message>
-        <message>
-            <source>Automatically reconnect session, if it breaks &amp;while idle</source>
-            <translation>Bei Abbruch im &amp;Leerlauf automatisch neu verbinden</translation>
-        </message>
-        <message>
-            <source>Automatically reconnect session, if it &amp;stalls</source>
-            <translation>Bei &amp;Stillstand automatisch neu verbinden</translation>
-        </message>
-        <message>
-            <source>&amp;Keep reconnecting for:</source>
-            <translation>&amp;Verbindungsversuche für:</translation>
-        </message>
-        <message>
-            <source>Endurance</source>
-            <translation>Verbindungsstabilität</translation>
-        </message>
-        <message>
-            <source>System</source>
-            <translation>System</translation>
-        </message>
-        <message>
-            <source>Light</source>
-            <translation>Hell</translation>
-        </message>
-        <message>
-            <source>Dark</source>
-            <translation>Dunkel</translation>
-        </message>
-        <message>
-            <source>Appearance</source>
-            <translation>Darstellung</translation>
-        </message>
-        <message>
-            <source>Alternating row colors</source>
-            <translation>Abwechselnde Zeilenfarben</translation>
-        </message>
-        <message>
-            <source>Compare directories</source>
-            <translation>Ordner vergleichen</translation>
-        </message>
-        <message>
-            <source>Compare by &amp;time (mark the newer file)</source>
-            <translation>Nach &amp;Zeit vergleichen (neuere Datei markieren)</translation>
-        </message>
-        <message>
-            <source>Compare by &amp;size (mark files whose sizes differ)</source>
-            <translation>Nach &amp;Größe vergleichen (unterschiedlich große Dateien markieren)</translation>
-        </message>
-        <message>
-            <source>Files that exist in one panel only are always marked.</source>
-            <translation>Dateien, die nur auf einer Seite vorhanden sind, werden immer markiert.</translation>
-        </message>
-        <message>
-            <source>Panels</source>
-            <translation>Dateifenster</translation>
-        </message>
-        <message>
-            <source>Editor preference</source>
-            <translation>Editorreihenfolge</translation>
-        </message>
-        <message>
-            <source>Mask</source>
-            <translation>Maske</translation>
-        </message>
-        <message>
-            <source>&amp;Add…</source>
-            <translation>&amp;Hinzufügen…</translation>
-        </message>
-        <message>
-            <source>&amp;Edit…</source>
-            <translation>&amp;Bearbeiten…</translation>
-        </message>
-        <message>
-            <source>&amp;Up</source>
-            <translation>Nach &amp;oben</translation>
-        </message>
-        <message>
-            <source>&amp;Down</source>
-            <translation>Nach &amp;unten</translation>
-        </message>
-        <message>
-            <source>&amp;Remove</source>
-            <translation>&amp;Entfernen</translation>
-        </message>
-        <message>
-            <source>F4 (Edit) opens a file in the first editor whose mask matches its name. A remote file opened in an external editor is uploaded again each time it is saved.</source>
-            <translation>F4 öffnet die Datei im ersten Editor mit passender Dateimaske. Entfernte Dateien in externen Editoren werden bei jedem Speichern erneut hochgeladen.</translation>
-        </message>
-        <message>
-            <source>Fonts and colors</source>
-            <translation>Schriften und Farben</translation>
-        </message>
-        <message>
-            <source>Editors</source>
-            <translation>Editoren</translation>
-        </message>
-        <message>
-            <source>Keep saved passwords in the macOS &amp;Keychain</source>
-            <translation>Passwörter im macOS-&amp;Schlüsselbund speichern</translation>
-        </message>
-        <message>
-            <source>Unlock saved passwords with Touch ID at startup</source>
-            <translation>Gespeicherte Passwörter beim Start mit Touch ID entsperren</translation>
-        </message>
-        <message>
-            <source>Change or remove the &amp;master password…</source>
-            <translation>&amp;Masterpasswort ändern oder entfernen…</translation>
-        </message>
-        <message>
-            <source>Set a &amp;master password…</source>
-            <translation>&amp;Masterpasswort festlegen…</translation>
-        </message>
-        <message>
-            <source>Password, Keychain and Touch ID changes take effect immediately.</source>
-            <translation>Änderungen an Passwort, Schlüsselbund und Touch ID gelten sofort.</translation>
-        </message>
-        <message>
-            <source>SSH agent</source>
-            <translation>SSH-Agent</translation>
-        </message>
-        <message>
-            <source>Agent &amp;socket:</source>
-            <translation>Agenten-&amp;Socket:</translation>
-        </message>
-        <message>
-            <source>FreeSCP uses the keys of the SSH agent you already run (ssh-agent, KeePassXC, 1Password, Secretive, gpg-agent…) and never starts one. Leave this empty to use the SSH_AUTH_SOCK environment variable; enter the socket's path if your agent uses another one, or if applications started from the desktop do not get the variable.</source>
-            <translation>FreeSCP nutzt die Schlüssel Ihres laufenden SSH-Agenten (ssh-agent, KeePassXC, 1Password, Secretive, gpg-agent…) und startet selbst keinen Agenten. Für die Umgebungsvariable SSH_AUTH_SOCK lassen Sie das Feld leer. Geben Sie den Socket-Pfad an, wenn der Agent einen anderen verwendet oder die Variable beim Start über den Desktop fehlt.</translation>
-        </message>
-        <message>
-            <source>Security</source>
-            <translation>Sicherheit</translation>
-        </message>
-        <message>
-            <source>Comparison tools</source>
-            <translation>Vergleichswerkzeuge</translation>
-        </message>
-        <message>
-            <source>Keyboard shortcuts</source>
-            <translation>Tastenkürzel</translation>
-        </message>
-        <message>
-            <source>Open with</source>
-            <translation>Öffnen mit</translation>
-        </message>
-        <message>
-            <source>Global bookmarks</source>
-            <translation>Globale Lesezeichen</translation>
-        </message>
-        <message>
-            <source>Profile: %1</source>
-            <translation>Profil: %1</translation>
-        </message>
-        <message>
-            <source>Add bookmark</source>
-            <translation>Lesezeichen hinzufügen</translation>
-        </message>
-        <message>
-            <source>Bookmarked </source>
-            <translation>Lesezeichen erstellt: </translation>
-        </message>
-        <message>
-            <source>Transfer Settings: Default</source>
-            <translation>Übertragung: Standard</translation>
-        </message>
-        <message>
-            <source>Transfer Settings: Custom</source>
-            <translation>Übertragung: Angepasst</translation>
-        </message>
-        <message>
-            <source>&amp;Go To</source>
-            <translation>&amp;Gehe zu</translation>
-        </message>
-        <message>
-            <source>&amp;Open Directory/Bookmark…	Ctrl+O</source>
-            <translation>Ordner oder Lesezeichen ö&amp;ffnen…	Ctrl+O</translation>
-        </message>
-        <message>
-            <source>&amp;Parent Directory	Backspace</source>
-            <translation>&amp;Übergeordneter Ordner	Backspace</translation>
-        </message>
-        <message>
-            <source>&amp;Root Directory	Ctrl+\</source>
-            <translation>&amp;Stammverzeichnis	Ctrl+\</translation>
-        </message>
-        <message>
-            <source>&amp;Home Directory</source>
-            <translation>&amp;Persönlicher Ordner</translation>
-        </message>
-        <message>
-            <source>&amp;Home Directory	Ctrl+H</source>
-            <translation>&amp;Persönlicher Ordner	Ctrl+H</translation>
-        </message>
-        <message>
-            <source>&amp;Back	Alt+Left</source>
-            <translation>&amp;Zurück	Alt+Left</translation>
-        </message>
-        <message>
-            <source>&amp;Forward	Alt+Right</source>
-            <translation>&amp;Vorwärts	Alt+Right</translation>
-        </message>
-        <message>
-            <source>&amp;Refresh	Ctrl+R</source>
-            <translation>&amp;Aktualisieren	Ctrl+R</translation>
-        </message>
-        <message>
-            <source>&amp;Add Path to Bookmarks	Ctrl+B</source>
-            <translation>Pfad als &amp;Lesezeichen speichern	Ctrl+B</translation>
-        </message>
-        <message>
-            <source>Directory pairs</source>
-            <translation>Ordnerpaare</translation>
-        </message>
-        <message>
-            <source>Connect with a saved profile first.</source>
-            <translation>Verbinden Sie sich zuerst mit einem gespeicherten Profil.</translation>
-        </message>
-        <message>
-            <source>Save current pair…</source>
-            <translation>Aktuelles Paar speichern…</translation>
-        </message>
-        <message>
-            <source>Edit pair</source>
-            <translation>Paar bearbeiten</translation>
-        </message>
-        <message>
-            <source>Remove pair</source>
-            <translation>Paar entfernen</translation>
-        </message>
-        <message>
-            <source>Remove directory pair %1?</source>
-            <translation>Ordnerpaar %1 entfernen?</translation>
-        </message>
-        <message>
-            <source>&amp;Bookmarks</source>
-            <translation>&amp;Lesezeichen</translation>
-        </message>
-        <message>
-            <source>(no bookmarks)</source>
-            <translation>(Keine Lesezeichen)</translation>
-        </message>
-        <message>
-            <source>&amp;Remove current directory</source>
-            <translation>Aktuellen Ordner &amp;entfernen</translation>
-        </message>
-        <message>
-            <source>&amp;Filter…	Ctrl+Alt+I</source>
-            <translation>&amp;Filter…	Ctrl+Alt+I</translation>
-        </message>
-        <message>
-            <source>&amp;Sort</source>
-            <translation>&amp;Sortieren</translation>
-        </message>
-        <message>
-            <source>By </source>
-            <translation>Nach </translation>
-        </message>
-        <message>
-            <source>&amp;Tree</source>
-            <translation>Ordner&amp;baum</translation>
-        </message>
-        <message>
-            <source>&amp;Local</source>
-            <translation>&amp;Lokal</translation>
-        </message>
-        <message>
-            <source>&amp;Mark</source>
-            <translation>&amp;Markieren</translation>
-        </message>
-        <message>
-            <source>&amp;Select Files…	Ctrl++</source>
-            <translation>Dateien &amp;auswählen…	Ctrl++</translation>
-        </message>
-        <message>
-            <source>&amp;Unselect Files…	Ctrl+-</source>
-            <translation>Dateien a&amp;bwählen…	Ctrl+-</translation>
-        </message>
-        <message>
-            <source>Select &amp;All	Ctrl+A</source>
-            <translation>&amp;Alles auswählen	Ctrl+A</translation>
-        </message>
-        <message>
-            <source>&amp;Invert Selection	Ctrl+*</source>
-            <translation>Auswahl &amp;umkehren	Ctrl+*</translation>
-        </message>
-        <message>
-            <source>&amp;Clear Selection</source>
-            <translation>Auswahl &amp;aufheben</translation>
-        </message>
-        <message>
-            <source>&amp;New</source>
-            <translation>&amp;Neu</translation>
-        </message>
-        <message>
-            <source>&amp;File…	Shift+F4</source>
-            <translation>&amp;Datei…	Shift+F4</translation>
-        </message>
-        <message>
-            <source>&amp;Directory…	F7</source>
-            <translation>&amp;Ordner…	F7</translation>
-        </message>
-        <message>
-            <source>&amp;Link…	Ctrl+Alt+F6</source>
-            <translation>&amp;Verknüpfung…	Ctrl+Alt+F6</translation>
-        </message>
-        <message>
-            <source>&amp;Open	F3</source>
-            <translation>&amp;Öffnen	F3</translation>
-        </message>
-        <message>
-            <source>&amp;Edit	F4</source>
-            <translation>&amp;Bearbeiten	F4</translation>
-        </message>
-        <message>
-            <source>&amp;Copy (Upload / Download)…	F5</source>
-            <translation>&amp;Kopieren (hoch- oder herunterladen)…	F5</translation>
-        </message>
-        <message>
-            <source>D&amp;uplicate…	Shift+F5</source>
-            <translation>D&amp;uplizieren…	Shift+F5</translation>
-        </message>
-        <message>
-            <source>&amp;Move…	F6</source>
-            <translation>&amp;Verschieben…	F6</translation>
-        </message>
-        <message>
-            <source>Move &amp;To…	Shift+F6</source>
-            <translation>Verschieben &amp;nach…	Shift+F6</translation>
-        </message>
-        <message>
-            <source>File versions…</source>
-            <translation>Dateiversionen…</translation>
-        </message>
-        <message>
-            <source>Server trash…</source>
-            <translation>Serverpapierkorb…</translation>
-        </message>
-        <message>
-            <source>&amp;Delete	F8</source>
-            <translation>&amp;Löschen	F8</translation>
-        </message>
-        <message>
-            <source>&amp;Rename	F2</source>
-            <translation>&amp;Umbenennen	F2</translation>
-        </message>
-        <message>
-            <source>&amp;Properties	F9</source>
-            <translation>&amp;Eigenschaften	F9</translation>
-        </message>
-        <message>
-            <source>Copy Pat&amp;h to Clipboard	Ctrl+Shift+C</source>
-            <translation>&amp;Pfad in die Zwischenablage kopieren	Ctrl+Shift+C</translation>
-        </message>
-        <message>
-            <source>Calculate checksum…</source>
-            <translation>Prüfsumme berechnen…</translation>
-        </message>
-        <message>
-            <source>Compare file contents (SHA-256)…</source>
-            <translation>Dateiinhalte vergleichen (SHA-256)…</translation>
-        </message>
-        <message>
-            <source>Compare F&amp;iles	Ctrl+Shift+D</source>
-            <translation>Date&amp;ien vergleichen	Ctrl+Shift+D</translation>
-        </message>
-        <message>
-            <source>Analyze again…</source>
-            <translation>Erneut analysieren…</translation>
-        </message>
-        <message>
-            <source>Hide analysis</source>
-            <translation>Analyse ausblenden</translation>
-        </message>
-        <message>
-            <source>Calculate Directory Si&amp;zes	Shift+Alt+Enter</source>
-            <translation>Ordner&amp;größen berechnen	Shift+Alt+Enter</translation>
-        </message>
-        <message>
-            <source>&amp;Commands</source>
-            <translation>&amp;Befehle</translation>
-        </message>
-        <message>
-            <source>&amp;Compare Directories	Shift+F2</source>
-            <translation>&amp;Ordner vergleichen	Shift+F2</translation>
-        </message>
-        <message>
-            <source>&amp;Synchronize…	Ctrl+S</source>
-            <translation>&amp;Synchronisieren…	Ctrl+S</translation>
-        </message>
-        <message>
-            <source>&amp;Keep Remote Directory up to Date…	Ctrl+U</source>
-            <translation>Entfernten Ordner &amp;aktuell halten…	Ctrl+U</translation>
-        </message>
-        <message>
-            <source>Synchronize &amp;Browsing</source>
-            <translation>Parallel &amp;navigieren</translation>
-        </message>
-        <message>
-            <source>&amp;Find Files…	Ctrl+Alt+F</source>
-            <translation>Dateien &amp;suchen…	Ctrl+Alt+F</translation>
-        </message>
-        <message>
-            <source>Open &amp;Terminal	Ctrl+T</source>
-            <translation>&amp;Terminal öffnen	Ctrl+T</translation>
-        </message>
-        <message>
-            <source>&amp;Tabs</source>
-            <translation>&amp;Tabs</translation>
-        </message>
-        <message>
-            <source>&amp;New Tab…	Ctrl+N</source>
-            <translation>&amp;Neuer Tab…	Ctrl+N</translation>
-        </message>
-        <message>
-            <source>New &amp;Local Tab</source>
-            <translation>Neuer &amp;lokaler Tab</translation>
-        </message>
-        <message>
-            <source>Two remote folders…</source>
-            <translation>Zwei entfernte Ordner…</translation>
-        </message>
-        <message>
-            <source>Workspaces</source>
-            <translation>Arbeitsbereiche</translation>
-        </message>
-        <message>
-            <source>Save Workspace…</source>
-            <translation>Arbeitsbereich speichern…</translation>
-        </message>
-        <message>
-            <source>Load Workspace…</source>
-            <translation>Arbeitsbereich laden…</translation>
-        </message>
-        <message>
-            <source>Delete Workspace…</source>
-            <translation>Arbeitsbereich löschen…</translation>
-        </message>
-        <message>
-            <source>&amp;Close Tab (Disconnect)	Ctrl+Shift+W</source>
-            <translation>Tab &amp;schließen (trennen)	Ctrl+Shift+W</translation>
-        </message>
-        <message>
-            <source>&amp;Sites</source>
-            <translation>&amp;Verbindungen</translation>
-        </message>
-        <message>
-            <source>(no saved sites)</source>
-            <translation>(Keine gespeicherten Verbindungen)</translation>
-        </message>
-        <message>
-            <source>Site &amp;Manager…</source>
-            <translation>Verbindungen &amp;verwalten…</translation>
-        </message>
-        <message>
-            <source>Server/Protocol &amp;Information	Ctrl+I</source>
-            <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
-        </message>
-        <message>
-            <source>&amp;Quit</source>
-            <translation>&amp;Beenden</translation>
-        </message>
-        <message>
-            <source>Quit</source>
-            <translation>Beenden</translation>
-        </message>
-        <message>
-            <source>&amp;Options</source>
-            <translation>&amp;Optionen</translation>
-        </message>
-        <message>
-            <source>Customize toolbar…</source>
-            <translation>Werkzeugleiste anpassen…</translation>
-        </message>
-        <message>
-            <source>Main</source>
-            <translation>Hauptleiste</translation>
-        </message>
-        <message>
-            <source>Left navigation</source>
-            <translation>Navigation links</translation>
-        </message>
-        <message>
-            <source>Right navigation</source>
-            <translation>Navigation rechts</translation>
-        </message>
-        <message>
-            <source>Main toolbar commands</source>
-            <translation>Befehle der Hauptleiste</translation>
-        </message>
-        <message>
-            <source>Directory &amp;Tree in Both Panels	Ctrl+Alt+T</source>
-            <translation>Ordner&amp;baum auf beiden Seiten	Ctrl+Alt+T</translation>
-        </message>
-        <message>
-            <source>Transfer history…</source>
-            <translation>Übertragungsverlauf…</translation>
-        </message>
-        <message>
-            <source>Transfer &amp;Queue</source>
-            <translation>&amp;Warteschlange</translation>
-        </message>
-        <message>
-            <source>Transfer queue (Ctrl+Shift+Q)</source>
-            <translation>Warteschlange (Ctrl+Shift+Q)</translation>
-        </message>
-        <message>
-            <source>Transfer queue</source>
-            <translation>Warteschlange</translation>
-        </message>
-        <message>
-            <source>Session &amp;Log	Ctrl+L</source>
-            <translation>Sitzungs&amp;protokoll	Ctrl+L</translation>
-        </message>
-        <message>
-            <source>Open &amp;Diagnostics Log File</source>
-            <translation>&amp;Diagnoseprotokoll öffnen</translation>
-        </message>
-        <message>
-            <source>Diagnostics log: </source>
-            <translation>Diagnoseprotokoll: </translation>
-        </message>
-        <message>
-            <source>&amp;Transfer Settings…</source>
-            <translation>&amp;Übertragungseinstellungen…</translation>
-        </message>
-        <message>
-            <source>Export preferences…</source>
-            <translation>Einstellungen exportieren…</translation>
-        </message>
-        <message>
-            <source>Import preferences…</source>
-            <translation>Einstellungen importieren…</translation>
-        </message>
-        <message>
-            <source>&amp;Preferences…</source>
-            <translation>&amp;Einstellungen…</translation>
-        </message>
-        <message>
-            <source>&amp;Remote</source>
-            <translation>&amp;Entfernt</translation>
-        </message>
-        <message>
-            <source>&amp;Help</source>
-            <translation>&amp;Hilfe</translation>
-        </message>
-        <message>
-            <source>&amp;Support FreeSCP (free, open source, no telemetry)…</source>
-            <translation>FreeSCP &amp;unterstützen (kostenlos, quelloffen, ohne Telemetrie)…</translation>
-        </message>
-        <message>
-            <source>Check for &amp;Updates…</source>
-            <translation>Nach &amp;Updates suchen…</translation>
-        </message>
-        <message>
-            <source>&amp;About FreeSCP</source>
-            <translation>&amp;Über FreeSCP</translation>
-        </message>
-        <message>
-            <source>Rename</source>
-            <translation>Umbenennen</translation>
-        </message>
-        <message>
-            <source>Create directory</source>
-            <translation>Ordner erstellen</translation>
-        </message>
-        <message>
-            <source>Delete files</source>
-            <translation>Dateien löschen</translation>
-        </message>
-        <message>
-            <source>Delete selection</source>
-            <translation>Auswahl löschen</translation>
-        </message>
-        <message>
-            <source>Quit via function key</source>
-            <translation>Beenden per Funktionstaste</translation>
-        </message>
-        <message>
-            <source>Session log</source>
-            <translation>Sitzungsprotokoll</translation>
-        </message>
-        <message>
-            <source>F2 Rename</source>
-            <translation>F2 Umbenennen</translation>
-        </message>
-        <message>
-            <source>F4 Edit</source>
-            <translation>F4 Bearbeiten</translation>
-        </message>
-        <message>
-            <source>F5 Copy</source>
-            <translation>F5 Kopieren</translation>
-        </message>
-        <message>
-            <source>F6 Move</source>
-            <translation>F6 Verschieben</translation>
-        </message>
-        <message>
-            <source>F7 Create Directory</source>
-            <translation>F7 Neuer Ordner</translation>
-        </message>
-        <message>
-            <source>F8 Delete</source>
-            <translation>F8 Löschen</translation>
-        </message>
-        <message>
-            <source>F9 Properties</source>
-            <translation>F9 Eigenschaften</translation>
-        </message>
-        <message>
-            <source>F10 Quit</source>
-            <translation>F10 Beenden</translation>
-        </message>
-        <message>
-            <source>Refresh</source>
-            <translation>Aktualisieren</translation>
-        </message>
-        <message>
-            <source>Refresh alternative</source>
-            <translation>Aktualisieren (alternativ)</translation>
-        </message>
-        <message>
-            <source>Back</source>
-            <translation>Zurück</translation>
-        </message>
-        <message>
-            <source>Forward</source>
-            <translation>Vorwärts</translation>
-        </message>
-        <message>
-            <source>Parent folder</source>
-            <translation>Übergeordneter Ordner</translation>
-        </message>
-        <message>
-            <source>New session</source>
-            <translation>Neue Sitzung</translation>
-        </message>
-        <message>
-            <source>New file</source>
-            <translation>Neue Datei</translation>
-        </message>
-        <message>
-            <source>Select by mask</source>
-            <translation>Nach Maske auswählen</translation>
-        </message>
-        <message>
-            <source>Select by mask alternative</source>
-            <translation>Nach Maske auswählen (alternativ)</translation>
-        </message>
-        <message>
-            <source>Unselect by mask</source>
-            <translation>Nach Maske abwählen</translation>
-        </message>
-        <message>
-            <source>Copy path</source>
-            <translation>Pfad kopieren</translation>
-        </message>
-        <message>
-            <source>Toggle selection</source>
-            <translation>Auswahl umschalten</translation>
-        </message>
-        <message>
-            <source>About</source>
-            <translation>Über FreeSCP</translation>
-        </message>
-        <message>
-            <source>Find files</source>
-            <translation>Dateien suchen</translation>
-        </message>
-        <message>
-            <source>Compare files</source>
-            <translation>Dateien vergleichen</translation>
-        </message>
-        <message>
-            <source>Calculate sizes</source>
-            <translation>Größen berechnen</translation>
-        </message>
-        <message>
-            <source>Calculate sizes keypad</source>
-            <translation>Größen berechnen (Ziffernblock)</translation>
-        </message>
-        <message>
-            <source>Bookmark</source>
-            <translation>Lesezeichen</translation>
-        </message>
-        <message>
-            <source>Keep up to date</source>
-            <translation>Aktuell halten</translation>
-        </message>
-        <message>
-            <source>Open directory</source>
-            <translation>Ordner öffnen</translation>
-        </message>
-        <message>
-            <source>Move within directory</source>
-            <translation>Im Ordner verschieben</translation>
-        </message>
-        <message>
-            <source>New link</source>
-            <translation>Neue Verknüpfung</translation>
-        </message>
-        <message>
-            <source>Root directory</source>
-            <translation>Stammverzeichnis</translation>
-        </message>
-        <message>
-            <source>Home directory</source>
-            <translation>Persönlicher Ordner</translation>
-        </message>
-        <message>
-            <source>Invert selection</source>
-            <translation>Auswahl umkehren</translation>
-        </message>
-        <message>
-            <source>Session information</source>
-            <translation>Sitzungsinformationen</translation>
-        </message>
-        <message>
-            <source>Close tab</source>
-            <translation>Tab schließen</translation>
-        </message>
-        <message>
-            <source>Directory tree</source>
-            <translation>Ordnerbaum</translation>
-        </message>
-        <message>
-            <source>Quit FreeSCP</source>
-            <translation>FreeSCP beenden</translation>
-        </message>
-        <message>
-            <source>Open transfers: %1</source>
-            <translation>Offene Übertragungen: %1</translation>
-        </message>
-        <message>
-            <source>Active: %1 · Waiting: %2 · Paused: %3 · Retrying: %4</source>
-            <translation>Aktiv: %1 · Wartend: %2 · Pausiert: %3 · Wiederholungen: %4</translation>
-        </message>
-        <message>
-            <source>Keep working</source>
-            <translation>Weiterarbeiten</translation>
-        </message>
-        <message>
-            <source>Quit when finished</source>
-            <translation>Nach Abschluss beenden</translation>
-        </message>
-        <message>
-            <source>Save for later and quit</source>
-            <translation>Für später speichern und beenden</translation>
-        </message>
-        <message>
-            <source>Finish editor uploads before saving the queue. FreeSCP will stay open.</source>
-            <translation>Schließen Sie die Editor-Uploads ab, bevor Sie die Warteschlange speichern. FreeSCP bleibt geöffnet.</translation>
-        </message>
-        <message>
-            <source>Finish or cancel Finder and server copies before saving the queue.</source>
-            <translation>Beenden oder stoppen Sie Kopiervorgänge im Finder und zwischen Servern vor dem Speichern der Warteschlange.</translation>
-        </message>
-        <message>
-            <source>Could not verify the saved queue. FreeSCP will stay open. Check available space and write access, then try again.</source>
-            <translation>Die gespeicherte Warteschlange konnte nicht geprüft werden. FreeSCP bleibt geöffnet. Prüfen Sie freien Speicher und Schreibrechte und versuchen Sie es erneut.</translation>
-        </message>
-        <message>
-            <source>Stopping transfers safely…</source>
-            <translation>Übertragungen werden sicher angehalten…</translation>
-        </message>
-        <message>
-            <source>Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.</source>
-            <translation>Ausstehende Serververschiebungen: %1. Wählen Sie dieselben Pfade und bestätigen Sie „Verschieben“ erneut, um beide Server zu prüfen.</translation>
-        </message>
-        <message>
-            <source>Ready</source>
-            <translation>Bereit</translation>
-        </message>
-        <message>
-            <source>Connect failed: no saved site named </source>
-            <translation>Verbindung fehlgeschlagen. Keine gespeicherte Verbindung namens </translation>
-        </message>
-        <message>
-            <source>Connect failed: %1</source>
-            <translation>Verbindung fehlgeschlagen – %1</translation>
-        </message>
-        <message>
-            <source>Restore Session</source>
-            <translation>Sitzung wiederherstellen</translation>
-        </message>
-        <message>
-            <source>Skipped %1 unsaved connection(s). Save a profile to restore them.</source>
-            <translation>Ungespeicherte Verbindungen übersprungen: %1. Speichern Sie ein Profil zur Wiederherstellung.</translation>
-        </message>
-        <message>
-            <source>High</source>
-            <translation>Hoch</translation>
-        </message>
-        <message>
-            <source>Unlimited</source>
-            <translation>Unbegrenzt</translation>
-        </message>
-        <message>
-            <source>Connecting</source>
-            <translation>Verbindungsaufbau</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>Abbrechen</translation>
-        </message>
-        <message>
-            <source>Connected</source>
-            <translation>Verbunden</translation>
-        </message>
-        <message>
-            <source>Cancelled</source>
-            <translation>Abgebrochen</translation>
-        </message>
-        <message>
-            <source>Failed</source>
-            <translation>Fehlgeschlagen</translation>
-        </message>
-        <message>
-            <source>Number in preview order</source>
-            <translation>In Vorschaureihenfolge nummerieren</translation>
-        </message>
-        <message>
-            <source>Keep extensions</source>
-            <translation>Erweiterungen beibehalten</translation>
-        </message>
-        <message>
-            <source>Rename selected</source>
-            <translation>Auswahl umbenennen</translation>
-        </message>
-        <message>
-            <source>Exclusive rename unavailable</source>
-            <translation>Umbenennen ohne Überschreiben nicht möglich</translation>
-        </message>
-        <message>
-            <source>Invalid name</source>
-            <translation>Ungültiger Name</translation>
-        </message>
-        <message>
-            <source>Duplicate</source>
-            <translation>Duplikat</translation>
-        </message>
-        <message>
-            <source>Already exists</source>
-            <translation>Bereits vorhanden</translation>
-        </message>
-        <message>
-            <source>Unchanged</source>
-            <translation>Unverändert</translation>
-        </message>
-        <message>
-            <source>Pending</source>
-            <translation>Ausstehend</translation>
-        </message>
-        <message>
-            <source>Done</source>
-            <translation>Erledigt</translation>
-        </message>
-        <message>
-            <source>Rename multiple items</source>
-            <translation>Mehrere Elemente umbenennen</translation>
-        </message>
-        <message>
-            <source>Find</source>
-            <translation>Suchen</translation>
-        </message>
-        <message>
-            <source>Replace with</source>
-            <translation>Ersetzen durch</translation>
-        </message>
-        <message>
-            <source>Prefix</source>
-            <translation>Präfix</translation>
-        </message>
-        <message>
-            <source>Suffix</source>
-            <translation>Suffix</translation>
-        </message>
-        <message>
-            <source>Start</source>
-            <translation>Startwert</translation>
-        </message>
-        <message>
-            <source>Digits</source>
-            <translation>Stellen</translation>
-        </message>
-        <message>
-            <source>Before</source>
-            <translation>Vorher</translation>
-        </message>
-        <message>
-            <source>After</source>
-            <translation>Nachher</translation>
-        </message>
-        <message>
-            <source>Status</source>
-            <translation>Status</translation>
-        </message>
-        <message>
-            <source>Close</source>
-            <translation>Schließen</translation>
-        </message>
-        <message>
-            <source>Incomplete verification. Read failed, file changed or operation cancelled.</source>
-            <translation>Prüfung unvollständig. Lesefehler, Dateiänderung oder Abbruch.</translation>
-        </message>
-        <message>
-            <source>size unknown</source>
-            <translation>Größe unbekannt</translation>
-        </message>
-        <message>
-            <source>%1 bytes</source>
-            <translation>%1 Byte</translation>
-        </message>
-        <message>
-            <source>Download</source>
-            <translation>Herunterladen</translation>
-        </message>
-        <message>
-            <source>Local read</source>
-            <translation>Lokal lesen</translation>
-        </message>
-        <message>
-            <source>Read the following files completely?</source>
-            <translation>Folgende Dateien vollständig lesen?</translation>
-        </message>
-        <message>
-            <source>Stop</source>
-            <translation>Anhalten</translation>
-        </message>
-        <message>
-            <source>Identical contents</source>
-            <translation>Gleicher Inhalt</translation>
-        </message>
-        <message>
-            <source>Different contents</source>
-            <translation>Unterschiedlicher Inhalt</translation>
-        </message>
-        <message>
-            <source>Use {left} and {right} as separate arguments. The tool receives disposable copies until it exits. Use its wait option if needed.</source>
-            <translation>Verwenden Sie {left} und {right} als getrennte Argumente. Die temporären Kopien stehen bis zum Programmende bereit. Aktivieren Sie bei Bedarf die Warteoption des Werkzeugs.</translation>
-        </message>
-        <message>
-            <source>Name</source>
-            <translation>Name</translation>
-        </message>
-        <message>
-            <source>Application</source>
-            <translation>Anwendung</translation>
-        </message>
-        <message>
-            <source>Arguments</source>
-            <translation>Argumente</translation>
-        </message>
-        <message>
-            <source>Add</source>
-            <translation>Hinzufügen</translation>
-        </message>
-        <message>
-            <source>Choose application…</source>
-            <translation>Anwendung auswählen…</translation>
-        </message>
-        <message>
-            <source>Remove</source>
-            <translation>Entfernen</translation>
-        </message>
-        <message>
-            <source>Enter a unique name, an absolute program path and both placeholders once.</source>
-            <translation>Geben Sie einen eindeutigen Namen, einen absoluten Programmpfad und beide Platzhalter jeweils einmal ein.</translation>
-        </message>
-        <message>
-            <source>Compare Files</source>
-            <translation>Dateien vergleichen</translation>
-        </message>
-        <message>
-            <source>Built-in comparison</source>
-            <translation>Interner Vergleich</translation>
-        </message>
-        <message>
-            <source>Comparison application is unavailable.</source>
-            <translation>Vergleichsprogramm nicht verfügbar.</translation>
-        </message>
-        <message>
-            <source>Could not create comparison folder.</source>
-            <translation>Vergleichsordner konnte nicht erstellt werden.</translation>
-        </message>
-        <message>
-            <source>Cannot prepare comparison file.</source>
-            <translation>Vergleichsdatei kann nicht vorbereitet werden.</translation>
-        </message>
-        <message>
-            <source>Cannot copy comparison file.</source>
-            <translation>Vergleichsdatei kann nicht kopiert werden.</translation>
-        </message>
-        <message>
-            <source>Cannot start comparison application.</source>
-            <translation>Vergleichsprogramm kann nicht gestartet werden.</translation>
-        </message>
-        <message>
-            <source>Close the comparison program to release its temporary files.</source>
-            <translation>Schließen Sie das Vergleichsprogramm, um die temporären Dateien freizugeben.</translation>
-        </message>
-        <message>
-            <source>Comparison program failed.</source>
-            <translation>Vergleichsprogramm fehlgeschlagen.</translation>
-        </message>
-        <message>
-            <source>Elapsed: %1:%2</source>
-            <translation>Verstrichen: %1:%2</translation>
-        </message>
-        <message>
-            <source>Save</source>
-            <translation>Speichern</translation>
-        </message>
-        <message>
-            <source>The original connection is unavailable.</source>
-            <translation>Ursprüngliche Verbindung nicht verfügbar.</translation>
-        </message>
-        <message>
-            <source>Could not verify backup. Destination unchanged.</source>
-            <translation>Sicherung konnte nicht geprüft werden. Ziel unverändert.</translation>
-        </message>
-        <message>
-            <source>Write failed or destination changed.</source>
-            <translation>Schreiben fehlgeschlagen oder Ziel geändert.</translation>
-        </message>
-        <message>
-            <source>Upload failed.</source>
-            <translation>Upload fehlgeschlagen.</translation>
-        </message>
-        <message>
-            <source>Save changes to %1?</source>
-            <translation>Änderungen an %1 speichern?</translation>
-        </message>
-        <message>
-            <source>▲ Previous difference</source>
-            <translation>▲ Voriger Unterschied</translation>
-        </message>
-        <message>
-            <source>▼ Next difference</source>
-            <translation>▼ Nächster Unterschied</translation>
-        </message>
-        <message>
-            <source>Shift+F7</source>
-            <translation>Umschalt+F7</translation>
-        </message>
-        <message>
-            <source>F7</source>
-            <translation>F7</translation>
-        </message>
-        <message>
-            <source>Ignore trailing &amp;whitespace</source>
-            <translation>&amp;Leerraum am Zeilenende ignorieren</translation>
-        </message>
-        <message>
-            <source>Ignore &amp;case</source>
-            <translation>&amp;Groß- und Kleinschreibung ignorieren</translation>
-        </message>
-        <message>
-            <source>← Take right block</source>
-            <translation>← Rechten Block übernehmen</translation>
-        </message>
-        <message>
-            <source>Take left block →</source>
-            <translation>Linken Block übernehmen →</translation>
-        </message>
-        <message>
-            <source>Undo</source>
-            <translation>Rückgängig</translation>
-        </message>
-        <message>
-            <source>Redo</source>
-            <translation>Wiederholen</translation>
-        </message>
-        <message>
-            <source>Save left</source>
-            <translation>Links speichern</translation>
-        </message>
-        <message>
-            <source>Save right</source>
-            <translation>Rechts speichern</translation>
-        </message>
-        <message>
-            <source>The files could not be compared safely:
+    </message>
+    <message>
+        <source>Compare directories: no differences (by </source>
+        <translation>Ordnervergleich ohne Unterschiede (nach </translation>
+    </message>
+    <message>
+        <source>Compare Directories</source>
+        <translation>Ordner vergleichen</translation>
+    </message>
+    <message>
+        <source>No differences found (compared by </source>
+        <translation>Keine Unterschiede gefunden (Vergleich nach </translation>
+    </message>
+    <message>
+        <source>Compare directories (by %1): %2 file(s) marked on the left, %3 on the right</source>
+        <translation>Ordnervergleich nach %1: links %2, rechts %3 Dateien markiert</translation>
+    </message>
+    <message>
+        <source>Select one file per panel to check.</source>
+        <translation>Wählen Sie in jedem Dateifenster eine Datei zum Prüfen aus.</translation>
+    </message>
+    <message>
+        <source>Download cancelled.</source>
+        <translation>Download abgebrochen.</translation>
+    </message>
+    <message>
+        <source>Move to another server</source>
+        <translation>Auf anderen Server verschieben</translation>
+    </message>
+    <message>
+        <source>Copy to another server</source>
+        <translation>Auf anderen Server kopieren</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Von</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Quelle</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation>Auswahl</translation>
+    </message>
+    <message>
+        <source>Open a second server connection first.</source>
+        <translation>Öffnen Sie zuerst eine zweite Serververbindung.</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>Nach</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>Zielordner</translation>
+    </message>
+    <message>
+        <source>Upload settings</source>
+        <translation>Upload-Einstellungen</translation>
+    </message>
+    <message>
+        <source>Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again.</source>
+        <translation>Binärübertragung. Originale erst nach Prüfung beider Server löschen. Bei einem ausstehenden Verschiebevorgang wird die vorhandene Kopie ohne erneuten Upload geprüft.</translation>
+    </message>
+    <message>
+        <source>Move and verify</source>
+        <translation>Verschieben und prüfen</translation>
+    </message>
+    <message>
+        <source>Binary, all files, unchanged names</source>
+        <translation>Binär, alle Dateien, Namen unverändert</translation>
+    </message>
+    <message>
+        <source>Enter an absolute destination path.</source>
+        <translation>Geben Sie einen absoluten Zielpfad ein.</translation>
+    </message>
+    <message>
+        <source>Target connection unavailable.</source>
+        <translation>Zielverbindung nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Invalid server path.</source>
+        <translation>Ungültiger Serverpfad.</translation>
+    </message>
+    <message>
+        <source>Cannot copy a source onto or inside itself.</source>
+        <translation>Eine Quelle kann nicht auf sich selbst oder in sich selbst kopiert werden.</translation>
+    </message>
+    <message>
+        <source>Two remote folders</source>
+        <translation>Zwei entfernte Ordner</translation>
+    </message>
+    <message>
+        <source>Select one file on each side.</source>
+        <translation>Wählen Sie auf jeder Seite eine Datei aus.</translation>
+    </message>
+    <message>
+        <source>Cannot copy this selection or symbolic link.</source>
+        <translation>Diese Auswahl oder symbolische Verknüpfung kann nicht kopiert werden.</translation>
+    </message>
+    <message>
+        <source>Paste into a local folder in the original session.</source>
+        <translation>Fügen Sie die Dateien in einen lokalen Ordner der ursprünglichen Sitzung ein.</translation>
+    </message>
+    <message>
+        <source>Source unavailable or invalid destination.</source>
+        <translation>Quelle nicht verfügbar oder Ziel ungültig.</translation>
+    </message>
+    <message>
+        <source>Open with…</source>
+        <translation>Öffnen mit…</translation>
+    </message>
+    <message>
+        <source>Copy to another server…</source>
+        <translation>Auf anderen Server kopieren…</translation>
+    </message>
+    <message>
+        <source>Move to another server…</source>
+        <translation>Auf anderen Server verschieben…</translation>
+    </message>
+    <message>
+        <source>Edit link target…</source>
+        <translation>Verknüpfungsziel bearbeiten…</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>Neu</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Ausschneiden</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Einfügen</translation>
+    </message>
+    <message>
+        <source>Analyze storage usage…</source>
+        <translation>Speicherbelegung analysieren…</translation>
+    </message>
+    <message>
+        <source>Recalculate folder…</source>
+        <translation>Ordner neu berechnen…</translation>
+    </message>
+    <message>
+        <source>Welcome to FreeSCP</source>
+        <translation>Willkommen bei FreeSCP</translation>
+    </message>
+    <message>
+        <source>Support FreeSCP</source>
+        <translation>FreeSCP unterstützen</translation>
+    </message>
+    <message>
+        <source>About FreeSCP</source>
+        <translation>Über FreeSCP</translation>
+    </message>
+    <message>
+        <source>Show &amp;hidden files</source>
+        <translation>&amp;Versteckte Dateien anzeigen</translation>
+    </message>
+    <message>
+        <source>Maximum parallel transfers:</source>
+        <translation>Maximale parallele Übertragungen:</translation>
+    </message>
+    <message>
+        <source>Total speed (KB/s):</source>
+        <translation>Gesamtgeschwindigkeit (KB/s):</translation>
+    </message>
+    <message>
+        <source>Current connection (KB/s):</source>
+        <translation>Aktuelle Verbindung (KB/s):</translation>
+    </message>
+    <message>
+        <source>Current profile (KB/s):</source>
+        <translation>Aktuelles Profil (KB/s):</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>Grenzwerte…</translation>
+    </message>
+    <message>
+        <source>Transfer limits</source>
+        <translation>Übertragungsgrenzen</translation>
+    </message>
+    <message>
+        <source>Selected transfer (KB/s):</source>
+        <translation>Gewählte Übertragung (KB/s):</translation>
+    </message>
+    <message>
+        <source>System language</source>
+        <translation>Systemsprache</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Sprache</translation>
+    </message>
+    <message>
+        <source>Language changes take effect the next time you start FreeSCP.</source>
+        <translation>Die Sprachänderung gilt ab dem nächsten Start von FreeSCP.</translation>
+    </message>
+    <message>
+        <source>Show hidden files</source>
+        <translation>Versteckte Dateien anzeigen</translation>
+    </message>
+    <message>
+        <source>Confirm file deletion</source>
+        <translation>Löschen von Dateien bestätigen</translation>
+    </message>
+    <message>
+        <source>Confirm overwrites</source>
+        <translation>Überschreiben bestätigen</translation>
+    </message>
+    <message>
+        <source>Restore open tabs at startup (local tabs and saved connections)</source>
+        <translation>Offene Tabs beim Start wiederherstellen (lokale Tabs und gespeicherte Verbindungen)</translation>
+    </message>
+    <message>
+        <source>Check for new &amp;versions at startup</source>
+        <translation>Beim Start nach neuen &amp;Versionen suchen</translation>
+    </message>
+    <message>
+        <source>Asks GitHub for the latest version number, at most once a day. Nothing about you or this computer is sent, and nothing is downloaded.</source>
+        <translation>Fragt höchstens einmal täglich die neueste Versionsnummer bei GitHub ab. Es werden weder persönliche Daten noch Rechnerdaten übermittelt oder Dateien heruntergeladen.</translation>
+    </message>
+    <message>
+        <source>Environment</source>
+        <translation>Umgebung</translation>
+    </message>
+    <message>
+        <source>Transfer settings…</source>
+        <translation>Übertragungseinstellungen…</translation>
+    </message>
+    <message>
+        <source>Transfer settings:</source>
+        <translation>Übertragungseinstellungen:</translation>
+    </message>
+    <message>
+        <source>Transfer settings saved in this subdialog take effect immediately.</source>
+        <translation>In diesem Unterdialog gespeicherte Einstellungen gelten sofort.</translation>
+    </message>
+    <message>
+        <source>Transfer</source>
+        <translation>Übertragung</translation>
+    </message>
+    <message>
+        <source>Automatic reconnect</source>
+        <translation>Automatisch neu verbinden</translation>
+    </message>
+    <message>
+        <source>&amp;Automatically reconnect session, if it breaks during transfer</source>
+        <translation>Bei Abbruch während der Übertragung &amp;automatisch neu verbinden</translation>
+    </message>
+    <message>
+        <source>Automatically reconnect session, if it breaks &amp;while idle</source>
+        <translation>Bei Abbruch im &amp;Leerlauf automatisch neu verbinden</translation>
+    </message>
+    <message>
+        <source>Automatically reconnect session, if it &amp;stalls</source>
+        <translation>Bei &amp;Stillstand automatisch neu verbinden</translation>
+    </message>
+    <message>
+        <source>&amp;Keep reconnecting for:</source>
+        <translation>&amp;Verbindungsversuche für:</translation>
+    </message>
+    <message>
+        <source>Endurance</source>
+        <translation>Verbindungsstabilität</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>System</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Hell</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dunkel</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Darstellung</translation>
+    </message>
+    <message>
+        <source>Alternating row colors</source>
+        <translation>Abwechselnde Zeilenfarben</translation>
+    </message>
+    <message>
+        <source>Compare directories</source>
+        <translation>Ordner vergleichen</translation>
+    </message>
+    <message>
+        <source>Compare by &amp;time (mark the newer file)</source>
+        <translation>Nach &amp;Zeit vergleichen (neuere Datei markieren)</translation>
+    </message>
+    <message>
+        <source>Compare by &amp;size (mark files whose sizes differ)</source>
+        <translation>Nach &amp;Größe vergleichen (unterschiedlich große Dateien markieren)</translation>
+    </message>
+    <message>
+        <source>Files that exist in one panel only are always marked.</source>
+        <translation>Dateien, die nur auf einer Seite vorhanden sind, werden immer markiert.</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Dateifenster</translation>
+    </message>
+    <message>
+        <source>Editor preference</source>
+        <translation>Editorreihenfolge</translation>
+    </message>
+    <message>
+        <source>Mask</source>
+        <translation>Maske</translation>
+    </message>
+    <message>
+        <source>&amp;Add…</source>
+        <translation>&amp;Hinzufügen…</translation>
+    </message>
+    <message>
+        <source>&amp;Edit…</source>
+        <translation>&amp;Bearbeiten…</translation>
+    </message>
+    <message>
+        <source>&amp;Up</source>
+        <translation>Nach &amp;oben</translation>
+    </message>
+    <message>
+        <source>&amp;Down</source>
+        <translation>Nach &amp;unten</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>&amp;Entfernen</translation>
+    </message>
+    <message>
+        <source>F4 (Edit) opens a file in the first editor whose mask matches its name. A remote file opened in an external editor is uploaded again each time it is saved.</source>
+        <translation>F4 öffnet die Datei im ersten Editor mit passender Dateimaske. Entfernte Dateien in externen Editoren werden bei jedem Speichern erneut hochgeladen.</translation>
+    </message>
+    <message>
+        <source>Fonts and colors</source>
+        <translation>Schriften und Farben</translation>
+    </message>
+    <message>
+        <source>Editors</source>
+        <translation>Editoren</translation>
+    </message>
+    <message>
+        <source>Keep saved passwords in the macOS &amp;Keychain</source>
+        <translation>Passwörter im macOS-&amp;Schlüsselbund speichern</translation>
+    </message>
+    <message>
+        <source>Unlock saved passwords with Touch ID at startup</source>
+        <translation>Gespeicherte Passwörter beim Start mit Touch ID entsperren</translation>
+    </message>
+    <message>
+        <source>Change or remove the &amp;master password…</source>
+        <translation>&amp;Masterpasswort ändern oder entfernen…</translation>
+    </message>
+    <message>
+        <source>Set a &amp;master password…</source>
+        <translation>&amp;Masterpasswort festlegen…</translation>
+    </message>
+    <message>
+        <source>Password, Keychain and Touch ID changes take effect immediately.</source>
+        <translation>Änderungen an Passwort, Schlüsselbund und Touch ID gelten sofort.</translation>
+    </message>
+    <message>
+        <source>SSH agent</source>
+        <translation>SSH-Agent</translation>
+    </message>
+    <message>
+        <source>Agent &amp;socket:</source>
+        <translation>Agenten-&amp;Socket:</translation>
+    </message>
+    <message>
+        <source>FreeSCP uses the keys of the SSH agent you already run (ssh-agent, KeePassXC, 1Password, Secretive, gpg-agent…) and never starts one. Leave this empty to use the SSH_AUTH_SOCK environment variable; enter the socket&apos;s path if your agent uses another one, or if applications started from the desktop do not get the variable.</source>
+        <translation>FreeSCP nutzt die Schlüssel Ihres laufenden SSH-Agenten (ssh-agent, KeePassXC, 1Password, Secretive, gpg-agent…) und startet selbst keinen Agenten. Für die Umgebungsvariable SSH_AUTH_SOCK lassen Sie das Feld leer. Geben Sie den Socket-Pfad an, wenn der Agent einen anderen verwendet oder die Variable beim Start über den Desktop fehlt.</translation>
+    </message>
+    <message>
+        <source>Security</source>
+        <translation>Sicherheit</translation>
+    </message>
+    <message>
+        <source>Comparison tools</source>
+        <translation>Vergleichswerkzeuge</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Tastenkürzel</translation>
+    </message>
+    <message>
+        <source>Open with</source>
+        <translation>Öffnen mit</translation>
+    </message>
+    <message>
+        <source>Global bookmarks</source>
+        <translation>Globale Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Profile: %1</source>
+        <translation>Profil: %1</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>Lesezeichen hinzufügen</translation>
+    </message>
+    <message>
+        <source>Bookmarked </source>
+        <translation>Lesezeichen erstellt: </translation>
+    </message>
+    <message>
+        <source>Transfer Settings: Default</source>
+        <translation>Übertragung: Standard</translation>
+    </message>
+    <message>
+        <source>Transfer Settings: Custom</source>
+        <translation>Übertragung: Angepasst</translation>
+    </message>
+    <message>
+        <source>&amp;Go To</source>
+        <translation>&amp;Gehe zu</translation>
+    </message>
+    <message>
+        <source>&amp;Open Directory/Bookmark…	Ctrl+O</source>
+        <translation>Ordner oder Lesezeichen ö&amp;ffnen…	Ctrl+O</translation>
+    </message>
+    <message>
+        <source>&amp;Parent Directory	Backspace</source>
+        <translation>&amp;Übergeordneter Ordner	Backspace</translation>
+    </message>
+    <message>
+        <source>&amp;Root Directory	Ctrl+\</source>
+        <translation>&amp;Stammverzeichnis	Ctrl+\</translation>
+    </message>
+    <message>
+        <source>&amp;Home Directory</source>
+        <translation>&amp;Persönlicher Ordner</translation>
+    </message>
+    <message>
+        <source>&amp;Home Directory	Ctrl+H</source>
+        <translation>&amp;Persönlicher Ordner	Ctrl+H</translation>
+    </message>
+    <message>
+        <source>&amp;Back	Alt+Left</source>
+        <translation>&amp;Zurück	Alt+Left</translation>
+    </message>
+    <message>
+        <source>&amp;Forward	Alt+Right</source>
+        <translation>&amp;Vorwärts	Alt+Right</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh	Ctrl+R</source>
+        <translation>&amp;Aktualisieren	Ctrl+R</translation>
+    </message>
+    <message>
+        <source>&amp;Add Path to Bookmarks	Ctrl+B</source>
+        <translation>Pfad als &amp;Lesezeichen speichern	Ctrl+B</translation>
+    </message>
+    <message>
+        <source>Directory pairs</source>
+        <translation>Ordnerpaare</translation>
+    </message>
+    <message>
+        <source>Connect with a saved profile first.</source>
+        <translation>Verbinden Sie sich zuerst mit einem gespeicherten Profil.</translation>
+    </message>
+    <message>
+        <source>Save current pair…</source>
+        <translation>Aktuelles Paar speichern…</translation>
+    </message>
+    <message>
+        <source>Edit pair</source>
+        <translation>Paar bearbeiten</translation>
+    </message>
+    <message>
+        <source>Remove pair</source>
+        <translation>Paar entfernen</translation>
+    </message>
+    <message>
+        <source>Remove directory pair %1?</source>
+        <translation>Ordnerpaar %1 entfernen?</translation>
+    </message>
+    <message>
+        <source>&amp;Bookmarks</source>
+        <translation>&amp;Lesezeichen</translation>
+    </message>
+    <message>
+        <source>(no bookmarks)</source>
+        <translation>(Keine Lesezeichen)</translation>
+    </message>
+    <message>
+        <source>&amp;Remove current directory</source>
+        <translation>Aktuellen Ordner &amp;entfernen</translation>
+    </message>
+    <message>
+        <source>&amp;Filter…	Ctrl+Alt+I</source>
+        <translation>&amp;Filter…	Ctrl+Alt+I</translation>
+    </message>
+    <message>
+        <source>&amp;Sort</source>
+        <translation>&amp;Sortieren</translation>
+    </message>
+    <message>
+        <source>By </source>
+        <translation>Nach </translation>
+    </message>
+    <message>
+        <source>&amp;Tree</source>
+        <translation>Ordner&amp;baum</translation>
+    </message>
+    <message>
+        <source>&amp;Local</source>
+        <translation>&amp;Lokal</translation>
+    </message>
+    <message>
+        <source>&amp;Mark</source>
+        <translation>&amp;Markieren</translation>
+    </message>
+    <message>
+        <source>&amp;Select Files…	Ctrl++</source>
+        <translation>Dateien &amp;auswählen…	Ctrl++</translation>
+    </message>
+    <message>
+        <source>&amp;Unselect Files…	Ctrl+-</source>
+        <translation>Dateien a&amp;bwählen…	Ctrl+-</translation>
+    </message>
+    <message>
+        <source>Select &amp;All	Ctrl+A</source>
+        <translation>&amp;Alles auswählen	Ctrl+A</translation>
+    </message>
+    <message>
+        <source>&amp;Invert Selection	Ctrl+*</source>
+        <translation>Auswahl &amp;umkehren	Ctrl+*</translation>
+    </message>
+    <message>
+        <source>&amp;Clear Selection</source>
+        <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>&amp;New</source>
+        <translation>&amp;Neu</translation>
+    </message>
+    <message>
+        <source>&amp;File…	Shift+F4</source>
+        <translation>&amp;Datei…	Shift+F4</translation>
+    </message>
+    <message>
+        <source>&amp;Directory…	F7</source>
+        <translation>&amp;Ordner…	F7</translation>
+    </message>
+    <message>
+        <source>&amp;Link…	Ctrl+Alt+F6</source>
+        <translation>&amp;Verknüpfung…	Ctrl+Alt+F6</translation>
+    </message>
+    <message>
+        <source>&amp;Open	F3</source>
+        <translation>&amp;Öffnen	F3</translation>
+    </message>
+    <message>
+        <source>&amp;Edit	F4</source>
+        <translation>&amp;Bearbeiten	F4</translation>
+    </message>
+    <message>
+        <source>&amp;Copy (Upload / Download)…	F5</source>
+        <translation>&amp;Kopieren (hoch- oder herunterladen)…	F5</translation>
+    </message>
+    <message>
+        <source>D&amp;uplicate…	Shift+F5</source>
+        <translation>D&amp;uplizieren…	Shift+F5</translation>
+    </message>
+    <message>
+        <source>&amp;Move…	F6</source>
+        <translation>&amp;Verschieben…	F6</translation>
+    </message>
+    <message>
+        <source>Move &amp;To…	Shift+F6</source>
+        <translation>Verschieben &amp;nach…	Shift+F6</translation>
+    </message>
+    <message>
+        <source>File versions…</source>
+        <translation>Dateiversionen…</translation>
+    </message>
+    <message>
+        <source>Server trash…</source>
+        <translation>Serverpapierkorb…</translation>
+    </message>
+    <message>
+        <source>&amp;Delete	F8</source>
+        <translation>&amp;Löschen	F8</translation>
+    </message>
+    <message>
+        <source>&amp;Rename	F2</source>
+        <translation>&amp;Umbenennen	F2</translation>
+    </message>
+    <message>
+        <source>&amp;Properties	F9</source>
+        <translation>&amp;Eigenschaften	F9</translation>
+    </message>
+    <message>
+        <source>Copy Pat&amp;h to Clipboard	Ctrl+Shift+C</source>
+        <translation>&amp;Pfad in die Zwischenablage kopieren	Ctrl+Shift+C</translation>
+    </message>
+    <message>
+        <source>Calculate checksum…</source>
+        <translation>Prüfsumme berechnen…</translation>
+    </message>
+    <message>
+        <source>Compare file contents (SHA-256)…</source>
+        <translation>Dateiinhalte vergleichen (SHA-256)…</translation>
+    </message>
+    <message>
+        <source>Compare F&amp;iles	Ctrl+Shift+D</source>
+        <translation>Date&amp;ien vergleichen	Ctrl+Shift+D</translation>
+    </message>
+    <message>
+        <source>Analyze again…</source>
+        <translation>Erneut analysieren…</translation>
+    </message>
+    <message>
+        <source>Hide analysis</source>
+        <translation>Analyse ausblenden</translation>
+    </message>
+    <message>
+        <source>Calculate Directory Si&amp;zes	Shift+Alt+Enter</source>
+        <translation>Ordner&amp;größen berechnen	Shift+Alt+Enter</translation>
+    </message>
+    <message>
+        <source>&amp;Commands</source>
+        <translation>&amp;Befehle</translation>
+    </message>
+    <message>
+        <source>&amp;Compare Directories	Shift+F2</source>
+        <translation>&amp;Ordner vergleichen	Shift+F2</translation>
+    </message>
+    <message>
+        <source>&amp;Synchronize…	Ctrl+S</source>
+        <translation>&amp;Synchronisieren…	Ctrl+S</translation>
+    </message>
+    <message>
+        <source>&amp;Keep Remote Directory up to Date…	Ctrl+U</source>
+        <translation>Entfernten Ordner &amp;aktuell halten…	Ctrl+U</translation>
+    </message>
+    <message>
+        <source>Synchronize &amp;Browsing</source>
+        <translation>Parallel &amp;navigieren</translation>
+    </message>
+    <message>
+        <source>&amp;Find Files…	Ctrl+Alt+F</source>
+        <translation>Dateien &amp;suchen…	Ctrl+Alt+F</translation>
+    </message>
+    <message>
+        <source>Open &amp;Terminal	Ctrl+T</source>
+        <translation>&amp;Terminal öffnen	Ctrl+T</translation>
+    </message>
+    <message>
+        <source>&amp;Tabs</source>
+        <translation>&amp;Tabs</translation>
+    </message>
+    <message>
+        <source>&amp;New Tab…	Ctrl+N</source>
+        <translation>&amp;Neuer Tab…	Ctrl+N</translation>
+    </message>
+    <message>
+        <source>New &amp;Local Tab</source>
+        <translation>Neuer &amp;lokaler Tab</translation>
+    </message>
+    <message>
+        <source>Two remote folders…</source>
+        <translation>Zwei entfernte Ordner…</translation>
+    </message>
+    <message>
+        <source>Workspaces</source>
+        <translation>Arbeitsbereiche</translation>
+    </message>
+    <message>
+        <source>Save Workspace…</source>
+        <translation>Arbeitsbereich speichern…</translation>
+    </message>
+    <message>
+        <source>Load Workspace…</source>
+        <translation>Arbeitsbereich laden…</translation>
+    </message>
+    <message>
+        <source>Delete Workspace…</source>
+        <translation>Arbeitsbereich löschen…</translation>
+    </message>
+    <message>
+        <source>&amp;Close Tab (Disconnect)	Ctrl+Shift+W</source>
+        <translation>Tab &amp;schließen (trennen)	Ctrl+Shift+W</translation>
+    </message>
+    <message>
+        <source>&amp;Sites</source>
+        <translation>&amp;Verbindungen</translation>
+    </message>
+    <message>
+        <source>(no saved sites)</source>
+        <translation>(Keine gespeicherten Verbindungen)</translation>
+    </message>
+    <message>
+        <source>Site &amp;Manager…</source>
+        <translation>Verbindungen &amp;verwalten…</translation>
+    </message>
+    <message>
+        <source>Server/Protocol &amp;Information	Ctrl+I</source>
+        <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
+    </message>
+    <message>
+        <source>&amp;Quit</source>
+        <translation>&amp;Beenden</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Beenden</translation>
+    </message>
+    <message>
+        <source>&amp;Options</source>
+        <translation>&amp;Optionen</translation>
+    </message>
+    <message>
+        <source>Customize toolbar…</source>
+        <translation>Werkzeugleiste anpassen…</translation>
+    </message>
+    <message>
+        <source>Main</source>
+        <translation>Hauptleiste</translation>
+    </message>
+    <message>
+        <source>Left navigation</source>
+        <translation>Navigation links</translation>
+    </message>
+    <message>
+        <source>Right navigation</source>
+        <translation>Navigation rechts</translation>
+    </message>
+    <message>
+        <source>Main toolbar commands</source>
+        <translation>Befehle der Hauptleiste</translation>
+    </message>
+    <message>
+        <source>Directory &amp;Tree in Both Panels	Ctrl+Alt+T</source>
+        <translation>Ordner&amp;baum auf beiden Seiten	Ctrl+Alt+T</translation>
+    </message>
+    <message>
+        <source>Transfer history…</source>
+        <translation>Übertragungsverlauf…</translation>
+    </message>
+    <message>
+        <source>Transfer &amp;Queue</source>
+        <translation>&amp;Warteschlange</translation>
+    </message>
+    <message>
+        <source>Transfer queue (Ctrl+Shift+Q)</source>
+        <translation>Warteschlange (Ctrl+Shift+Q)</translation>
+    </message>
+    <message>
+        <source>Transfer queue</source>
+        <translation>Warteschlange</translation>
+    </message>
+    <message>
+        <source>Session &amp;Log	Ctrl+L</source>
+        <translation>Sitzungs&amp;protokoll	Ctrl+L</translation>
+    </message>
+    <message>
+        <source>Open &amp;Diagnostics Log File</source>
+        <translation>&amp;Diagnoseprotokoll öffnen</translation>
+    </message>
+    <message>
+        <source>Diagnostics log: </source>
+        <translation>Diagnoseprotokoll: </translation>
+    </message>
+    <message>
+        <source>&amp;Transfer Settings…</source>
+        <translation>&amp;Übertragungseinstellungen…</translation>
+    </message>
+    <message>
+        <source>Export preferences…</source>
+        <translation>Einstellungen exportieren…</translation>
+    </message>
+    <message>
+        <source>Import preferences…</source>
+        <translation>Einstellungen importieren…</translation>
+    </message>
+    <message>
+        <source>&amp;Preferences…</source>
+        <translation>&amp;Einstellungen…</translation>
+    </message>
+    <message>
+        <source>&amp;Remote</source>
+        <translation>&amp;Entfernt</translation>
+    </message>
+    <message>
+        <source>&amp;Help</source>
+        <translation>&amp;Hilfe</translation>
+    </message>
+    <message>
+        <source>&amp;Support FreeSCP (free, open source, no telemetry)…</source>
+        <translation>FreeSCP &amp;unterstützen (kostenlos, quelloffen, ohne Telemetrie)…</translation>
+    </message>
+    <message>
+        <source>Check for &amp;Updates…</source>
+        <translation>Nach &amp;Updates suchen…</translation>
+    </message>
+    <message>
+        <source>&amp;About FreeSCP</source>
+        <translation>&amp;Über FreeSCP</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Umbenennen</translation>
+    </message>
+    <message>
+        <source>Create directory</source>
+        <translation>Ordner erstellen</translation>
+    </message>
+    <message>
+        <source>Delete files</source>
+        <translation>Dateien löschen</translation>
+    </message>
+    <message>
+        <source>Delete selection</source>
+        <translation>Auswahl löschen</translation>
+    </message>
+    <message>
+        <source>Quit via function key</source>
+        <translation>Beenden per Funktionstaste</translation>
+    </message>
+    <message>
+        <source>Session log</source>
+        <translation>Sitzungsprotokoll</translation>
+    </message>
+    <message>
+        <source>F2 Rename</source>
+        <translation>F2 Umbenennen</translation>
+    </message>
+    <message>
+        <source>F4 Edit</source>
+        <translation>F4 Bearbeiten</translation>
+    </message>
+    <message>
+        <source>F5 Copy</source>
+        <translation>F5 Kopieren</translation>
+    </message>
+    <message>
+        <source>F6 Move</source>
+        <translation>F6 Verschieben</translation>
+    </message>
+    <message>
+        <source>F7 Create Directory</source>
+        <translation>F7 Neuer Ordner</translation>
+    </message>
+    <message>
+        <source>F8 Delete</source>
+        <translation>F8 Löschen</translation>
+    </message>
+    <message>
+        <source>F9 Properties</source>
+        <translation>F9 Eigenschaften</translation>
+    </message>
+    <message>
+        <source>F10 Quit</source>
+        <translation>F10 Beenden</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Aktualisieren</translation>
+    </message>
+    <message>
+        <source>Refresh alternative</source>
+        <translation>Aktualisieren (alternativ)</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Vorwärts</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Übergeordneter Ordner</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>Neue Sitzung</translation>
+    </message>
+    <message>
+        <source>New file</source>
+        <translation>Neue Datei</translation>
+    </message>
+    <message>
+        <source>Select by mask</source>
+        <translation>Nach Maske auswählen</translation>
+    </message>
+    <message>
+        <source>Select by mask alternative</source>
+        <translation>Nach Maske auswählen (alternativ)</translation>
+    </message>
+    <message>
+        <source>Unselect by mask</source>
+        <translation>Nach Maske abwählen</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>Pfad kopieren</translation>
+    </message>
+    <message>
+        <source>Toggle selection</source>
+        <translation>Auswahl umschalten</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Über FreeSCP</translation>
+    </message>
+    <message>
+        <source>Find files</source>
+        <translation>Dateien suchen</translation>
+    </message>
+    <message>
+        <source>Compare files</source>
+        <translation>Dateien vergleichen</translation>
+    </message>
+    <message>
+        <source>Calculate sizes</source>
+        <translation>Größen berechnen</translation>
+    </message>
+    <message>
+        <source>Calculate sizes keypad</source>
+        <translation>Größen berechnen (Ziffernblock)</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Keep up to date</source>
+        <translation>Aktuell halten</translation>
+    </message>
+    <message>
+        <source>Open directory</source>
+        <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Move within directory</source>
+        <translation>Im Ordner verschieben</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Neue Verknüpfung</translation>
+    </message>
+    <message>
+        <source>Root directory</source>
+        <translation>Stammverzeichnis</translation>
+    </message>
+    <message>
+        <source>Home directory</source>
+        <translation>Persönlicher Ordner</translation>
+    </message>
+    <message>
+        <source>Invert selection</source>
+        <translation>Auswahl umkehren</translation>
+    </message>
+    <message>
+        <source>Session information</source>
+        <translation>Sitzungsinformationen</translation>
+    </message>
+    <message>
+        <source>Close tab</source>
+        <translation>Tab schließen</translation>
+    </message>
+    <message>
+        <source>Directory tree</source>
+        <translation>Ordnerbaum</translation>
+    </message>
+    <message>
+        <source>Quit FreeSCP</source>
+        <translation>FreeSCP beenden</translation>
+    </message>
+    <message>
+        <source>Open transfers: %1</source>
+        <translation>Offene Übertragungen: %1</translation>
+    </message>
+    <message>
+        <source>Active: %1 · Waiting: %2 · Paused: %3 · Retrying: %4</source>
+        <translation>Aktiv: %1 · Wartend: %2 · Pausiert: %3 · Wiederholungen: %4</translation>
+    </message>
+    <message>
+        <source>Keep working</source>
+        <translation>Weiterarbeiten</translation>
+    </message>
+    <message>
+        <source>Quit when finished</source>
+        <translation>Nach Abschluss beenden</translation>
+    </message>
+    <message>
+        <source>Save for later and quit</source>
+        <translation>Für später speichern und beenden</translation>
+    </message>
+    <message>
+        <source>Finish editor uploads before saving the queue. FreeSCP will stay open.</source>
+        <translation>Schließen Sie die Editor-Uploads ab, bevor Sie die Warteschlange speichern. FreeSCP bleibt geöffnet.</translation>
+    </message>
+    <message>
+        <source>Finish or cancel Finder and server copies before saving the queue.</source>
+        <translation>Beenden oder stoppen Sie Kopiervorgänge im Finder und zwischen Servern vor dem Speichern der Warteschlange.</translation>
+    </message>
+    <message>
+        <source>Could not verify the saved queue. FreeSCP will stay open. Check available space and write access, then try again.</source>
+        <translation>Die gespeicherte Warteschlange konnte nicht geprüft werden. FreeSCP bleibt geöffnet. Prüfen Sie freien Speicher und Schreibrechte und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>Stopping transfers safely…</source>
+        <translation>Übertragungen werden sicher angehalten…</translation>
+    </message>
+    <message>
+        <source>Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.</source>
+        <translation>Ausstehende Serververschiebungen: %1. Wählen Sie dieselben Pfade und bestätigen Sie „Verschieben“ erneut, um beide Server zu prüfen.</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Bereit</translation>
+    </message>
+    <message>
+        <source>Connect failed: no saved site named </source>
+        <translation>Verbindung fehlgeschlagen. Keine gespeicherte Verbindung namens </translation>
+    </message>
+    <message>
+        <source>Connect failed: %1</source>
+        <translation>Verbindung fehlgeschlagen – %1</translation>
+    </message>
+    <message>
+        <source>Restore Session</source>
+        <translation>Sitzung wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Skipped %1 unsaved connection(s). Save a profile to restore them.</source>
+        <translation>Ungespeicherte Verbindungen übersprungen: %1. Speichern Sie ein Profil zur Wiederherstellung.</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Hoch</translation>
+    </message>
+    <message>
+        <source>Unlimited</source>
+        <translation>Unbegrenzt</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Verbindungsaufbau</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Verbunden</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Abgebrochen</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Number in preview order</source>
+        <translation>In Vorschaureihenfolge nummerieren</translation>
+    </message>
+    <message>
+        <source>Keep extensions</source>
+        <translation>Erweiterungen beibehalten</translation>
+    </message>
+    <message>
+        <source>Rename selected</source>
+        <translation>Auswahl umbenennen</translation>
+    </message>
+    <message>
+        <source>Exclusive rename unavailable</source>
+        <translation>Umbenennen ohne Überschreiben nicht möglich</translation>
+    </message>
+    <message>
+        <source>Invalid name</source>
+        <translation>Ungültiger Name</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplikat</translation>
+    </message>
+    <message>
+        <source>Already exists</source>
+        <translation>Bereits vorhanden</translation>
+    </message>
+    <message>
+        <source>Unchanged</source>
+        <translation>Unverändert</translation>
+    </message>
+    <message>
+        <source>Pending</source>
+        <translation>Ausstehend</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Erledigt</translation>
+    </message>
+    <message>
+        <source>Rename multiple items</source>
+        <translation>Mehrere Elemente umbenennen</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Suchen</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation>Ersetzen durch</translation>
+    </message>
+    <message>
+        <source>Prefix</source>
+        <translation>Präfix</translation>
+    </message>
+    <message>
+        <source>Suffix</source>
+        <translation>Suffix</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Startwert</translation>
+    </message>
+    <message>
+        <source>Digits</source>
+        <translation>Stellen</translation>
+    </message>
+    <message>
+        <source>Before</source>
+        <translation>Vorher</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Nachher</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Incomplete verification. Read failed, file changed or operation cancelled.</source>
+        <translation>Prüfung unvollständig. Lesefehler, Dateiänderung oder Abbruch.</translation>
+    </message>
+    <message>
+        <source>size unknown</source>
+        <translation>Größe unbekannt</translation>
+    </message>
+    <message>
+        <source>%1 bytes</source>
+        <translation>%1 Byte</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Herunterladen</translation>
+    </message>
+    <message>
+        <source>Local read</source>
+        <translation>Lokal lesen</translation>
+    </message>
+    <message>
+        <source>Read the following files completely?</source>
+        <translation>Folgende Dateien vollständig lesen?</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Anhalten</translation>
+    </message>
+    <message>
+        <source>Identical contents</source>
+        <translation>Gleicher Inhalt</translation>
+    </message>
+    <message>
+        <source>Different contents</source>
+        <translation>Unterschiedlicher Inhalt</translation>
+    </message>
+    <message>
+        <source>Use {left} and {right} as separate arguments. The tool receives disposable copies until it exits. Use its wait option if needed.</source>
+        <translation>Verwenden Sie {left} und {right} als getrennte Argumente. Die temporären Kopien stehen bis zum Programmende bereit. Aktivieren Sie bei Bedarf die Warteoption des Werkzeugs.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>Application</source>
+        <translation>Anwendung</translation>
+    </message>
+    <message>
+        <source>Arguments</source>
+        <translation>Argumente</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>Choose application…</source>
+        <translation>Anwendung auswählen…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Enter a unique name, an absolute program path and both placeholders once.</source>
+        <translation>Geben Sie einen eindeutigen Namen, einen absoluten Programmpfad und beide Platzhalter jeweils einmal ein.</translation>
+    </message>
+    <message>
+        <source>Compare Files</source>
+        <translation>Dateien vergleichen</translation>
+    </message>
+    <message>
+        <source>Built-in comparison</source>
+        <translation>Interner Vergleich</translation>
+    </message>
+    <message>
+        <source>Comparison application is unavailable.</source>
+        <translation>Vergleichsprogramm nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Could not create comparison folder.</source>
+        <translation>Vergleichsordner konnte nicht erstellt werden.</translation>
+    </message>
+    <message>
+        <source>Cannot prepare comparison file.</source>
+        <translation>Vergleichsdatei kann nicht vorbereitet werden.</translation>
+    </message>
+    <message>
+        <source>Cannot copy comparison file.</source>
+        <translation>Vergleichsdatei kann nicht kopiert werden.</translation>
+    </message>
+    <message>
+        <source>Cannot start comparison application.</source>
+        <translation>Vergleichsprogramm kann nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <source>Close the comparison program to release its temporary files.</source>
+        <translation>Schließen Sie das Vergleichsprogramm, um die temporären Dateien freizugeben.</translation>
+    </message>
+    <message>
+        <source>Comparison program failed.</source>
+        <translation>Vergleichsprogramm fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>Elapsed: %1:%2</source>
+        <translation>Verstrichen: %1:%2</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>The original connection is unavailable.</source>
+        <translation>Ursprüngliche Verbindung nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Could not verify backup. Destination unchanged.</source>
+        <translation>Sicherung konnte nicht geprüft werden. Ziel unverändert.</translation>
+    </message>
+    <message>
+        <source>Write failed or destination changed.</source>
+        <translation>Schreiben fehlgeschlagen oder Ziel geändert.</translation>
+    </message>
+    <message>
+        <source>Upload failed.</source>
+        <translation>Upload fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>Save changes to %1?</source>
+        <translation>Änderungen an %1 speichern?</translation>
+    </message>
+    <message>
+        <source>▲ Previous difference</source>
+        <translation>▲ Voriger Unterschied</translation>
+    </message>
+    <message>
+        <source>▼ Next difference</source>
+        <translation>▼ Nächster Unterschied</translation>
+    </message>
+    <message>
+        <source>Shift+F7</source>
+        <translation>Umschalt+F7</translation>
+    </message>
+    <message>
+        <source>F7</source>
+        <translation>F7</translation>
+    </message>
+    <message>
+        <source>Ignore trailing &amp;whitespace</source>
+        <translation>&amp;Leerraum am Zeilenende ignorieren</translation>
+    </message>
+    <message>
+        <source>Ignore &amp;case</source>
+        <translation>&amp;Groß- und Kleinschreibung ignorieren</translation>
+    </message>
+    <message>
+        <source>← Take right block</source>
+        <translation>← Rechten Block übernehmen</translation>
+    </message>
+    <message>
+        <source>Take left block →</source>
+        <translation>Linken Block übernehmen →</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Rückgängig</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Wiederholen</translation>
+    </message>
+    <message>
+        <source>Save left</source>
+        <translation>Links speichern</translation>
+    </message>
+    <message>
+        <source>Save right</source>
+        <translation>Rechts speichern</translation>
+    </message>
+    <message>
+        <source>The files could not be compared safely:
 %1</source>
-            <translation>Die Dateien konnten nicht sicher verglichen werden:
+        <translation>Die Dateien konnten nicht sicher verglichen werden:
 %1</translation>
-        </message>
-        <message>
-            <source>Select a difference first.</source>
-            <translation>Wählen Sie zuerst einen Unterschied aus.</translation>
-        </message>
-        <message>
-            <source>Directory pair</source>
-            <translation>Ordnerpaar</translation>
-        </message>
-        <message>
-            <source>Local</source>
-            <translation>Lokal</translation>
-        </message>
-        <message>
-            <source>Remote</source>
-            <translation>Entfernt</translation>
-        </message>
-        <message>
-            <source>Enter a name and two absolute paths.</source>
-            <translation>Geben Sie einen Namen und zwei absolute Pfade ein.</translation>
-        </message>
-        <message>
-            <source>Cannot save. Check the name for duplicates.</source>
-            <translation>Speichern nicht möglich. Prüfen Sie, ob der Name bereits vergeben ist.</translation>
-        </message>
-        <message>
-            <source>Cannot open local directory %1</source>
-            <translation>Lokaler Ordner %1 kann nicht geöffnet werden</translation>
-        </message>
-        <message>
-            <source>Cannot open remote directory %1</source>
-            <translation>Entfernter Ordner %1 kann nicht geöffnet werden</translation>
-        </message>
-        <message>
-            <source>Invalid or overlapping paths, symbolic link or unavailable directory.</source>
-            <translation>Pfade ungültig oder überlappend, symbolische Verknüpfung oder Ordner nicht verfügbar.</translation>
-        </message>
-        <message>
-            <source>Cancelled. Any files already copied remain at the destination.</source>
-            <translation>Abgebrochen. Bereits kopierte Dateien bleiben am Ziel.</translation>
-        </message>
-        <message>
-            <source>Copy via a private temporary folder on this computer? Files will be downloaded and uploaded individually.</source>
-            <translation>Über einen privaten temporären Ordner auf diesem Rechner kopieren? Dateien werden einzeln herunter- und wieder hochgeladen.</translation>
-        </message>
-        <message>
-            <source>Incomplete copy at %1.</source>
-            <translation>Unvollständige Kopie unter %1.</translation>
-        </message>
-        <message>
-            <source>Server</source>
-            <translation>Server</translation>
-        </message>
-        <message>
-            <source>Rename destination</source>
-            <translation>Ziel umbenennen</translation>
-        </message>
-        <message>
-            <source>New name in the same directory</source>
-            <translation>Neuer Name im selben Ordner</translation>
-        </message>
-        <message>
-            <source>Skipped entries or symbolic links</source>
-            <translation>Übersprungene Einträge oder symbolische Verknüpfungen</translation>
-        </message>
-        <message>
-            <source>Recovery copy</source>
-            <translation>Wiederherstellungskopie</translation>
-        </message>
-        <message>
-            <source>Your changes were saved separately.</source>
-            <translation>Ihre Änderungen wurden separat gespeichert.</translation>
-        </message>
-        <message>
-            <source>Could not create a separate copy. Keep the working file open.</source>
-            <translation>Separate Kopie konnte nicht erstellt werden. Lassen Sie die Arbeitsdatei geöffnet.</translation>
-        </message>
-        <message>
-            <source>Could not verify the destination.</source>
-            <translation>Ziel konnte nicht geprüft werden.</translation>
-        </message>
-        <message>
-            <source>The destination was deleted.</source>
-            <translation>Das Ziel wurde gelöscht.</translation>
-        </message>
-        <message>
-            <source>The destination changed.</source>
-            <translation>Das Ziel wurde geändert.</translation>
-        </message>
-        <message>
-            <source>Save conflict</source>
-            <translation>Speicherkonflikt</translation>
-        </message>
-        <message>
-            <source>Save separate copy</source>
-            <translation>Separate Kopie speichern</translation>
-        </message>
-        <message>
-            <source>Reload and discard edits</source>
-            <translation>Neu laden und Änderungen verwerfen</translation>
-        </message>
-        <message>
-            <source>Recreate</source>
-            <translation>Neu erstellen</translation>
-        </message>
-        <message>
-            <source>Overwrite</source>
-            <translation>Überschreiben</translation>
-        </message>
-        <message>
-            <source>&amp;Case sensitive</source>
-            <translation>&amp;Groß- und Kleinschreibung beachten</translation>
-        </message>
-        <message>
-            <source>Find &amp;Next</source>
-            <translation>&amp;Weitersuchen</translation>
-        </message>
-        <message>
-            <source>Find &amp;Previous</source>
-            <translation>&amp;Rückwärts suchen</translation>
-        </message>
-        <message>
-            <source>Close (Esc)</source>
-            <translation>Schließen (Esc)</translation>
-        </message>
-        <message>
-            <source>Find:</source>
-            <translation>Suchen:</translation>
-        </message>
-        <message>
-            <source>&amp;Replace</source>
-            <translation>&amp;Ersetzen</translation>
-        </message>
-        <message>
-            <source>Replace &amp;All</source>
-            <translation>&amp;Alle ersetzen</translation>
-        </message>
-        <message>
-            <source>Replace:</source>
-            <translation>Ersetzen:</translation>
-        </message>
-        <message>
-            <source>"%1" was not found</source>
-            <translation>„%1“ nicht gefunden</translation>
-        </message>
-        <message>
-            <source>%1 occurrence(s) replaced</source>
-            <translation>Ersetzungen: %1</translation>
-        </message>
-        <message>
-            <source>Format</source>
-            <translation>Format</translation>
-        </message>
-        <message>
-            <source>Zoom in</source>
-            <translation>Vergrößern</translation>
-        </message>
-        <message>
-            <source>Zoom out</source>
-            <translation>Verkleinern</translation>
-        </message>
-        <message>
-            <source>Reset zoom</source>
-            <translation>Zoom zurücksetzen</translation>
-        </message>
-        <message>
-            <source>Line endings</source>
-            <translation>Zeilenenden</translation>
-        </message>
-        <message>
-            <source>Reload with encoding</source>
-            <translation>Mit Kodierung neu laden</translation>
-        </message>
-        <message>
-            <source>Convert to encoding</source>
-            <translation>In Kodierung umwandeln</translation>
-        </message>
-        <message>
-            <source>Find Next</source>
-            <translation>Weitersuchen</translation>
-        </message>
-        <message>
-            <source>Go to Line</source>
-            <translation>Gehe zu Zeile</translation>
-        </message>
-        <message>
-            <source>Word Wrap</source>
-            <translation>Zeilenumbruch</translation>
-        </message>
-        <message>
-            <source>Word wrap</source>
-            <translation>Zeilenumbruch</translation>
-        </message>
-        <message>
-            <source>The original bytes do not match the requested encoding or byte order.</source>
-            <translation>Die ursprünglichen Bytes passen nicht zur gewünschten Kodierung oder Byte-Reihenfolge.</translation>
-        </message>
-        <message>
-            <source>The file is encoded in ISO-8859-1, but the text now contains characters that encoding does not have.
+    </message>
+    <message>
+        <source>Select a difference first.</source>
+        <translation>Wählen Sie zuerst einen Unterschied aus.</translation>
+    </message>
+    <message>
+        <source>Directory pair</source>
+        <translation>Ordnerpaar</translation>
+    </message>
+    <message>
+        <source>Local</source>
+        <translation>Lokal</translation>
+    </message>
+    <message>
+        <source>Remote</source>
+        <translation>Entfernt</translation>
+    </message>
+    <message>
+        <source>Enter a name and two absolute paths.</source>
+        <translation>Geben Sie einen Namen und zwei absolute Pfade ein.</translation>
+    </message>
+    <message>
+        <source>Cannot save. Check the name for duplicates.</source>
+        <translation>Speichern nicht möglich. Prüfen Sie, ob der Name bereits vergeben ist.</translation>
+    </message>
+    <message>
+        <source>Cannot open local directory %1</source>
+        <translation>Lokaler Ordner %1 kann nicht geöffnet werden</translation>
+    </message>
+    <message>
+        <source>Cannot open remote directory %1</source>
+        <translation>Entfernter Ordner %1 kann nicht geöffnet werden</translation>
+    </message>
+    <message>
+        <source>Invalid or overlapping paths, symbolic link or unavailable directory.</source>
+        <translation>Pfade ungültig oder überlappend, symbolische Verknüpfung oder Ordner nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Cancelled. Any files already copied remain at the destination.</source>
+        <translation>Abgebrochen. Bereits kopierte Dateien bleiben am Ziel.</translation>
+    </message>
+    <message>
+        <source>Copy via a private temporary folder on this computer? Files will be downloaded and uploaded individually.</source>
+        <translation>Über einen privaten temporären Ordner auf diesem Rechner kopieren? Dateien werden einzeln herunter- und wieder hochgeladen.</translation>
+    </message>
+    <message>
+        <source>Incomplete copy at %1.</source>
+        <translation>Unvollständige Kopie unter %1.</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Rename destination</source>
+        <translation>Ziel umbenennen</translation>
+    </message>
+    <message>
+        <source>New name in the same directory</source>
+        <translation>Neuer Name im selben Ordner</translation>
+    </message>
+    <message>
+        <source>Skipped entries or symbolic links</source>
+        <translation>Übersprungene Einträge oder symbolische Verknüpfungen</translation>
+    </message>
+    <message>
+        <source>Recovery copy</source>
+        <translation>Wiederherstellungskopie</translation>
+    </message>
+    <message>
+        <source>Your changes were saved separately.</source>
+        <translation>Ihre Änderungen wurden separat gespeichert.</translation>
+    </message>
+    <message>
+        <source>Could not create a separate copy. Keep the working file open.</source>
+        <translation>Separate Kopie konnte nicht erstellt werden. Lassen Sie die Arbeitsdatei geöffnet.</translation>
+    </message>
+    <message>
+        <source>Could not verify the destination.</source>
+        <translation>Ziel konnte nicht geprüft werden.</translation>
+    </message>
+    <message>
+        <source>The destination was deleted.</source>
+        <translation>Das Ziel wurde gelöscht.</translation>
+    </message>
+    <message>
+        <source>The destination changed.</source>
+        <translation>Das Ziel wurde geändert.</translation>
+    </message>
+    <message>
+        <source>Save conflict</source>
+        <translation>Speicherkonflikt</translation>
+    </message>
+    <message>
+        <source>Save separate copy</source>
+        <translation>Separate Kopie speichern</translation>
+    </message>
+    <message>
+        <source>Reload and discard edits</source>
+        <translation>Neu laden und Änderungen verwerfen</translation>
+    </message>
+    <message>
+        <source>Recreate</source>
+        <translation>Neu erstellen</translation>
+    </message>
+    <message>
+        <source>Overwrite</source>
+        <translation>Überschreiben</translation>
+    </message>
+    <message>
+        <source>&amp;Case sensitive</source>
+        <translation>&amp;Groß- und Kleinschreibung beachten</translation>
+    </message>
+    <message>
+        <source>Find &amp;Next</source>
+        <translation>&amp;Weitersuchen</translation>
+    </message>
+    <message>
+        <source>Find &amp;Previous</source>
+        <translation>&amp;Rückwärts suchen</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Schließen (Esc)</translation>
+    </message>
+    <message>
+        <source>Find:</source>
+        <translation>Suchen:</translation>
+    </message>
+    <message>
+        <source>&amp;Replace</source>
+        <translation>&amp;Ersetzen</translation>
+    </message>
+    <message>
+        <source>Replace &amp;All</source>
+        <translation>&amp;Alle ersetzen</translation>
+    </message>
+    <message>
+        <source>Replace:</source>
+        <translation>Ersetzen:</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; was not found</source>
+        <translation>„%1“ nicht gefunden</translation>
+    </message>
+    <message>
+        <source>%1 occurrence(s) replaced</source>
+        <translation>Ersetzungen: %1</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Vergrößern</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Verkleinern</translation>
+    </message>
+    <message>
+        <source>Reset zoom</source>
+        <translation>Zoom zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Line endings</source>
+        <translation>Zeilenenden</translation>
+    </message>
+    <message>
+        <source>Reload with encoding</source>
+        <translation>Mit Kodierung neu laden</translation>
+    </message>
+    <message>
+        <source>Convert to encoding</source>
+        <translation>In Kodierung umwandeln</translation>
+    </message>
+    <message>
+        <source>Find Next</source>
+        <translation>Weitersuchen</translation>
+    </message>
+    <message>
+        <source>Go to Line</source>
+        <translation>Gehe zu Zeile</translation>
+    </message>
+    <message>
+        <source>Word Wrap</source>
+        <translation>Zeilenumbruch</translation>
+    </message>
+    <message>
+        <source>Word wrap</source>
+        <translation>Zeilenumbruch</translation>
+    </message>
+    <message>
+        <source>The original bytes do not match the requested encoding or byte order.</source>
+        <translation>Die ursprünglichen Bytes passen nicht zur gewünschten Kodierung oder Byte-Reihenfolge.</translation>
+    </message>
+    <message>
+        <source>The file is encoded in ISO-8859-1, but the text now contains characters that encoding does not have.
 
 Save it as UTF-8 instead?</source>
-            <translation>Diese ISO-8859-1-Datei enthält jetzt Zeichen, die sich in dieser Kodierung nicht darstellen lassen.
+        <translation>Diese ISO-8859-1-Datei enthält jetzt Zeichen, die sich in dieser Kodierung nicht darstellen lassen.
 
 Stattdessen als UTF-8 speichern?</translation>
-        </message>
-        <message>
-            <source>This file mixes line endings. Convert all line endings to %1 and save?</source>
-            <translation>Die Datei hat verschiedene Zeilenenden. Alle in %1 umwandeln und speichern?</translation>
-        </message>
-        <message>
-            <source>Reload</source>
-            <translation>Neu laden</translation>
-        </message>
-        <message>
-            <source>Discard the changes and read the file again?</source>
-            <translation>Änderungen verwerfen und die Datei neu einlesen?</translation>
-        </message>
-        <message>
-            <source>The file could not be read again:
+    </message>
+    <message>
+        <source>This file mixes line endings. Convert all line endings to %1 and save?</source>
+        <translation>Die Datei hat verschiedene Zeilenenden. Alle in %1 umwandeln und speichern?</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Neu laden</translation>
+    </message>
+    <message>
+        <source>Discard the changes and read the file again?</source>
+        <translation>Änderungen verwerfen und die Datei neu einlesen?</translation>
+    </message>
+    <message>
+        <source>The file could not be read again:
 
 </source>
-            <translation>Datei konnte nicht erneut gelesen werden:
+        <translation>Datei konnte nicht erneut gelesen werden:
 
 </translation>
-        </message>
-        <message>
-            <source>Reloaded</source>
-            <translation>Neu geladen</translation>
-        </message>
-        <message>
-            <source>   Character: %1 (0x%2)</source>
-            <translation>   Zeichen: %1 (0x%2)</translation>
-        </message>
-        <message>
-            <source>Line: %1/%2   Column: %3%4</source>
-            <translation>Zeile: %1/%2   Spalte: %3%4</translation>
-        </message>
-        <message>
-            <source>Encoding: %1   %2%3</source>
-            <translation>Kodierung: %1   %2%3</translation>
-        </message>
-        <message>
-            <source> (mixed, normalize on save)</source>
-            <translation> (gemischt, beim Speichern vereinheitlichen)</translation>
-        </message>
-        <message>
-            <source>Editor</source>
-            <translation>Editor</translation>
-        </message>
-        <message>
-            <source>The file "%1" was modified. Save the changes?</source>
-            <translation>Die Datei „%1“ wurde geändert. Änderungen speichern?</translation>
-        </message>
-        <message>
-            <source>System default</source>
-            <translation>Systemvorgabe</translation>
-        </message>
-        <message>
-            <source>Text color</source>
-            <translation>Textfarbe</translation>
-        </message>
-        <message>
-            <source>Background color</source>
-            <translation>Hintergrundfarbe</translation>
-        </message>
-        <message>
-            <source>File lists</source>
-            <translation>Dateilisten</translation>
-        </message>
-        <message>
-            <source>Log</source>
-            <translation>Protokoll</translation>
-        </message>
-        <message>
-            <source>Queue</source>
-            <translation>Warteschlange</translation>
-        </message>
-        <message>
-            <source>Increase contrast between text and background (minimum 4.5:1).</source>
-            <translation>Erhöhen Sie den Kontrast zwischen Text und Hintergrund auf mindestens 4,5:1.</translation>
-        </message>
-        <message>
-            <source>Plain text</source>
-            <translation>Nur Text</translation>
-        </message>
-        <message>
-            <source>Line numbers</source>
-            <translation>Zeilennummern</translation>
-        </message>
-        <message>
-            <source>Indent with spaces</source>
-            <translation>Mit Leerzeichen einrücken</translation>
-        </message>
-        <message>
-            <source>Indent width</source>
-            <translation>Einzugsbreite</translation>
-        </message>
-        <message>
-            <source>Current directory: its parent directories and the directories visited recently</source>
-            <translation>Aktueller Ordner, übergeordnete und zuletzt besuchte Ordner</translation>
-        </message>
-        <message>
-            <source>Navigation commands and toolbar settings</source>
-            <translation>Navigationsbefehle und Werkzeugleisteneinstellungen</translation>
-        </message>
-        <message>
-            <source>File…	Shift+F4</source>
-            <translation>Datei…	Shift+F4</translation>
-        </message>
-        <message>
-            <source>Directory…	F7</source>
-            <translation>Ordner…	F7</translation>
-        </message>
-        <message>
-            <source>Link…	Ctrl+Alt+F6</source>
-            <translation>Verknüpfung…	Ctrl+Alt+F6</translation>
-        </message>
-        <message>
-            <source>Reset column order and widths</source>
-            <translation>Spaltenreihenfolge und Breiten zurücksetzen</translation>
-        </message>
-        <message>
-            <source>Restore default columns</source>
-            <translation>Standardspalten wiederherstellen</translation>
-        </message>
-        <message>
-            <source>Upload</source>
-            <translation>Hochladen</translation>
-        </message>
-        <message>
-            <source>Open directory / bookmark (Ctrl+O)</source>
-            <translation>Ordner oder Lesezeichen öffnen (Ctrl+O)</translation>
-        </message>
-        <message>
-            <source>Filter: show only the files matching a mask</source>
-            <translation>Nur Dateien mit passender Maske anzeigen</translation>
-        </message>
-        <message>
-            <source>Back (Alt+Left)</source>
-            <translation>Zurück (Alt+Left)</translation>
-        </message>
-        <message>
-            <source>Forward (Alt+Right)</source>
-            <translation>Vorwärts (Alt+Right)</translation>
-        </message>
-        <message>
-            <source>Parent directory (Backspace)</source>
-            <translation>Übergeordneter Ordner (Backspace)</translation>
-        </message>
-        <message>
-            <source>Root directory (Ctrl+\)</source>
-            <translation>Stammverzeichnis (Ctrl+\)</translation>
-        </message>
-        <message>
-            <source>Refresh (Ctrl+R)</source>
-            <translation>Aktualisieren (Ctrl+R)</translation>
-        </message>
-        <message>
-            <source>Find files (Ctrl+Alt+F)</source>
-            <translation>Dateien suchen (Ctrl+Alt+F)</translation>
-        </message>
-        <message>
-            <source>Copy the selected files to the other panel (F5)</source>
-            <translation>Auswahl auf die andere Seite kopieren (F5)</translation>
-        </message>
-        <message>
-            <source>Edit the selected file (F4)</source>
-            <translation>Gewählte Datei bearbeiten (F4)</translation>
-        </message>
-        <message>
-            <source>Delete the selected files (F8)</source>
-            <translation>Auswahl löschen (F8)</translation>
-        </message>
-        <message>
-            <source>Properties of the selected files (F9)</source>
-            <translation>Eigenschaften der Auswahl (F9)</translation>
-        </message>
-        <message>
-            <source>Create a file, a directory or a link</source>
-            <translation>Datei, Ordner oder Verknüpfung erstellen</translation>
-        </message>
-        <message>
-            <source>New ▾</source>
-            <translation>Neu ▾</translation>
-        </message>
-        <message>
-            <source>Select files by mask (Ctrl++)</source>
-            <translation>Dateien nach Maske auswählen (Ctrl++)</translation>
-        </message>
-        <message>
-            <source>Unselect files by mask (Ctrl+-)</source>
-            <translation>Dateien nach Maske abwählen (Ctrl+-)</translation>
-        </message>
-        <message>
-            <source>Select all (Ctrl+A)</source>
-            <translation>Alles auswählen (Ctrl+A)</translation>
-        </message>
-        <message>
-            <source>Upload / copy the selected files to the other panel (F5)</source>
-            <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
-        </message>
-        <message>
-            <source>Download the selected files to the other panel (F5)</source>
-            <translation>Auswahl auf die andere Seite herunterladen (F5)</translation>
-        </message>
-        <message>
-            <source> · Disk usage</source>
-            <translation> · Speicherbelegung</translation>
-        </message>
-        <message>
-            <source> · File size</source>
-            <translation> · Dateigröße</translation>
-        </message>
-        <message>
-            <source>Disk usage</source>
-            <translation>Speicherbelegung</translation>
-        </message>
-        <message>
-            <source>File size</source>
-            <translation>Dateigröße</translation>
-        </message>
-        <message>
-            <source>Stale</source>
-            <translation>Veraltet</translation>
-        </message>
-        <message>
-            <source>Incomplete</source>
-            <translation>Unvollständig</translation>
-        </message>
-        <message>
-            <source>%1 + 1 unknown folder</source>
-            <translation>%1 + 1 Ordner unbekannter Größe</translation>
-        </message>
-        <message>
-            <source>%1 + %2 unknown folders</source>
-            <translation>%1 + %2 Ordner unbekannter Größe</translation>
-        </message>
-        <message>
-            <source>Files %1/%2 · Folders %3/%4 · %5 of %6</source>
-            <translation>Dateien %1/%2 · Ordner %3/%4 · %5 von %6</translation>
-        </message>
-        <message>
-            <source>%1 filtered (%2)</source>
-            <translation>%1 gefiltert (%2)</translation>
-        </message>
-        <message>
-            <source>%1 hidden</source>
-            <translation>%1 verborgen</translation>
-        </message>
-        <message>
-            <source>Link to folder</source>
-            <translation>Ordnerverknüpfung</translation>
-        </message>
-        <message>
-            <source>File folder</source>
-            <translation>Ordner</translation>
-        </message>
-        <message>
-            <source>Storage share</source>
-            <translation>Speicheranteil</translation>
-        </message>
-        <message>
-            <source>Rights</source>
-            <translation>Rechte</translation>
-        </message>
-        <message>
-            <source>Owner</source>
-            <translation>Eigentümer</translation>
-        </message>
-        <message>
-            <source>Group</source>
-            <translation>Gruppe</translation>
-        </message>
-        <message>
-            <source>Not available</source>
-            <translation>Nicht verfügbar</translation>
-        </message>
-        <message>
-            <source>%1 free of %2</source>
-            <translation>%1 von %2 frei</translation>
-        </message>
-        <message>
-            <source>%1 free</source>
-            <translation>%1 frei</translation>
-        </message>
-        <message>
-            <source>Restore version</source>
-            <translation>Version wiederherstellen</translation>
-        </message>
-        <message>
-            <source>Replace the current file with the selected version?</source>
-            <translation>Aktuelle Datei durch die gewählte Version ersetzen?</translation>
-        </message>
-        <message>
-            <source>Server file versions</source>
-            <translation>Dateiversionen auf dem Server</translation>
-        </message>
-        <message>
-            <source>Local file versions</source>
-            <translation>Lokale Dateiversionen</translation>
-        </message>
-        <message>
-            <source>Back up files before replacing them on this side</source>
-            <translation>Dateien auf dieser Seite vor dem Ersetzen sichern</translation>
-        </message>
-        <message>
-            <source>Existing absolute backup folder</source>
-            <translation>Vorhandener Sicherungsordner (absoluter Pfad)</translation>
-        </message>
-        <message>
-            <source>Versions per file  </source>
-            <translation>Versionen je Datei  </translation>
-        </message>
-        <message>
-            <source>Save settings</source>
-            <translation>Einstellungen speichern</translation>
-        </message>
-        <message>
-            <source>Choose an existing absolute directory without symbolic links.</source>
-            <translation>Wählen Sie einen vorhandenen absoluten Ordnerpfad ohne symbolische Verknüpfungen.</translation>
-        </message>
-        <message>
-            <source>Saved</source>
-            <translation>Gespeichert</translation>
-        </message>
-        <message>
-            <source>Cannot save settings.</source>
-            <translation>Einstellungen können nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>Restore…</source>
-            <translation>Wiederherstellen…</translation>
-        </message>
-        <message>
-            <source>Save separately…</source>
-            <translation>Separat speichern…</translation>
-        </message>
-        <message>
-            <source>Save separately</source>
-            <translation>Separat speichern</translation>
-        </message>
-        <message>
-            <source>New absolute file path</source>
-            <translation>Neuer absoluter Dateipfad</translation>
-        </message>
-        <message>
-            <source>Restored</source>
-            <translation>Wiederhergestellt</translation>
-        </message>
-        <message>
-            <source>Not restored. Check access, conflicts, backup settings and version contents.</source>
-            <translation>Nicht wiederhergestellt. Prüfen Sie Zugriff, Konflikte, Sicherungseinstellungen und Versionsinhalt.</translation>
-        </message>
-        <message>
-            <source>Find Files — remote</source>
-            <translation>Dateien suchen – entfernt</translation>
-        </message>
-        <message>
-            <source>Find Files — local</source>
-            <translation>Dateien suchen – lokal</translation>
-        </message>
-        <message>
-            <source>File mask, for example:  *.txt    *.log; *.tmp    *.jpg | thumb*    *&gt;1M</source>
-            <translation>Beispiele für Dateimasken:  *.txt    *.log; *.tmp    *.jpg | thumb*    *&gt;1M</translation>
-        </message>
-        <message>
-            <source>File &amp;mask:</source>
-            <translation>Datei&amp;maske:</translation>
-        </message>
-        <message>
-            <source>&amp;Search in:</source>
-            <translation>&amp;Suchen in:</translation>
-        </message>
-        <message>
-            <source>Directory</source>
-            <translation>Ordner</translation>
-        </message>
-        <message>
-            <source>Enter a file mask and press Start.</source>
-            <translation>Geben Sie eine Dateimaske ein und klicken Sie auf „Start“.</translation>
-        </message>
-        <message>
-            <source>&amp;Start</source>
-            <translation>&amp;Start</translation>
-        </message>
-        <message>
-            <source>Show in folder</source>
-            <translation>Im Ordner anzeigen</translation>
-        </message>
-        <message>
-            <source>Show the selected file in the panel</source>
-            <translation>Gewählte Datei im Dateifenster anzeigen</translation>
-        </message>
-        <message>
-            <source>&amp;Copy paths</source>
-            <translation>Pfade &amp;kopieren</translation>
-        </message>
-        <message>
-            <source>%1 found — searching %2</source>
-            <translation>%1 gefunden – Suche in %2</translation>
-        </message>
-        <message>
-            <source> — %1 skipped or unreadable (hover for paths)</source>
-            <translation> – %1 übersprungen oder nicht lesbar (Mauszeiger zeigt Pfade)</translation>
-        </message>
-        <message>
-            <source>Check the size limits and date range (YYYY-MM-DD).</source>
-            <translation>Prüfen Sie die Größenlimits und den Zeitraum (JJJJ-MM-TT).</translation>
-        </message>
-        <message>
-            <source>The file mask is not valid: </source>
-            <translation>Ungültige Dateimaske: </translation>
-        </message>
-        <message>
-            <source>Search contents</source>
-            <translation>Inhalte durchsuchen</translation>
-        </message>
-        <message>
-            <source>Download every matching file up to %1 MiB each? Total transfer depends on the number of matches.</source>
-            <translation>Alle passenden Dateien bis jeweils %1 MiB herunterladen? Die Gesamtmenge hängt von der Trefferzahl ab.</translation>
-        </message>
-        <message>
-            <source>The session is busy with a transfer — try again when it has finished.</source>
-            <translation>Eine Übertragung läuft. Versuchen Sie es nach Abschluss erneut.</translation>
-        </message>
-        <message>
-            <source>&amp;Stop</source>
-            <translation>&amp;Anhalten</translation>
-        </message>
-        <message>
-            <source>Searching…</source>
-            <translation>Suche läuft…</translation>
-        </message>
-        <message>
-            <source>Stopping…</source>
-            <translation>Wird angehalten…</translation>
-        </message>
-        <message>
-            <source>Copied %1 path(s) to the clipboard</source>
-            <translation>Pfade in die Zwischenablage kopiert: %1</translation>
-        </message>
-        <message>
-            <source>Small</source>
-            <translation>Klein</translation>
-        </message>
-        <message>
-            <source>Medium</source>
-            <translation>Mittel</translation>
-        </message>
-        <message>
-            <source>Large</source>
-            <translation>Groß</translation>
-        </message>
-        <message>
-            <source>Reset</source>
-            <translation>Zurücksetzen</translation>
-        </message>
-        <message>
-            <source>Toolbar icons</source>
-            <translation>Werkzeugleistensymbole</translation>
-        </message>
-        <message>
-            <source>List icons</source>
-            <translation>Listensymbole</translation>
-        </message>
-        <message>
-            <source>Keep remote directory up to date</source>
-            <translation>Entfernten Ordner aktuell halten</translation>
-        </message>
-        <message>
-            <source>&amp;Watch for changes in the local directory:</source>
-            <translation>Änderungen im lokalen Ordner &amp;überwachen:</translation>
-        </message>
-        <message>
-            <source>B&amp;rowse…</source>
-            <translation>&amp;Durchsuchen…</translation>
-        </message>
-        <message>
-            <source>…and automatically reflect them on the &amp;remote directory:</source>
-            <translation>…und im &amp;entfernten Ordner automatisch übernehmen:</translation>
-        </message>
-        <message>
-            <source>Synchronize options</source>
-            <translation>Synchronisierungseinstellungen</translation>
-        </message>
-        <message>
-            <source>&amp;Delete files (a file removed locally is removed on the server)</source>
-            <translation>Dateien &amp;löschen (lokal entfernte Dateien auch auf dem Server löschen)</translation>
-        </message>
-        <message>
-            <source>Update &amp;subdirectories</source>
-            <translation>&amp;Unterordner aktualisieren</translation>
-        </message>
-        <message>
-            <source>Synchronize the whole directory when &amp;starting</source>
-            <translation>Beim &amp;Start den gesamten Ordner synchronisieren</translation>
-        </message>
-        <message>
-            <source>Not watching.</source>
-            <translation>Überwachung aus.</translation>
-        </message>
-        <message>
-            <source>S&amp;top</source>
-            <translation>An&amp;halten</translation>
-        </message>
-        <message>
-            <source>&amp;Close</source>
-            <translation>&amp;Schließen</translation>
-        </message>
-        <message>
-            <source>The local directory "%1" does not exist.</source>
-            <translation>Der lokale Ordner „%1“ ist nicht vorhanden.</translation>
-        </message>
-        <message>
-            <source>The remote directory "%1" cannot be opened:
+    </message>
+    <message>
+        <source>Reloaded</source>
+        <translation>Neu geladen</translation>
+    </message>
+    <message>
+        <source>   Character: %1 (0x%2)</source>
+        <translation>   Zeichen: %1 (0x%2)</translation>
+    </message>
+    <message>
+        <source>Line: %1/%2   Column: %3%4</source>
+        <translation>Zeile: %1/%2   Spalte: %3%4</translation>
+    </message>
+    <message>
+        <source>Encoding: %1   %2%3</source>
+        <translation>Kodierung: %1   %2%3</translation>
+    </message>
+    <message>
+        <source> (mixed, normalize on save)</source>
+        <translation> (gemischt, beim Speichern vereinheitlichen)</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>The file &quot;%1&quot; was modified. Save the changes?</source>
+        <translation>Die Datei „%1“ wurde geändert. Änderungen speichern?</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Systemvorgabe</translation>
+    </message>
+    <message>
+        <source>Text color</source>
+        <translation>Textfarbe</translation>
+    </message>
+    <message>
+        <source>Background color</source>
+        <translation>Hintergrundfarbe</translation>
+    </message>
+    <message>
+        <source>File lists</source>
+        <translation>Dateilisten</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Protokoll</translation>
+    </message>
+    <message>
+        <source>Queue</source>
+        <translation>Warteschlange</translation>
+    </message>
+    <message>
+        <source>Increase contrast between text and background (minimum 4.5:1).</source>
+        <translation>Erhöhen Sie den Kontrast zwischen Text und Hintergrund auf mindestens 4,5:1.</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>Nur Text</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Zeilennummern</translation>
+    </message>
+    <message>
+        <source>Indent with spaces</source>
+        <translation>Mit Leerzeichen einrücken</translation>
+    </message>
+    <message>
+        <source>Indent width</source>
+        <translation>Einzugsbreite</translation>
+    </message>
+    <message>
+        <source>Current directory: its parent directories and the directories visited recently</source>
+        <translation>Aktueller Ordner, übergeordnete und zuletzt besuchte Ordner</translation>
+    </message>
+    <message>
+        <source>Navigation commands and toolbar settings</source>
+        <translation>Navigationsbefehle und Werkzeugleisteneinstellungen</translation>
+    </message>
+    <message>
+        <source>File…	Shift+F4</source>
+        <translation>Datei…	Shift+F4</translation>
+    </message>
+    <message>
+        <source>Directory…	F7</source>
+        <translation>Ordner…	F7</translation>
+    </message>
+    <message>
+        <source>Link…	Ctrl+Alt+F6</source>
+        <translation>Verknüpfung…	Ctrl+Alt+F6</translation>
+    </message>
+    <message>
+        <source>Reset column order and widths</source>
+        <translation>Spaltenreihenfolge und Breiten zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Restore default columns</source>
+        <translation>Standardspalten wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Upload</source>
+        <translation>Hochladen</translation>
+    </message>
+    <message>
+        <source>Open directory / bookmark (Ctrl+O)</source>
+        <translation>Ordner oder Lesezeichen öffnen (Ctrl+O)</translation>
+    </message>
+    <message>
+        <source>Filter: show only the files matching a mask</source>
+        <translation>Nur Dateien mit passender Maske anzeigen</translation>
+    </message>
+    <message>
+        <source>Back (Alt+Left)</source>
+        <translation>Zurück (Alt+Left)</translation>
+    </message>
+    <message>
+        <source>Forward (Alt+Right)</source>
+        <translation>Vorwärts (Alt+Right)</translation>
+    </message>
+    <message>
+        <source>Parent directory (Backspace)</source>
+        <translation>Übergeordneter Ordner (Backspace)</translation>
+    </message>
+    <message>
+        <source>Root directory (Ctrl+\)</source>
+        <translation>Stammverzeichnis (Ctrl+\)</translation>
+    </message>
+    <message>
+        <source>Refresh (Ctrl+R)</source>
+        <translation>Aktualisieren (Ctrl+R)</translation>
+    </message>
+    <message>
+        <source>Find files (Ctrl+Alt+F)</source>
+        <translation>Dateien suchen (Ctrl+Alt+F)</translation>
+    </message>
+    <message>
+        <source>Copy the selected files to the other panel (F5)</source>
+        <translation>Auswahl auf die andere Seite kopieren (F5)</translation>
+    </message>
+    <message>
+        <source>Edit the selected file (F4)</source>
+        <translation>Gewählte Datei bearbeiten (F4)</translation>
+    </message>
+    <message>
+        <source>Delete the selected files (F8)</source>
+        <translation>Auswahl löschen (F8)</translation>
+    </message>
+    <message>
+        <source>Properties of the selected files (F9)</source>
+        <translation>Eigenschaften der Auswahl (F9)</translation>
+    </message>
+    <message>
+        <source>Create a file, a directory or a link</source>
+        <translation>Datei, Ordner oder Verknüpfung erstellen</translation>
+    </message>
+    <message>
+        <source>New ▾</source>
+        <translation>Neu ▾</translation>
+    </message>
+    <message>
+        <source>Select files by mask (Ctrl++)</source>
+        <translation>Dateien nach Maske auswählen (Ctrl++)</translation>
+    </message>
+    <message>
+        <source>Unselect files by mask (Ctrl+-)</source>
+        <translation>Dateien nach Maske abwählen (Ctrl+-)</translation>
+    </message>
+    <message>
+        <source>Select all (Ctrl+A)</source>
+        <translation>Alles auswählen (Ctrl+A)</translation>
+    </message>
+    <message>
+        <source>Upload / copy the selected files to the other panel (F5)</source>
+        <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
+    </message>
+    <message>
+        <source>Download the selected files to the other panel (F5)</source>
+        <translation>Auswahl auf die andere Seite herunterladen (F5)</translation>
+    </message>
+    <message>
+        <source> · Disk usage</source>
+        <translation> · Speicherbelegung</translation>
+    </message>
+    <message>
+        <source> · File size</source>
+        <translation> · Dateigröße</translation>
+    </message>
+    <message>
+        <source>Disk usage</source>
+        <translation>Speicherbelegung</translation>
+    </message>
+    <message>
+        <source>File size</source>
+        <translation>Dateigröße</translation>
+    </message>
+    <message>
+        <source>Stale</source>
+        <translation>Veraltet</translation>
+    </message>
+    <message>
+        <source>Incomplete</source>
+        <translation>Unvollständig</translation>
+    </message>
+    <message>
+        <source>%1 + 1 unknown folder</source>
+        <translation>%1 + 1 Ordner unbekannter Größe</translation>
+    </message>
+    <message>
+        <source>%1 + %2 unknown folders</source>
+        <translation>%1 + %2 Ordner unbekannter Größe</translation>
+    </message>
+    <message>
+        <source>Files %1/%2 · Folders %3/%4 · %5 of %6</source>
+        <translation>Dateien %1/%2 · Ordner %3/%4 · %5 von %6</translation>
+    </message>
+    <message>
+        <source>%1 filtered (%2)</source>
+        <translation>%1 gefiltert (%2)</translation>
+    </message>
+    <message>
+        <source>%1 hidden</source>
+        <translation>%1 verborgen</translation>
+    </message>
+    <message>
+        <source>Link to folder</source>
+        <translation>Ordnerverknüpfung</translation>
+    </message>
+    <message>
+        <source>File folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Storage share</source>
+        <translation>Speicheranteil</translation>
+    </message>
+    <message>
+        <source>Rights</source>
+        <translation>Rechte</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Eigentümer</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>Nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>%1 free of %2</source>
+        <translation>%1 von %2 frei</translation>
+    </message>
+    <message>
+        <source>%1 free</source>
+        <translation>%1 frei</translation>
+    </message>
+    <message>
+        <source>Restore version</source>
+        <translation>Version wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Replace the current file with the selected version?</source>
+        <translation>Aktuelle Datei durch die gewählte Version ersetzen?</translation>
+    </message>
+    <message>
+        <source>Server file versions</source>
+        <translation>Dateiversionen auf dem Server</translation>
+    </message>
+    <message>
+        <source>Local file versions</source>
+        <translation>Lokale Dateiversionen</translation>
+    </message>
+    <message>
+        <source>Back up files before replacing them on this side</source>
+        <translation>Dateien auf dieser Seite vor dem Ersetzen sichern</translation>
+    </message>
+    <message>
+        <source>Existing absolute backup folder</source>
+        <translation>Vorhandener Sicherungsordner (absoluter Pfad)</translation>
+    </message>
+    <message>
+        <source>Versions per file  </source>
+        <translation>Versionen je Datei  </translation>
+    </message>
+    <message>
+        <source>Save settings</source>
+        <translation>Einstellungen speichern</translation>
+    </message>
+    <message>
+        <source>Choose an existing absolute directory without symbolic links.</source>
+        <translation>Wählen Sie einen vorhandenen absoluten Ordnerpfad ohne symbolische Verknüpfungen.</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Gespeichert</translation>
+    </message>
+    <message>
+        <source>Cannot save settings.</source>
+        <translation>Einstellungen können nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Restore…</source>
+        <translation>Wiederherstellen…</translation>
+    </message>
+    <message>
+        <source>Save separately…</source>
+        <translation>Separat speichern…</translation>
+    </message>
+    <message>
+        <source>Save separately</source>
+        <translation>Separat speichern</translation>
+    </message>
+    <message>
+        <source>New absolute file path</source>
+        <translation>Neuer absoluter Dateipfad</translation>
+    </message>
+    <message>
+        <source>Restored</source>
+        <translation>Wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>Not restored. Check access, conflicts, backup settings and version contents.</source>
+        <translation>Nicht wiederhergestellt. Prüfen Sie Zugriff, Konflikte, Sicherungseinstellungen und Versionsinhalt.</translation>
+    </message>
+    <message>
+        <source>Find Files — remote</source>
+        <translation>Dateien suchen – entfernt</translation>
+    </message>
+    <message>
+        <source>Find Files — local</source>
+        <translation>Dateien suchen – lokal</translation>
+    </message>
+    <message>
+        <source>File mask, for example:  *.txt    *.log; *.tmp    *.jpg | thumb*    *&gt;1M</source>
+        <translation>Beispiele für Dateimasken:  *.txt    *.log; *.tmp    *.jpg | thumb*    *&gt;1M</translation>
+    </message>
+    <message>
+        <source>File &amp;mask:</source>
+        <translation>Datei&amp;maske:</translation>
+    </message>
+    <message>
+        <source>&amp;Search in:</source>
+        <translation>&amp;Suchen in:</translation>
+    </message>
+    <message>
+        <source>Directory</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Enter a file mask and press Start.</source>
+        <translation>Geben Sie eine Dateimaske ein und klicken Sie auf „Start“.</translation>
+    </message>
+    <message>
+        <source>&amp;Start</source>
+        <translation>&amp;Start</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Im Ordner anzeigen</translation>
+    </message>
+    <message>
+        <source>Show the selected file in the panel</source>
+        <translation>Gewählte Datei im Dateifenster anzeigen</translation>
+    </message>
+    <message>
+        <source>&amp;Copy paths</source>
+        <translation>Pfade &amp;kopieren</translation>
+    </message>
+    <message>
+        <source>%1 found — searching %2</source>
+        <translation>%1 gefunden – Suche in %2</translation>
+    </message>
+    <message>
+        <source> — %1 skipped or unreadable (hover for paths)</source>
+        <translation> – %1 übersprungen oder nicht lesbar (Mauszeiger zeigt Pfade)</translation>
+    </message>
+    <message>
+        <source>Check the size limits and date range (YYYY-MM-DD).</source>
+        <translation>Prüfen Sie die Größenlimits und den Zeitraum (JJJJ-MM-TT).</translation>
+    </message>
+    <message>
+        <source>The file mask is not valid: </source>
+        <translation>Ungültige Dateimaske: </translation>
+    </message>
+    <message>
+        <source>Search contents</source>
+        <translation>Inhalte durchsuchen</translation>
+    </message>
+    <message>
+        <source>Download every matching file up to %1 MiB each? Total transfer depends on the number of matches.</source>
+        <translation>Alle passenden Dateien bis jeweils %1 MiB herunterladen? Die Gesamtmenge hängt von der Trefferzahl ab.</translation>
+    </message>
+    <message>
+        <source>The session is busy with a transfer — try again when it has finished.</source>
+        <translation>Eine Übertragung läuft. Versuchen Sie es nach Abschluss erneut.</translation>
+    </message>
+    <message>
+        <source>&amp;Stop</source>
+        <translation>&amp;Anhalten</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Suche läuft…</translation>
+    </message>
+    <message>
+        <source>Stopping…</source>
+        <translation>Wird angehalten…</translation>
+    </message>
+    <message>
+        <source>Copied %1 path(s) to the clipboard</source>
+        <translation>Pfade in die Zwischenablage kopiert: %1</translation>
+    </message>
+    <message>
+        <source>Small</source>
+        <translation>Klein</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Mittel</translation>
+    </message>
+    <message>
+        <source>Large</source>
+        <translation>Groß</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Toolbar icons</source>
+        <translation>Werkzeugleistensymbole</translation>
+    </message>
+    <message>
+        <source>List icons</source>
+        <translation>Listensymbole</translation>
+    </message>
+    <message>
+        <source>Keep remote directory up to date</source>
+        <translation>Entfernten Ordner aktuell halten</translation>
+    </message>
+    <message>
+        <source>&amp;Watch for changes in the local directory:</source>
+        <translation>Änderungen im lokalen Ordner &amp;überwachen:</translation>
+    </message>
+    <message>
+        <source>B&amp;rowse…</source>
+        <translation>&amp;Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>…and automatically reflect them on the &amp;remote directory:</source>
+        <translation>…und im &amp;entfernten Ordner automatisch übernehmen:</translation>
+    </message>
+    <message>
+        <source>Synchronize options</source>
+        <translation>Synchronisierungseinstellungen</translation>
+    </message>
+    <message>
+        <source>&amp;Delete files (a file removed locally is removed on the server)</source>
+        <translation>Dateien &amp;löschen (lokal entfernte Dateien auch auf dem Server löschen)</translation>
+    </message>
+    <message>
+        <source>Update &amp;subdirectories</source>
+        <translation>&amp;Unterordner aktualisieren</translation>
+    </message>
+    <message>
+        <source>Synchronize the whole directory when &amp;starting</source>
+        <translation>Beim &amp;Start den gesamten Ordner synchronisieren</translation>
+    </message>
+    <message>
+        <source>Not watching.</source>
+        <translation>Überwachung aus.</translation>
+    </message>
+    <message>
+        <source>S&amp;top</source>
+        <translation>An&amp;halten</translation>
+    </message>
+    <message>
+        <source>&amp;Close</source>
+        <translation>&amp;Schließen</translation>
+    </message>
+    <message>
+        <source>The local directory &quot;%1&quot; does not exist.</source>
+        <translation>Der lokale Ordner „%1“ ist nicht vorhanden.</translation>
+    </message>
+    <message>
+        <source>The remote directory &quot;%1&quot; cannot be opened:
 
 %2</source>
-            <translation>Der entfernte Ordner „%1“ kann nicht geöffnet werden:
+        <translation>Der entfernte Ordner „%1“ kann nicht geöffnet werden:
 
 %2</translation>
-        </message>
-        <message>
-            <source>Stopping after the current synchronization…</source>
-            <translation>Wird nach der aktuellen Synchronisierung angehalten…</translation>
-        </message>
-        <message>
-            <source>Synchronizing…</source>
-            <translation>Synchronisierung läuft…</translation>
-        </message>
-        <message>
-            <source>Open and double-click in FreeSCP. F4 uses Editors.</source>
-            <translation>Für „Öffnen“ und Doppelklick in FreeSCP. F4 verwendet die Editoreinstellungen.</translation>
-        </message>
-        <message>
-            <source>Extension</source>
-            <translation>Erweiterung</translation>
-        </message>
-        <message>
-            <source>Check for duplicate or invalid extensions and missing applications.</source>
-            <translation>Prüfen Sie doppelte oder ungültige Erweiterungen und fehlende Anwendungen.</translation>
-        </message>
-        <message>
-            <source>Confirm overwrite</source>
-            <translation>Überschreiben bestätigen</translation>
-        </message>
-        <message>
-            <source>Conflict %1 of %2</source>
-            <translation>Konflikt %1 von %2</translation>
-        </message>
-        <message>
-            <source>The source or destination changed. Review the updated information.</source>
-            <translation>Quelle oder Ziel geändert. Prüfen Sie die aktualisierten Angaben.</translation>
-        </message>
-        <message>
-            <source>Different file types or symbolic links. Overwriting is disabled.</source>
-            <translation>Unterschiedliche Dateitypen oder symbolische Verknüpfungen. Überschreiben ist deaktiviert.</translation>
-        </message>
-        <message>
-            <source>Merging folders may replace files inside them.</source>
-            <translation>Beim Zusammenführen können Dateien in den Ordnern ersetzt werden.</translation>
-        </message>
-        <message>
-            <source>The partial file matches the beginning of the source.</source>
-            <translation>Die Teildatei stimmt mit dem Anfang der Quelle überein.</translation>
-        </message>
-        <message>
-            <source>Cannot verify this partial file. Choose a different name or skip it.</source>
-            <translation>Teildatei nicht überprüfbar. Wählen Sie einen anderen Namen oder überspringen Sie die Datei.</translation>
-        </message>
-        <message>
-            <source>Destination</source>
-            <translation>Ziel</translation>
-        </message>
-        <message>
-            <source>Symbolic link</source>
-            <translation>Symbolische Verknüpfung</translation>
-        </message>
-        <message>
-            <source>Folder</source>
-            <translation>Ordner</translation>
-        </message>
-        <message>
-            <source>File</source>
-            <translation>Datei</translation>
-        </message>
-        <message>
-            <source>Unknown</source>
-            <translation>Unbekannt</translation>
-        </message>
-        <message>
-            <source> (larger)</source>
-            <translation> (größer)</translation>
-        </message>
-        <message>
-            <source> (approximate or ambiguous)</source>
-            <translation> (ungefähr oder mehrdeutig)</translation>
-        </message>
-        <message>
-            <source> (newer)</source>
-            <translation> (neuer)</translation>
-        </message>
-        <message>
-            <source>Path</source>
-            <translation>Pfad</translation>
-        </message>
-        <message>
-            <source>Type</source>
-            <translation>Typ</translation>
-        </message>
-        <message>
-            <source>Size</source>
-            <translation>Größe</translation>
-        </message>
-        <message>
-            <source>Modified (local)</source>
-            <translation>Geändert (lokal)</translation>
-        </message>
-        <message>
-            <source>Matching sizes and times do not prove that file contents are identical.</source>
-            <translation>Gleiche Größen und Zeitangaben garantieren keinen identischen Dateiinhalt.</translation>
-        </message>
-        <message>
-            <source>Apply to remaining matching conflicts in this transfer</source>
-            <translation>Auf weitere gleichartige Konflikte dieser Übertragung anwenden</translation>
-        </message>
-        <message>
-            <source>Skip existing</source>
-            <translation>Vorhandene überspringen</translation>
-        </message>
-        <message>
-            <source>Rename…</source>
-            <translation>Umbenennen…</translation>
-        </message>
-        <message>
-            <source>Newer only</source>
-            <translation>Nur neuere</translation>
-        </message>
-        <message>
-            <source>No subfolders</source>
-            <translation>Keine Unterordner</translation>
-        </message>
-        <message>
-            <source>Cannot read directory</source>
-            <translation>Ordner kann nicht gelesen werden</translation>
-        </message>
-        <message>
-            <source>Select All</source>
-            <translation>Alles auswählen</translation>
-        </message>
-        <message>
-            <source>Subfolders of %1</source>
-            <translation>Unterordner von %1</translation>
-        </message>
-        <message>
-            <source>Controls</source>
-            <translation>Bedienung</translation>
-        </message>
-        <message>
-            <source>Default</source>
-            <translation>Standard</translation>
-        </message>
-        <message>
-            <source>Existing preset kept: </source>
-            <translation>Vorhandene Vorlage beibehalten: </translation>
-        </message>
-        <message>
-            <source>Add preset: </source>
-            <translation>Vorlage hinzufügen: </translation>
-        </message>
-        <message>
-            <source>Unavailable command: </source>
-            <translation>Nicht verfügbarer Befehl: </translation>
-        </message>
-        <message>
-            <source>Shortcuts unchanged. Conflict: </source>
-            <translation>Tastenkürzel unverändert. Konflikt: </translation>
-        </message>
-        <message>
-            <source>Missing font. Using default: </source>
-            <translation>Schrift fehlt. Standard wird verwendet: </translation>
-        </message>
-        <message>
-            <source>Export preferences</source>
-            <translation>Einstellungen exportieren</translation>
-        </message>
-        <message>
-            <source>Select at least one category.</source>
-            <translation>Wählen Sie mindestens eine Kategorie aus.</translation>
-        </message>
-        <message>
-            <source>Could not export these preferences.</source>
-            <translation>Diese Einstellungen konnten nicht exportiert werden.</translation>
-        </message>
-        <message>
-            <source>Import preferences</source>
-            <translation>Einstellungen importieren</translation>
-        </message>
-        <message>
-            <source>Review changes. Restart FreeSCP after import.</source>
-            <translation>Prüfen Sie die Änderungen. Starten Sie FreeSCP nach dem Import neu.</translation>
-        </message>
-        <message>
-            <source>Import</source>
-            <translation>Importieren</translation>
-        </message>
-        <message>
-            <source>Invalid or incompatible preferences file.</source>
-            <translation>Ungültige oder inkompatible Einstellungsdatei.</translation>
-        </message>
-        <message>
-            <source>Imported. Restart FreeSCP to load the new preferences.</source>
-            <translation>Import abgeschlossen. Starten Sie FreeSCP neu, um die Einstellungen zu laden.</translation>
-        </message>
-        <message>
-            <source>Could not save preferences.</source>
-            <translation>Einstellungen konnten nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>No matching settings</source>
-            <translation>Keine passenden Einstellungen</translation>
-        </message>
-        <message>
-            <source>Font</source>
-            <translation>Schriftart</translation>
-        </message>
-        <message>
-            <source>Font size</source>
-            <translation>Schriftgröße</translation>
-        </message>
-        <message>
-            <source>Search settings</source>
-            <translation>Einstellungen suchen</translation>
-        </message>
-        <message>
-            <source>Cannot display page</source>
-            <translation>Seite kann nicht angezeigt werden</translation>
-        </message>
-        <message>
-            <source>Previous</source>
-            <translation>Zurück</translation>
-        </message>
-        <message>
-            <source>Next</source>
-            <translation>Weiter</translation>
-        </message>
-        <message>
-            <source>Could not download preview.</source>
-            <translation>Vorschau konnte nicht heruntergeladen werden.</translation>
-        </message>
-        <message>
-            <source>%1 files Properties</source>
-            <translation>Eigenschaften von %1 Dateien</translation>
-        </message>
-        <message>
-            <source>Common</source>
-            <translation>Allgemein</translation>
-        </message>
-        <message>
-            <source>Location:</source>
-            <translation>Speicherort:</translation>
-        </message>
-        <message>
-            <source>Size:</source>
-            <translation>Größe:</translation>
-        </message>
-        <message>
-            <source>Link to:</source>
-            <translation>Verknüpfung mit:</translation>
-        </message>
-        <message>
-            <source>Changed:</source>
-            <translation>Geändert:</translation>
-        </message>
-        <message>
-            <source>Change modification time</source>
-            <translation>Änderungszeit anpassen</translation>
-        </message>
-        <message>
-            <source>Now</source>
-            <translation>Jetzt</translation>
-        </message>
-        <message>
-            <source>Time change unavailable</source>
-            <translation>Zeitänderung nicht verfügbar</translation>
-        </message>
-        <message>
-            <source>Mixed values · </source>
-            <translation>Verschiedene Werte · </translation>
-        </message>
-        <message>
-            <source>Resolution: 1 minute</source>
-            <translation>Genauigkeit: 1 Minute</translation>
-        </message>
-        <message>
-            <source>Resolution: 1 second</source>
-            <translation>Genauigkeit: 1 Sekunde</translation>
-        </message>
-        <message>
-            <source>Load server accounts</source>
-            <translation>Serverkonten laden</translation>
-        </message>
-        <message>
-            <source>Filter by name or ID</source>
-            <translation>Nach Name oder ID filtern</translation>
-        </message>
-        <message>
-            <source>Users</source>
-            <translation>Benutzer</translation>
-        </message>
-        <message>
-            <source>Groups</source>
-            <translation>Gruppen</translation>
-        </message>
-        <message>
-            <source>Server entries loaded. Visibility depends on your permissions.</source>
-            <translation>Servereinträge geladen. Die Sichtbarkeit hängt von Ihren Rechten ab.</translation>
-        </message>
-        <message>
-            <source>Incomplete or unavailable. Known entries are retained.</source>
-            <translation>Unvollständig oder nicht verfügbar. Bekannte Einträge bleiben erhalten.</translation>
-        </message>
-        <message>
-            <source>Permissions</source>
-            <translation>Berechtigungen</translation>
-        </message>
-        <message>
-            <source>O&amp;ctal:</source>
-            <translation>O&amp;ktal:</translation>
-        </message>
-        <message>
-            <source>Add &amp;X to directories</source>
-            <translation>Ordnern &amp;X hinzufügen</translation>
-        </message>
-        <message>
-            <source>Directories also get the X permission wherever R is set</source>
-            <translation>Ordner erhalten überall dort das Recht X, wo R gesetzt ist</translation>
-        </message>
-        <message>
-            <source>Invalid date or time</source>
-            <translation>Ungültiges Datum oder ungültige Uhrzeit</translation>
-        </message>
-        <message>
-            <source>Set owner, group and permissions &amp;recursively</source>
-            <translation>Eigentümer, Gruppe und Rechte &amp;rekursiv setzen</translation>
-        </message>
-        <message>
-            <source>The permissions must be three or four octal digits, for example 644 or 0755.</source>
-            <translation>Die Berechtigungen müssen aus drei oder vier Oktalziffern bestehen, z. B. 644 oder 0755.</translation>
-        </message>
-        <message>
-            <source>&amp;Link file:</source>
-            <translation>&amp;Verknüpfungsname:</translation>
-        </message>
-        <message>
-            <source>&amp;Point link to:</source>
-            <translation>Verknüpfungs&amp;ziel:</translation>
-        </message>
-        <message>
-            <source>&amp;Hard link</source>
-            <translation>&amp;Harte Verknüpfung</translation>
-        </message>
-        <message>
-            <source>Enter the name of the link and what it points to.</source>
-            <translation>Geben Sie Namen und Ziel der Verknüpfung ein.</translation>
-        </message>
-        <message>
-            <source>The link name cannot contain "/": it is created in the current directory.</source>
-            <translation>Der Name darf kein „/“ enthalten. Die Verknüpfung wird im aktuellen Ordner erstellt.</translation>
-        </message>
-        <message>
-            <source>%1 %2 to directory:</source>
-            <translation>%1 %2 in Ordner:</translation>
-        </message>
-        <message>
-            <source>&amp;New name:</source>
-            <translation>&amp;Neuer Name:</translation>
-        </message>
-        <message>
-            <source>Apply to &amp;directories</source>
-            <translation>Auf &amp;Ordner anwenden</translation>
-        </message>
-        <message>
-            <source>&amp;Open directory:</source>
-            <translation>Ordner ö&amp;ffnen:</translation>
-        </message>
-        <message>
-            <source>&amp;Add</source>
-            <translation>&amp;Hinzufügen</translation>
-        </message>
-        <message>
-            <source>Bookmark the path typed above</source>
-            <translation>Eingegebenen Pfad als Lesezeichen speichern</translation>
-        </message>
-        <message>
-            <source>Update path</source>
-            <translation>Pfad aktualisieren</translation>
-        </message>
-        <message>
-            <source>Bookmarks</source>
-            <translation>Lesezeichen</translation>
-        </message>
-        <message>
-            <source>Recent directories</source>
-            <translation>Zuletzt besuchte Ordner</translation>
-        </message>
-        <message>
-            <source>Item</source>
-            <translation>Element</translation>
-        </message>
-        <message>
-            <source>Value</source>
-            <translation>Wert</translation>
-        </message>
-        <message>
-            <source>Additional information:</source>
-            <translation>Weitere Informationen:</translation>
-        </message>
-        <message>
-            <source>Protocol</source>
-            <translation>Protokoll</translation>
-        </message>
-        <message>
-            <source>&amp;Check space</source>
-            <translation>Speicherplatz &amp;prüfen</translation>
-        </message>
-        <message>
-            <source>&amp;Path:</source>
-            <translation>&amp;Pfad:</translation>
-        </message>
-        <message>
-            <source>Space available</source>
-            <translation>Verfügbarer Speicherplatz</translation>
-        </message>
-        <message>
-            <source>Copy to Clip&amp;board</source>
-            <translation>In die &amp;Zwischenablage kopieren</translation>
-        </message>
-        <message>
-            <source>Case sensitive</source>
-            <translation>Groß- und Kleinschreibung beachten</translation>
-        </message>
-        <message>
-            <source>Minimum</source>
-            <translation>Minimum</translation>
-        </message>
-        <message>
-            <source>Maximum</source>
-            <translation>Maximum</translation>
-        </message>
-        <message>
-            <source>Any type</source>
-            <translation>Alle Typen</translation>
-        </message>
-        <message>
-            <source>Files</source>
-            <translation>Dateien</translation>
-        </message>
-        <message>
-            <source>Folders</source>
-            <translation>Ordner</translation>
-        </message>
-        <message>
-            <source>Symbolic links</source>
-            <translation>Symbolische Verknüpfungen</translation>
-        </message>
-        <message>
-            <source>Modified from / to</source>
-            <translation>Geändert von / bis</translation>
-        </message>
-        <message>
-            <source>Optional literal UTF-8 text</source>
-            <translation>Optionaler wörtlicher UTF-8-Text</translation>
-        </message>
-        <message>
-            <source>Maximum MiB per file</source>
-            <translation>Maximale MiB je Datei</translation>
-        </message>
-        <message>
-            <source>Contents</source>
-            <translation>Inhalt</translation>
-        </message>
-        <message>
-            <source>Saved passwords</source>
-            <translation>Gespeicherte Passwörter</translation>
-        </message>
-        <message>
-            <source>The saved password could not be read from </source>
-            <translation>Gespeichertes Passwort konnte nicht gelesen werden aus </translation>
-        </message>
-        <message>
-            <source>A master password is set: the saved passwords are stored encrypted with it.</source>
-            <translation>Ein Masterpasswort ist eingerichtet. Gespeicherte Passwörter sind damit verschlüsselt.</translation>
-        </message>
-        <message>
-            <source>The saved passwords are kept in </source>
-            <translation>Gespeicherte Passwörter liegen in </translation>
-        </message>
-        <message>
-            <source>, one item per site (see Keychain Access).</source>
-            <translation>, ein Eintrag je Verbindung (siehe Schlüsselbundverwaltung).</translation>
-        </message>
-        <message>
-            <source>No master password is set: the saved passwords are stored unprotected, as typed.</source>
-            <translation>Kein Masterpasswort eingerichtet. Passwörter werden ungeschützt im Klartext gespeichert.</translation>
-        </message>
-        <message>
-            <source>Master password</source>
-            <translation>Masterpasswort</translation>
-        </message>
-        <message>
-            <source>The master password was wrong three times.</source>
-            <translation>Das Masterpasswort wurde dreimal falsch eingegeben.</translation>
-        </message>
-        <message>
-            <source>The password could not be stored in </source>
-            <translation>Passwort konnte nicht gespeichert werden in </translation>
-        </message>
-        <message>
-            <source>The master password cannot be empty.</source>
-            <translation>Das Masterpasswort darf nicht leer sein.</translation>
-        </message>
-        <message>
-            <source>The current master password is wrong.</source>
-            <translation>Das aktuelle Masterpasswort ist falsch.</translation>
-        </message>
-        <message>
-            <source>Change master password</source>
-            <translation>Masterpasswort ändern</translation>
-        </message>
-        <message>
-            <source>Set master password</source>
-            <translation>Masterpasswort festlegen</translation>
-        </message>
-        <message>
-            <source>&amp;Current master password:</source>
-            <translation>&amp;Aktuelles Masterpasswort:</translation>
-        </message>
-        <message>
-            <source>&amp;New master password:</source>
-            <translation>&amp;Neues Masterpasswort:</translation>
-        </message>
-        <message>
-            <source>&amp;Repeat it:</source>
-            <translation>&amp;Wiederholen:</translation>
-        </message>
-        <message>
-            <source>Synchronized browsing</source>
-            <translation>Parallel navigieren</translation>
-        </message>
-        <message>
-            <source>Compare files…</source>
-            <translation>Dateien vergleichen…</translation>
-        </message>
-        <message>
-            <source>Synchronize…</source>
-            <translation>Synchronisieren…</translation>
-        </message>
-        <message>
-            <source>Move (F6)…</source>
-            <translation>Verschieben (F6)…</translation>
-        </message>
-        <message>
-            <source>Return to local view</source>
-            <translation>Zurück zur lokalen Ansicht</translation>
-        </message>
-        <message>
-            <source>Connection unavailable. Choose another server or return to local view.</source>
-            <translation>Verbindung nicht verfügbar. Wählen Sie einen anderen Server oder wechseln Sie zur lokalen Ansicht.</translation>
-        </message>
-        <message>
-            <source>Choose two available connections and wait for the current transfer.</source>
-            <translation>Wählen Sie zwei verfügbare Verbindungen und warten Sie die laufende Übertragung ab.</translation>
-        </message>
-        <message>
-            <source>Copy (F5)</source>
-            <translation>Kopieren (F5)</translation>
-        </message>
-        <message>
-            <source>Allow deletions</source>
-            <translation>Löschen zulassen</translation>
-        </message>
-        <message>
-            <source>Apply selected</source>
-            <translation>Auswahl anwenden</translation>
-        </message>
-        <message>
-            <source>Incomplete comparison. No changes allowed.</source>
-            <translation>Vergleich unvollständig. Keine Änderungen möglich.</translation>
-        </message>
-        <message>
-            <source>Conflict</source>
-            <translation>Konflikt</translation>
-        </message>
-        <message>
-            <source>Right only</source>
-            <translation>Nur rechts</translation>
-        </message>
-        <message>
-            <source>Left only</source>
-            <translation>Nur links</translation>
-        </message>
-        <message>
-            <source>Different</source>
-            <translation>Unterschiedlich</translation>
-        </message>
-        <message>
-            <source>Skip</source>
-            <translation>Überspringen</translation>
-        </message>
-        <message>
-            <source>Copy → right</source>
-            <translation>Nach rechts kopieren →</translation>
-        </message>
-        <message>
-            <source>Copy ← left</source>
-            <translation>Nach links kopieren ←</translation>
-        </message>
-        <message>
-            <source>DELETE left</source>
-            <translation>Links LÖSCHEN</translation>
-        </message>
-        <message>
-            <source>DELETE right</source>
-            <translation>Rechts LÖSCHEN</translation>
-        </message>
-        <message>
-            <source>Review the selected actions.</source>
-            <translation>Prüfen Sie die gewählten Aktionen.</translation>
-        </message>
-        <message>
-            <source>Folders match.</source>
-            <translation>Die Ordner stimmen überein.</translation>
-        </message>
-        <message>
-            <source>Permanently delete %1 selected entries?</source>
-            <translation>Ausgewählte Einträge (%1) endgültig löschen?</translation>
-        </message>
-        <message>
-            <source>Stopped</source>
-            <translation>Angehalten</translation>
-        </message>
-        <message>
-            <source>Review again</source>
-            <translation>Erneut prüfen</translation>
-        </message>
-        <message>
-            <source>Selected actions completed. Compare again to refresh.</source>
-            <translation>Aktionen abgeschlossen. Vergleichen Sie zum Aktualisieren erneut.</translation>
-        </message>
-        <message>
-            <source>Stopped or changed since preview. Compare again and confirm remaining actions.</source>
-            <translation>Angehalten oder seit der Vorschau geändert. Vergleichen Sie erneut und bestätigen Sie die übrigen Aktionen.</translation>
-        </message>
-        <message>
-            <source>Synchronize servers</source>
-            <translation>Server synchronisieren</translation>
-        </message>
-        <message>
-            <source>Left</source>
-            <translation>Links</translation>
-        </message>
-        <message>
-            <source>Right</source>
-            <translation>Rechts</translation>
-        </message>
-        <message>
-            <source>Left to right</source>
-            <translation>Von links nach rechts</translation>
-        </message>
-        <message>
-            <source>Right to left</source>
-            <translation>Von rechts nach links</translation>
-        </message>
-        <message>
-            <source>Both directions</source>
-            <translation>Beide Richtungen</translation>
-        </message>
-        <message>
-            <source>Relative path</source>
-            <translation>Relativer Pfad</translation>
-        </message>
-        <message>
-            <source>Difference</source>
-            <translation>Unterschied</translation>
-        </message>
-        <message>
-            <source>Action</source>
-            <translation>Aktion</translation>
-        </message>
-        <message>
-            <source>Invalid or inaccessible path, symbolic link or unsupported connection.</source>
-            <translation>Pfad ungültig oder nicht zugänglich, symbolische Verknüpfung oder nicht unterstützte Verbindung.</translation>
-        </message>
-        <message>
-            <source>Target exists. Choose another destination.</source>
-            <translation>Ziel vorhanden. Wählen Sie ein anderes Ziel.</translation>
-        </message>
-        <message>
-            <source>Operation completed but could not update local history.</source>
-            <translation>Vorgang abgeschlossen, lokaler Verlauf konnte nicht aktualisiert werden.</translation>
-        </message>
-        <message>
-            <source>Could not save local trash history.</source>
-            <translation>Lokaler Papierkorbverlauf konnte nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>Permanent deletion</source>
-            <translation>Endgültig löschen</translation>
-        </message>
-        <message numerus="yes">
-            <source>Permanently delete %n tracked trash item(s) including folder contents?</source>
-            <translation>
-                <numerusform>%n erfasstes Element samt Ordnerinhalt endgültig löschen?</numerusform>
-                <numerusform>%n erfasste Elemente samt Ordnerinhalten endgültig löschen?</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>Move deleted items to server trash for this profile</source>
-            <translation>Gelöschte Elemente für dieses Profil in den Serverpapierkorb verschieben</translation>
-        </message>
-        <message>
-            <source>Existing absolute SFTP folder</source>
-            <translation>Vorhandener SFTP-Ordner (absoluter Pfad)</translation>
-        </message>
-        <message>
-            <source>Check and save</source>
-            <translation>Prüfen und speichern</translation>
-        </message>
-        <message>
-            <source>Trash history on this computer for this profile and server</source>
-            <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
-        </message>
-        <message>
-            <source>Restore to</source>
-            <translation>Wiederherstellen nach</translation>
-        </message>
-        <message>
-            <source>Absolute destination including name</source>
-            <translation>Absoluter Zielpfad mit Namen</translation>
-        </message>
-        <message>
-            <source>Restore</source>
-            <translation>Wiederherstellen</translation>
-        </message>
-        <message>
-            <source>Restore to…</source>
-            <translation>Wiederherstellen nach…</translation>
-        </message>
-        <message>
-            <source>Delete permanently…</source>
-            <translation>Endgültig löschen…</translation>
-        </message>
-        <message>
-            <source>Empty tracked trash…</source>
-            <translation>Erfassten Papierkorb leeren…</translation>
-        </message>
-        <message>
-            <source>Delete site</source>
-            <translation>Verbindung löschen</translation>
-        </message>
-        <message>
-            <source>Go to line</source>
-            <translation>Gehe zu Zeile</translation>
-        </message>
-        <message>
-            <source>Find next</source>
-            <translation>Weitersuchen</translation>
-        </message>
-        <message>
-            <source>Replace</source>
-            <translation>Ersetzen</translation>
-        </message>
-        <message>
-            <source>Parent directory</source>
-            <translation>Übergeordneter Ordner</translation>
-        </message>
-        <message>
-            <source>Select all</source>
-            <translation>Alles auswählen</translation>
-        </message>
-        <message>
-            <source>Copy to clipboard</source>
-            <translation>In die Zwischenablage kopieren</translation>
-        </message>
-        <message>
-            <source>Cut files</source>
-            <translation>Dateien ausschneiden</translation>
-        </message>
-        <message>
-            <source>Paste files</source>
-            <translation>Dateien einfügen</translation>
-        </message>
-        <message>
-            <source>Typing or navigation</source>
-            <translation>Texteingabe oder Navigation</translation>
-        </message>
-        <message>
-            <source>Text editing</source>
-            <translation>Textbearbeitung</translation>
-        </message>
-        <message>
-            <source>Search commands and shortcuts</source>
-            <translation>Befehle und Tastenkürzel suchen</translation>
-        </message>
-        <message>
-            <source>Command</source>
-            <translation>Befehl</translation>
-        </message>
-        <message>
-            <source>Context</source>
-            <translation>Geltungsbereich</translation>
-        </message>
-        <message>
-            <source>Shortcut</source>
-            <translation>Tastenkürzel</translation>
-        </message>
-        <message>
-            <source>Main window</source>
-            <translation>Hauptfenster</translation>
-        </message>
-        <message>
-            <source>File list</source>
-            <translation>Dateiliste</translation>
-        </message>
-        <message>
-            <source>Clear</source>
-            <translation>Leeren</translation>
-        </message>
-        <message>
-            <source>Reset all</source>
-            <translation>Alle zurücksetzen</translation>
-        </message>
-        <message>
-            <source>Shortcut conflict</source>
-            <translation>Tastenkonflikt</translation>
-        </message>
-        <message>
-            <source>Clear or change the conflicting shortcut before saving.</source>
-            <translation>Entfernen oder ändern Sie die doppelte Belegung vor dem Speichern.</translation>
-        </message>
-        <message>
-            <source>Reset history</source>
-            <translation>Verlauf zurücksetzen</translation>
-        </message>
-        <message>
-            <source>Reset sync history</source>
-            <translation>Synchronisierungsverlauf zurücksetzen</translation>
-        </message>
-        <message>
-            <source>Reset sync history for %1?
+    </message>
+    <message>
+        <source>Stopping after the current synchronization…</source>
+        <translation>Wird nach der aktuellen Synchronisierung angehalten…</translation>
+    </message>
+    <message>
+        <source>Synchronizing…</source>
+        <translation>Synchronisierung läuft…</translation>
+    </message>
+    <message>
+        <source>Open and double-click in FreeSCP. F4 uses Editors.</source>
+        <translation>Für „Öffnen“ und Doppelklick in FreeSCP. F4 verwendet die Editoreinstellungen.</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>Erweiterung</translation>
+    </message>
+    <message>
+        <source>Check for duplicate or invalid extensions and missing applications.</source>
+        <translation>Prüfen Sie doppelte oder ungültige Erweiterungen und fehlende Anwendungen.</translation>
+    </message>
+    <message>
+        <source>Confirm overwrite</source>
+        <translation>Überschreiben bestätigen</translation>
+    </message>
+    <message>
+        <source>Conflict %1 of %2</source>
+        <translation>Konflikt %1 von %2</translation>
+    </message>
+    <message>
+        <source>The source or destination changed. Review the updated information.</source>
+        <translation>Quelle oder Ziel geändert. Prüfen Sie die aktualisierten Angaben.</translation>
+    </message>
+    <message>
+        <source>Different file types or symbolic links. Overwriting is disabled.</source>
+        <translation>Unterschiedliche Dateitypen oder symbolische Verknüpfungen. Überschreiben ist deaktiviert.</translation>
+    </message>
+    <message>
+        <source>Merging folders may replace files inside them.</source>
+        <translation>Beim Zusammenführen können Dateien in den Ordnern ersetzt werden.</translation>
+    </message>
+    <message>
+        <source>The partial file matches the beginning of the source.</source>
+        <translation>Die Teildatei stimmt mit dem Anfang der Quelle überein.</translation>
+    </message>
+    <message>
+        <source>Cannot verify this partial file. Choose a different name or skip it.</source>
+        <translation>Teildatei nicht überprüfbar. Wählen Sie einen anderen Namen oder überspringen Sie die Datei.</translation>
+    </message>
+    <message>
+        <source>Destination</source>
+        <translation>Ziel</translation>
+    </message>
+    <message>
+        <source>Symbolic link</source>
+        <translation>Symbolische Verknüpfung</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Datei</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
+        <source> (larger)</source>
+        <translation> (größer)</translation>
+    </message>
+    <message>
+        <source> (approximate or ambiguous)</source>
+        <translation> (ungefähr oder mehrdeutig)</translation>
+    </message>
+    <message>
+        <source> (newer)</source>
+        <translation> (neuer)</translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation>Pfad</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Typ</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Größe</translation>
+    </message>
+    <message>
+        <source>Modified (local)</source>
+        <translation>Geändert (lokal)</translation>
+    </message>
+    <message>
+        <source>Matching sizes and times do not prove that file contents are identical.</source>
+        <translation>Gleiche Größen und Zeitangaben garantieren keinen identischen Dateiinhalt.</translation>
+    </message>
+    <message>
+        <source>Apply to remaining matching conflicts in this transfer</source>
+        <translation>Auf weitere gleichartige Konflikte dieser Übertragung anwenden</translation>
+    </message>
+    <message>
+        <source>Skip existing</source>
+        <translation>Vorhandene überspringen</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Umbenennen…</translation>
+    </message>
+    <message>
+        <source>Newer only</source>
+        <translation>Nur neuere</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>Keine Unterordner</translation>
+    </message>
+    <message>
+        <source>Cannot read directory</source>
+        <translation>Ordner kann nicht gelesen werden</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Alles auswählen</translation>
+    </message>
+    <message>
+        <source>Subfolders of %1</source>
+        <translation>Unterordner von %1</translation>
+    </message>
+    <message>
+        <source>Controls</source>
+        <translation>Bedienung</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Existing preset kept: </source>
+        <translation>Vorhandene Vorlage beibehalten: </translation>
+    </message>
+    <message>
+        <source>Add preset: </source>
+        <translation>Vorlage hinzufügen: </translation>
+    </message>
+    <message>
+        <source>Unavailable command: </source>
+        <translation>Nicht verfügbarer Befehl: </translation>
+    </message>
+    <message>
+        <source>Shortcuts unchanged. Conflict: </source>
+        <translation>Tastenkürzel unverändert. Konflikt: </translation>
+    </message>
+    <message>
+        <source>Missing font. Using default: </source>
+        <translation>Schrift fehlt. Standard wird verwendet: </translation>
+    </message>
+    <message>
+        <source>Export preferences</source>
+        <translation>Einstellungen exportieren</translation>
+    </message>
+    <message>
+        <source>Select at least one category.</source>
+        <translation>Wählen Sie mindestens eine Kategorie aus.</translation>
+    </message>
+    <message>
+        <source>Could not export these preferences.</source>
+        <translation>Diese Einstellungen konnten nicht exportiert werden.</translation>
+    </message>
+    <message>
+        <source>Import preferences</source>
+        <translation>Einstellungen importieren</translation>
+    </message>
+    <message>
+        <source>Review changes. Restart FreeSCP after import.</source>
+        <translation>Prüfen Sie die Änderungen. Starten Sie FreeSCP nach dem Import neu.</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Importieren</translation>
+    </message>
+    <message>
+        <source>Invalid or incompatible preferences file.</source>
+        <translation>Ungültige oder inkompatible Einstellungsdatei.</translation>
+    </message>
+    <message>
+        <source>Imported. Restart FreeSCP to load the new preferences.</source>
+        <translation>Import abgeschlossen. Starten Sie FreeSCP neu, um die Einstellungen zu laden.</translation>
+    </message>
+    <message>
+        <source>Could not save preferences.</source>
+        <translation>Einstellungen konnten nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>No matching settings</source>
+        <translation>Keine passenden Einstellungen</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Schriftart</translation>
+    </message>
+    <message>
+        <source>Font size</source>
+        <translation>Schriftgröße</translation>
+    </message>
+    <message>
+        <source>Search settings</source>
+        <translation>Einstellungen suchen</translation>
+    </message>
+    <message>
+        <source>Cannot display page</source>
+        <translation>Seite kann nicht angezeigt werden</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Weiter</translation>
+    </message>
+    <message>
+        <source>Could not download preview.</source>
+        <translation>Vorschau konnte nicht heruntergeladen werden.</translation>
+    </message>
+    <message>
+        <source>%1 files Properties</source>
+        <translation>Eigenschaften von %1 Dateien</translation>
+    </message>
+    <message>
+        <source>Common</source>
+        <translation>Allgemein</translation>
+    </message>
+    <message>
+        <source>Location:</source>
+        <translation>Speicherort:</translation>
+    </message>
+    <message>
+        <source>Size:</source>
+        <translation>Größe:</translation>
+    </message>
+    <message>
+        <source>Link to:</source>
+        <translation>Verknüpfung mit:</translation>
+    </message>
+    <message>
+        <source>Changed:</source>
+        <translation>Geändert:</translation>
+    </message>
+    <message>
+        <source>Change modification time</source>
+        <translation>Änderungszeit anpassen</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Jetzt</translation>
+    </message>
+    <message>
+        <source>Time change unavailable</source>
+        <translation>Zeitänderung nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Mixed values · </source>
+        <translation>Verschiedene Werte · </translation>
+    </message>
+    <message>
+        <source>Resolution: 1 minute</source>
+        <translation>Genauigkeit: 1 Minute</translation>
+    </message>
+    <message>
+        <source>Resolution: 1 second</source>
+        <translation>Genauigkeit: 1 Sekunde</translation>
+    </message>
+    <message>
+        <source>Load server accounts</source>
+        <translation>Serverkonten laden</translation>
+    </message>
+    <message>
+        <source>Filter by name or ID</source>
+        <translation>Nach Name oder ID filtern</translation>
+    </message>
+    <message>
+        <source>Users</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Groups</source>
+        <translation>Gruppen</translation>
+    </message>
+    <message>
+        <source>Server entries loaded. Visibility depends on your permissions.</source>
+        <translation>Servereinträge geladen. Die Sichtbarkeit hängt von Ihren Rechten ab.</translation>
+    </message>
+    <message>
+        <source>Incomplete or unavailable. Known entries are retained.</source>
+        <translation>Unvollständig oder nicht verfügbar. Bekannte Einträge bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Berechtigungen</translation>
+    </message>
+    <message>
+        <source>O&amp;ctal:</source>
+        <translation>O&amp;ktal:</translation>
+    </message>
+    <message>
+        <source>Add &amp;X to directories</source>
+        <translation>Ordnern &amp;X hinzufügen</translation>
+    </message>
+    <message>
+        <source>Directories also get the X permission wherever R is set</source>
+        <translation>Ordner erhalten überall dort das Recht X, wo R gesetzt ist</translation>
+    </message>
+    <message>
+        <source>Invalid date or time</source>
+        <translation>Ungültiges Datum oder ungültige Uhrzeit</translation>
+    </message>
+    <message>
+        <source>Set owner, group and permissions &amp;recursively</source>
+        <translation>Eigentümer, Gruppe und Rechte &amp;rekursiv setzen</translation>
+    </message>
+    <message>
+        <source>The permissions must be three or four octal digits, for example 644 or 0755.</source>
+        <translation>Die Berechtigungen müssen aus drei oder vier Oktalziffern bestehen, z. B. 644 oder 0755.</translation>
+    </message>
+    <message>
+        <source>&amp;Link file:</source>
+        <translation>&amp;Verknüpfungsname:</translation>
+    </message>
+    <message>
+        <source>&amp;Point link to:</source>
+        <translation>Verknüpfungs&amp;ziel:</translation>
+    </message>
+    <message>
+        <source>&amp;Hard link</source>
+        <translation>&amp;Harte Verknüpfung</translation>
+    </message>
+    <message>
+        <source>Enter the name of the link and what it points to.</source>
+        <translation>Geben Sie Namen und Ziel der Verknüpfung ein.</translation>
+    </message>
+    <message>
+        <source>The link name cannot contain &quot;/&quot;: it is created in the current directory.</source>
+        <translation>Der Name darf kein „/“ enthalten. Die Verknüpfung wird im aktuellen Ordner erstellt.</translation>
+    </message>
+    <message>
+        <source>%1 %2 to directory:</source>
+        <translation>%1 %2 in Ordner:</translation>
+    </message>
+    <message>
+        <source>&amp;New name:</source>
+        <translation>&amp;Neuer Name:</translation>
+    </message>
+    <message>
+        <source>Apply to &amp;directories</source>
+        <translation>Auf &amp;Ordner anwenden</translation>
+    </message>
+    <message>
+        <source>&amp;Open directory:</source>
+        <translation>Ordner ö&amp;ffnen:</translation>
+    </message>
+    <message>
+        <source>&amp;Add</source>
+        <translation>&amp;Hinzufügen</translation>
+    </message>
+    <message>
+        <source>Bookmark the path typed above</source>
+        <translation>Eingegebenen Pfad als Lesezeichen speichern</translation>
+    </message>
+    <message>
+        <source>Update path</source>
+        <translation>Pfad aktualisieren</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Recent directories</source>
+        <translation>Zuletzt besuchte Ordner</translation>
+    </message>
+    <message>
+        <source>Item</source>
+        <translation>Element</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Wert</translation>
+    </message>
+    <message>
+        <source>Additional information:</source>
+        <translation>Weitere Informationen:</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Protokoll</translation>
+    </message>
+    <message>
+        <source>&amp;Check space</source>
+        <translation>Speicherplatz &amp;prüfen</translation>
+    </message>
+    <message>
+        <source>&amp;Path:</source>
+        <translation>&amp;Pfad:</translation>
+    </message>
+    <message>
+        <source>Space available</source>
+        <translation>Verfügbarer Speicherplatz</translation>
+    </message>
+    <message>
+        <source>Copy to Clip&amp;board</source>
+        <translation>In die &amp;Zwischenablage kopieren</translation>
+    </message>
+    <message>
+        <source>Case sensitive</source>
+        <translation>Groß- und Kleinschreibung beachten</translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation>Minimum</translation>
+    </message>
+    <message>
+        <source>Maximum</source>
+        <translation>Maximum</translation>
+    </message>
+    <message>
+        <source>Any type</source>
+        <translation>Alle Typen</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Dateien</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Symbolic links</source>
+        <translation>Symbolische Verknüpfungen</translation>
+    </message>
+    <message>
+        <source>Modified from / to</source>
+        <translation>Geändert von / bis</translation>
+    </message>
+    <message>
+        <source>Optional literal UTF-8 text</source>
+        <translation>Optionaler wörtlicher UTF-8-Text</translation>
+    </message>
+    <message>
+        <source>Maximum MiB per file</source>
+        <translation>Maximale MiB je Datei</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Inhalt</translation>
+    </message>
+    <message>
+        <source>Saved passwords</source>
+        <translation>Gespeicherte Passwörter</translation>
+    </message>
+    <message>
+        <source>The saved password could not be read from </source>
+        <translation>Gespeichertes Passwort konnte nicht gelesen werden aus </translation>
+    </message>
+    <message>
+        <source>A master password is set: the saved passwords are stored encrypted with it.</source>
+        <translation>Ein Masterpasswort ist eingerichtet. Gespeicherte Passwörter sind damit verschlüsselt.</translation>
+    </message>
+    <message>
+        <source>The saved passwords are kept in </source>
+        <translation>Gespeicherte Passwörter liegen in </translation>
+    </message>
+    <message>
+        <source>, one item per site (see Keychain Access).</source>
+        <translation>, ein Eintrag je Verbindung (siehe Schlüsselbundverwaltung).</translation>
+    </message>
+    <message>
+        <source>No master password is set: the saved passwords are stored unprotected, as typed.</source>
+        <translation>Kein Masterpasswort eingerichtet. Passwörter werden ungeschützt im Klartext gespeichert.</translation>
+    </message>
+    <message>
+        <source>Master password</source>
+        <translation>Masterpasswort</translation>
+    </message>
+    <message>
+        <source>The master password was wrong three times.</source>
+        <translation>Das Masterpasswort wurde dreimal falsch eingegeben.</translation>
+    </message>
+    <message>
+        <source>The password could not be stored in </source>
+        <translation>Passwort konnte nicht gespeichert werden in </translation>
+    </message>
+    <message>
+        <source>The master password cannot be empty.</source>
+        <translation>Das Masterpasswort darf nicht leer sein.</translation>
+    </message>
+    <message>
+        <source>The current master password is wrong.</source>
+        <translation>Das aktuelle Masterpasswort ist falsch.</translation>
+    </message>
+    <message>
+        <source>Change master password</source>
+        <translation>Masterpasswort ändern</translation>
+    </message>
+    <message>
+        <source>Set master password</source>
+        <translation>Masterpasswort festlegen</translation>
+    </message>
+    <message>
+        <source>&amp;Current master password:</source>
+        <translation>&amp;Aktuelles Masterpasswort:</translation>
+    </message>
+    <message>
+        <source>&amp;New master password:</source>
+        <translation>&amp;Neues Masterpasswort:</translation>
+    </message>
+    <message>
+        <source>&amp;Repeat it:</source>
+        <translation>&amp;Wiederholen:</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing</source>
+        <translation>Parallel navigieren</translation>
+    </message>
+    <message>
+        <source>Compare files…</source>
+        <translation>Dateien vergleichen…</translation>
+    </message>
+    <message>
+        <source>Synchronize…</source>
+        <translation>Synchronisieren…</translation>
+    </message>
+    <message>
+        <source>Move (F6)…</source>
+        <translation>Verschieben (F6)…</translation>
+    </message>
+    <message>
+        <source>Return to local view</source>
+        <translation>Zurück zur lokalen Ansicht</translation>
+    </message>
+    <message>
+        <source>Connection unavailable. Choose another server or return to local view.</source>
+        <translation>Verbindung nicht verfügbar. Wählen Sie einen anderen Server oder wechseln Sie zur lokalen Ansicht.</translation>
+    </message>
+    <message>
+        <source>Choose two available connections and wait for the current transfer.</source>
+        <translation>Wählen Sie zwei verfügbare Verbindungen und warten Sie die laufende Übertragung ab.</translation>
+    </message>
+    <message>
+        <source>Copy (F5)</source>
+        <translation>Kopieren (F5)</translation>
+    </message>
+    <message>
+        <source>Allow deletions</source>
+        <translation>Löschen zulassen</translation>
+    </message>
+    <message>
+        <source>Apply selected</source>
+        <translation>Auswahl anwenden</translation>
+    </message>
+    <message>
+        <source>Incomplete comparison. No changes allowed.</source>
+        <translation>Vergleich unvollständig. Keine Änderungen möglich.</translation>
+    </message>
+    <message>
+        <source>Conflict</source>
+        <translation>Konflikt</translation>
+    </message>
+    <message>
+        <source>Right only</source>
+        <translation>Nur rechts</translation>
+    </message>
+    <message>
+        <source>Left only</source>
+        <translation>Nur links</translation>
+    </message>
+    <message>
+        <source>Different</source>
+        <translation>Unterschiedlich</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Überspringen</translation>
+    </message>
+    <message>
+        <source>Copy → right</source>
+        <translation>Nach rechts kopieren →</translation>
+    </message>
+    <message>
+        <source>Copy ← left</source>
+        <translation>Nach links kopieren ←</translation>
+    </message>
+    <message>
+        <source>DELETE left</source>
+        <translation>Links LÖSCHEN</translation>
+    </message>
+    <message>
+        <source>DELETE right</source>
+        <translation>Rechts LÖSCHEN</translation>
+    </message>
+    <message>
+        <source>Review the selected actions.</source>
+        <translation>Prüfen Sie die gewählten Aktionen.</translation>
+    </message>
+    <message>
+        <source>Folders match.</source>
+        <translation>Die Ordner stimmen überein.</translation>
+    </message>
+    <message>
+        <source>Permanently delete %1 selected entries?</source>
+        <translation>Ausgewählte Einträge (%1) endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>Review again</source>
+        <translation>Erneut prüfen</translation>
+    </message>
+    <message>
+        <source>Selected actions completed. Compare again to refresh.</source>
+        <translation>Aktionen abgeschlossen. Vergleichen Sie zum Aktualisieren erneut.</translation>
+    </message>
+    <message>
+        <source>Stopped or changed since preview. Compare again and confirm remaining actions.</source>
+        <translation>Angehalten oder seit der Vorschau geändert. Vergleichen Sie erneut und bestätigen Sie die übrigen Aktionen.</translation>
+    </message>
+    <message>
+        <source>Synchronize servers</source>
+        <translation>Server synchronisieren</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Links</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Rechts</translation>
+    </message>
+    <message>
+        <source>Left to right</source>
+        <translation>Von links nach rechts</translation>
+    </message>
+    <message>
+        <source>Right to left</source>
+        <translation>Von rechts nach links</translation>
+    </message>
+    <message>
+        <source>Both directions</source>
+        <translation>Beide Richtungen</translation>
+    </message>
+    <message>
+        <source>Relative path</source>
+        <translation>Relativer Pfad</translation>
+    </message>
+    <message>
+        <source>Difference</source>
+        <translation>Unterschied</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Aktion</translation>
+    </message>
+    <message>
+        <source>Invalid or inaccessible path, symbolic link or unsupported connection.</source>
+        <translation>Pfad ungültig oder nicht zugänglich, symbolische Verknüpfung oder nicht unterstützte Verbindung.</translation>
+    </message>
+    <message>
+        <source>Target exists. Choose another destination.</source>
+        <translation>Ziel vorhanden. Wählen Sie ein anderes Ziel.</translation>
+    </message>
+    <message>
+        <source>Operation completed but could not update local history.</source>
+        <translation>Vorgang abgeschlossen, lokaler Verlauf konnte nicht aktualisiert werden.</translation>
+    </message>
+    <message>
+        <source>Could not save local trash history.</source>
+        <translation>Lokaler Papierkorbverlauf konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Permanent deletion</source>
+        <translation>Endgültig löschen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Permanently delete %n tracked trash item(s) including folder contents?</source>
+        <translation>
+            <numerusform>%n erfasstes Element samt Ordnerinhalt endgültig löschen?</numerusform>
+            <numerusform>%n erfasste Elemente samt Ordnerinhalten endgültig löschen?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Move deleted items to server trash for this profile</source>
+        <translation>Gelöschte Elemente für dieses Profil in den Serverpapierkorb verschieben</translation>
+    </message>
+    <message>
+        <source>Existing absolute SFTP folder</source>
+        <translation>Vorhandener SFTP-Ordner (absoluter Pfad)</translation>
+    </message>
+    <message>
+        <source>Check and save</source>
+        <translation>Prüfen und speichern</translation>
+    </message>
+    <message>
+        <source>Trash history on this computer for this profile and server</source>
+        <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
+    </message>
+    <message>
+        <source>Restore to</source>
+        <translation>Wiederherstellen nach</translation>
+    </message>
+    <message>
+        <source>Absolute destination including name</source>
+        <translation>Absoluter Zielpfad mit Namen</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Restore to…</source>
+        <translation>Wiederherstellen nach…</translation>
+    </message>
+    <message>
+        <source>Delete permanently…</source>
+        <translation>Endgültig löschen…</translation>
+    </message>
+    <message>
+        <source>Empty tracked trash…</source>
+        <translation>Erfassten Papierkorb leeren…</translation>
+    </message>
+    <message>
+        <source>Delete site</source>
+        <translation>Verbindung löschen</translation>
+    </message>
+    <message>
+        <source>Go to line</source>
+        <translation>Gehe zu Zeile</translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation>Weitersuchen</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <source>Parent directory</source>
+        <translation>Übergeordneter Ordner</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Alles auswählen</translation>
+    </message>
+    <message>
+        <source>Copy to clipboard</source>
+        <translation>In die Zwischenablage kopieren</translation>
+    </message>
+    <message>
+        <source>Cut files</source>
+        <translation>Dateien ausschneiden</translation>
+    </message>
+    <message>
+        <source>Paste files</source>
+        <translation>Dateien einfügen</translation>
+    </message>
+    <message>
+        <source>Typing or navigation</source>
+        <translation>Texteingabe oder Navigation</translation>
+    </message>
+    <message>
+        <source>Text editing</source>
+        <translation>Textbearbeitung</translation>
+    </message>
+    <message>
+        <source>Search commands and shortcuts</source>
+        <translation>Befehle und Tastenkürzel suchen</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Befehl</translation>
+    </message>
+    <message>
+        <source>Context</source>
+        <translation>Geltungsbereich</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Tastenkürzel</translation>
+    </message>
+    <message>
+        <source>Main window</source>
+        <translation>Hauptfenster</translation>
+    </message>
+    <message>
+        <source>File list</source>
+        <translation>Dateiliste</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Leeren</translation>
+    </message>
+    <message>
+        <source>Reset all</source>
+        <translation>Alle zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Shortcut conflict</source>
+        <translation>Tastenkonflikt</translation>
+    </message>
+    <message>
+        <source>Clear or change the conflicting shortcut before saving.</source>
+        <translation>Entfernen oder ändern Sie die doppelte Belegung vor dem Speichern.</translation>
+    </message>
+    <message>
+        <source>Reset history</source>
+        <translation>Verlauf zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Reset sync history</source>
+        <translation>Synchronisierungsverlauf zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Reset sync history for %1?
 
 Files and settings will be kept. The next two-way sync will start without a previous baseline. Files present on only one side may be copied back.</source>
-            <translation>Synchronisierungsverlauf für %1 zurücksetzen?
+        <translation>Synchronisierungsverlauf für %1 zurücksetzen?
 
 Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisierung beginnt ohne früheren Vergleichsstand. Nur auf einer Seite vorhandene Dateien werden möglicherweise zurückkopiert.</translation>
-        </message>
-        <message>
-            <source>Could not reset the synchronization history.</source>
-            <translation>Synchronisierungsverlauf konnte nicht zurückgesetzt werden.</translation>
-        </message>
-        <message>
-            <source>Left:</source>
-            <translation>Links:</translation>
-        </message>
-        <message>
-            <source>Local:</source>
-            <translation>Lokal:</translation>
-        </message>
-        <message>
-            <source>Right:</source>
-            <translation>Rechts:</translation>
-        </message>
-        <message>
-            <source>Remote:</source>
-            <translation>Entfernt:</translation>
-        </message>
-        <message>
-            <source>Local → Remote (upload)</source>
-            <translation>Lokal → Entfernt (Hochladen)</translation>
-        </message>
-        <message>
-            <source>Remote → Local (download)</source>
-            <translation>Entfernt → Lokal (Herunterladen)</translation>
-        </message>
-        <message>
-            <source>Left → Right</source>
-            <translation>Links → Rechts</translation>
-        </message>
-        <message>
-            <source>Right → Left</source>
-            <translation>Rechts → Links</translation>
-        </message>
-        <message>
-            <source>Direction:</source>
-            <translation>Richtung:</translation>
-        </message>
-        <message>
-            <source>No exclusions</source>
-            <translation>Keine Ausschlüsse</translation>
-        </message>
-        <message>
-            <source>&amp;Exclude:</source>
-            <translation>&amp;Ausschließen:</translation>
-        </message>
-        <message>
-            <source>Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/</source>
-            <translation>Namen auf allen Ebenen, getrennt mit ;  –  .DS_Store; *.tmp; node_modules/</translation>
-        </message>
-        <message>
-            <source>Delete files missing on the source</source>
-            <translation>Dateien löschen, die an der Quelle fehlen</translation>
-        </message>
-        <message>
-            <source>Track file and folder deletions using sync history</source>
-            <translation>Löschungen von Dateien und Ordnern im Synchronisierungsverlauf verfolgen</translation>
-        </message>
-        <message>
-            <source>With exclusions, remote sync keeps entire target-only folders to protect their contents.</source>
-            <translation>Bei Ausschlüssen bleiben nur am Ziel vorhandene Ordner vollständig erhalten, damit ihr Inhalt geschützt bleibt.</translation>
-        </message>
-        <message>
-            <source>One-sided files are copied to the other side, including previously deleted files.</source>
-            <translation>Einseitig vorhandene Dateien werden auf die andere Seite kopiert, auch zuvor gelöschte.</translation>
-        </message>
-        <message>
-            <source>First sync for this folder pair saves a baseline. No files will be deleted.</source>
-            <translation>Die erste Synchronisierung speichert den Ausgangsstand dieses Ordnerpaars. Es werden keine Dateien gelöscht.</translation>
-        </message>
-        <message>
-            <source>Deleted files and folders are removed on the other side only if unchanged. New or changed contents restore the folder. Excluded items are kept.</source>
-            <translation>Gelöschte Dateien und Ordner werden auf der anderen Seite nur entfernt, wenn sie unverändert sind. Neue oder geänderte Inhalte stellen den Ordner wieder her. Ausgeschlossene Elemente bleiben erhalten.</translation>
-        </message>
-        <message>
-            <source>this local folder pair</source>
-            <translation>dieses lokale Ordnerpaar</translation>
-        </message>
-        <message>
-            <source>Enter names or patterns with * and ?. Use a trailing / for folders only.</source>
-            <translation>Namen oder Muster mit * und ? eingeben. Ein abschließendes / beschränkt die Auswahl auf Ordner.</translation>
-        </message>
-        <message>
-            <source>Save sync history</source>
-            <translation>Synchronisierungsverlauf speichern</translation>
-        </message>
-        <message>
-            <source>Synchronize — %1 change(s)</source>
-            <translation>Synchronisieren – Änderungen: %1</translation>
-        </message>
-        <message>
-            <source>Permanently delete %1 item(s) listed in the preview and apply the other changes?</source>
-            <translation>In der Vorschau aufgeführte Elemente (%1) endgültig löschen und die übrigen Änderungen anwenden?</translation>
-        </message>
-        <message>
-            <source>Apply the preview with deletion enabled?</source>
-            <translation>Vorschau anwenden und dabei Löschungen zulassen?</translation>
-        </message>
-        <message>
-            <source>No file changes were needed. Sync history could not be saved.</source>
-            <translation>Keine Dateiänderungen nötig. Synchronisierungsverlauf konnte nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>File synchronization finished, but sync history could not be updated.</source>
-            <translation>Dateien synchronisiert. Der Synchronisierungsverlauf konnte nicht aktualisiert werden.</translation>
-        </message>
-        <message>
-            <source>Sync history</source>
-            <translation>Synchronisierungsverlauf</translation>
-        </message>
-        <message>
-            <source>Separator</source>
-            <translation>Trennlinie</translation>
-        </message>
-        <message>
-            <source>Up</source>
-            <translation>Nach oben</translation>
-        </message>
-        <message>
-            <source>Down</source>
-            <translation>Nach unten</translation>
-        </message>
-        <message>
-            <source>Restore defaults</source>
-            <translation>Standard wiederherstellen</translation>
-        </message>
-        <message>
-            <source>Text mode</source>
-            <translation>Textmodus</translation>
-        </message>
-        <message>
-            <source>Automatic text/binary</source>
-            <translation>Automatisch Text/Binär</translation>
-        </message>
-        <message>
-            <source>no timestamp</source>
-            <translation>ohne Zeitstempel</translation>
-        </message>
-        <message>
-            <source>permissions </source>
-            <translation>Berechtigungen </translation>
-        </message>
-        <message>
-            <source>UPPER CASE names</source>
-            <translation>Namen in GROSSBUCHSTABEN</translation>
-        </message>
-        <message>
-            <source>lower case names</source>
-            <translation>Namen in Kleinbuchstaben</translation>
-        </message>
-        <message>
-            <source>mask: </source>
-            <translation>Maske: </translation>
-        </message>
-        <message>
-            <source>no hidden files</source>
-            <translation>ohne versteckte Dateien</translation>
-        </message>
-        <message>
-            <source>newer only</source>
-            <translation>nur neuere</translation>
-        </message>
-        <message>
-            <source>resume all files</source>
-            <translation>alle Dateien fortsetzen</translation>
-        </message>
-        <message>
-            <source>no resume</source>
-            <translation>nicht fortsetzen</translation>
-        </message>
-        <message>
-            <source>resume above %1 KB</source>
-            <translation>ab %1 KB fortsetzen</translation>
-        </message>
-        <message>
-            <source>Default transfer settings</source>
-            <translation>Standardübertragungseinstellungen</translation>
-        </message>
-        <message>
-            <source>The text file mask is not valid.
+    </message>
+    <message>
+        <source>Could not reset the synchronization history.</source>
+        <translation>Synchronisierungsverlauf konnte nicht zurückgesetzt werden.</translation>
+    </message>
+    <message>
+        <source>Left:</source>
+        <translation>Links:</translation>
+    </message>
+    <message>
+        <source>Local:</source>
+        <translation>Lokal:</translation>
+    </message>
+    <message>
+        <source>Right:</source>
+        <translation>Rechts:</translation>
+    </message>
+    <message>
+        <source>Remote:</source>
+        <translation>Entfernt:</translation>
+    </message>
+    <message>
+        <source>Local → Remote (upload)</source>
+        <translation>Lokal → Entfernt (Hochladen)</translation>
+    </message>
+    <message>
+        <source>Remote → Local (download)</source>
+        <translation>Entfernt → Lokal (Herunterladen)</translation>
+    </message>
+    <message>
+        <source>Left → Right</source>
+        <translation>Links → Rechts</translation>
+    </message>
+    <message>
+        <source>Right → Left</source>
+        <translation>Rechts → Links</translation>
+    </message>
+    <message>
+        <source>Direction:</source>
+        <translation>Richtung:</translation>
+    </message>
+    <message>
+        <source>No exclusions</source>
+        <translation>Keine Ausschlüsse</translation>
+    </message>
+    <message>
+        <source>&amp;Exclude:</source>
+        <translation>&amp;Ausschließen:</translation>
+    </message>
+    <message>
+        <source>Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/</source>
+        <translation>Namen auf allen Ebenen, getrennt mit ;  –  .DS_Store; *.tmp; node_modules/</translation>
+    </message>
+    <message>
+        <source>Delete files missing on the source</source>
+        <translation>Dateien löschen, die an der Quelle fehlen</translation>
+    </message>
+    <message>
+        <source>Track file and folder deletions using sync history</source>
+        <translation>Löschungen von Dateien und Ordnern im Synchronisierungsverlauf verfolgen</translation>
+    </message>
+    <message>
+        <source>With exclusions, remote sync keeps entire target-only folders to protect their contents.</source>
+        <translation>Bei Ausschlüssen bleiben nur am Ziel vorhandene Ordner vollständig erhalten, damit ihr Inhalt geschützt bleibt.</translation>
+    </message>
+    <message>
+        <source>One-sided files are copied to the other side, including previously deleted files.</source>
+        <translation>Einseitig vorhandene Dateien werden auf die andere Seite kopiert, auch zuvor gelöschte.</translation>
+    </message>
+    <message>
+        <source>First sync for this folder pair saves a baseline. No files will be deleted.</source>
+        <translation>Die erste Synchronisierung speichert den Ausgangsstand dieses Ordnerpaars. Es werden keine Dateien gelöscht.</translation>
+    </message>
+    <message>
+        <source>Deleted files and folders are removed on the other side only if unchanged. New or changed contents restore the folder. Excluded items are kept.</source>
+        <translation>Gelöschte Dateien und Ordner werden auf der anderen Seite nur entfernt, wenn sie unverändert sind. Neue oder geänderte Inhalte stellen den Ordner wieder her. Ausgeschlossene Elemente bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>this local folder pair</source>
+        <translation>dieses lokale Ordnerpaar</translation>
+    </message>
+    <message>
+        <source>Enter names or patterns with * and ?. Use a trailing / for folders only.</source>
+        <translation>Namen oder Muster mit * und ? eingeben. Ein abschließendes / beschränkt die Auswahl auf Ordner.</translation>
+    </message>
+    <message>
+        <source>Save sync history</source>
+        <translation>Synchronisierungsverlauf speichern</translation>
+    </message>
+    <message>
+        <source>Synchronize — %1 change(s)</source>
+        <translation>Synchronisieren – Änderungen: %1</translation>
+    </message>
+    <message>
+        <source>Permanently delete %1 item(s) listed in the preview and apply the other changes?</source>
+        <translation>In der Vorschau aufgeführte Elemente (%1) endgültig löschen und die übrigen Änderungen anwenden?</translation>
+    </message>
+    <message>
+        <source>Apply the preview with deletion enabled?</source>
+        <translation>Vorschau anwenden und dabei Löschungen zulassen?</translation>
+    </message>
+    <message>
+        <source>No file changes were needed. Sync history could not be saved.</source>
+        <translation>Keine Dateiänderungen nötig. Synchronisierungsverlauf konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>File synchronization finished, but sync history could not be updated.</source>
+        <translation>Dateien synchronisiert. Der Synchronisierungsverlauf konnte nicht aktualisiert werden.</translation>
+    </message>
+    <message>
+        <source>Sync history</source>
+        <translation>Synchronisierungsverlauf</translation>
+    </message>
+    <message>
+        <source>Separator</source>
+        <translation>Trennlinie</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Nach oben</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Nach unten</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Standard wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Text mode</source>
+        <translation>Textmodus</translation>
+    </message>
+    <message>
+        <source>Automatic text/binary</source>
+        <translation>Automatisch Text/Binär</translation>
+    </message>
+    <message>
+        <source>no timestamp</source>
+        <translation>ohne Zeitstempel</translation>
+    </message>
+    <message>
+        <source>permissions </source>
+        <translation>Berechtigungen </translation>
+    </message>
+    <message>
+        <source>UPPER CASE names</source>
+        <translation>Namen in GROSSBUCHSTABEN</translation>
+    </message>
+    <message>
+        <source>lower case names</source>
+        <translation>Namen in Kleinbuchstaben</translation>
+    </message>
+    <message>
+        <source>mask: </source>
+        <translation>Maske: </translation>
+    </message>
+    <message>
+        <source>no hidden files</source>
+        <translation>ohne versteckte Dateien</translation>
+    </message>
+    <message>
+        <source>newer only</source>
+        <translation>nur neuere</translation>
+    </message>
+    <message>
+        <source>resume all files</source>
+        <translation>alle Dateien fortsetzen</translation>
+    </message>
+    <message>
+        <source>no resume</source>
+        <translation>nicht fortsetzen</translation>
+    </message>
+    <message>
+        <source>resume above %1 KB</source>
+        <translation>ab %1 KB fortsetzen</translation>
+    </message>
+    <message>
+        <source>Default transfer settings</source>
+        <translation>Standardübertragungseinstellungen</translation>
+    </message>
+    <message>
+        <source>The text file mask is not valid.
 </source>
-            <translation>Ungültige Maske für Textdateien.
+        <translation>Ungültige Maske für Textdateien.
 </translation>
-        </message>
-        <message>
-            <source>The file mask is not valid.
+    </message>
+    <message>
+        <source>The file mask is not valid.
 </source>
-            <translation>Ungültige Dateimaske.
+        <translation>Ungültige Dateimaske.
 </translation>
-        </message>
-        <message>
-            <source>Permissions must be 3 or 4 octal digits, for example 644.</source>
-            <translation>Berechtigungen müssen aus drei oder vier Oktalziffern bestehen, z. B. 644.</translation>
-        </message>
-        <message>
-            <source>The resume threshold cannot be negative.</source>
-            <translation>Die Grenze zum Fortsetzen darf nicht negativ sein.</translation>
-        </message>
-        <message>
-            <source>Transfer mode</source>
-            <translation>Übertragungsmodus</translation>
-        </message>
-        <message>
-            <source>&amp;Binary</source>
-            <translation>&amp;Binär</translation>
-        </message>
-        <message>
-            <source>&amp;Text (plain text, html, scripts, ...)</source>
-            <translation>&amp;Text (Klartext, HTML, Skripte …)</translation>
-        </message>
-        <message>
-            <source>&amp;Automatic</source>
-            <translation>&amp;Automatisch</translation>
-        </message>
-        <message>
-            <source>Transfer following files in text mode:</source>
-            <translation>Folgende Dateien im Textmodus übertragen:</translation>
-        </message>
-        <message>
-            <source>Text mode converts line endings between this computer (LF) and the server.</source>
-            <translation>Der Textmodus passt Zeilenenden zwischen diesem Rechner (LF) und dem Server an.</translation>
-        </message>
-        <message>
-            <source>Common options</source>
-            <translation>Allgemeine Optionen</translation>
-        </message>
-        <message>
-            <source>&amp;Preserve timestamp</source>
-            <translation>&amp;Zeitstempel beibehalten</translation>
-        </message>
-        <message>
-            <source>No change</source>
-            <translation>Unverändert</translation>
-        </message>
-        <message>
-            <source>Upper case</source>
-            <translation>Großbuchstaben</translation>
-        </message>
-        <message>
-            <source>Lower case</source>
-            <translation>Kleinbuchstaben</translation>
-        </message>
-        <message>
-            <source>File &amp;name modification:</source>
-            <translation>Datei&amp;namen ändern:</translation>
-        </message>
-        <message>
-            <source>Upload options</source>
-            <translation>Upload-Optionen</translation>
-        </message>
-        <message>
-            <source>Set pe&amp;rmissions:</source>
-            <translation>Be&amp;rechtigungen setzen:</translation>
-        </message>
-        <message>
-            <source>Octal, e.g. 644. Directories also get x.</source>
-            <translation>Oktal, z. B. 644. Ordner erhalten zusätzlich x.</translation>
-        </message>
-        <message>
-            <source>Other</source>
-            <translation>Sonstiges</translation>
-        </message>
-        <message>
-            <source>all files   (example:  *.html; *.css | *.bak; temp/ )</source>
-            <translation>Alle Dateien (Beispiel: *.html; *.css | *.bak; temp/ )</translation>
-        </message>
-        <message>
-            <source>E&amp;xclude hidden files</source>
-            <translation>Versteckte Dateien &amp;ausschließen</translation>
-        </message>
-        <message>
-            <source>Ne&amp;w and updated files only</source>
-            <translation>Nur &amp;neue und aktualisierte Dateien</translation>
-        </message>
-        <message>
-            <source>All files</source>
-            <translation>Alle Dateien</translation>
-        </message>
-        <message>
-            <source>Files above the size below</source>
-            <translation>Dateien über der angegebenen Größe</translation>
-        </message>
-        <message>
-            <source>Disable</source>
-            <translation>Deaktivieren</translation>
-        </message>
-        <message>
-            <source>Transfer resume / to temporary file name for:</source>
-            <translation>Übertragung fortsetzen oder temporäre Dateinamen verwenden für:</translation>
-        </message>
-        <message>
-            <source>Default &amp;speed per transfer (KB/s):</source>
-            <translation>&amp;Standardtempo je Übertragung (KB/s):</translation>
-        </message>
-        <message>
-            <source>Enter a preset name.</source>
-            <translation>Geben Sie einen Vorlagennamen ein.</translation>
-        </message>
-        <message>
-            <source>A preset with this name already exists.</source>
-            <translation>Eine Vorlage mit diesem Namen ist bereits vorhanden.</translation>
-        </message>
-        <message>
-            <source>Transfer defaults for this site</source>
-            <translation>Übertragungsvorgaben für diese Verbindung</translation>
-        </message>
-        <message>
-            <source>Global settings</source>
-            <translation>Globale Einstellungen</translation>
-        </message>
-        <message>
-            <source>Custom settings</source>
-            <translation>Eigene Einstellungen</translation>
-        </message>
-        <message>
-            <source>Edit custom settings…</source>
-            <translation>Eigene Einstellungen bearbeiten…</translation>
-        </message>
-        <message>
-            <source>Could not save the transfer defaults.</source>
-            <translation>Übertragungsvorgaben konnten nicht gespeichert werden.</translation>
-        </message>
-        <message>
-            <source>New…</source>
-            <translation>Neu…</translation>
-        </message>
-        <message>
-            <source>Edit…</source>
-            <translation>Bearbeiten…</translation>
-        </message>
-        <message>
-            <source>Adjust for this transfer…</source>
-            <translation>Für diese Übertragung anpassen…</translation>
-        </message>
-        <message>
-            <source>Binary · </source>
-            <translation>Binär · </translation>
-        </message>
-        <message>
-            <source> · keep timestamp</source>
-            <translation> · Zeitstempel beibehalten</translation>
-        </message>
-        <message>
-            <source> · resume above 100 KB</source>
-            <translation> · ab 100 KB fortsetzen</translation>
-        </message>
-        <message>
-            <source> · no job limit</source>
-            <translation> · keine Auftragsgrenze</translation>
-        </message>
-        <message>
-            <source>This transfer only · </source>
-            <translation>Nur diese Übertragung · </translation>
-        </message>
-        <message>
-            <source>Custom site settings</source>
-            <translation>Eigene Verbindungseinstellungen</translation>
-        </message>
-        <message>
-            <source>Delete the selected preset?</source>
-            <translation>Ausgewählte Vorlage löschen?</translation>
-        </message>
-        <message>
-            <source>These sites will revert to global settings:</source>
-            <translation>Diese Verbindungen verwenden danach die globalen Einstellungen:</translation>
-        </message>
-        <message>
-            <source>Transfer history</source>
-            <translation>Übertragungsverlauf</translation>
-        </message>
-        <message>
-            <source>All connections</source>
-            <translation>Alle Verbindungen</translation>
-        </message>
-        <message>
-            <source>All results</source>
-            <translation>Alle Ergebnisse</translation>
-        </message>
-        <message>
-            <source>Find file name</source>
-            <translation>Dateinamen suchen</translation>
-        </message>
-        <message>
-            <source>Started</source>
-            <translation>Gestartet</translation>
-        </message>
-        <message>
-            <source>Finished</source>
-            <translation>Beendet</translation>
-        </message>
-        <message>
-            <source>Bytes</source>
-            <translation>Bytes</translation>
-        </message>
-        <message>
-            <source>Result</source>
-            <translation>Ergebnis</translation>
-        </message>
-        <message>
-            <source>Attempts</source>
-            <translation>Versuche</translation>
-        </message>
-        <message>
-            <source>Details</source>
-            <translation>Details</translation>
-        </message>
-        <message>
-            <source>Save completed transfers</source>
-            <translation>Abgeschlossene Übertragungen speichern</translation>
-        </message>
-        <message>
-            <source> days</source>
-            <translation> Tage</translation>
-        </message>
-        <message>
-            <source>Keep for</source>
-            <translation>Aufbewahren für</translation>
-        </message>
-        <message>
-            <source>Delete selected</source>
-            <translation>Auswahl löschen</translation>
-        </message>
-        <message>
-            <source>Clear history</source>
-            <translation>Verlauf leeren</translation>
-        </message>
-        <message>
-            <source>Delete all transfer history?</source>
-            <translation>Gesamten Übertragungsverlauf löschen?</translation>
-        </message>
-        <message>
-            <source>Use global limit</source>
-            <translation>Globalen Grenzwert verwenden</translation>
-        </message>
-        <message>
-            <source>No server selected</source>
-            <translation>Kein Server gewählt</translation>
-        </message>
-        <message>
-            <source>Transfers to %1:</source>
-            <translation>Übertragungen zu %1:</translation>
-        </message>
-        <message>
-            <source>Update available</source>
-            <translation>Update verfügbar</translation>
-        </message>
-        <message>
-            <source>Update…</source>
-            <translation>Update…</translation>
-        </message>
-        <message>
-            <source>Check for Updates</source>
-            <translation>Nach Updates suchen</translation>
-        </message>
-        <message>
-            <source>active</source>
-            <translation>aktiv</translation>
-        </message>
-        <message>
-            <source>paused</source>
-            <translation>pausiert</translation>
-        </message>
-        <message>
-            <source>waiting</source>
-            <translation>wartend</translation>
-        </message>
-        <message>
-            <source>cancelled</source>
-            <translation>abgebrochen</translation>
-        </message>
-        <message>
-            <source>done</source>
-            <translation>erledigt</translation>
-        </message>
-        <message>
-            <source>skipped</source>
-            <translation>übersprungen</translation>
-        </message>
-        <message>
-            <source>cancelling</source>
-            <translation>Abbruch läuft</translation>
-        </message>
-        <message>
-            <source>pause requested</source>
-            <translation>Pause angefordert</translation>
-        </message>
-        <message>
-            <source>failed</source>
-            <translation>fehlgeschlagen</translation>
-        </message>
-        <message>
-            <source>interrupted</source>
-            <translation>unterbrochen</translation>
-        </message>
-        <message>
-            <source>Restored · interrupted</source>
-            <translation>Wiederhergestellt · unterbrochen</translation>
-        </message>
-        <message>
-            <source>Restored · connect and resume</source>
-            <translation>Wiederhergestellt · verbinden und fortsetzen</translation>
-        </message>
-        <message>
-            <source>Edit-upload</source>
-            <translation>Editor-Upload</translation>
-        </message>
-        <message>
-            <source>Failed: %1</source>
-            <translation>Fehlgeschlagen: %1</translation>
-        </message>
-        <message>
-            <source>Delete right</source>
-            <translation>Rechts löschen</translation>
-        </message>
-        <message>
-            <source>Delete remote</source>
-            <translation>Entfernt löschen</translation>
-        </message>
-        <message>
-            <source>Delete left</source>
-            <translation>Links löschen</translation>
-        </message>
-        <message>
-            <source>Delete local</source>
-            <translation>Lokal löschen</translation>
-        </message>
-        <message>
-            <source>Yes</source>
-            <translation>Ja</translation>
-        </message>
-        <message>
-            <source>No</source>
-            <translation>Nein</translation>
-        </message>
-        <message>
-            <source>Discard</source>
-            <translation>Verwerfen</translation>
-        </message>
-        <message>
-            <source>Apply</source>
-            <translation>Anwenden</translation>
-        </message>
-        <message>
-            <source>Abort</source>
-            <translation>Abbrechen</translation>
-        </message>
-        <message>
-            <source>Ignore</source>
-            <translation>Ignorieren</translation>
-        </message>
-        <message>
-            <source>Yes to All</source>
-            <translation>Ja, alle</translation>
-        </message>
-        <message>
-            <source>No to All</source>
-            <translation>Nein, keine</translation>
-        </message>
-        <message>
-            <source>Restore Defaults</source>
-            <translation>Standard wiederherstellen</translation>
-        </message>
-        <message>
-            <source>Help</source>
-            <translation>Hilfe</translation>
-        </message>
-        <message>
-            <source>Default Folder</source>
-            <translation>Standardordner</translation>
-        </message>
-        <message>
-            <source>Star</source>
-            <translation>Stern</translation>
-        </message>
-        <message>
-            <source>Circle</source>
-            <translation>Kreis</translation>
-        </message>
-        <message>
-            <source>Diamond</source>
-            <translation>Raute</translation>
-        </message>
-        <message>
-            <source>No color</source>
-            <translation>Keine Farbe</translation>
-        </message>
-        <message>
-            <source>Red</source>
-            <translation>Rot</translation>
-        </message>
-        <message>
-            <source>Orange</source>
-            <translation>Orange</translation>
-        </message>
-        <message>
-            <source>Yellow</source>
-            <translation>Gelb</translation>
-        </message>
-        <message>
-            <source>Green</source>
-            <translation>Grün</translation>
-        </message>
-        <message>
-            <source>Teal</source>
-            <translation>Türkis</translation>
-        </message>
-        <message>
-            <source>Blue</source>
-            <translation>Blau</translation>
-        </message>
-        <message>
-            <source>Purple</source>
-            <translation>Violett</translation>
-        </message>
-        <message>
-            <source>Pink</source>
-            <translation>Rosa</translation>
-        </message>
-        <message>
-            <source>Tab Color (mixed)</source>
-            <translation>Tabfarbe (gemischt)</translation>
-        </message>
-        <message>
-            <source>PC</source>
-            <translation>PC</translation>
-        </message>
-        <message>
-            <source>Cloud</source>
-            <translation>Cloud</translation>
-        </message>
-    </context>
+    </message>
+    <message>
+        <source>Permissions must be 3 or 4 octal digits, for example 644.</source>
+        <translation>Berechtigungen müssen aus drei oder vier Oktalziffern bestehen, z. B. 644.</translation>
+    </message>
+    <message>
+        <source>The resume threshold cannot be negative.</source>
+        <translation>Die Grenze zum Fortsetzen darf nicht negativ sein.</translation>
+    </message>
+    <message>
+        <source>Transfer mode</source>
+        <translation>Übertragungsmodus</translation>
+    </message>
+    <message>
+        <source>&amp;Binary</source>
+        <translation>&amp;Binär</translation>
+    </message>
+    <message>
+        <source>&amp;Text (plain text, html, scripts, ...)</source>
+        <translation>&amp;Text (Klartext, HTML, Skripte …)</translation>
+    </message>
+    <message>
+        <source>&amp;Automatic</source>
+        <translation>&amp;Automatisch</translation>
+    </message>
+    <message>
+        <source>Transfer following files in text mode:</source>
+        <translation>Folgende Dateien im Textmodus übertragen:</translation>
+    </message>
+    <message>
+        <source>Text mode converts line endings between this computer (LF) and the server.</source>
+        <translation>Der Textmodus passt Zeilenenden zwischen diesem Rechner (LF) und dem Server an.</translation>
+    </message>
+    <message>
+        <source>Common options</source>
+        <translation>Allgemeine Optionen</translation>
+    </message>
+    <message>
+        <source>&amp;Preserve timestamp</source>
+        <translation>&amp;Zeitstempel beibehalten</translation>
+    </message>
+    <message>
+        <source>No change</source>
+        <translation>Unverändert</translation>
+    </message>
+    <message>
+        <source>Upper case</source>
+        <translation>Großbuchstaben</translation>
+    </message>
+    <message>
+        <source>Lower case</source>
+        <translation>Kleinbuchstaben</translation>
+    </message>
+    <message>
+        <source>File &amp;name modification:</source>
+        <translation>Datei&amp;namen ändern:</translation>
+    </message>
+    <message>
+        <source>Upload options</source>
+        <translation>Upload-Optionen</translation>
+    </message>
+    <message>
+        <source>Set pe&amp;rmissions:</source>
+        <translation>Be&amp;rechtigungen setzen:</translation>
+    </message>
+    <message>
+        <source>Octal, e.g. 644. Directories also get x.</source>
+        <translation>Oktal, z. B. 644. Ordner erhalten zusätzlich x.</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Sonstiges</translation>
+    </message>
+    <message>
+        <source>all files   (example:  *.html; *.css | *.bak; temp/ )</source>
+        <translation>Alle Dateien (Beispiel: *.html; *.css | *.bak; temp/ )</translation>
+    </message>
+    <message>
+        <source>E&amp;xclude hidden files</source>
+        <translation>Versteckte Dateien &amp;ausschließen</translation>
+    </message>
+    <message>
+        <source>Ne&amp;w and updated files only</source>
+        <translation>Nur &amp;neue und aktualisierte Dateien</translation>
+    </message>
+    <message>
+        <source>All files</source>
+        <translation>Alle Dateien</translation>
+    </message>
+    <message>
+        <source>Files above the size below</source>
+        <translation>Dateien über der angegebenen Größe</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Deaktivieren</translation>
+    </message>
+    <message>
+        <source>Transfer resume / to temporary file name for:</source>
+        <translation>Übertragung fortsetzen oder temporäre Dateinamen verwenden für:</translation>
+    </message>
+    <message>
+        <source>Default &amp;speed per transfer (KB/s):</source>
+        <translation>&amp;Standardtempo je Übertragung (KB/s):</translation>
+    </message>
+    <message>
+        <source>Enter a preset name.</source>
+        <translation>Geben Sie einen Vorlagennamen ein.</translation>
+    </message>
+    <message>
+        <source>A preset with this name already exists.</source>
+        <translation>Eine Vorlage mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Transfer defaults for this site</source>
+        <translation>Übertragungsvorgaben für diese Verbindung</translation>
+    </message>
+    <message>
+        <source>Global settings</source>
+        <translation>Globale Einstellungen</translation>
+    </message>
+    <message>
+        <source>Custom settings</source>
+        <translation>Eigene Einstellungen</translation>
+    </message>
+    <message>
+        <source>Edit custom settings…</source>
+        <translation>Eigene Einstellungen bearbeiten…</translation>
+    </message>
+    <message>
+        <source>Could not save the transfer defaults.</source>
+        <translation>Übertragungsvorgaben konnten nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>New…</source>
+        <translation>Neu…</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Bearbeiten…</translation>
+    </message>
+    <message>
+        <source>Adjust for this transfer…</source>
+        <translation>Für diese Übertragung anpassen…</translation>
+    </message>
+    <message>
+        <source>Binary · </source>
+        <translation>Binär · </translation>
+    </message>
+    <message>
+        <source> · keep timestamp</source>
+        <translation> · Zeitstempel beibehalten</translation>
+    </message>
+    <message>
+        <source> · resume above 100 KB</source>
+        <translation> · ab 100 KB fortsetzen</translation>
+    </message>
+    <message>
+        <source> · no job limit</source>
+        <translation> · keine Auftragsgrenze</translation>
+    </message>
+    <message>
+        <source>This transfer only · </source>
+        <translation>Nur diese Übertragung · </translation>
+    </message>
+    <message>
+        <source>Custom site settings</source>
+        <translation>Eigene Verbindungseinstellungen</translation>
+    </message>
+    <message>
+        <source>Delete the selected preset?</source>
+        <translation>Ausgewählte Vorlage löschen?</translation>
+    </message>
+    <message>
+        <source>These sites will revert to global settings:</source>
+        <translation>Diese Verbindungen verwenden danach die globalen Einstellungen:</translation>
+    </message>
+    <message>
+        <source>Transfer history</source>
+        <translation>Übertragungsverlauf</translation>
+    </message>
+    <message>
+        <source>All connections</source>
+        <translation>Alle Verbindungen</translation>
+    </message>
+    <message>
+        <source>All results</source>
+        <translation>Alle Ergebnisse</translation>
+    </message>
+    <message>
+        <source>Find file name</source>
+        <translation>Dateinamen suchen</translation>
+    </message>
+    <message>
+        <source>Started</source>
+        <translation>Gestartet</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>Beendet</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <source>Attempts</source>
+        <translation>Versuche</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <source>Save completed transfers</source>
+        <translation>Abgeschlossene Übertragungen speichern</translation>
+    </message>
+    <message>
+        <source> days</source>
+        <translation> Tage</translation>
+    </message>
+    <message>
+        <source>Keep for</source>
+        <translation>Aufbewahren für</translation>
+    </message>
+    <message>
+        <source>Delete selected</source>
+        <translation>Auswahl löschen</translation>
+    </message>
+    <message>
+        <source>Clear history</source>
+        <translation>Verlauf leeren</translation>
+    </message>
+    <message>
+        <source>Delete all transfer history?</source>
+        <translation>Gesamten Übertragungsverlauf löschen?</translation>
+    </message>
+    <message>
+        <source>Use global limit</source>
+        <translation>Globalen Grenzwert verwenden</translation>
+    </message>
+    <message>
+        <source>No server selected</source>
+        <translation>Kein Server gewählt</translation>
+    </message>
+    <message>
+        <source>Transfers to %1:</source>
+        <translation>Übertragungen zu %1:</translation>
+    </message>
+    <message>
+        <source>Update available</source>
+        <translation>Update verfügbar</translation>
+    </message>
+    <message>
+        <source>Update…</source>
+        <translation>Update…</translation>
+    </message>
+    <message>
+        <source>Check for Updates</source>
+        <translation>Nach Updates suchen</translation>
+    </message>
+    <message>
+        <source>active</source>
+        <translation>aktiv</translation>
+    </message>
+    <message>
+        <source>paused</source>
+        <translation>pausiert</translation>
+    </message>
+    <message>
+        <source>waiting</source>
+        <translation>wartend</translation>
+    </message>
+    <message>
+        <source>cancelled</source>
+        <translation>abgebrochen</translation>
+    </message>
+    <message>
+        <source>done</source>
+        <translation>erledigt</translation>
+    </message>
+    <message>
+        <source>skipped</source>
+        <translation>übersprungen</translation>
+    </message>
+    <message>
+        <source>cancelling</source>
+        <translation>Abbruch läuft</translation>
+    </message>
+    <message>
+        <source>pause requested</source>
+        <translation>Pause angefordert</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>interrupted</source>
+        <translation>unterbrochen</translation>
+    </message>
+    <message>
+        <source>Restored · interrupted</source>
+        <translation>Wiederhergestellt · unterbrochen</translation>
+    </message>
+    <message>
+        <source>Restored · connect and resume</source>
+        <translation>Wiederhergestellt · verbinden und fortsetzen</translation>
+    </message>
+    <message>
+        <source>Edit-upload</source>
+        <translation>Editor-Upload</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>Fehlgeschlagen: %1</translation>
+    </message>
+    <message>
+        <source>Delete right</source>
+        <translation>Rechts löschen</translation>
+    </message>
+    <message>
+        <source>Delete remote</source>
+        <translation>Entfernt löschen</translation>
+    </message>
+    <message>
+        <source>Delete left</source>
+        <translation>Links löschen</translation>
+    </message>
+    <message>
+        <source>Delete local</source>
+        <translation>Lokal löschen</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nein</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Verwerfen</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Anwenden</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Ignorieren</translation>
+    </message>
+    <message>
+        <source>Yes to All</source>
+        <translation>Ja, alle</translation>
+    </message>
+    <message>
+        <source>No to All</source>
+        <translation>Nein, keine</translation>
+    </message>
+    <message>
+        <source>Restore Defaults</source>
+        <translation>Standard wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Hilfe</translation>
+    </message>
+    <message>
+        <source>Default Folder</source>
+        <translation>Standardordner</translation>
+    </message>
+    <message>
+        <source>Star</source>
+        <translation>Stern</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Kreis</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>Raute</translation>
+    </message>
+    <message>
+        <source>No color</source>
+        <translation>Keine Farbe</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rot</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>Orange</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Gelb</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Grün</translation>
+    </message>
+    <message>
+        <source>Teal</source>
+        <translation>Türkis</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blau</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>Violett</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
+    </message>
+    <message>
+        <source>Tab Color (mixed)</source>
+        <translation>Tabfarbe (gemischt)</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>Cloud</translation>
+    </message>
+</context>
 </TS>
