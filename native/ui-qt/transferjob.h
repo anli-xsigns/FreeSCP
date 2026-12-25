@@ -68,6 +68,8 @@ struct Job {
   int retries = 0;
   qint64 retryAt = 0, firstFailure = 0, modified = 0;
   bool sftp = false;
+  QString site, endpoint;
+  bool restored = false, interrupted = false, folder = false;
   QString reason;
   QString retryLabel() const {
     return QString("Retry %1/3 at %2 · %3 · %4").arg(retries)

@@ -64,3 +64,19 @@ four connections at most per failing file, rejects a changed source, and checks
 pause, cancel, removal, permission failures and preservation of a move source.
 The queue uses the original session and checks file size and modification time.
 An interrupted move requires inspection of both paths before a manual retry.
+
+### Queue recovery (FSC-033)
+
+Run `python3 native/ui-qt/tests/recovery.py native/build/ui-qt/test_sync_ui`
+with the sync test dependencies. The fixture uses a private directory, multiple
+offscreen processes and a loopback SFTP server. It cancels an atomic save,
+damages a saved path, checks permissions and credential exclusion, kills the
+test process during upload and checks recovery after an explicit Resume.
+The test also covers profile replacement and rename, priority, retry count,
+individual pause, offline removal, changed sources and an overwrite refusal.
+
+Normal sessions use queue-v1.json under the per-user application data directory.
+The file contains paths and settings in plain text and is owner-only. Editor
+temporary files are excluded. The queue never logs in. Select the intended
+connection before resuming. Restored moves retain the source for inspection.
+Unverified partial files are left in place and a full restart needs confirmation.
