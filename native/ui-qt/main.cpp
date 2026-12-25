@@ -47,11 +47,13 @@
 #include <QFileSystemWatcher>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <QComboBox>
 #include <QTabWidget>
 #include <QString>
 #include <QDialog>
 #include <QFormLayout>
+#include <QListWidget>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QPushButton>
@@ -684,13 +686,14 @@ int main(int argc, char ** argv)
         }
       }
     }
+    if (job.relay.to) connection = job.relay.connections;
     QList<QStandardItem *> row;
     row << new QStandardItem(op) << new QStandardItem(appIcon(folder ? "folder" : "file"), file)
         << new QStandardItem(size >= 0 ? u8(engine::formatSize(size)) : QString("unknown"))
         << new QStandardItem(size < 0 ? "unknown" : "0%") << new QStandardItem() << new QStandardItem("unknown")
         << new QStandardItem("queued")
         << new QStandardItem((job.download ? "Remote: " : "Local: ") + job.source)
-        << new QStandardItem((job.upload ? "Remote: " : "Local: ") + job.destination)
+        << new QStandardItem(job.relay.to ? "Remote: " + job.relay.destination : (job.upload ? "Remote: " : "Local: ") + job.destination)
         << new QStandardItem(symbol, connection) << new QStandardItem("Normal");
     for (int c : {1, 7, 8, 9}) row[c]->setToolTip(Qt::convertFromPlainText(row[c]->text()));
     totals.add(job.id, size);
@@ -721,7 +724,7 @@ int main(int argc, char ** argv)
       if (!running.contains(id) && !pendingTransfers.contains(id)) continue;
       auto j = records.value(id);
       if (j.cancelled->load() && !suspending.contains(id)) continue;
-      if (j.editor || j.promised) {
+      if (j.editor || j.promised || j.relay.to) {
         if (verify) return false;
         continue;
       }
@@ -924,6 +927,13 @@ int main(int argc, char ** argv)
     totals.remove(id);
     showTotals();
     btnClear->setEnabled(true);
+    if (records[id].relay.to) {
+      auto & job = records[id];
+      job.staging.reset();
+      job.source = job.relay.source;
+      if (job.download) job.destination = job.relay.destination;
+      job.operation = "Server copy";
+    }
     if (row >= 0) history.finish(records.value(id), queueModel->item(row, 9)->text(), status);
     queueStatus(row, status);
     if (status.startsWith("failed") || status.startsWith("partial")) {
@@ -941,6 +951,12 @@ int main(int argc, char ** argv)
     queueCell(row, 5, {});
   };
   auto preflight = [&](const transfer::Job & job) {
+    if (job.relay.to && job.download) {
+      if (!job.staging || !job.staging->isValid()) return QString("failed: no private staging directory");
+      const QStorageInfo disk(job.staging->path());
+      if (job.size > 0 && disk.isValid() && disk.bytesAvailable() < job.size)
+        return QString("failed: insufficient local space");
+    }
     if (!job.editor && (job.settings.excludeHidden || !job.settings.fileMask.empty())) {
       std::string maskError;
       if (!job.included(job.source, job.folder, job.size, job.modified, maskError))
@@ -1174,11 +1190,44 @@ int main(int argc, char ** argv)
       return;
     }
     if (job.cancelled->load() && status.startsWith("failed")) status = "cancelled";
+    if (job.relay.to && job.download && status == "done") {
+      const QFileInfo staged(job.destination);
+      if (job.cancelled->load()) status = "cancelled";
+      else if (!staged.exists() || staged.isSymLink() || staged.isDir() != job.folder ||
+               (!job.folder && job.size >= 0 && staged.size() != job.size))
+        status = "failed: incomplete intermediate copy";
+      else {
+        running.remove(id);
+        parked.remove(id);
+        job.session = job.relay.to;
+        job.site = job.relay.site;
+        job.endpoint = job.relay.endpoint;
+        job.server = job.relay.server;
+        job.sftp = job.relay.sftp;
+        job.pause->ftp = job.relay.ftp;
+        job.upload = true;
+        job.download = false;
+        job.source = job.destination;
+        job.destination = job.relay.destination;
+        job.settings = job.relay.settings;
+        job.operation = "2/2 Upload";
+        job.modified = staged.lastModified().toMSecsSinceEpoch();
+        const int row = rowOf(id);
+        queueCell(row, 0, job.operation);
+        queueCell(row, 3, "0%");
+        totals.remove(id);
+        totals.add(id,job.size);
+        pendingTransfers.append(id);
+        sortPending();
+        queueStatus(row, queuePaused || job.pause->pending() ? "paused" : "waiting");
+        return;
+      }
+    }
     const bool lost = status.startsWith("failed") && transfer::transient(status);
     const auto now = QDateTime::currentMSecsSinceEpoch();
     const auto delay = qint64(gEndurance.reopenAuto) * (1 << job.retries);
     if (lost && job.move) status = "failed: move outcome uncertain, inspect both paths · " + status;
-    if (!lost || !job.session || job.editor || job.move || !job.modified || job.size < 0 ||
+    if (job.relay.to || !lost || !job.session || job.editor || job.move || !job.modified || job.size < 0 ||
         job.retries >= 3 || delay <= 0 || (gReopenTimeoutMs && now + delay >
         (job.firstFailure ? job.firstFailure : now) + gReopenTimeoutMs)) {
       if (job.retries && status.startsWith("failed")) status += QString(" · retries: %1/3").arg(job.retries);
@@ -1370,12 +1419,12 @@ int main(int argc, char ** argv)
           const auto status = job.execute(handle, checkpoint);
           engine::setQueueWorker(false);
           if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
-          QMetaObject::invokeMethod(&window, [&, id = job.id, status, handle] {
-            afterEngine(&window, [&, id, status, handle] {
+          QMetaObject::invokeMethod(&window, [&, id = job.id, session = job.session, status, handle] {
+            afterEngine(&window, [&, id, session, status, handle] {
               const bool copiedMove = records.value(id).restored && records.value(id).move && status == "done";
               completeAttempt(id, copiedMove ? QString("partial: copied, source retained") : status);
               if (handle) {
-                if (status == "done") availableHandles.insert(records.value(id).session, handle);
+                if (status == "done") availableHandles.insert(session, handle);
                 else engine::closeParallelConnection(handle);
               }
               dispatch();
@@ -1509,11 +1558,11 @@ int main(int argc, char ** argv)
         pause |= !records.value(id).pause->individual;
         resume |= records.value(id).pause->individual;
       }
-      retry |= canRetry(status) && !records.value(id).promised;
+      retry |= canRetry(status) && !records.value(id).promised && !records.value(id).relay.to;
     }
     for (auto it = jobRows.cbegin(); it != jobRows.cend(); ++it) {
       const auto status = statusOf(it.key());
-      failed |= status.startsWith("failed") && !records.value(it.key()).promised;
+      failed |= status.startsWith("failed") && !records.value(it.key()).promised && !records.value(it.key()).relay.to;
       completed |= !canCancel(status) && status != "cancelling";
       if (failed && completed) break;
     }
@@ -1660,7 +1709,7 @@ int main(int argc, char ** argv)
     std::sort(ids.begin(), ids.end(), [&](quint64 a, quint64 b) { return rowOf(a) < rowOf(b); });
     const auto retryBatch = nextJob + 1;
     for (const auto old : ids) {
-      if (records.value(old).promised) continue;
+      if (records.value(old).promised || records.value(old).relay.to) continue;
       const auto status = statusOf(old);
       if (!(allFailed ? status.startsWith("failed") : canRetry(status))) continue;
       const int row = rowOf(old);
@@ -1719,7 +1768,8 @@ int main(int argc, char ** argv)
                     bool move, bool editor = false, int session = 0,
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
-                    const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {}) {
+                    const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {},
+                    const transfer::ServerCopy * relay = nullptr) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -1729,7 +1779,7 @@ int main(int argc, char ** argv)
       const QFileInfo file(path);
       auto name = file.fileName();
       if (name.isEmpty() || name == "." || name == "..") continue;
-      if ((download || upload) && !editor) {
+      if ((download || upload) && !editor && !relay) {
         if (settings.fileNameCase == 1) name = name.toUpper();
         if (settings.fileNameCase == 2) name = name.toLower();
       }
@@ -1758,6 +1808,20 @@ int main(int argc, char ** argv)
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
         if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
+      }
+      if (relay) {
+        auto & job = jobs.back();
+        job.relay = *relay;
+        job.relay.source = path;
+        const auto mode = relay->settings.fileNameCase;
+        job.relay.destination = QDir(directory).filePath(mode == 1 ? name.toUpper() : mode == 2 ? name.toLower() : name);
+        job.operation = "1/2 Download";
+        job.staging = std::make_shared<QTemporaryDir>(QDir::tempPath() + "/freescp-relay-XXXXXX");
+        job.destination = job.staging->isValid() ? job.staging->filePath(name) : QString();
+        job.settings = engine::TransferSettings();
+        job.settings.speedLimitKB = settings.speedLimitKB;
+        job.settings.mode = 0;
+        job.settings.resume = 2;
       }
       if (deliver) {
         jobs.back().promised = true;
@@ -2008,7 +2072,12 @@ int main(int argc, char ** argv)
       return;
     }
     QSet<int> retired = backgroundSessions;
-    for (auto id : openJobs()) retired.remove(records.value(id).session);
+    for (auto id : openJobs()) {
+      const auto & job = records[id];
+      retired.remove(job.session);
+      retired.remove(job.relay.from);
+      retired.remove(job.relay.to);
+    }
     for (int id : retired) {
       backgroundSessions.remove(id);
       while (availableHandles.contains(id)) engine::closeParallelConnection(availableHandles.take(id));
@@ -2046,7 +2115,7 @@ int main(int argc, char ** argv)
     QList<quint64> affected;
     for (auto id : openJobs()) {
       const auto job = records.value(id);
-      if (sessions.contains(job.session) || localTabs.contains(job.localTab)) affected.append(id);
+      if (sessions.contains(job.session) || sessions.contains(job.relay.from) || sessions.contains(job.relay.to) || localTabs.contains(job.localTab)) affected.append(id);
     }
     if (!affected.isEmpty()) {
       QMessageBox box(QMessageBox::Question, FscText::tr("Close Tabs"),
@@ -3241,6 +3310,104 @@ int main(int argc, char ** argv)
     return result;
   };
 
+  auto serverCopy = [&] {
+    if (busy() || !right->isRemote() || active != right || curTab < 0) return;
+    const auto sourceTab = tabSessions[curTab];
+    const auto sourceDirectory = right->path();
+    const auto names = right->selectedItems();
+    if (names.isEmpty()) return;
+    auto label = [&](int i) {
+      const auto & tab = tabSessions[i];
+      const auto & e = tab.endpoint;
+      const QString protocol = QStringList{"SFTP", "SCP", "WebDAV", "S3", "FTP"}.value(int(e.protocol));
+      return QString("%1 · %2@%3:%4 · #%5").arg(protocol, u8(e.user), u8(e.host))
+          .arg(e.port).arg(tab.sessionId);
+    };
+    const auto from = label(curTab);
+    QDialog d(&window);
+    d.setWindowTitle(FscText::tr("Copy to another server"));
+    d.setObjectName("serverCopy");
+    auto * form = new QFormLayout(&d);
+    auto addText = [&](const QString & caption, const QString & text) {
+      auto * value = new QLabel;
+      value->setTextFormat(Qt::PlainText);
+      value->setWordWrap(true);
+      value->setText(text);
+      form->addRow(caption, value);
+      return value;
+    };
+    addText(FscText::tr("From"), from);
+    addText(FscText::tr("Source"), sourceDirectory);
+    auto * files = new QListWidget;
+    files->addItems(names);
+    files->setMaximumHeight(105);
+    form->addRow(FscText::tr("Selection"), files);
+    auto * list = new QComboBox;
+    list->setObjectName("targetServer");
+    for (int i = 0; i < int(tabSessions.size()); ++i)
+      if (i != curTab && tabSessions[i].session >= 0 && !tabSessions[i].lost) list->addItem(label(i), i);
+    if (!list->count()) {
+      appMessage(&window, d.windowTitle(), FscText::tr("Open a second server connection first."));
+      return;
+    }
+    form->addRow(FscText::tr("To"), list);
+    auto * path = new QLineEdit;
+    path->setObjectName("targetDirectory");
+    form->addRow(FscText::tr("Destination folder"), path);
+    auto * summary = addText(FscText::tr("Upload settings"), {});
+    auto * message = addText({}, {});
+    auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form->addRow(buttons);
+    auto select = [&] {
+      const int i = list->currentData().toInt();
+      path->setText(tabBar->tabData(i).toStringList().value(0));
+      summary->setText(transferSummary(profileTransfers(tabSessions[i].siteId)));
+    };
+    QObject::connect(list, &QComboBox::currentIndexChanged, &d, select);
+    select();
+    transfer::ServerCopy relay;
+    QStringList paths;
+    QString directory;
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &d, [&] {
+      directory = QDir::cleanPath(path->text());
+      if (!directory.startsWith('/') || directory.contains('\n') || directory.contains('\r')) {
+        message->setText(FscText::tr("Enter an absolute destination path."));
+        return;
+      }
+      const auto & target = tabSessions[list->currentData().toInt()];
+      relay.from = sourceTab.sessionId;
+      relay.to = target.sessionId;
+      relay.connections = from + " → " + list->currentText();
+      relay.server = transfer::serverKey(target.endpoint);
+      relay.site = target.siteId;
+      relay.endpoint = transfer::endpointId(target.endpoint);
+      relay.sftp = target.endpoint.protocol == engine::Protocol::Sftp;
+      relay.ftp = target.endpoint.protocol == engine::Protocol::Ftp;
+      relay.settings = profileTransfers(target.siteId);
+      paths.clear();
+      for (const auto & name : names) {
+        const auto * entry = right->entryNamed(name);
+        if (!entry || entry->isLink || entry->isParent || name.contains('/') || name == "." || name == "..") {
+          message->setText(FscText::tr("Invalid source or symbolic link."));
+          return;
+        }
+        const auto source = QDir(sourceDirectory).filePath(name);
+        const auto dest = QDir(directory).filePath(name);
+        if (transfer::serverKey(sourceTab.endpoint) == relay.server &&
+            (dest.compare(source, Qt::CaseInsensitive) == 0 ||
+             (entry->isDir && dest.startsWith(source + "/", Qt::CaseInsensitive)))) {
+          message->setText(FscText::tr("Cannot copy a source onto or inside itself."));
+          return;
+        }
+        paths << source;
+      }
+      d.accept();
+    });
+    if (d.exec() != QDialog::Accepted || visibleSession() != relay.from || right->path() != sourceDirectory) return;
+    submit(paths, directory, true, false, false, false, 0, nullptr, {}, nullptr, {}, &relay);
+  };
+
   // Only an opaque nonce leaves the process. Never import clipboard paths or commands.
   struct FileSelection {
     QByteArray nonce;
@@ -3350,6 +3517,7 @@ int main(int argc, char ** argv)
       menu.addSeparator();
       add(panel->isRemote() ? "download" : (other->isRemote() ? "upload" : "copy"),
           panel->isRemote() ? "Download\xE2\x80\xA6\tF5" : (other->isRemote() ? "Upload\xE2\x80\xA6\tF5" : "Copy\xE2\x80\xA6\tF5"), doCopy, any);
+      if (panel->isRemote()) add("copy", FscText::tr("Copy to another server…"), serverCopy, any);
       add("duplicate", "Duplicate\xE2\x80\xA6\tShift+F5", [&]{ doCopyOrMoveWithin(false); }, any);
       add("move", "Move To\xE2\x80\xA6\tShift+F6", [&]{ doCopyOrMoveWithin(true); }, any);
       add("delete", "Delete\tF8", doDelete, any);
@@ -3821,6 +3989,7 @@ int main(int argc, char ** argv)
     mFiles->addAction(appIcon("edit"), FscText::tr("&Edit\tF4"), doEdit);
     mFiles->addSeparator();
     mFiles->addAction(appIcon("copy"), FscText::tr("&Copy (Upload / Download)\xE2\x80\xA6\tF5"), doCopy);
+    mFiles->addAction(appIcon("copy"), FscText::tr("Copy to another server…"), serverCopy);
     mFiles->addAction(appIcon("duplicate"), FscText::tr("D&uplicate\xE2\x80\xA6\tShift+F5"), [&]{ doCopyOrMoveWithin(false); });
     mFiles->addAction(appIcon("move"), FscText::tr("&Move\xE2\x80\xA6\tF6"), doMove);
     mFiles->addAction(appIcon("move"), FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"), [&]{ doCopyOrMoveWithin(true); });
@@ -4076,6 +4245,11 @@ int main(int argc, char ** argv)
       for (auto id : openJobs()) if (records.value(id).editor) {
         QMessageBox::warning(&window, FscText::tr("Transfer queue"),
             FscText::tr("Finish editor uploads before saving the queue. FreeSCP will stay open."));
+        return false;
+      }
+      for (auto id : openJobs()) if (records[id].relay.to || records[id].promised) {
+        QMessageBox::warning(&window, FscText::tr("Transfer queue"),
+            FscText::tr("Finish or cancel Finder and server copies before saving the queue."));
         return false;
       }
       if (persistQueue(true)) return true;
@@ -4559,6 +4733,7 @@ int main(int argc, char ** argv)
 #include "tests/profiledriver.h"
 #include "tests/clipboarddriver.h"
 #include "tests/historydriver.h"
+#include "tests/servercopydriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif

@@ -126,6 +126,9 @@ async def sftp_server(root):
 
         def read(self, handle, offset, size):
             self.record(handle, offset)
+            if getattr(server, "disconnect_fixture", False) and os.path.basename(handle.name) in ("drop", b"drop") and offset >= 131072:
+                self.connection.abort()
+                raise asyncssh.SFTPFailure("disconnected")
             data = super().read(handle, offset, size)
             server.operations.append(("download", len(data)))
             return data
