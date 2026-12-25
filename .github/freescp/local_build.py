@@ -85,9 +85,24 @@ def check_proof(pr, checks, sha, parent, tree, lookup):
     test = lookup(merge)
     require(test["sha"] == merge and [p["sha"] for p in test["parents"]] == [parent, head]
             and test["tree"]["sha"] == tree, "Tested tree differs from main")
-    return dict(pr=pr["number"], head=head, merge=merge, tree=tree,
+    return dict(mode=fields[4], pr=pr["number"], head=head, merge=merge, tree=tree,
                 required=gate["id"], verification=proof["id"],
                 vm_digest=digest if fields[4] == "vm" else None)
+
+
+def docs_only(diff):
+    # Raw -z pairs cover both sides of renames. Reject symlinks, gitlinks,
+    # executable changes, empty diffs and Markdown outside the App allowlist.
+    return bool(diff) and len(diff) % 2 == 0 and all(
+        row.startswith(":") and len(row.split()) == 5
+        and set(row[1:].split()[:2]) <= {"000000", "100644"}
+        and row.split()[-1] in {"A", "D", "M"}
+        and path.endswith(".md") and ("/" not in path or path.startswith("docs/"))
+        for row, path in zip(diff[::2], diff[1::2]))
+
+
+def changes(parent, sha):
+    return git(ROOT, "diff", "--raw", "--no-renames", "-z", parent, sha).split("\0")[:-1]
 
 
 def review(sha, token):
@@ -103,7 +118,9 @@ def review(sha, token):
     checks = api(f"/commits/{head}/check-runs?filter=latest&per_page=100")["check_runs"]
     tree = git(ROOT, "rev-parse", sha + "^{tree}")
     evidence = check_proof(pr, checks, sha, parent, tree, lambda m: api("/git/commits/" + m))
-    diff = git(ROOT, "diff", "--raw", "--no-renames", "-z", parent, sha).split("\0")[:-1]
+    diff = changes(parent, sha)
+    if evidence["mode"] == "docs":
+        require(docs_only(diff), "Documentation proof conflicts with file changes")
     internal = (pr["head"]["repo"] or {}).get("id") == ctl.FORK_ID and pr["user"]["id"] == 8227996
     ordinary = bool(diff) and all(agent.ordinary(p) for p in diff[1::2]) and all(
         set(row[1:].split()[:2]) <= {"000000", "100644"} for row in diff[::2])
@@ -260,14 +277,40 @@ def package_for_main(sha, vm, evidence, private):
     return out / "build/FreeSCP-macOS-unsigned.tar", digest, "main"
 
 
+def processed(app_sha):
+    # A new published app supersedes the last documentation checkpoint.
+    path = STATE / "last-doc.json"
+    if not path.exists():
+        return app_sha
+    record = json.loads(path.read_text())
+    if record["app"] != app_sha:
+        return app_sha
+    sha = record["commit"]
+    require(record["mode"] == "docs" and re.fullmatch(SHA, sha)
+            and record["verification"] and record["required"], "Invalid docs checkpoint")
+    require(git(ROOT, "rev-parse", sha + "^{tree}") == record["tree"], "Unexpected docs tree")
+    git(ROOT, "merge-base", "--is-ancestor", app_sha, sha)
+    diff = changes(app_sha, sha)
+    require(not diff or docs_only(diff), "Non-documentation changes in checkpoint")
+    return sha
+
+
+def checkpoint(sha, app_sha, evidence):
+    record = dict(evidence, commit=sha, app=app_sha)
+    with tempfile.NamedTemporaryFile(dir=STATE, mode="w", delete=False) as f:
+        json.dump(record, f, indent=2)
+        f.write("\n")
+    os.replace(f.name, STATE / "last-doc.json")
+
+
 def update(code, vm, identity):
-    previous = current()
+    app_sha = current()
+    previous = processed(app_sha)
     tip = git(ROOT, "ls-remote", "--exit-code", ORIGIN, "refs/heads/main").split()[0]
     require(re.fullmatch(SHA, tip), "Invalid remote ref")
     if previous == tip:
         return None
     clean(code)
-    agent.recover(vm)
     git(ROOT, "fetch", "--no-tags", "origin", "refs/heads/main:refs/remotes/origin/main")
     require(git(ROOT, "rev-parse", "origin/main") == tip, "main advanced during fetch")
     git(ROOT, "merge-base", "--is-ancestor", previous, tip)
@@ -275,12 +318,24 @@ def update(code, vm, identity):
     sha = queue[0]
     require(git(ROOT, "rev-parse", sha + "^") == previous, "Interrupted main history")
     evidence = review(sha, ctl.authenticate())
+    docs = evidence["mode"] == "docs"
+    if docs:
+        validate(APP, identity)
+    else:
+        agent.recover(vm)
     git(code, "fetch", "--no-tags", "origin", "refs/heads/main:refs/remotes/origin/main")
     # Allow a clean checkout already advanced by the user along the same chain.
     head = clean(code)
     git(code, "merge-base", "--is-ancestor", head, tip)
     if head != sha and head not in queue:
         advance(code, sha)
+    if docs:
+        require(clean(code) == (head if head in queue else sha), "Checkout changed")
+        require(current() == app_sha, "Current application changed")
+        require(git(ROOT, "ls-remote", ORIGIN, "refs/heads/main").split()[0] == tip, "Main changed")
+        checkpoint(sha, app_sha, evidence)
+        print("Docs only, retained signed app", app_sha, "for", sha, flush=True)
+        return None
     dest = VERSIONS / sha
     if not dest.exists():
         with tempfile.TemporaryDirectory(dir=VERSIONS) as tmp:
@@ -294,7 +349,7 @@ def update(code, vm, identity):
             Path(tmp).rename(dest)
     require(clean(code) == (head if head in queue else sha), "Checkout changed during build")
     require(git(ROOT, "ls-remote", ORIGIN, "refs/heads/main").split()[0] == tip, "Main changed")
-    publish(sha, previous, identity)
+    publish(sha, app_sha, identity)
     return sha
 
 
@@ -310,7 +365,7 @@ def main():
         status = STATE / "status"
         try:
             installed = update(Path(settings["code"]), vm, settings["identity"])
-            status.write_text("OK " + current() + "\n")
+            status.write_text("OK " + processed(current()) + "\n")
         except Exception as error:
             reason = str(error) if isinstance(error, (ValueError, RuntimeError)) else type(error).__name__
             if not status.exists() or status.read_text().strip() != reason:

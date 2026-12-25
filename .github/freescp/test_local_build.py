@@ -155,3 +155,71 @@ class LocalBuildTests(unittest.TestCase):
             with patch.object(lb, "git", return_value=new), patch.object(lb.ctl, "package") as package:
                 lb.update(state, state, "certificate")
                 package.assert_not_called()
+
+    def test_docs_allowlist(self):
+        row = ":100644 100644 abcd dcba M"
+        self.assertTrue(lb.docs_only([row, "README.md", row, "docs/porting/ROADMAP.md"]))
+        for name in ("native/README.md", "docs/test.cpp", "script", ".github/test.md"):
+            self.assertFalse(lb.docs_only([row, "README.md", row, name]))
+        for mode in ("120000", "100755", "160000"):
+            self.assertFalse(lb.docs_only([row.replace("100644", mode), "docs/README.md"]))
+        for invalid in ([], [row], [row, "README.md", row]):
+            self.assertFalse(lb.docs_only(invalid))
+
+    def test_docs_and_next_build(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        def git(*args):
+            return lb.git(repo, *args)
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "fixture")
+        git("config", "user.email", "test@example.invalid")
+        def commit(name, value):
+            (repo / name).write_text(value)
+            git("add", name)
+            git("commit", "-qm", value)
+            return git("rev-parse", "HEAD")
+
+        app = commit("app.cpp", "v1")
+        doc = commit("README.md", "first")
+        again = commit("README.md", "second")
+        code = commit("app.cpp", "v2")
+        checkout = self.root / "Code"
+        git("clone", "-q", str(repo), str(checkout))
+        lb.git(checkout, "switch", "-C", "main", app)
+        def review(sha, token):
+            return dict(mode="vm" if sha == code else "docs", verification=1, required=2,
+                        tree=git("rev-parse", sha + "^{tree}"))
+        with patch.multiple(lb, ROOT=repo, STATE=self.root, ORIGIN=str(repo),
+                            VERSIONS=self.root / "versions", review=review,
+                            current=lambda: app), \
+                patch.object(lb.ctl, "authenticate"), patch.object(lb.agent, "recover") as recover, \
+                patch.object(lb, "validate") as validate, patch.object(lb, "sign") as sign, \
+                patch.object(lb, "publish") as publish, patch.object(lb, "package_for_main") as build:
+            lb.VERSIONS.mkdir()
+            git("remote", "add", "origin", str(repo))
+            validate.side_effect = ValueError("Bad signature")
+            with self.assertRaisesRegex(ValueError, "Bad signature"):
+                lb.update(checkout, self.root, "identity")
+            self.assertEqual(lb.clean(checkout), app)
+            self.assertEqual(lb.processed(app), app)
+            validate.side_effect = None
+            for sha in (doc, again):
+                self.assertIsNone(lb.update(checkout, self.root, "identity"))
+                self.assertEqual(lb.clean(checkout), sha)
+                self.assertEqual(lb.processed(app), sha)
+                self.assertEqual(lb.processed(code), code)
+            recover.assert_not_called()
+            build.assert_not_called()
+            publish.assert_not_called()
+            sign.assert_not_called()
+            build.return_value = ("archive", "digest", "main")
+            with patch.object(lb, "unpack"):
+                self.assertEqual(lb.update(checkout, self.root, "identity"), code)
+            build.assert_called_once()
+            sign.assert_called_once()
+            publish.assert_called_once_with(code, app, "identity")
+            lb.checkpoint(code, app, dict(mode="docs", tree=git("rev-parse", "HEAD^{tree}"),
+                                          required=2, verification=1))
+            with self.assertRaises(ValueError):
+                lb.processed(app)
