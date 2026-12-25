@@ -928,6 +928,11 @@ int main(int argc, char ** argv)
     queueCell(row, 5, {});
   };
   auto preflight = [&](const transfer::Job & job) {
+    if (!job.editor && (job.settings.excludeHidden || !job.settings.fileMask.empty())) {
+      std::string maskError;
+      if (!job.included(job.source, job.folder, job.size, job.modified, maskError))
+        return maskError.empty() ? QString("skipped") : "failed: " + u8(maskError);
+    }
     if (job.retries && (!job.restored || job.firstFailure)) {
       if (!gEndurance.reopenAuto || (gReopenTimeoutMs &&
           QDateTime::currentMSecsSinceEpoch() - job.firstFailure > gReopenTimeoutMs))
@@ -1684,9 +1689,10 @@ int main(int argc, char ** argv)
     return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
   };
   auto submit = [&](const QStringList & paths, const QString & directory, bool download, bool upload,
-                    bool move, bool editor = false, int session = 0) {
+                    bool move, bool editor = false, int session = 0,
+                    const engine::TransferSettings * overrideSettings = nullptr) {
     if (paths.isEmpty()) return;
-    const auto settings = engine::transferSettings();
+    const auto settings = overrideSettings ? *overrideSettings : engine::transferSettings();
     if ((download || upload) && !editor) session = visibleSession();
     Jobs jobs;
     for (const auto & path : paths) {
@@ -1745,11 +1751,12 @@ int main(int argc, char ** argv)
     refreshActions();
     if (!queuePaused) dispatch();
   };
-  auto startTransfer = [&](FilePanel * from, FilePanel * to, const QStringList & files, bool move) {
+  auto startTransfer = [&](FilePanel * from, FilePanel * to, const QStringList & files, bool move,
+                           const engine::TransferSettings * selected = nullptr) {
     if (from->isRemote() && to->isRemote()) return;
     QStringList paths;
     for (const auto & file : files) paths << u8(engine::joinPath(s8(from->path()), s8(file)));
-    submit(paths, to->path(), from->isRemote(), to->isRemote(), move);
+    submit(paths, to->path(), from->isRemote(), to->isRemote(), move, false, 0, selected);
   };
   left->onDropFiles = [&](FilePanel * src, const QStringList & f) { startTransfer(src, left, f, false); };
   right->onDropFiles = [&](FilePanel * src, const QStringList & f) { startTransfer(src, right, f, false); };
@@ -2494,22 +2501,14 @@ int main(int argc, char ** argv)
   // WinSCP-style Copy/Move dialog: shows the count + an editable target directory. Returns the target
   // (empty = cancelled). If the user changes the target, the dest panel is navigated there first so
   // the transfer + the post-transfer refresh both target it.
-  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget) -> QString {
+  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected) -> QString {
+    TransferChoice choice;
     QDialog d(&window); d.setWindowTitle(op);
     auto * lay = new QVBoxLayout(&d);
     lay->addWidget(new QLabel(FscText::tr("%1 %n item(s) to:", nullptr, count).arg(op)));
     auto * edit = new QLineEdit(defTarget); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
-    // How the files will be transferred, and a way to change it right here (as in WinSCP).
-    auto * xferRow = new QHBoxLayout;
-    auto * xferLabel = new QLabel(transferSummary(engine::transferSettings()));
-    xferLabel->setStyleSheet("color: gray;"); xferLabel->setWordWrap(true);
-    auto * xferBtn = new QPushButton(FscText::tr("Transfer settings\xE2\x80\xA6"));
-    xferRow->addWidget(xferLabel, 1); xferRow->addWidget(xferBtn);
-    lay->addLayout(xferRow);
-    QObject::connect(xferBtn, &QPushButton::clicked, &d, [&] {
-      if (editTransferSettings(&d)) xferLabel->setText(transferSummary(engine::transferSettings()));
-    });
+    choice.addControls(&d, lay);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     bb->button(QDialogButtonBox::Ok)->setText(op);
     lay->addWidget(bb);
@@ -2517,7 +2516,13 @@ int main(int argc, char ** argv)
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     edit->setFocus();
     if (!qEnvironmentVariableIsEmpty("WINSCP_COPY_TARGET")) edit->setText(qEnvironmentVariable("WINSCP_COPY_TARGET"));   // scripted runs
-    return (execDialog(d, "copy") == QDialog::Accepted) ? edit->text() : QString();
+    if (execDialog(d, "copy") != QDialog::Accepted || edit->text().trimmed().isEmpty()) return {};
+    if (choice.dirty && !saveTransferPresets(choice.presets)) {
+      appMessage(&window, FscText::tr("Transfer preset"), FscText::tr("Could not save the transfer presets."));
+      return {};
+    }
+    selected = choice.settings;
+    return edit->text();
   };
   // A directory as typed in a dialog -> the path the panel will show for it: relative to the panel's
   // directory if it does not start with "/", without repeated or trailing slashes.
@@ -2533,13 +2538,14 @@ int main(int argc, char ** argv)
     if (files.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Copy"), FscText::tr("Remote-to-remote copy is not supported yet.")); return; }
-    QString target = showCopyDialog("Copy", files.size(), dst->path());
+    engine::TransferSettings selected;
+    QString target = showCopyDialog("Copy", files.size(), dst->path(), selected);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
     if (gTransferRunning.load() && dst->isRemote() && target != dst->path()) {
       QStringList paths;
       for (const auto & name : files) paths << u8(engine::joinPath(s8(active->path()), s8(name)));
-      submit(paths, target, false, true, false);
+      submit(paths, target, false, true, false, false, 0, &selected);
       return;
     }
     if (target != dst->path())
@@ -2549,7 +2555,7 @@ int main(int argc, char ** argv)
       // whatever directory the panel fell back to - local or remote
       if (dst->path() != target) { window.statusBar()->showMessage(FscText::tr("Copy cancelled: cannot open ") + target); return; }
     }
-    startTransfer(active, dst, files, false);
+    startTransfer(active, dst, files, false, &selected);
   };
   auto doMove = [&] {
     FilePanel * dst = (active == left) ? right : left;
@@ -2557,13 +2563,14 @@ int main(int argc, char ** argv)
     if (files.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Move"), FscText::tr("Remote-to-remote move is not supported yet.")); return; }
-    QString target = showCopyDialog("Move", files.size(), dst->path());
+    engine::TransferSettings selected;
+    QString target = showCopyDialog("Move", files.size(), dst->path(), selected);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
     if (gTransferRunning.load() && dst->isRemote() && target != dst->path()) {
       QStringList paths;
       for (const auto & name : files) paths << u8(engine::joinPath(s8(active->path()), s8(name)));
-      submit(paths, target, false, true, true);
+      submit(paths, target, false, true, true, false, 0, &selected);
       return;
     }
     if (target != dst->path())
@@ -2573,7 +2580,7 @@ int main(int argc, char ** argv)
       // whatever directory the panel fell back to - local or remote
       if (dst->path() != target) { window.statusBar()->showMessage(FscText::tr("Move cancelled: cannot open ") + target); return; }
     }
-    startTransfer(active, dst, files, true);
+    startTransfer(active, dst, files, true, &selected);
   };
   auto doMkdir = [&] {
     if (busy()) return;
@@ -4372,6 +4379,7 @@ int main(int argc, char ** argv)
   };
 #ifdef FREESCP_SYNC_TEST
 #include "tests/recoverydriver.h"
+#include "tests/presetdriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"
