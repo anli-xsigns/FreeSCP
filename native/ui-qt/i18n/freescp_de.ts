@@ -196,8 +196,40 @@
             <translation>Kein Agent unter %1 gefunden. Sie können den Socket unter „Einstellungen › Sicherheit“ angeben.</translation>
         </message>
         <message>
+            <source>Forward the SSH agent to this server</source>
+            <translation>SSH-Agent an diesen Server weiterleiten</translation>
+        </message>
+        <message>
+            <source>Only enable for a trusted server. During this session it can request signatures from your agent using any available key, even if you selected one key for login. Available for direct SFTP and SCP sessions only.</source>
+            <translation>Nur für vertrauenswürdige Server aktivieren. Der Server kann während dieser Sitzung Signaturen mit jedem verfügbaren Schlüssel beim Agenten anfordern, auch wenn Sie für die Anmeldung einen bestimmten Schlüssel gewählt haben. Nur für direkte SFTP- und SCP-Verbindungen verfügbar.</translation>
+        </message>
+        <message>
             <source>For SFTP and SCP sites, and for the SSH tunnel of any site. The keys held by the agent are tried before the private key file and the password. If the agent holds many keys and the server gives up ("Too many authentication failures"), enter the public key file (.pub) of the key to use as the site's private key: only that key is then requested from the agent.</source>
             <translation>Gilt für SFTP, SCP und SSH-Tunnel aller Verbindungen. Die Schlüssel des Agenten werden vor der privaten Schlüsseldatei und dem Passwort ausprobiert. Bricht der Server bei vielen Schlüsseln mit „Too many authentication failures“ ab, geben Sie die öffentliche Schlüsseldatei (.pub) als privaten Schlüssel der Verbindung an. Dann wird nur dieser Schlüssel beim Agenten angefordert.</translation>
+        </message>
+        <message>
+            <source>Refresh agent keys</source>
+            <translation>Agentenschlüssel aktualisieren</translation>
+        </message>
+        <message>
+            <source>Automatic selection</source>
+            <translation>Automatische Auswahl</translation>
+        </message>
+        <message>
+            <source>Selected key missing. Choose another key, refresh or cancel.</source>
+            <translation>Der gewählte Schlüssel fehlt. Anderen Schlüssel wählen, aktualisieren oder abbrechen.</translation>
+        </message>
+        <message>
+            <source>Reading agent keys…</source>
+            <translation>Agentenschlüssel werden gelesen…</translation>
+        </message>
+        <message>
+            <source>Agent unavailable. Check the socket and refresh or cancel.</source>
+            <translation>Agent nicht erreichbar. Socket prüfen und aktualisieren oder abbrechen.</translation>
+        </message>
+        <message>
+            <source>No keys in the agent.</source>
+            <translation>Keine Schlüssel im Agenten.</translation>
         </message>
         <message>
             <source>Authentication</source>
@@ -1125,6 +1157,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <message>
             <source>Open Terminal</source>
             <translation>Terminal öffnen</translation>
+        </message>
+        <message>
+            <source>The selected agent key is unavailable.</source>
+            <translation>Der ausgewählte Agentenschlüssel ist nicht verfügbar.</translation>
         </message>
         <message>
             <source>Cannot create the terminal script.</source>

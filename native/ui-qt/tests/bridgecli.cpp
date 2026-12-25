@@ -84,6 +84,8 @@ int main(int argc, char ** argv)
     o.pingType = o.ftpPingType = std::atoi(arg(p, 0).c_str());
     o.pingInterval = o.ftpPingInterval = std::atoi(arg(p, 1, "30").c_str());
   }
+  o.forwardAgent = opt["forward"]=="1";
+  o.agentIdentity = opt["identity"];
   if (opt.count("agent")) o.useAgent = (opt["agent"] != "0");          // agent=0: do not use the ssh-agent
   if (opt.count("agentsock")) engine::setAgentSocket(opt["agentsock"]);   // instead of $SSH_AUTH_SOCK
   if (opt.count("tunnel"))
@@ -271,6 +273,12 @@ int main(int argc, char ** argv)
       engine::ConnectResult rr = engine::reconnect();
       ok = rr.ok; err = rr.error;
       std::printf("RECONNECT ok=%d cwd=%s sessions=%d active=%d\n", rr.ok ? 1 : 0, rr.currentDir.c_str(), engine::sessionCount(), engine::activeSession());
+    }
+    else if (cmd == "idle") {
+      for (int i=0; i<std::atoi(arg(a,1,"50").c_str()); ++i) {
+        engine::idle();
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      }
     }
     else if (cmd == "sleep") std::this_thread::sleep_for(std::chrono::seconds(std::atoi(arg(a, 1, "1").c_str())));
     else if (cmd == "mkdir") ok = engine::remoteMakeDir(arg(a, 1), &err);

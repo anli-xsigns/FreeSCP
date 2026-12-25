@@ -94,6 +94,16 @@ static ChanopenResult chan_open_forwarded_tcpip(
 static ChanopenResult chan_open_auth_agent(
     struct ssh2_connection_state *s, SshChannel *sc)
 {
+#ifndef _WIN32
+    extern const char *winscp_forwarded_agent(mainchan *);
+    extern Channel *winscp_agent_channel(SshChannel *, const char *);
+    const char *path = winscp_forwarded_agent(s->mainchan);
+    if (!path) {
+        CHANOPEN_RETURN_FAILURE(SSH2_OPEN_ADMINISTRATIVELY_PROHIBITED,
+                                ("Agent forwarding not accepted"));
+    }
+    CHANOPEN_RETURN_SUCCESS(winscp_agent_channel(sc, path));
+#else
     if (!ssh_agent_forwarding_permitted(&s->cl)) {
         CHANOPEN_RETURN_FAILURE(
             SSH2_OPEN_ADMINISTRATIVELY_PROHIBITED,
@@ -121,6 +131,7 @@ static ChanopenResult chan_open_auth_agent(
          */
         CHANOPEN_RETURN_SUCCESS(agentf_new(sc, callback_set));
     }
+#endif
 }
 
 ChanopenResult ssh2_connection_parse_channel_open(

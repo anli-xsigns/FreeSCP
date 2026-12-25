@@ -19,6 +19,8 @@
 #include "secrets.h"
 
 #include <QCheckBox>
+#include <QCryptographicHash>
+#include <QThread>
 #include <QComboBox>
 #include <QApplication>
 #include <QAbstractItemView>
@@ -491,12 +493,82 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
                                  "You can enter the agent's socket in Preferences > Security.")
     : FscText::tr("No agent found at %1. You can enter the agent's socket in Preferences > Security.").arg(agSock));
   auState->setObjectName("agentState"); auState->setWordWrap(true);
+  auto *forwardAgent=new QCheckBox(FscText::tr("Forward the SSH agent to this server"));
+  forwardAgent->setObjectName("forwardAgent");
+  auto *risk=new QLabel(FscText::tr("Only enable for a trusted server. During this session it can request signatures "
+                                  "from your agent using any available key, even if you selected one key for login. "
+                                  "Available for direct SFTP and SCP sessions only."));
+  risk->setObjectName("forwardRisk");
+  risk->setWordWrap(true);
+  auLay->addWidget(risk);
+  auLay->addWidget(forwardAgent);
+  forwardAgent->setEnabled(isSsh(o.protocol) && !tnOn->isChecked());
+  forwardAgent->setChecked(o.forwardAgent && forwardAgent->isEnabled());
+  QObject::connect(tnOn,&QCheckBox::toggled,&d,[=](bool tunnel) {
+    if (tunnel) forwardAgent->setChecked(false);
+    forwardAgent->setEnabled(!tunnel && isSsh(o.protocol));
+  });
   auto * auHint = new QLabel(FscText::tr("For SFTP and SCP sites, and for the SSH tunnel of any site. The keys held by the agent are "
                              "tried before the private key file and the password. If the agent holds many keys and the server gives up "
                              "(\"Too many authentication failures\"), enter the public key file (.pub) of the key "
                              "to use as the site's private key: only that key is then requested from the agent."));
   auHint->setWordWrap(true); auHint->setStyleSheet("color: gray;");
-  auLay->addWidget(cbAgent); auLay->addWidget(auState); auLay->addSpacing(8); auLay->addWidget(auHint); auLay->addStretch(1);
+  auLay->addWidget(cbAgent); auLay->addWidget(auState);
+  auState->setTextFormat(Qt::PlainText);
+  auto *identities=new QComboBox(auTab);
+  identities->setObjectName("agentKeys");
+  identities->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  auto *refreshKeys=new QPushButton(FscText::tr("Refresh agent keys"),auTab);
+  refreshKeys->setObjectName("agentRefresh");
+  auto fingerprint=[](const QString &id) {
+    return QString("SHA256:")+QString::fromLatin1(QCryptographicHash::hash(
+      QByteArray::fromBase64(id.toLatin1()),QCryptographicHash::Sha256).toBase64(QByteArray::OmitTrailingEquals));
+  };
+  auto fillKeys=[=](const QString &selected,const std::vector<engine::AgentKey> &keys,bool queried) {
+    identities->clear();
+    identities->addItem(FscText::tr("Automatic selection"),QString());
+    for (const auto &key : keys) {
+      const auto id=u8(key.identity);
+      identities->addItem(u8(key.type)+"  "+fingerprint(id)+"  "+u8(key.comment).simplified().left(100),id);
+    }
+    if (identities->findData(selected)<0) {
+      identities->addItem(fingerprint(selected),selected);
+      if (queried) auState->setText(FscText::tr("Selected key missing. Choose another key, refresh or cancel."));
+    }
+    identities->setCurrentIndex(identities->findData(selected));
+  };
+  fillKeys(u8(o.agentIdentity),{},false);
+  if (isSsh(o.protocol)) {
+    auLay->addWidget(identities);
+    auLay->addWidget(refreshKeys);
+    identities->setEnabled(o.useAgent);
+    refreshKeys->setEnabled(o.useAgent);
+    QObject::connect(cbAgent,&QCheckBox::toggled,identities,&QWidget::setEnabled);
+    QObject::connect(cbAgent,&QCheckBox::toggled,refreshKeys,&QWidget::setEnabled);
+    QObject::connect(refreshKeys,&QPushButton::clicked,&d,[=,&d] {
+      cbAgent->setEnabled(false);
+      identities->setEnabled(false);
+      refreshKeys->setEnabled(false);
+      auState->setText(FscText::tr("Reading agent keys…"));
+      auto keys=std::make_shared<std::vector<engine::AgentKey>>();
+      auto ok=std::make_shared<bool>(false);
+      auto *thread=QThread::create([keys,ok] { *ok=engine::agentKeys(*keys); });
+      QObject::connect(thread,&QThread::finished,thread,&QObject::deleteLater);
+      QObject::connect(thread,&QThread::finished,&d,[=] {
+        cbAgent->setEnabled(true);
+        identities->setEnabled(true);
+        refreshKeys->setEnabled(true);
+        auState->setText(!*ok ? FscText::tr("Agent unavailable. Check the socket and refresh or cancel.") :
+                         keys->empty() ? FscText::tr("No keys in the agent.") : agSock);
+        fillKeys(identities->currentData().toString(),*keys,*ok);
+      });
+      thread->start();
+    });
+  } else {
+    identities->hide();
+    refreshKeys->hide();
+  }
+  auLay->addSpacing(8); auLay->addWidget(auHint); auLay->addStretch(1);
   tabs->addTab(auTab, FscText::tr("Authentication"));
 
   //--- Directories (WinSCP: Environment > Directories) ---
@@ -568,7 +640,9 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   o.tunnelUser = s8(tnUser->text());
   o.tunnelPassword = s8(tnPass->text());
   o.tunnelKeyFile = s8(tnKey->text().trimmed());
+  o.forwardAgent = forwardAgent->isEnabled() && forwardAgent->isChecked();
   o.useAgent = cbAgent->isChecked();
+  o.agentIdentity = isSsh(o.protocol) && o.useAgent ? s8(identities->currentData().toString()) : std::string();
   o.remoteDir = s8(drRemote->text().trimmed());
   o.localDir = s8(drLocal->text().trimmed());
   return true;
@@ -680,6 +754,8 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   bool passOk = true, proxyPassOk = true, tunnelPassOk = true;
   if (withPasswords) o.password = s8(secrets::fromStored(name, "pass", passStored, top, &passOk));
   o.keyFile = s8(s.value("keyFile").toString());
+  o.forwardAgent = s.value("forwardAgent",false).toBool();
+  o.agentIdentity = s8(s.value("agentIdentity").toString());
   o.useAgent = s.value("useAgent", true).toBool();
   // Sites saved before 0.3 have no "tls" key (the Encryption choice was not stored): an HTTP-based
   // site on port 443 was necessarily meant as HTTPS.
@@ -781,6 +857,8 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("user", u8(o.user));
   s.setValue("pass", pass);                  // as typed, encrypted, or "keychain:" (secrets.h)
   s.setValue("keyFile", u8(o.keyFile));
+  s.setValue("forwardAgent",o.forwardAgent);
+  s.setValue("agentIdentity",u8(o.agentIdentity));
   s.setValue("useAgent", o.useAgent);
   s.setValue("tls", o.tls);
   s.setValue("ftpExplicitTls", o.ftpExplicitTls);
@@ -1361,6 +1439,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     o.port = port->value();
     o.user = s8(user->text());
     o.password = s8(pass->text());
+    if (o.host!=adv.host || o.port!=adv.port || o.user!=adv.user || o.protocol!=adv.protocol)
+      o.forwardAgent=false;
     o.keyFile = isSsh(o.protocol) ? s8(keyEdit->text().trimmed()) : std::string();
     o.tls = !isSsh(o.protocol) && currentTls();
     o.ftpExplicitTls = currentFtpExplicit();

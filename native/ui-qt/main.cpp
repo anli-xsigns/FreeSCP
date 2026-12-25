@@ -2580,7 +2580,10 @@ int main(int argc, char ** argv)
         const auto login = showLoginDialog(&window, &o, siteStatus());
         if (!login.ok || !login.sites.isEmpty() || login.o.host.empty()) return;
         o = login.o;
-      } else if (!loadSite(site, o)) return;
+      } else {
+        if (!loadSite(site,o)) return;
+        o.forwardAgent=false;
+      }
       o.localDir = s8(entry.leftPath);
       o.remoteDir = s8(entry.rightPath);
       if (!connectWith(o)) return;
@@ -2696,6 +2699,7 @@ int main(int argc, char ** argv)
           issues << prefix + "Profile missing or unavailable.";
           continue;
         }
+        o.forwardAgent=false; // restored tabs do not inherit agent access
         o.localDir = s8(t.left);
         o.remoteDir = s8(t.right);
         if (!connectWith(o)) {
@@ -2763,6 +2767,7 @@ int main(int argc, char ** argv)
       engine::ConnectOptions options;
       if (!engine::connectedSession(tabSessions[index].session, &options)) return;
       const auto paths = tabBar->tabData(index).toStringList();
+      options.forwardAgent=false;
       options.remoteDir = s8(index == curTab ? right->path() : paths.value(0));
       options.localDir = s8(index == curTab ? left->path() : paths.value(1));
       connectWith(options);
@@ -2859,7 +2864,26 @@ int main(int argc, char ** argv)
       return true;
     };
     QString key, tunnelKey;
-    if (!keyFor(connOpts.keyFile, connOpts.password, "session", key) ||
+    if (connOpts.useAgent && !connOpts.agentIdentity.empty()) {
+      std::vector<engine::AgentKey> keys;
+      engine::agentKeys(keys);
+      const auto selected=std::find_if(keys.begin(),keys.end(),[&](const auto &k){
+        return k.identity==connOpts.agentIdentity;
+      });
+      QTemporaryFile pub(QDir::tempPath()+"/freescp-agent-XXXXXX.pub");
+      if (selected==keys.end() || !pub.open()) {
+        appMessage(&window,FscText::tr("Open Terminal"),FscText::tr("The selected agent key is unavailable."));
+        return;
+      }
+      const auto line=QByteArray::fromStdString(selected->type+" "+selected->identity+"\n");
+      if (pub.write(line)!=line.size() || !pub.flush()) {
+        appMessage(&window,FscText::tr("Open Terminal"),pub.errorString());
+        return;
+      }
+      pub.setAutoRemove(false);
+      temps << (key=pub.fileName());
+    }
+    if ((key.isEmpty() && !keyFor(connOpts.keyFile, connOpts.password, "session", key)) ||
         (connOpts.tunnel && !keyFor(connOpts.tunnelKeyFile, connOpts.tunnelPassword, "tunnel", tunnelKey)))
     { for (const QString & t : temps) QFile::remove(t); return; }
     terminallogic::SshTarget tg;
@@ -5467,6 +5491,7 @@ int main(int argc, char ** argv)
         bool have = true;
         if (!acSite.isEmpty()) {
           have = loadSite(acSite, o);
+          o.forwardAgent=false;
           if (!have) { window.statusBar()->showMessage(FscText::tr("Connect failed: no saved site named ") + acSite);
                        fprintf(stderr, "[autoconnect] no saved site named %s\n", acSite.toUtf8().constData()); }
         } else optionsFromEnv(o);
@@ -5840,6 +5865,7 @@ int main(int argc, char ** argv)
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #endif
+#include "tests/agentdriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
 #include "tests/limitsdriver.h"

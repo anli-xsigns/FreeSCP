@@ -12,6 +12,9 @@
 #include "channel.h"
 
 typedef struct agentf {
+#ifndef _WIN32
+    char *agent_path;
+#endif
     struct callback_set * callback_set; // WINSCP
     SshChannel *c;
     bufchain inbuffer;
@@ -97,8 +100,13 @@ static void agentf_try_forward(agentf *af)
         message = strbuf_new_for_agent_query();
         bufchain_fetch_consume(
             &af->inbuffer, strbuf_append(message, length), length);
+#ifndef _WIN32
+        extern agent_pending_query *winscp_socket_query(const char *, strbuf *, void **, int *);
+        af->pending = winscp_socket_query(af->agent_path ? af->agent_path : "", message, &reply, &replylen);
+#else
         af->pending = agent_query(
             message, &reply, &replylen, agentf_callback, af, af->callback_set); // WINSCP
+#endif
         strbuf_free(message);
 
         if (af->pending)
@@ -176,6 +184,9 @@ static const ChannelVtable agentf_channelvt = {
 Channel *agentf_new(SshChannel *c, struct callback_set *callback_set) // WINSCP
 {
     agentf *af = snew(agentf);
+#ifndef _WIN32
+    af->agent_path = NULL;
+#endif
     af->callback_set = callback_set; // WINSCP
     af->c = c;
     af->chan.vt = &agentf_channelvt;
@@ -187,6 +198,16 @@ Channel *agentf_new(SshChannel *c, struct callback_set *callback_set) // WINSCP
     return &af->chan;
 }
 
+#ifndef _WIN32
+Channel *winscp_agent_channel(SshChannel *sc, const char *path)
+{
+    Channel *ch = agentf_new(sc, NULL);
+    agentf *af = container_of(ch, agentf, chan);
+    af->agent_path = dupstr(path);
+    return ch;
+}
+#endif
+
 static void agentf_free(Channel *chan)
 {
     assert(chan->vt == &agentf_channelvt);
@@ -195,6 +216,9 @@ static void agentf_free(Channel *chan)
     if (af->pending)
         agent_cancel_query(af->pending);
     bufchain_clear(&af->inbuffer);
+#ifndef _WIN32
+    sfree(af->agent_path);
+#endif
     sfree(af);
 }
 

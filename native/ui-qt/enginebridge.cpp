@@ -40,6 +40,9 @@ extern "C" {
 void winscp_agent_set_socket(const char * path);
 char * winscp_agent_socket(void);       // malloc'ed, or NULL
 bool agent_exists(void);
+void winscp_forwarding_reply(bool);
+bool winscp_forwarding_accepted(void);
+bool winscp_agent_keys(void *, void (*)(void *, const char *, const char *, const void *, size_t));
 // native/putty/src/uxkeyexport.c
 int freescp_ppk_to_openssh(const char * in, const char * out, const char * passphrase);
 }
@@ -568,8 +571,27 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
   d->FtpPingInterval = std::max(1, std::min(3600, o.ftpPingInterval));
   const bool ssh = (o.protocol == Protocol::Sftp || o.protocol == Protocol::Scp);
   d->TryAgent = o.useAgent;     // the tunnel's session takes it from here (TSessionData::CreateTunnelData)
-  d->AgentFwd = false;          // no stream connection to the agent on this port (uxagent.c)
-  if (ssh && !o.keyFile.empty())   // public-key auth: the password field is the key passphrase
+  d->AgentFwd = ssh && o.forwardAgent && !o.tunnel;
+  if (ssh && o.useAgent && !o.agentIdentity.empty())
+  {
+    std::vector<engine::AgentKey> keys;
+    if (!engine::agentKeys(keys))
+      throw Exception(UnicodeString(L"SSH agent unavailable. Check Authentication or cancel."));
+    const auto it = std::find_if(keys.begin(),keys.end(),[&](const auto &key){ return key.identity==o.agentIdentity; });
+    if (it==keys.end())
+      throw Exception(UnicodeString(L"Selected SSH agent key unavailable. Choose a key in Authentication or cancel."));
+    // Reuse PuTTY's public-file filter. Only data returned by the agent goes into the file.
+    const auto line=it->type+" "+it->identity+"\n";
+    char path[]="/tmp/.freescp-agent-XXXXXX";
+    const int fd=mkstemp(path);
+    if (fd<0) throw Exception(UnicodeString(L"Cannot prepare agent key"));
+    temps.push_back(path);
+    const auto written=write(fd,line.data(),line.size());
+    if (close(fd)!=0 || written!=static_cast<ssize_t>(line.size()))
+      throw Exception(UnicodeString(L"Cannot write agent public key"));
+    d->PublicKeyFile=FromU8(path);
+  }
+  else if (ssh && !o.keyFile.empty())   // public-key auth: the password field is the key passphrase
   {
     UnicodeString passphrase = FromU8(o.password);
     d->PublicKeyFile = PrepareKey(o.keyFile, passphrase, temps);
@@ -706,6 +728,16 @@ std::string agentSocket()
 }
 
 bool agentAvailable() { return agent_exists(); }
+
+bool agentKeys(std::vector<AgentKey> &keys)
+{
+  keys.clear();
+  if (winscp_agent_keys(&keys, [](void *ctx, const char *type, const char *id, const void *comment, size_t len) {
+    static_cast<std::vector<AgentKey> *>(ctx)->push_back({type,id,std::string(static_cast<const char *>(comment),len)});
+  })) return true;
+  keys.clear();
+  return false;
+}
 
 std::string parentDir(const std::string & utf8Path)
 {
@@ -889,6 +921,17 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
           (o.proxyMethod ? " proxy=" + std::to_string(o.proxyMethod) + ":" + o.proxyHost + ":" + std::to_string(o.proxyPort) : std::string()) + ") ...");
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex);
   ConnectResult r;
+  if (o.forwardAgent) {
+    if (o.tunnel || (o.protocol!=Protocol::Sftp && o.protocol!=Protocol::Scp)) {
+      r.error="Agent forwarding requires a direct SFTP or SCP connection.";
+      return r;
+    }
+    std::vector<AgentKey> keys;
+    if (!agentKeys(keys)) {
+      r.error="Cannot forward the SSH agent. No agent is available.";
+      return r;
+    }
+  }
   if (o.host.empty()) { r.error = "Host name is empty."; LogLine("  connect: empty host"); return r; }   // engine produces a garbage message for an empty host
   if (o.tunnel && o.tunnelHost.empty()) { r.error = "SSH tunnel host name is empty."; return r; }
   if (o.proxyMethod != 0 && o.proxyHost.empty()) { r.error = "Proxy host name is empty."; return r; }
@@ -1052,7 +1095,13 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
     g_connectCancelled = false;
     g_connecting = true;
     openingTerminal = self->term.get();
+    winscp_forwarding_reply(false);
     self->term->Open();
+    // The open main channel owns the permission now. A cloned command
+    // terminal or internal background reconnect must not inherit it.
+    if (o.forwardAgent) self->term->SessionData->AgentFwd=false;
+    if (o.forwardAgent && !winscp_forwarding_accepted())
+      throw Exception(UnicodeString(L"SSH agent forwarding refused or unsupported. Disable forwarding to connect."));
     openingTerminal = nullptr;
     g_connecting = false;
     if (!lock.owns_lock()) lock.lock();
@@ -1090,7 +1139,9 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
   auto pending = std::make_shared<PendingSession>();
   struct Reset { ~Reset() { workerLogin = nullptr; } } reset;
   workerLogin = &callbacks;
-  result = prepareSession(o, *pending);
+  auto batch=o;
+  batch.forwardAgent=false;
+  result = prepareSession(batch, *pending);
   return result.ok ? pending : nullptr;
 }
 
@@ -1420,6 +1471,7 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     auto c = std::make_unique<ParConn>();
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;
+    po.forwardAgent=false; // parallel transfers, probes and background sessions
     if (probe) po.timeout = 4;   // includes a password typed at the login prompt
     ConfigureSessionData(c->data.get(), po, c->tempKeys);
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
