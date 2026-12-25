@@ -14,12 +14,17 @@ async def run(root, protocol):
         folder.mkdir()
         for name in ("item", "item2", "item3", "exists"):
             (folder / (name+".txt")).write_text(name)
+        for name in ("link", "changed", "denied"):
+            (folder/name).symlink_to("./item3.txt")
+        (folder/"broken").symlink_to("missing")
+        os.link(folder/"exists.txt", folder/"hard")
         (folder/"folder").mkdir()
         (folder/"folder/child").write_text("unchanged")
         for n, name in enumerate(("item3.txt","folder","folder/child","exists.txt")):
             os.utime(folder/name,(1700000000+n,1700000000+n))
     async with backend(protocol, root) as server:
         server.time_fixture=True
+        server.link_fixture=True
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                    FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                    WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="fileops-test|"+protocol,
@@ -40,6 +45,12 @@ async def run(root, protocol):
         assert int((folder/"folder").stat().st_mtime)==1704103200
         assert int((folder/"folder/child").stat().st_mtime)==1700000002
         assert int((folder/"exists.txt").stat().st_mtime)==(1700000003 if folder==tree else 1704103200)
+        assert os.readlink(folder/"link")=="./exists.txt"
+        assert (folder/"broken").resolve()==(folder/"exists.txt").resolve()
+        assert os.readlink(folder/"changed")=="item2.txt"
+        assert os.readlink(folder/"denied")=="./item3.txt"
+        assert not list(folder.glob(".freescp-link-*"))
+    print("PASS local and SFTP links, relative and absolute targets, broken, changed, denied, hard links")
     print("PASS local and SFTP timestamps, mixed selection, nonrecursive, coarse time, denial and opt-in")
     print("PASS local and SFTP preview, extensions, numbering, collisions and partial failure")
 

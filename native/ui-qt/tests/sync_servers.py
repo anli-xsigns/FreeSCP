@@ -113,6 +113,18 @@ async def sftp_server(root):
     server.first_offsets = []
 
     class Audit(asyncssh.SFTPServer):
+        def readlink(self, path):
+            if getattr(server,"link_fixture",False):
+                # Preserve relative link text in the chroot, including broken links.
+                raw = os.readlink(self.map_path(path))
+                return self.reverse_map_path(raw) if os.path.isabs(raw) else raw
+            return super().readlink(path)
+
+        def posix_rename(self, oldpath, newpath):
+            if getattr(server,"link_fixture",False) and newpath.endswith(b"/denied"):
+                raise asyncssh.SFTPPermissionDenied("test replacement refused")
+            return super().posix_rename(oldpath,newpath)
+
         def setstat(self, path, attrs):
             if getattr(server,"time_fixture",False) and attrs.mtime is not None:
                 if path.endswith(b"/exists.txt"):

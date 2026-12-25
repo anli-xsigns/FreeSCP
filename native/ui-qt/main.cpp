@@ -121,6 +121,8 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "batchrename.h"
+#include <unistd.h>
+#include <QUuid>
 #include <fcntl.h>
 #include <QDateTimeEdit>
 #include "bookmarkbar.h"
@@ -3158,6 +3160,62 @@ int main(int argc, char ** argv)
     }
     return ok;
   };
+  auto editableLink = [](FilePanel * pane) {
+    const auto names=pane->selectedItems();
+    auto * file=names.size()==1 ? pane->entryNamed(names.first()) : nullptr;
+    return file && file->isLink && (!pane->isRemote() || engine::canReplaceLink());
+  };
+  auto editLink = [&] {
+    auto * pane=active;
+    if (busy() || !editableLink(pane)) return;
+    const auto owner=pane->history;
+    const auto name=pane->selectedItems().first();
+    const auto folder=pane->path();
+    const auto path=QDir(folder).filePath(name);
+    const bool remote=pane->isRemote();
+    const auto title=FscText::tr("Edit link target");
+    auto read=[remote](const QString & file) {
+      if (remote) return u8(engine::remoteLinkText(s8(file)));
+      QByteArray bytes(65536,0);
+      const auto n=::readlink(QFile::encodeName(file),bytes.data(),bytes.size());
+      if (n<=0 || n>=bytes.size()) return QString();
+      bytes.truncate(n);
+      const auto decoded=QFile::decodeName(bytes);
+      return QFile::encodeName(decoded)==bytes ? decoded : QString();
+    };
+    const auto old=read(path);
+    if (old.isEmpty()) { appMessage(&window,title,FscText::tr("Cannot read the current link target.")); return; }
+    bool accepted=false;
+    const auto target=QInputDialog::getText(&window,title,name,QLineEdit::Normal,old,&accepted);
+    if (!accepted || target==old) return;
+    if (target.isEmpty() || target.contains(QChar::Null) || target.contains('\r') || target.contains('\n') ||
+        owner!=pane->history || pane->path()!=folder) {
+      appMessage(&window,title,FscText::tr("Invalid target or changed session."));
+      return;
+    }
+    const auto resolved=QDir::cleanPath(QDir(folder).absoluteFilePath(target));
+    bool exists=!remote && QFileInfo::exists(resolved);
+    if (remote) {
+      std::string error;
+      auto info=transfer::inspectPath(resolved,true,error);
+      exists=error.empty() && info.exists && !info.link;
+    }
+    if ((!exists || resolved==path) && appMessage(&window,title,
+         FscText::tr("Cannot verify target %1. Keep this target anyway?").arg(target),
+         QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
+    const auto tmp=QDir(folder).filePath(".freescp-link-"+QUuid::createUuid().toString(QUuid::WithoutBraces));
+    bool ok=false;
+    if (owner==pane->history && pane->path()==folder && read(path)==old) {
+      if (remote) ok=engine::replaceRemoteLink(s8(path),s8(tmp),s8(old),s8(target));
+      else if (::symlink(QFile::encodeName(target),QFile::encodeName(tmp))==0) {
+        ok=read(tmp)==target && read(path)==old && ::rename(QFile::encodeName(tmp),QFile::encodeName(path))==0;
+        if (!ok && read(tmp)==target) ::unlink(QFile::encodeName(tmp));
+      }
+    }
+    pane->refresh();
+    pane->selectNames({name});
+    if (!ok) appMessage(&window,title,FscText::tr("Link changed or atomic replacement unavailable. Check the refreshed listing."));
+  };
   auto doNewLink = [&] {
     if (busy()) return;
     FilePanel * panel = active;
@@ -3879,6 +3937,7 @@ int main(int argc, char ** argv)
       add("move", "Move To\xE2\x80\xA6\tShift+F6", [&]{ doCopyOrMoveWithin(true); }, any);
       add("delete", "Delete\tF8", doDelete, any);
       add("rename", "Rename\tF2", doRename, any);
+      if (editableLink(panel)) add("link",FscText::tr("Edit link target…"),editLink);
       menu.addSeparator();
       QMenu * mNew = menu.addMenu(appIcon("newfile"), FscText::tr("New"));
       mNew->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), ctxNewFile);
@@ -4420,6 +4479,10 @@ int main(int argc, char ** argv)
     mFiles->addAction(appIcon("move"), FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"), [&]{ doCopyOrMoveWithin(true); });
     mFiles->addAction(appIcon("delete"), FscText::tr("&Delete\tF8"), doDelete);
     mFiles->addAction(appIcon("rename"), FscText::tr("&Rename\tF2"), doRename);
+    auto * editTarget=mFiles->addAction(FscText::tr("Edit link target…"),editLink);
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,editTarget] {
+      editTarget->setEnabled(!gTransferRunning.load() && editableLink(active));
+    });
     mFiles->addAction(appIcon("properties"), FscText::tr("&Properties\tF9"), doProps);
     mFiles->addSeparator();
     mFiles->addAction(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"), doCopyPath);

@@ -85,5 +85,35 @@
       require(original==pane->entryNamed("folder")->mtimeSecs,"cancel and opt out");
       editTime(true,false);
       require(original!=pane->entryNamed("folder")->mtimeSecs,"changed time");
+      pane->selectNames({"hard"});
+      require(!editableLink(pane),"no hard links");
+      auto link=[&](QString name,QString target,bool cancel=false) {
+        pane->selectNames({name});
+        require(editableLink(pane),"editable link");
+        QTimer poll;
+        QObject::connect(&poll,&QTimer::timeout,[&] {
+          auto * d=qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+          if (!d) return;
+          poll.stop();
+          qInfo() << "link" << name << d->textValue();
+          require(d->textValue()==(name=="broken"?"missing":"./item3.txt"),"literal target");
+          if (cancel) { d->reject(); return; }
+          if (name=="changed") {
+            auto fixture=QFile::encodeName(qEnvironmentVariable("SYNC_ROOT")+(pane==left?"/local/changed":"/right/changed"));
+            require(::unlink(fixture)==0 && ::symlink("item2.txt",fixture)==0,"changed fixture");
+          }
+          d->setTextValue(target);
+          d->accept();
+        });
+        poll.start(10);
+        editLink();
+        require(!poll.isActive(),"dialog shown");
+      };
+      link("link","item2.txt",true);
+      link("link","nonexistent");
+      link("link","./exists.txt");
+      link("broken",QDir(pane->path()).filePath("exists.txt"));
+      link("changed","exists.txt");
+      if (pane==right) link("denied","exists.txt");
     }
   };

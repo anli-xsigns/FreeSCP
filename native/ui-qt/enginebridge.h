@@ -345,6 +345,10 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & props
 
 // Create a link named `name` in the current remote directory pointing to `target`
 // (symbolic = false: a hard link, where the server supports it).
+bool canReplaceLink();
+std::string remoteLinkText(const std::string & path);
+bool replaceRemoteLink(const std::string & path, const std::string & temporary,
+                       const std::string & expected, const std::string & target);
 bool remoteCreateLink(const std::string & nameUtf8, const std::string & targetUtf8, bool symbolic, std::string * error = nullptr);
 
 // Server-side copy ("Duplicate") / move of an entry of the current remote directory into `targetDir`

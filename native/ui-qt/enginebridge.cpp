@@ -2276,6 +2276,58 @@ static std::unique_ptr<TRemoteFile> historyEntry(const UnicodeString & full)
   return std::unique_ptr<TRemoteFile>(file ? file->Duplicate(true) : nullptr);
 }
 
+bool canReplaceLink() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && remoteCapable(Capability::SymbolicLink);
+}
+
+std::string remoteLinkText(const std::string & path) {
+  ENGINE_LOCK;
+  if (!canReplaceLink()) return {};
+  try {
+    auto file=historyEntry(FromU8(path));
+    if (!file || !file->IsSymLink) return {};
+    if (file->LinkTo.IsEmpty()) {
+      TRemoteFile * target=nullptr;
+      try { g_terminal->GetFileSystemForCapability(fcSymbolicLink)->ReadSymlink(file.get(),target); }
+      catch (...) {} // READLINK may succeed even when STAT of the target fails.
+      delete target;
+    }
+    return ToU8(file->LinkTo);
+  } catch (...) { return {}; }
+}
+
+bool replaceRemoteLink(const std::string & path, const std::string & temporary,
+                       const std::string & expected, const std::string & target) {
+  ENGINE_LOCK;
+  if (expected.empty() || target.empty() || remoteLinkText(path)!=expected) return false;
+  const auto old=FromU8(path), tmp=FromU8(temporary);
+  if (UnixExtractFilePath(old)!=UnixExtractFilePath(tmp) || tmp==old) return false;
+  bool created=false;
+  try {
+    auto * fs=g_terminal->GetFileSystemForCapability(fcSymbolicLink);
+    fs->CreateLink(tmp,FromU8(target),true);
+    created=true;
+    if (remoteLinkText(temporary)==target && remoteLinkText(path)==expected) {
+      const bool previous=g_terminal->SessionData->UsePosixRename;
+      g_terminal->SessionData->UsePosixRename=true;
+      try { fs->RenameFile(tmp,nullptr,old,true); }
+      catch (...) { g_terminal->SessionData->UsePosixRename=previous; throw; }
+      g_terminal->SessionData->UsePosixRename=previous;
+      return remoteLinkText(path)==target;
+    }
+  } catch (...) {}
+  // Never fall back to unlinking the original when posix-rename is refused.
+  try {
+    if (created && remoteLinkText(temporary)==target) {
+      auto file=historyEntry(tmp);
+      int flags=dfNoRecursive | dfForceDelete;
+      if (file && file->IsSymLink) g_terminal->DeleteFile(tmp,file.get(),&flags);
+    }
+  } catch (...) {}
+  return false;
+}
+
 // Compare a partial transfer without creating or modifying any local destination.
 bool readSftpPrefix(const std::string & path, std::int64_t bytes, const directorySync::VerificationSink & sink)
 {
