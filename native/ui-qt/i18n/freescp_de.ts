@@ -216,6 +216,18 @@
         <translation>Tunnel</translation>
     </message>
     <message>
+        <source>Use only a Kerberos ticket (GSSAPI)</source>
+        <translation>Nur ein Kerberos-Ticket verwenden (GSSAPI)</translation>
+    </message>
+    <message>
+        <source>Direct SFTP or SCP only. Passwords, keys and agent settings are ignored. Tickets are never forwarded.</source>
+        <translation>Nur für direkte SFTP- und SCP-Verbindungen. Passwörter, Schlüssel und Agenteneinstellungen werden ignoriert. Tickets werden nie weitergeleitet.</translation>
+    </message>
+    <message>
+        <source>System GSSAPI is missing or disabled in this build. Turn off Kerberos to use another method.</source>
+        <translation>Das System bietet kein GSSAPI oder diese Version unterstützt es nicht. Schalten Sie Kerberos aus, um eine andere Methode zu verwenden.</translation>
+    </message>
+    <message>
         <source>Attempt authentication using the SSH &amp;agent</source>
         <translation>Anmeldung über SSH-&amp;Agent versuchen</translation>
     </message>

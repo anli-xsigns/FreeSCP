@@ -1,3 +1,6 @@
+#ifdef FREESCP_GSSAPI
+#include "ssh/gss.h"
+#else
 /* Minimal GSSAPI stub for the native port (NO_GSSAPI runtime): enough for HasGSSAPI() etc to
    compile and report "no GSS libraries". */
 #ifndef WINSCP_NATIVE_SSH_GSS_STUB_H
@@ -17,4 +20,6 @@ typedef struct ssh_gss_liblist { int nlibraries; ssh_gss_library *libraries; } s
 struct Conf;
 ssh_gss_liblist *ssh_gss_setup(struct Conf *conf, void *unused);
 void ssh_gss_cleanup(ssh_gss_liblist *list);
+#endif
+
 #endif

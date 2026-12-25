@@ -41,11 +41,14 @@ bool BinarySink_put_wc_to_mb(BinarySink *bs, int codepage, const wchar_t *wcstr,
     return true;
 }
 
+#ifdef NO_GSSAPI
 /* GSSAPI disabled: report no libraries. */
 #include "ssh\gss.h"
 ssh_gss_liblist *ssh_gss_setup(struct Conf *conf, void *unused)
 { (void)conf; (void)unused; static ssh_gss_liblist empty = { 0, 0 }; return &empty; }
 void ssh_gss_cleanup(ssh_gss_liblist *list) { (void)list; }
+
+#endif
 
 /* filename from UTF-8 (engine passes UTF-8 paths) */
 Filename *filename_from_utf8(const char *utf8) { return filename_from_str(utf8); }

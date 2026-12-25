@@ -87,6 +87,7 @@ int main(int argc, char ** argv)
     o.pingType = o.ftpPingType = std::atoi(arg(p, 0).c_str());
     o.pingInterval = o.ftpPingInterval = std::atoi(arg(p, 1, "30").c_str());
   }
+  o.kerberos = opt["kerberos"]=="1";
   o.forwardAgent = opt["forward"]=="1";
   o.agentIdentity = opt["identity"];
   if (opt.count("agent")) o.useAgent = (opt["agent"] != "0");          // agent=0: do not use the ssh-agent

@@ -12,12 +12,12 @@ set(CMAKE_AUTOMOC ON)
 
 # enginebridge: the ONLY UI code compiled with engine flags (-fshort-wchar -fms-extensions via
 # winscpcore_flags). Exposes a clean std-only header to the Qt code. It now pulls the SSH-side
-# engine headers (Terminal/SecureShell -> PuTTY), so it needs the putty include set + WINSCP/
-# NO_GSSAPI defines and the genprops shadow headers (like the winscpcore_ssh group).
+# engine headers (Terminal/SecureShell -> PuTTY), so it needs the putty include set + WINSCP
+# define and the genprops shadow headers (like the winscpcore_ssh group).
 add_library(enginebridge STATIC enginebridge.cpp)
 add_dependencies(enginebridge winscpcore_genheaders)
 target_link_libraries(enginebridge PRIVATE winscpcore_flags)
-target_compile_definitions(enginebridge PRIVATE WINSCP NO_GSSAPI)
+target_compile_definitions(enginebridge PRIVATE WINSCP)
 target_include_directories(enginebridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(enginebridge PRIVATE
   ${CMAKE_SOURCE_DIR}/putty/include ${CMAKE_SOURCE_DIR}/../source/putty)
@@ -90,7 +90,7 @@ endif()
 add_executable(freescp-bridge-cli tests/bridgecli.cpp tests/keyppk.c)
 # keyppk.c is PuTTY C code: build it the way puttycore builds its own files.
 set_source_files_properties(tests/keyppk.c PROPERTIES
-  COMPILE_DEFINITIONS "WINSCP;MPEXT;NO_GSSAPI;NDEBUG"
+  COMPILE_DEFINITIONS "WINSCP;MPEXT;NDEBUG"
   COMPILE_OPTIONS "-include;platform.h;-std=gnu11;-w")
 foreach(lib winscpcore winscp_harness puttycore puttyplatform)
   if(APPLE)

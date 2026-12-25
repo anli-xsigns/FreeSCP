@@ -97,9 +97,10 @@ SOCKET next_socket(int *state);
 int socket_writable(SOCKET skt);
 void socket_reselect_all(void);
 
-/* GSSAPI buffer types (referenced if GSS code is compiled; harmless to declare). */
+#ifdef NO_GSSAPI
 typedef struct Ssh_gss_buf { size_t length; void *value; } Ssh_gss_buf;
 typedef void *Ssh_gss_name;
+#endif
 
 
 /* registry constants + PuTTY reg paths (engine/PuttyIntf reference them; values irrelevant) */

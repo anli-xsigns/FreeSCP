@@ -5868,6 +5868,9 @@ int main(int argc, char ** argv)
             o.timeout, o.pingType, o.pingInterval, o.ftpPingType, o.ftpPingInterval, o.useAgent ? 1 : 0);
     fflush(stdout);
   };
+  uiCmd["kerberos-info"] = [&](const QStringList &) {
+    fprintf(stderr, "[kerberos] available=%d\n", int(engine::kerberosAvailable()));
+  };
   uiCmd["agentinfo"] = [&](const QStringList &) {     // agentinfo : the SSH agent socket in effect
     fprintf(stdout, "[agent] socket=<%s> available=%d\n", engine::agentSocket().c_str(), engine::agentAvailable() ? 1 : 0); fflush(stdout);
   };
