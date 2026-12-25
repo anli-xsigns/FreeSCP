@@ -99,19 +99,28 @@ static void exercise(bool reopen)
       CHECK(find(path));
       tree->setCurrentItem(find(path), 0, QItemSelectionModel::ClearAndSelect);
     };
-    auto colors = [&]() {
+    auto colors = [&](QString title = "Tab Color") {
       tree->scrollToItem(tree->currentItem());
       tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
       auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
       CHECK(menu);
       menu->close();
       for (auto * a : menu->actions())
-        if (a->menu() && a->text().startsWith("Tab Color")) return a->menu();
+        if (a->menu() && a->text().startsWith(title)) return a->menu();
       qFatal("missing tab colors");
     };
     auto choose = [&](QString value) {
       for (auto * a : colors()->actions()) if (a->text() == value) { a->trigger(); return; }
       qFatal("color missing");
+    };
+    auto symbol = [&](QString value) {
+      auto * menu = colors("Symbol");
+      for (auto * a : menu->actions()) if (a->text() == value) {
+        CHECK(!a->icon().isNull() || value == "Default Symbol");
+        a->trigger();
+        return;
+      }
+      qFatal("symbol missing");
     };
     if (!reopen) {
       auto save = [&](QString name, bool cancel) {
@@ -126,6 +135,9 @@ static void exercise(bool reopen)
         qFatal("save button");
       };
       select("A/Kunde/Visible");
+      CHECK(colors("Symbol")->actions().first()->isChecked());
+      CHECK(!QSettings().contains("sites/Visible/symbol"));
+      symbol("Terminal");
       combo->setCurrentText("Red");
       save("Visible", true);
       CHECK(!QSettings().contains("sites/Visible/tabColor"));
@@ -134,18 +146,32 @@ static void exercise(bool reopen)
       select("A/Kunde/Visible");
       find("B/Kunde/Other")->setSelected(true);
       CHECK(colors()->title().contains("mixed"));
+      CHECK(colors("Symbol")->title().contains("mixed"));
+      symbol("Server");
+      CHECK(QSettings().value("sites/Visible/tabColor") == "#e64852");
+      CHECK(QSettings().value("sites/Other/symbol") == "server");
+      select("A/Kunde/Visible");
+      symbol("Cloud");
+      find("B/Kunde/Other")->setSelected(true);
       choose("Blue");
+      CHECK(QSettings().value("sites/Visible/symbol") == "cloud");
       CHECK(QSettings().value("sites/Other/tabColor") == "#3588ee");
       CHECK(QSettings().value("sites/Visible/tabColor") == "#3588ee");
       search->setText("Visible");
       choose("Green");
       CHECK(QSettings().value("sites/Other/tabColor") == "#3588ee");
+      symbol("Default Symbol");
+      CHECK(!QSettings().contains("sites/Visible/symbol"));
+      CHECK(QSettings().value("sites/Visible/tabColor") == "#27b06f");
+      symbol("Terminal");
       choose("No color");
       CHECK(!QSettings().contains("sites/Visible/tabColor"));
       choose("Red");
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
+    CHECK(QSettings().value("sites/Renamed/symbol") == "server");
+    CHECK(QSettings().value("sites/Visible/symbol") == "terminal");
     CHECK(combo->currentText() == "Red");
     CHECK(QSettings().value("sites/Renamed/tabColor") == "#3588ee");
     CHECK(!QSettings().contains("sites/Hidden/tabColor"));

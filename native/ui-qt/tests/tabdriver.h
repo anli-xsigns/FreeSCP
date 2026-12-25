@@ -25,6 +25,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     o.localDir = (root + "/" + name).toStdString();
     o.remoteDir = "/" + o.user;
     require(saveSite(name, o), "save fixture");
+    if (i == 1) QSettings().setValue("sites/Fast/symbol", "cloud");
     const QString path = folder ? (i ? "A/Group/Sub" : "A/Group") : (i ? "B" : "A");
     QSettings().setValue("sites/" + name + "/folder", path);
   }
@@ -173,6 +174,10 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
       const QImage image = tabs->grab(tabs->tabRect(i)).toImage();
       return image.pixelColor(image.width()/2, int(2 * image.devicePixelRatio())).name() == value;
     };
+    auto cloud = [&](int i, QString color, bool warning = false) {
+      return tabs->tabIcon(i).pixmap(32).toImage() == tabColor::icon("cloud", color, warning).pixmap(32).toImage();
+    };
+    require(cloud(1, "#3588ee"), "saved symbol");
     color(0, "No color", "Green");
     color(1, "Blue", "");
     color(1, "Blue", "Red");
@@ -197,19 +202,80 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     engine::debugDropConnection();
     tabs->setCurrentIndex(1);
     QMetaObject::invokeMethod(idleTimer, "timeout");
-    require(!tabs->tabIcon(0).isNull() && stripe(0, "#e64852"), "warning and color");
+    require(cloud(0, "#e64852", true) && stripe(0, "#e64852"), "warning and color");
     qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
     tabs->setCurrentIndex(0);
     QApplication::processEvents();
     qunsetenv("WINSCP_QUERY_ANSWER");
-    require(tabs->tabIcon(0).isNull() && stripe(0, "#e64852"), "color after reconnect");
+    require(cloud(0, "#e64852") && stripe(0, "#e64852"), "color after reconnect");
     color(0, "Red", "No color");
-    require(!stripe(0, "#e64852"), "stripe cleared");
+    require(cloud(0, {}) && !stripe(0, "#e64852"), "stripe cleared");
     close(0);
     engine::ConnectOptions o;
     require(loadSite("Fast", o) && direct(o), "fresh profile login");
     color(3, "Blue", "");
     qInfo("PASS tab color defaults, independent changes, light/dark images, reconnect and reset");
+    return;
+  }
+  if (mode == "pin") {
+    const auto slow = engine::activeSessionId();
+    command(1, "Pin Tab");
+    command(2, "Pin Tab");
+    require(tabs->currentIndex() == 1 && engine::activeSessionId() == slow && right->path() == "/Slow", "pin order");
+    require(tabs->tabButton(1, QTabBar::LeftSide) && tabs->tabButton(1, QTabBar::RightSide) &&
+            !tabs->tabIcon(1).isNull(), "visible pin and symbol");
+    drag(1, 0);
+    require(tabs->tabText(0).startsWith("Slow@"), "drag inside pinned group");
+    drag(2, 1);
+    require(tabs->tabText(2) == "Local", "group boundary");
+    command(2, "Close Other Tabs", false);
+    command(0, "Close All Tabs");
+    require(tabs->count() == 2, "keep pinned");
+    command(0, "Close All Tabs", false);
+    command(1, "Close Other Tabs", false);
+    QTimer::singleShot(0, [] {
+      auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      require(box && box->defaultButton() == box->button(QMessageBox::Cancel), "cancel by default");
+      box->reject();
+    });
+    tabs->tabCloseRequested(0);
+    require(tabs->count() == 2, "cancel close");
+    command(0, "Unpin Tab");
+    require(tabs->tabText(1).startsWith("Slow@"), "unpin order");
+    command(0, "Close Other Tabs");
+    require(tabs->count() == 1 && right->path() == "/Fast", "keep pinned session");
+    qInfo("PASS pin, drag boundaries, bulk protection, cancel and unpin");
+    return;
+  }
+  if (mode == "reopen") {
+    auto * action = tabs->window()->findChild<QAction *>("reopenTab");
+    require(action && !action->isEnabled() && action->shortcut() == QKeySequence("Ctrl+Shift+T"), "empty history");
+    rename(1, "Again");
+    command(1, "Close Tab");
+    command(0, "Reopen Closed Tab");
+    require(tabs->count() == 3 && tabs->currentIndex() == 2 && tabs->tabText(2) == "Again" &&
+            left->path() == root + "/Fast" && right->path() == "/Fast", "restore inactive connection");
+    command(0, "Close All Tabs");
+    require(!tabs->count() && action->isEnabled(), "last tab closed");
+    action->trigger();
+    require(tabs->count() == 1 && tabs->tabText(0) == "Again", "active closed last");
+    action->trigger();
+    require(tabs->count() == 2 && !right->isRemote(), "restore local");
+    action->trigger();
+    require(tabs->count() == 3 && right->path() == "/Slow" && !action->isEnabled(), "restore slow");
+    engine::ConnectOptions o;
+    require(loadSite("Fast", o), "fixture");
+    o.siteId.clear();
+    require(direct(o), "unsaved");
+    close(3);
+    QTimer::singleShot(0, [] {
+      auto * dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      require(dialog, "ask for missing credentials");
+      dialog->reject();
+    });
+    action->trigger();
+    require(action->isEnabled() && tabs->count() == 3, "cancel retains history");
+    qInfo("PASS reopen stack, paths, title, local, cancellation and empty history");
     return;
   }
   if (mode == "rename") {
@@ -270,12 +336,12 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     engine::debugDropConnection();
     tabs->setCurrentIndex(0);
     QMetaObject::invokeMethod(idleTimer, "timeout");
-    require(!tabs->tabIcon(1).isNull() && tabs->tabIcon(0).isNull(), "lost tab mapped");
+    require(!tabs->tabToolTip(1).isEmpty() && tabs->tabToolTip(0).isEmpty(), "lost tab mapped");
     qputenv("WINSCP_QUERY_ANSWER", "Reconnect");
     tabs->setCurrentIndex(1);
     QApplication::processEvents();
     qunsetenv("WINSCP_QUERY_ANSWER");
-    require(tabs->currentIndex() == 1 && tabs->tabIcon(1).isNull() && right->path() == "/Fast" &&
+    require(tabs->currentIndex() == 1 && tabs->tabToolTip(1).isEmpty() && right->path() == "/Fast" &&
             engine::remoteConnected(), "reconnect in place");
     qInfo("PASS mouse reorder, session mapping, duplicate, close, lost marker and reconnect");
     return;
@@ -329,6 +395,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     drag(1, 0);
     require(tabs->currentIndex() == 2 && tabs->tabText(1).startsWith("Fast@"), "drag guarded");
     command(1, "Duplicate Connection", false);
+    command(1, "Pin Tab", false);
     for (auto title : {"Close Tab", "Close Other Tabs", "Close All Tabs"}) command(1, title, false);
     tabs->tabCloseRequested(2);
     require(tabs->count() == 3 && tabs->currentIndex() == 2, "close guarded");

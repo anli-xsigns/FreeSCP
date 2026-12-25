@@ -21,6 +21,7 @@
 #include <QHBoxLayout>
 #include <QWidget>
 #include <QLabel>
+#include <QScopedValueRollback>
 #include <QStatusBar>
 #include <QMenuBar>
 #include <QToolBar>
@@ -364,15 +365,65 @@ int main(int argc, char ** argv)
   centralLay->setContentsMargins(0, 0, 0, 0);
   centralLay->setSpacing(0);
   // Session tab bar (one tab per open connection); hidden until the first connect.
+  // Only the public endpoint is retained for an unsaved login. Never keep
+  // ConnectOptions in the closed-tab stack (passwords, keys, tokens).
+  struct Endpoint {
+    std::string host, user;
+    int port = 22;
+    engine::Protocol protocol = engine::Protocol::Sftp;
+    bool tls = false, explicitTls = true;
+  };
   struct TabInfo {
     int session;
     QString standardTitle;
     QString siteId;
     QString color;
+    QString symbol;
+    Endpoint endpoint;
+    bool lost = false;
+    bool pinned = false;
   };
   class SessionTabs final : public QTabBar {
   public:
     std::vector<TabInfo> metadata;
+    int pinnedCount() const {
+      return int(std::count_if(metadata.begin(), metadata.end(), [](const TabInfo & t) { return t.pinned; }));
+    }
+    void togglePin(int i) {
+      if (gTransferRunning.load() || i < 0 || i >= count()) return;
+      const int boundary = pinnedCount();
+      const bool pin = !metadata[i].pinned;
+      metadata[i].pinned = pin;
+      const auto side = style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition) == QTabBar::LeftSide
+                      ? QTabBar::RightSide : QTabBar::LeftSide;
+      if (pin) {
+        auto * marker = new QLabel(this);
+        marker->setAttribute(Qt::WA_TransparentForMouseEvents);
+        marker->setAccessibleName("Pinned");
+        marker->setFixedSize(14, 16);
+        QPixmap image(28, 32);
+        image.setDevicePixelRatio(2);
+        image.fill(Qt::transparent);
+        QPainter p(&image);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setBrush(QColor("#e69925"));
+        p.setPen(QPen(palette().windowText(), 1));
+        p.drawPolygon(QPolygonF{{3,2},{11,2},{10,4},{10,8},{13,10},{1,10},{4,8},{4,4}});
+        p.drawLine(7,10,7,15);
+        p.end();
+        marker->setPixmap(image);
+        setTabButton(i, side, marker);
+      } else {
+        auto * marker = tabButton(i, side);
+        setTabButton(i, side, nullptr);
+        if (marker) marker->deleteLater();
+      }
+      moveTab(i, pin ? boundary : boundary - 1);
+    }
+    void refreshIcon(int index) {
+      const auto & t = metadata.at(index);
+      if (t.session >= 0) setTabIcon(index, tabColor::icon(t.symbol, t.color, t.lost));
+    }
     void paintEvent(QPaintEvent * event) override {
       QTabBar::paintEvent(event);
       QPainter paint(this);
@@ -390,6 +441,10 @@ int main(int argc, char ** argv)
     }
     void mouseMoveEvent(QMouseEvent * event) override {
       if (gTransferRunning.load()) return;
+      if (event->buttons() & Qt::LeftButton) {
+        const int target = tabAt(event->pos());
+        if (target < 0 || currentIndex() < 0 || metadata[target].pinned != metadata[currentIndex()].pinned) return;
+      }
       QTabBar::mouseMoveEvent(event);
     }
   };
@@ -634,7 +689,7 @@ int main(int argc, char ** argv)
       if (cr.ok)
       {
         log("Reconnected. Remote directory: " + u8(cr.currentDir));
-        if (tabBar->currentIndex() >= 0) { tabBar->setTabIcon(tabBar->currentIndex(), QIcon()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
+        if (tabBar->currentIndex() >= 0) { tabSessions.at(tabBar->currentIndex()).lost = false; tabBar->refreshIcon(tabBar->currentIndex()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
         readSessionStatus(); refreshPanelRoles();
         right->navigate(where.isEmpty() ? u8(cr.currentDir) : where);
         window.statusBar()->showMessage("Reconnected");
@@ -665,7 +720,8 @@ int main(int argc, char ** argv)
       if (l.active && tabBar->currentIndex() == index) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
       if (index >= 0 && index < tabBar->count())
       {
-        tabBar->setTabIcon(index, window.style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        tabSessions.at(index).lost = true;
+        tabBar->refreshIcon(index);
         tabBar->setTabToolTip(index, "The connection to the server was lost." + (l.reason.empty() ? QString() : "\n" + u8(l.reason)));
         log(QString("Session %1: the connection to the server was lost.").arg(tabBar->tabText(index)));
       }
@@ -947,7 +1003,11 @@ int main(int argc, char ** argv)
   auto addSessionTab = [&](const QString & label, const engine::ConnectOptions & o) {
     tabSwitching = true;
     int i = tabBar->addTab(label);
-    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), tabColor::saved(u8(o.siteId))});
+    QString symbol;
+    const auto color = tabColor::saved(u8(o.siteId), symbol);
+    tabSessions.push_back({engine::activeSession(), label, u8(o.siteId), color, symbol,
+                           {o.host, o.user, o.port, o.protocol, o.tls, o.ftpExplicitTls}});
+    tabBar->refreshIcon(i);
     const auto profile = directorySync::Profile::remote(o, protocolName(o.protocol));
     tabBar->setTabData(i, QStringList{ right->path(), left->path(), profile.key, profile.endpoint });
     tabBar->setCurrentIndex(i);
@@ -1015,11 +1075,30 @@ int main(int argc, char ** argv)
     }
     tabSwitching = true; activateTab(i); tabSwitching = false;
   });
+  struct ClosedTab {
+    bool local;
+    QString siteId, title, color, leftPath, rightPath;
+    Endpoint endpoint;
+  };
+  std::vector<ClosedTab> closedTabs;
+  auto * reopen = new QAction("Reopen Closed Tab", &window);
+  reopen->setObjectName("reopenTab");
+  reopen->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+  reopen->setEnabled(false);
+  window.addAction(reopen);
   auto closeTab = [&](int i) {
     if (busy() || i < 0 || i >= tabBar->count()) return;
+    if (tabSessions[i].pinned &&
+        QMessageBox::question(&window, "Close Pinned Tab", "Close the pinned tab “" + tabBar->tabText(i) + "”?",
+                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+      return;
     const QStringList oldPaths = tabBar->tabData(i).toStringList();
     const bool localTab = tabSessions[i].session < 0;
     const QString oldLocal = (i == curTab) ? left->path() : (localTab ? oldPaths.value(0) : oldPaths.value(1));
+    const auto & tab = tabSessions[i];
+    const auto oldRight = i == curTab ? right->path() : oldPaths.value(localTab ? 1 : 0);
+    closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
+    reopen->setEnabled(true);
     if (!localTab) rememberTab(i, oldLocal);
     tabSwitching = true;
     const int closedSession = tabSessions[i].session;
@@ -1066,7 +1145,7 @@ int main(int argc, char ** argv)
     }
     tabSwitching = true;
     const int i = tabBar->addTab("Local");
-    tabSessions.push_back({-1, "Local", {}, {}});
+    tabSessions.push_back({-1, "Local", {}, {}, {}, {}});
     tabBar->setTabData(i, QStringList{ newLeftPath, newRightPath }); // [left, right]
     tabBar->setCurrentIndex(i);
     curTab = i;
@@ -1160,6 +1239,52 @@ int main(int argc, char ** argv)
     window.statusBar()->clearMessage();      // not "Connecting..." left behind
     return true;
   };
+  QObject::connect(reopen, &QAction::triggered, &window, [&] {
+    if (closedTabs.empty() || busy()) return;
+    static bool restoring = false;
+    if (restoring) return;
+    QScopedValueRollback<bool> guard(restoring, true);
+    const auto entry = closedTabs.back();
+    if (entry.local) {
+      addLocalTab();
+      if (QFileInfo(entry.leftPath).isDir()) left->navigate(entry.leftPath);
+      if (QFileInfo(entry.rightPath).isDir()) right->navigate(entry.rightPath);
+      tabBar->setTabData(curTab, QStringList{left->path(), right->path()});
+    } else {
+      engine::ConnectOptions o;
+      secrets::askAgain();
+      QString site;
+      if (!entry.siteId.isEmpty()) {
+        QSettings settings;
+        for (const auto & name : savedSiteNames())
+          if (settings.value("sites/" + name + "/siteId").toString() == entry.siteId) {
+            site = name;
+            break;
+          }
+      }
+      if (site.isEmpty()) {
+        const auto & e = entry.endpoint;
+        o.host = e.host;
+        o.user = e.user;
+        o.port = e.port;
+        o.protocol = e.protocol;
+        o.tls = e.tls;
+        o.ftpExplicitTls = e.explicitTls;
+        const auto login = showLoginDialog(&window, &o);
+        if (!login.ok || !login.sites.isEmpty() || login.o.host.empty()) return;
+        o = login.o;
+      } else if (!loadSite(site, o)) return;
+      o.localDir = s8(entry.leftPath);
+      o.remoteDir = s8(entry.rightPath);
+      if (!connectWith(o)) return;
+    }
+    tabBar->setTabText(curTab, entry.title);
+    tabSessions[curTab].color = entry.color;
+    tabBar->refreshIcon(curTab);
+    tabBar->update();
+    closedTabs.pop_back();
+    reopen->setEnabled(!closedTabs.empty());
+  });
   tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
   QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
     const int index = tabBar->tabAt(pos);
@@ -1168,6 +1293,7 @@ int main(int argc, char ** argv)
     menu->setAttribute(Qt::WA_DeleteOnClose);
     tabColor::populate(menu->addMenu("Tab Color"), tabSessions[index].color, false, [&, index](QString value) {
       tabSessions[index].color = value;
+      tabBar->refreshIcon(index);
       tabBar->update();
     });
     menu->addAction("Rename Tab…", [&, index] {
@@ -1189,23 +1315,28 @@ int main(int argc, char ** argv)
     });
     duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index].session));
     menu->addSeparator();
+    auto * pin = menu->addAction(tabSessions[index].pinned ? "Unpin Tab" : "Pin Tab",
+                                [=] { tabBar->togglePin(index); });
+    pin->setEnabled(!gTransferRunning.load());
+    menu->addAction(reopen);
     auto * one = menu->addAction("Close Tab", [&, index] { closeTab(index); });
     auto * others = menu->addAction("Close Other Tabs", [&, index] {
       if (busy()) return;
       tabBar->setCurrentIndex(index);
       for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != index) closeTab(i);
+        if (i != index && !tabSessions[i].pinned) closeTab(i);
     });
     auto * all = menu->addAction("Close All Tabs", [&] {
       if (busy()) return;
       for (int i = tabBar->count() - 1; i >= 0; --i)
-        if (i != curTab) closeTab(i);
-      closeTab(curTab);
+        if (i != curTab && !tabSessions[i].pinned) closeTab(i);
+      if (curTab >= 0 && !tabSessions[curTab].pinned) closeTab(curTab);
     });
     const bool idle = !gTransferRunning.load();
     one->setEnabled(idle);
-    others->setEnabled(idle && tabBar->count() > 1);
-    all->setEnabled(idle);
+    const int closable = tabBar->count() - tabBar->pinnedCount();
+    others->setEnabled(idle && closable > (tabSessions[index].pinned ? 0 : 1));
+    all->setEnabled(idle && closable > 0);
     menu->popup(tabBar->mapToGlobal(pos));
   });
 
@@ -2434,6 +2565,7 @@ int main(int argc, char ** argv)
     auto * mTabs = mb->addMenu("&Tabs");
     mTabs->addAction(appIcon("newtab"), "&New Tab\xE2\x80\xA6\tCtrl+N", doConnect);
     mTabs->addAction(appIcon("folder"), "New &Local Tab", addLocalTab);
+    mTabs->addAction(reopen);
     mTabs->addAction(appIcon("disconnect"), "&Close Tab (Disconnect)\tCtrl+Shift+W", doDisconnect);
     auto * mSites = mTabs->addMenu(appIcon("login"), "&Sites");
     QObject::connect(mSites, &QMenu::aboutToShow, [&, mSites]{

@@ -3,6 +3,7 @@
 #include <QComboBox>
 #include <QMenu>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSettings>
 #include <functional>
 
@@ -59,14 +60,76 @@ inline void populate(QMenu * menu, const QString & current, bool mixed,
   }
 }
 
-inline QString saved(const QString & id)
+inline constexpr Choice symbols[] = {
+  {"PC", ""}, {"Server", "server"}, {"Terminal", "terminal"}, {"Cloud", "cloud"}
+};
+
+inline QString symbol(const QString & name)
+{
+  const auto key = QSettings().value("sites/" + name + "/symbol").toString();
+  for (auto c : symbols) if (key == c.value) return key;
+  return {};
+}
+
+inline QIcon icon(const QString & key, const QString & value, bool warning = false)
+{
+  if (key.isEmpty() && !warning) return computer(value);
+  QPixmap pix(32, 32);
+  pix.setDevicePixelRatio(2);
+  pix.fill(Qt::transparent);
+  QPainter p(&pix);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setBrush(QColor(value.isEmpty() ? QString("#547da6") : value));
+  p.setPen(QPen(QColor("#334255"), 0.7));
+  if (key == "server") {
+    for (int y : {2, 9}) {
+      p.drawRoundedRect(QRectF(1, y, 14, 5), 1, 1);
+      p.fillRect(QRectF(3, y + 1.5, 2, 2), Qt::white);
+    }
+  } else if (key == "terminal") {
+    p.drawRoundedRect(QRectF(1, 2, 14, 12), 2, 2);
+    p.setPen(QPen(Qt::white, 1.3));
+    p.drawLine(4, 5, 7, 8);
+    p.drawLine(7, 8, 4, 11);
+    p.drawLine(8, 11, 12, 11);
+  } else if (key == "cloud") {
+    QPainterPath path;
+    path.moveTo(4, 13);
+    path.cubicTo(-1, 13, 0, 6, 4, 6);
+    path.cubicTo(5, 1, 12, 1, 13, 7);
+    path.cubicTo(17, 8, 16, 13, 12, 13);
+    path.closeSubpath();
+    p.drawPath(path);
+  } else computer(value).paint(&p, QRect(0, 0, 16, 16));
+  if (warning) {
+    p.setBrush(QColor("#ffce34"));
+    p.setPen(QPen(Qt::black, 0.7));
+    p.drawPolygon(QPolygonF{{11, 5}, {16, 15.5}, {6, 15.5}});
+    p.setPen(QPen(Qt::black, 1.4));
+    p.drawLine(11, 9, 11, 12);
+    p.drawPoint(11, 14);
+  }
+  p.end();
+  QIcon result(pix);
+  result.addPixmap(pix, QIcon::Selected);
+  return result;
+}
+
+inline QIcon profileIcon(const QString & name)
+{
+  return icon(symbol(name), valid(QSettings().value("sites/" + name + "/tabColor").toString()));
+}
+
+inline QString saved(const QString & id, QString & key)
 {
   if (id.isEmpty()) return {};
   QSettings s;
   s.beginGroup("sites");
   for (const auto & name : s.childGroups())
-    if (s.value(name + "/siteId").toString() == id)
+    if (s.value(name + "/siteId").toString() == id) {
+      key = symbol(name);
       return valid(s.value(name + "/tabColor").toString());
+    }
   return {};
 }
 }
