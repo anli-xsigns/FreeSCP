@@ -7,7 +7,7 @@
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
 #include "logindialog.h"
-#include "tabcolor.h"
+#include "folderstyle.h"
 #include "syncdialog.h"
 #include "uicommon.h"
 #include <QRadioButton>
@@ -1068,7 +1068,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     item->setData(0, kSiteTypeRole, kFolderItem);
     item->setData(0, Qt::UserRole, QString());
     item->setData(0, Qt::UserRole + 2, clean);
-    item->setIcon(0, appIcon("folder"));
+    const auto style = folderStyle::read().value(clean).toMap();
+    item->setIcon(0, folderStyle::icon(style.value("color").toString(), style.value("symbol").toString()));
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
     folders.insert(clean, item);
     return item;
@@ -1119,6 +1120,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return parts.join('/');
   };
   sites->afterDrop = [&] {
+    const auto before = folderStyle::read();
+    QVariantMap after;
+    folders.clear();
     QStringList paths;
     std::function<void(QTreeWidgetItem *, const QString &)> persist = [&](QTreeWidgetItem * parent, const QString & parentPath) {
       for (int i = 0; i < parent->childCount(); ++i)
@@ -1128,6 +1132,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         if (item->data(0, kSiteTypeRole).toInt() == kFolderItem)
         {
           paths.append(path);
+          const auto old = item->data(0, Qt::UserRole + 2).toString();
+          if (before.contains(old)) after.insert(path, before.value(old));
+          item->setData(0, Qt::UserRole + 2, path);
+          folders.insert(path, item);
           persist(item, path);
         }
         else if (item->data(0, kSiteTypeRole).toInt() == kSiteItem)
@@ -1135,6 +1143,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       }
     };
     persist(sites->invisibleRootItem(), QString());
+    QSettings().setValue("folderStyles", after);
     saveFolderPaths(paths);
   };
 
@@ -1342,6 +1351,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * removeFavorite = manageMenu->addAction("Remove from Favorites");
   auto * symbols = manageMenu->addMenu("Symbol");
   auto * colorMenu = manageMenu->addMenu("Tab Color");
+  auto * folderColor = manageMenu->addMenu("Folder Color");
+  auto * folderSymbol = manageMenu->addMenu("Folder Symbol");
   auto * openFolder = manageMenu->addAction("Open all sites in tabs");
   openFolder->setVisible(false);
   auto * actMove = manageMenu->addAction("&Move to…");
@@ -1487,6 +1498,36 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         color->setCurrentIndex(color->findData(value));
       });
     }
+    folderColor->menuAction()->setVisible(folder);
+    folderSymbol->menuAction()->setVisible(folder);
+    if (folder) {
+      const auto path = currentFolder();
+      const auto style = folderStyle::read().value(path).toMap();
+      const auto tint = style.value("color").toString();
+      const auto mark = style.value("symbol").toString();
+      auto apply = [item, path](QString key, QString value) {
+        auto all = folderStyle::read();
+        auto current = all.value(path).toMap();
+        if (value.isEmpty()) current.remove(key); else current.insert(key, value);
+        if (current.isEmpty()) all.remove(path); else all.insert(path, current);
+        QSettings().setValue("folderStyles", all);
+        item->setIcon(0, folderStyle::icon(current.value("color").toString(), current.value("symbol").toString()));
+      };
+      folderColor->clear();
+      folderSymbol->clear();
+      for (auto choice : tabColor::choices) {
+        auto * a = folderColor->addAction(folderStyle::icon(choice.value, mark), choice.name,
+                                          [apply, choice] { apply("color", choice.value); });
+        a->setCheckable(true);
+        a->setChecked(tint == choice.value);
+      }
+      for (auto choice : folderStyle::symbols) {
+        auto * a = folderSymbol->addAction(folderStyle::icon(tint, choice.value), choice.name,
+                                           [apply, choice] { apply("symbol", choice.value); });
+        a->setCheckable(true);
+        a->setChecked(mark == choice.value);
+      }
+    }
     openFolder->setVisible(folder);
     folderSites.clear();
     if (folder)
@@ -1612,6 +1653,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         folders.insert(it.key(), it.value());
         it.value()->setData(0, Qt::UserRole + 2, it.key());
       }
+      folderStyle::moveBranch(from, dest, false);
       item->setText(0, name);
       return;
     }
@@ -1774,6 +1816,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         }
       }
       else for (const auto & site : names) deleteSite(site);
+      folderStyle::moveBranch(folder, prefix, true, promote);
       saveFolderPaths(paths);
     }
     else deleteSite(name);

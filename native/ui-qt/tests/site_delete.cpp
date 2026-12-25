@@ -348,6 +348,33 @@ static void exercise(bool reopen)
     auto * folder = find("A/Kunde");
     CHECK(folder);
     tree->expandAll();
+    if (moving) {
+      auto chooseStyle = [&](QString path, QString title, QString choice) {
+        auto * item = find(path);
+        CHECK(item);
+        tree->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
+        tree->scrollToItem(item);
+        tree->customContextMenuRequested(tree->visualItemRect(item).center());
+        auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        CHECK(menu);
+        menu->close();
+        for (auto * a : menu->actions()) if (a->menu() && a->text() == title)
+          for (auto * c : a->menu()->actions()) if (c->text() == choice) {
+            CHECK(!c->icon().isNull());
+            c->trigger();
+            return;
+          }
+        qFatal("folder style missing");
+      };
+      chooseStyle("A/Kunde", "Folder Color", "Blue");
+      chooseStyle("A/Kunde/Sub", "Folder Symbol", "Star");
+      chooseStyle("A/Kunde/Sub", "Folder Color", "Red");
+      chooseStyle("A/Kunde/Sub", "Folder Symbol", "Default Folder");
+      chooseStyle("A/Kunde/Sub", "Folder Color", "No color");
+      CHECK(QSettings().value("folderStyles").toMap().size() == 1);
+      chooseStyle("A/Kunde/Sub", "Folder Symbol", "Diamond");
+      chooseStyle("A/Kunde/Sub", "Folder Color", "Red");
+    }
     folder->setExpanded(false);
     tree->setCurrentItem(folder, 0, QItemSelectionModel::ClearAndSelect);
     CHECK(action->isEnabled());
@@ -438,6 +465,21 @@ static void exercise(bool reopen)
     CHECK(find("Visible") && find("Sub/Deep/Hidden") && find("Leer") && !find("A"));
     CHECK(find("Kunde Alt/Neighbour") && find("B/Kunde/Other"));
     CHECK(accesses == 0);
+    const auto styles = QSettings().value("folderStyles").toMap();
+    CHECK(styles.size() == 1 && styles.value("Sub").toMap().value("symbol") == "diamond");
+    tree->expandAll();
+    tree->scrollToItem(find("Sub"));
+    for (bool dark : {false, true}) {
+      auto palette = tree->palette();
+      palette.setColor(QPalette::Base, dark ? Qt::black : Qt::white);
+      tree->setPalette(palette);
+      auto image = tree->viewport()->grab().toImage();
+      int red = 0;
+      for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+          if (image.pixelColor(x, y).name() == "#e64852") ++red;
+      CHECK(red >= 10);
+    }
     qInfo("PASS conflict, nested and root promotion, no keychain access%s", reopen ? " after restart" : "");
     dlg->reject();
     return;

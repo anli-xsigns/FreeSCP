@@ -73,6 +73,9 @@ static void exercise(bool reopen)
   CHECK(find("A/Grüner Ordner/Sub/Hidden") && !find("A/Kunde"));
   CHECK(find("A/Kunde Alt/Unchanged") && find("Other/Kunde") && find("A/Taken"));
   CHECK(find("Renamed") && !find("Single"));
+  const auto styles = settings.value("folderStyles").toMap();
+  CHECK(styles.size() == 2 && styles.value("A/Grüner Ordner/Sub").toMap().value("symbol") == "circle");
+  CHECK(styles.value("Other/Kunde").toMap().value("color") == "#3588ee");
   CHECK(settings.value("sites/Hidden/folder") == "A/Grüner Ordner/Sub");
   CHECK(settings.value("sites/Visible/folder") == "A/Grüner Ordner");
   CHECK(settings.value("sites/Unchanged/folder") == "A/Kunde Alt");
@@ -100,6 +103,8 @@ int main(int argc, char ** argv)
   app.setOrganizationName("FreeSCPSiteTest");
   if (!reopen) {
     QSettings s;
+    s.setValue("folderStyles", QVariantMap{{"A/Kunde/Sub", QVariantMap{{"symbol", "circle"}}},
+                                             {"B/Kunde", QVariantMap{{"color", "#3588ee"}}}});
     s.setValue("siteFolders", QStringList{"A", "A/Kunde", "A/Kunde/Sub", "A/Kunde/Empty",
                                         "A/Kunde Alt", "A/Taken", "B", "B/Kunde"});
     for (QString name : {"Hidden", "Visible", "Unchanged", "Single"}) {
