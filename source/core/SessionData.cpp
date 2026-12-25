@@ -180,7 +180,11 @@ void __fastcall TSessionData::DefaultSettings()
   AgentFwd = false;
   AuthKI = true;
   AuthKIPassword = true;
+#ifdef _WIN32
   AuthGSSAPI = true;
+#else
+  AuthGSSAPI = false;
+#endif
   AuthGSSAPIKEX = false;
   GSSAPIFwdTGT = false;
   LogicalHostName = L"";

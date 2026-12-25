@@ -9,6 +9,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(FREESCP_GSSAPI "Use system Kerberos for opt-in SSH authentication" ON)
+if(FREESCP_GSSAPI)
+  add_compile_definitions(FREESCP_GSSAPI)
+else()
+  add_compile_definitions(NO_GSSAPI)
+endif()
+
 if(APPLE)
   add_compile_definitions(WINSCP_PLATFORM_MAC=1 WINSCP_PLATFORM_POSIX=1)
 elseif(UNIX)

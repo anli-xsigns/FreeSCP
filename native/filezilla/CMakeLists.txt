@@ -34,7 +34,7 @@ add_library(winscpfilezilla STATIC ${FZ_SOURCES})
 add_dependencies(winscpfilezilla winscpcore_genheaders)
 target_link_libraries(winscpfilezilla PUBLIC rtlcompat)
 target_compile_definitions(winscpfilezilla PRIVATE
-  MPEXT MPEXT_NO_GSS MPEXT_NO_ZLIB WINSCP NO_GSSAPI)
+  MPEXT MPEXT_NO_GSS MPEXT_NO_ZLIB WINSCP)
 target_compile_options(winscpfilezilla PRIVATE -fms-extensions -Wno-everything
   -include ${RTL_DIR}/winscp/WcsCompat.h)
 # compat shims FIRST, then filezilla, then the genprops engine headers + core + rtlcompat + deps.

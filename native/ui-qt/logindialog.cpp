@@ -514,6 +514,20 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
 
   //--- Authentication (SSH) ---
   auto * auTab = new QWidget; auto * auLay = new QVBoxLayout(auTab);
+  auto *ticket = new QCheckBox(FscText::tr("Use only a Kerberos ticket (GSSAPI)"));
+  ticket->setObjectName("kerberos");
+  ticket->setChecked(o.kerberos && isSsh(o.protocol));
+  const bool supported = engine::kerberosAvailable();
+  ticket->setEnabled(isSsh(o.protocol) && (supported || ticket->isChecked()));
+  auto *ticketInfo = new QLabel(supported
+    ? FscText::tr("Direct SFTP or SCP only. Passwords, keys and agent settings are ignored. Tickets are never forwarded.")
+    : FscText::tr("System GSSAPI is missing or disabled in this build. Turn off Kerberos to use another method."));
+  ticketInfo->setWordWrap(true);
+  auLay->addWidget(ticket);
+  auLay->addWidget(ticketInfo);
+  QObject::connect(ticket, &QCheckBox::toggled, &d, [=](bool checked) {
+    if (!supported && !checked) ticket->setEnabled(false);
+  });
   auto * cbAgent = new QCheckBox(FscText::tr("Attempt authentication using the SSH &agent")); cbAgent->setObjectName("useAgent");
   cbAgent->setChecked(o.useAgent);
   // also for the other protocols when they go through an SSH tunnel: the jump host is an SSH login
@@ -640,6 +654,10 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
+    if (ticket->isChecked() && tnOn->isChecked()) {
+      appMessage(&d,FscText::tr("Authentication"),ticketInfo->text());
+      return;
+    }
     if (pxType->currentIndex()<0 || (pxType->currentIndex()>=4 && (!isSsh(o.protocol) || tnOn->isChecked()))) {
       tabs->setCurrentIndex(1);
       appMessage(&d,FscText::tr("Proxy"),FscText::tr("Choose a supported proxy. Telnet and local programs require SFTP or SCP without a tunnel."));
@@ -689,6 +707,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   o.tunnelUser = s8(tnUser->text());
   o.tunnelPassword = s8(tnPass->text());
   o.tunnelKeyFile = s8(tnKey->text().trimmed());
+  o.kerberos = ticket->isChecked();
   o.forwardAgent = forwardAgent->isEnabled() && forwardAgent->isChecked();
   o.useAgent = cbAgent->isChecked();
   o.agentIdentity = isSsh(o.protocol) && o.useAgent ? s8(identities->currentData().toString()) : std::string();
@@ -809,6 +828,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
     o.s3Virtual=s.value("s3Virtual",false).toBool();
   }
   o.keyFile = s8(s.value("keyFile").toString());
+  o.kerberos = s.value("kerberos",false).toBool() && isSsh(o.protocol);
   o.forwardAgent = s.value("forwardAgent",false).toBool();
   o.agentIdentity = s8(s.value("agentIdentity").toString());
   o.useAgent = s.value("useAgent", true).toBool();
@@ -924,6 +944,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("user", u8(o.user));
   s.setValue("pass", pass);                  // as typed, encrypted, or "keychain:" (secrets.h)
   s.setValue("keyFile", u8(o.keyFile));
+  s.setValue("kerberos",o.kerberos);
   s.setValue("forwardAgent",o.forwardAgent);
   s.setValue("agentIdentity",u8(o.agentIdentity));
   s.setValue("useAgent", o.useAgent);

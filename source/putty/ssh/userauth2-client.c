@@ -55,6 +55,9 @@ struct ssh2_userauth_state {
     bool can_gssapi;
     bool can_gssapi_keyex_auth;
     bool tried_gssapi;
+#ifdef FREESCP_GSSAPI
+    bool kerberos_mic_sent;
+#endif
     bool tried_gssapi_keyex_auth;
     time_t gss_cred_expiry;
     Ssh_gss_buf gss_buf;
@@ -467,6 +470,9 @@ static void ssh2_userauth_process_queue(PacketProtocolLayer *ppl)
 
 #ifndef NO_GSSAPI
     s->tried_gssapi = false;
+#ifdef FREESCP_GSSAPI
+    s->kerberos_mic_sent = false;
+#endif
     s->tried_gssapi_keyex_auth = false;
 #endif
 
@@ -856,6 +862,12 @@ static void ssh2_userauth_process_queue(PacketProtocolLayer *ppl)
             ssh2_userauth_print_banner(s);
 
             if (pktin && pktin->type == SSH2_MSG_USERAUTH_SUCCESS) {
+#ifdef FREESCP_GSSAPI
+                if (s->try_gssapi_auth && !s->kerberos_mic_sent) {
+                    ssh_sw_abort(s->ppl.ssh, "Server did not authenticate with Kerberos");
+                    return;
+                }
+#endif
                 ppl_logevent("Access granted");
                 goto userauth_success;
             }
@@ -984,6 +996,11 @@ static void ssh2_userauth_process_queue(PacketProtocolLayer *ppl)
                  * And combine those flags with our own configuration
                  * and context to set the main can_foo variables.
                  */
+#ifdef FREESCP_GSSAPI
+                /* An explicit ticket-only login must never silently fall back. */
+                if (s->try_gssapi_auth)
+                    srv_pubkey = srv_passwd = srv_keyb_inter = false;
+#endif
                 s->can_pubkey = srv_pubkey;
                 s->can_passwd = srv_passwd;
                 s->can_keyb_inter = s->try_ki_auth && srv_keyb_inter;
@@ -1531,6 +1548,9 @@ static void ssh2_userauth_process_queue(PacketProtocolLayer *ppl)
                 /* Now send the MIC */
 
                 s->pktout = ssh2_userauth_gss_packet(s, "gssapi-with-mic");
+#ifdef FREESCP_GSSAPI
+                s->kerberos_mic_sent = true;
+#endif
                 pq_push(s->ppl.out_pq, s->pktout);
 
                 s->shgss->lib->release_cred(s->shgss->lib, &s->shgss->ctx);

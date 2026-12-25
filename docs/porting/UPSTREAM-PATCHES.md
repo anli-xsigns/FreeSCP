@@ -3,6 +3,12 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **source/core/SessionData.cpp** — default native SSH sessions to no GSSAPI.
+  Only an explicit profile choice enables Kerberos.
+- **source/putty/ssh/userauth2-client.c** — with FREESCP_GSSAPI, a ticket-only
+  request excludes password, interactive and public-key authentication and
+  requires a GSSAPI MIC before accepting success. Other sessions are unchanged.
+
 - **source/core/S3FileSystem.cpp and .h** — the native properties dialog
   needs the original object ACL XML. The Unix adapter uses the session's
   existing request context and refuses directories and empty object keys.
