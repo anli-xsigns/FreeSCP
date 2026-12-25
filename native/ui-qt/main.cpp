@@ -412,6 +412,27 @@ int main(int argc, char ** argv)
   class SessionTabs final : public QTabBar {
   public:
     std::vector<TabInfo> metadata;
+    std::function<void(int, FilePanel *, QStringList)> dropFiles;
+    bool eligible(int i) const {
+      return FilePanel::s_dragSource && i >= 0 && i < int(metadata.size()) && i != currentIndex() &&
+             metadata[i].session >= 0 && !metadata[i].lost && !gTransferRunning.load();
+    }
+    void dragEnterEvent(QDragEnterEvent * event) override {
+      if (FilePanel::s_dragSource) { event->setDropAction(Qt::CopyAction); event->accept(); }
+    }
+    void dragMoveEvent(QDragMoveEvent * event) override {
+      if (!eligible(tabAt(event->position().toPoint()))) { event->ignore(); return; }
+      event->setDropAction(Qt::CopyAction);
+      event->accept();
+    }
+    void dropEvent(QDropEvent * event) override {
+      const auto i = tabAt(event->position().toPoint());
+      if (!eligible(i) || !dropFiles) { event->ignore(); return; }
+      auto * panel = FilePanel::s_dragSource;
+      event->setDropAction(Qt::CopyAction);
+      event->accept();
+      dropFiles(metadata[i].sessionId, panel, panel->dragItems());
+    }
     int pinnedCount() const {
       return int(std::count_if(metadata.begin(), metadata.end(), [](const TabInfo & t) { return t.pinned; }));
     }
@@ -454,6 +475,10 @@ int main(int argc, char ** argv)
       QTabBar::paintEvent(event);
       QPainter paint(this);
       for (int i = 0; i < count() && i < int(metadata.size()); ++i) {
+        if (eligible(i)) {
+          paint.setPen(QPen(palette().highlight().color(), 2));
+          paint.drawRoundedRect(tabRect(i).adjusted(2,2,-2,-2), 4, 4);
+        }
         if (metadata[i].color.isEmpty()) continue;
         auto strip = tabRect(i).adjusted(5, 1, -5, 0);
         strip.setHeight(4);
@@ -476,6 +501,8 @@ int main(int argc, char ** argv)
   };
   auto * tabBar = new SessionTabs;
   tabBar->setMovable(true);
+  tabBar->setAcceptDrops(true);
+  left->onDragging = right->onDragging = [tabBar](bool) { tabBar->update(); };
   // Only the presentation order changes. A local tab has no engine session.
   auto & tabSessions = tabBar->metadata;
   auto siteStatus = [&] {
@@ -1769,11 +1796,11 @@ int main(int argc, char ** argv)
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
                     const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {},
-                    const transfer::ServerCopy * relay = nullptr) {
+                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
-    if ((download || upload) && !editor) session = visibleSession();
+    if ((download || upload) && !editor) session = boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
     Jobs jobs;
     for (const auto & path : paths) {
       const QFileInfo file(path);
@@ -1832,7 +1859,7 @@ int main(int argc, char ** argv)
       jobs.back().rules = jobs.front().rules;
       jobs.back().size = size;
       jobs.back().folder = folder;
-      const int current = tabBar->currentIndex();
+      const int current = boundTab >= 0 ? boundTab : tabBar->currentIndex();
       if (!upload && !download && current >= 0) jobs.back().localTab = tabSessions[current].identity;
       if ((upload || download) && current >= 0 && current < int(tabSessions.size())) {
         jobs.back().site = tabSessions[current].siteId;
@@ -1846,6 +1873,12 @@ int main(int argc, char ** argv)
       jobs.back().pause->set(queuePaused);
       records.insert(id, jobs.back());
       const int row = queueAdd(jobs.back(), size, folder);
+      if (boundTab >= 0 && !relay) {
+        auto * connection = queueModel->item(row, 9);
+        connection->setIcon(tabColor::profileIcon(workspace::profileName(tabSessions[boundTab].siteId)));
+        connection->setText(FscText::tr("%1 · Session %2").arg(tabBar->tabText(boundTab)).arg(session));
+        connection->setToolTip(Qt::convertFromPlainText(connection->text()));
+      }
       queueModel->item(row, 0)->setData(QVariant::fromValue(id));
       jobRows.insert(id, queueModel->index(row, 0));
       queueStatus(row, queuePaused ? "paused" : "waiting");
@@ -3310,11 +3343,11 @@ int main(int argc, char ** argv)
     return result;
   };
 
-  auto serverCopy = [&] {
-    if (busy() || !right->isRemote() || active != right || curTab < 0) return;
+  auto copyToServer = [&](FilePanel * panel, const QStringList & names, int targetId) {
+    if (busy() || curTab < 0) return;
+    const bool remote = panel->isRemote();
     const auto sourceTab = tabSessions[curTab];
-    const auto sourceDirectory = right->path();
-    const auto names = right->selectedItems();
+    const auto sourceDirectory = panel->path();
     if (names.isEmpty()) return;
     auto label = [&](int i) {
       const auto & tab = tabSessions[i];
@@ -3323,7 +3356,7 @@ int main(int argc, char ** argv)
       return QString("%1 · %2@%3:%4 · #%5").arg(protocol, u8(e.user), u8(e.host))
           .arg(e.port).arg(tab.sessionId);
     };
-    const auto from = label(curTab);
+    const auto from = remote ? label(curTab) : FscText::tr("Local");
     QDialog d(&window);
     d.setWindowTitle(FscText::tr("Copy to another server"));
     d.setObjectName("serverCopy");
@@ -3344,8 +3377,14 @@ int main(int argc, char ** argv)
     form->addRow(FscText::tr("Selection"), files);
     auto * list = new QComboBox;
     list->setObjectName("targetServer");
-    for (int i = 0; i < int(tabSessions.size()); ++i)
-      if (i != curTab && tabSessions[i].session >= 0 && !tabSessions[i].lost) list->addItem(label(i), i);
+    QMap<int, int> offered;
+    for (int i = 0; i < int(tabSessions.size()); ++i) {
+      const auto & entry = tabSessions[i];
+      if (i == curTab || entry.session < 0 || entry.lost || (targetId && entry.sessionId != targetId)) continue;
+      list->addItem(label(i), i);
+      offered.insert(i, entry.sessionId);
+    }
+    if (targetId) list->setEnabled(false);
     if (!list->count()) {
       appMessage(&window, d.windowTitle(), FscText::tr("Open a second server connection first."));
       return;
@@ -3375,7 +3414,14 @@ int main(int argc, char ** argv)
         message->setText(FscText::tr("Enter an absolute destination path."));
         return;
       }
-      const auto & target = tabSessions[list->currentData().toInt()];
+      const int i = list->currentData().toInt();
+      if (i < 0 || i >= int(tabSessions.size()) || tabSessions[i].sessionId != offered.value(i) ||
+          tabSessions[i].lost || !engine::connectedSession(tabSessions[i].session)) {
+        window.statusBar()->showMessage(FscText::tr("Target connection unavailable."));
+        d.reject();
+        return;
+      }
+      const auto & target = tabSessions[i];
       relay.from = sourceTab.sessionId;
       relay.to = target.sessionId;
       relay.connections = from + " → " + list->currentText();
@@ -3387,14 +3433,14 @@ int main(int argc, char ** argv)
       relay.settings = profileTransfers(target.siteId);
       paths.clear();
       for (const auto & name : names) {
-        const auto * entry = right->entryNamed(name);
+        const auto * entry = panel->entryNamed(name);
         if (!entry || entry->isLink || entry->isParent || name.contains('/') || name == "." || name == "..") {
           message->setText(FscText::tr("Invalid source or symbolic link."));
           return;
         }
         const auto source = QDir(sourceDirectory).filePath(name);
         const auto dest = QDir(directory).filePath(name);
-        if (transfer::serverKey(sourceTab.endpoint) == relay.server &&
+        if (remote && transfer::serverKey(sourceTab.endpoint) == relay.server &&
             (dest.compare(source, Qt::CaseInsensitive) == 0 ||
              (entry->isDir && dest.startsWith(source + "/", Qt::CaseInsensitive)))) {
           message->setText(FscText::tr("Cannot copy a source onto or inside itself."));
@@ -3404,8 +3450,22 @@ int main(int argc, char ** argv)
       }
       d.accept();
     });
-    if (d.exec() != QDialog::Accepted || visibleSession() != relay.from || right->path() != sourceDirectory) return;
-    submit(paths, directory, true, false, false, false, 0, nullptr, {}, nullptr, {}, &relay);
+    if (d.exec() != QDialog::Accepted || visibleSession() != relay.from || panel->path() != sourceDirectory) return;
+    if (remote) submit(paths, directory, true, false, false, false, 0, nullptr, {}, nullptr, {}, &relay);
+    else submit(paths, directory, false, true, false, false, 0, &relay.settings, {}, nullptr, {}, nullptr,
+                list->currentData().toInt());
+  };
+  auto serverCopy = [&] {
+    if (right->isRemote() && active == right) copyToServer(right, right->selectedItems(), 0);
+  };
+  tabBar->dropFiles = [&](int target, FilePanel * panel, QStringList names) {
+    const auto source = visibleSession();
+    const auto directory = panel->path();
+    QTimer::singleShot(0, &window, [&, source, directory, target, panel, names] {
+      if (source != visibleSession() || panel->path() != directory || !target) return;
+      panel->selectNames(names);
+      copyToServer(panel, names, target);
+    });
   };
 
   // Only an opaque nonce leaves the process. Never import clipboard paths or commands.

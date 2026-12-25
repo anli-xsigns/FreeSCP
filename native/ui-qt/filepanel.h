@@ -136,6 +136,11 @@ public:
   // "selectmask", "unselectmask", "find", "filter", "opendir". The panel is active when it fires.
   std::function<void(const QString &)> onCommand;
   std::function<bool(const QStringList &, std::function<void()>)> onPromiseDrag;
+#ifdef FREESCP_SYNC_TEST
+  std::function<void()> testDrag;
+#endif
+  QStringList dragItems() const { return FDragItems; }
+  std::function<void(bool)> onDragging;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from
 
   // Mirror operations (used by synchronized browsing; navigate directly, no callbacks -> no loop).
@@ -791,8 +796,18 @@ protected:
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
           s_dragSource = this;
+          if (onDragging) onDragging(true);
+#ifdef FREESCP_SYNC_TEST
+          if (testDrag) {
+            testDrag();
+            s_dragSource = nullptr;
+            FDragItems.clear();
+            if (onDragging) onDragging(false);
+            return true;
+          }
+#endif
           if (FRemote && onPromiseDrag) {
-            auto end = [this] { s_dragSource = nullptr; FDragItems.clear(); };
+            auto end = [this] { s_dragSource = nullptr; FDragItems.clear(); if (onDragging) onDragging(false); };
             if (!onPromiseDrag(FDragItems, end)) end();
             return true;
           }
@@ -817,6 +832,7 @@ protected:
           auto * drag = new QDrag(this); drag->setMimeData(mime);
           drag->exec(Qt::CopyAction);
           s_dragSource = nullptr;
+          if (onDragging) onDragging(false);
           FDragItems.clear();
           drag->deleteLater();
           return true;

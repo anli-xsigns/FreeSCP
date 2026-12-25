@@ -27,6 +27,10 @@ async def run(root):
     (a / "right/drop").write_bytes(os.urandom(1048576))
     (a / "right/existing").write_bytes(b"new")
     (b / "right/received/existing").write_bytes(b"old")
+    (b / "right/other").mkdir()
+    (root / "local.bin").write_bytes(b"local")
+    (root / "local-dir").mkdir()
+    (root / "local-dir/child").write_bytes(b"child")
     password = secrets.token_hex(16)
     auth = DummyAuthorizer()
     auth.add_user("test", password, str(c / "right"), perm="elradfmwMT")
@@ -70,6 +74,12 @@ async def run(root):
     assert (a / "right/existing").read_bytes() == b"new" and (b / "right/received/existing").read_bytes() == b"old"
     assert (a / "right/drop").stat().st_size == 1048576 and not (b / "right/received/drop").exists()
     assert not (b / "right/received/ftp.bin").exists()
+    other = b / "right/other"
+    assert (other / "local.bin").read_bytes() == b"local"
+    assert (other / "local-dir/child").read_bytes() == b"child"
+    assert (other / "data").read_bytes() == files["data"]
+    assert (other / "tree/sub/Grüße hier").read_bytes() == files["tree/sub/Grüße hier"]
+    assert not (b / "right/received/local.bin").exists()
     print("PASS SFTP to SFTP, SFTP to FTP, FTP to SFTP, exact trees and bytes")
 
 
