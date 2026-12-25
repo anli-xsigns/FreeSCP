@@ -90,6 +90,8 @@ struct ConnectOptions
   std::string host; int port = 22;
   std::string user, password;
   Protocol protocol = Protocol::Sftp;
+  std::string s3Region="us-east-1", s3Token; // transient token, never saved
+  bool s3Virtual=false;
   bool tls = false;               // WebDAV/S3: HTTPS. FTP: TLS (see ftpExplicitTls)
   bool ftpExplicitTls = true;     // FTP + tls: explicit (AUTH TLS, port 21) vs implicit (port 990)
   int serverOffsetMinutes = 0; // added to server wall time, never to UTC timestamps
@@ -176,6 +178,7 @@ std::string hostKeyFromOpenSSH(const std::string &line);
 struct AgentKey { std::string type, identity, comment; };
 bool agentKeys(std::vector<AgentKey> &keys);
 bool agentAvailable();
+bool validS3Options(const ConnectOptions &o);
 bool proxyBypassed(const ConnectOptions &o);
 
 // The private key to give the system ssh client (Open Terminal) for `keyFile` (`passphrase` is its

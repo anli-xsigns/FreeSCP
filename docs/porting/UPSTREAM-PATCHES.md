@@ -3,6 +3,9 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **source/core/SessionInfo.cpp** — native S3 sessions accept transient tokens.
+  Mask the session header and omit diagnostic lines containing the token.
+
 - **source/putty/ssh/mainchan.c**, **connection2-client.c**, **agentf.c** — the
   Unix adapter has synchronous agent queries instead of a raw socket stream.
   Bind the socket to the accepted session, report refusal, and dispatch only

@@ -2508,7 +2508,7 @@ int main(int argc, char ** argv)
     addSessionTab(QString("%1@%2").arg(u8(o.user), u8(o.host)), o);
     readSessionStatus(); refreshPanelRoles();
   };
-  auto connectWith = [&](const engine::ConnectOptions & o) -> bool {
+  auto connectWith = [&](engine::ConnectOptions o) -> bool {
     window.statusBar()->showMessage(FscText::tr("Connecting\xE2\x80\xA6"));
     QString route = routeSummary(o);
     log(QString("Connecting to %1:%2%3 \xE2\x80\xA6").arg(u8(o.host)).arg(o.port).arg(route.isEmpty() ? QString() : " via " + route));
@@ -2536,6 +2536,17 @@ int main(int argc, char ** argv)
       QTimer::singleShot(500, &wait, &QEventLoop::quit);
       wait.exec();
       r = connectShowing(o, false);
+    }
+    if (!r.ok && !r.cancelled && o.protocol==engine::Protocol::S3 && !uiScripted() &&
+        (u8(r.error).contains("expired",Qt::CaseInsensitive) || u8(r.error).contains("token",Qt::CaseInsensitive))) {
+      bool retry=false;
+      const auto fresh=QInputDialog::getText(&window,FscText::tr("S3 session token"),
+        FscText::tr("Enter a new session token for %1 or cancel.").arg(u8(o.host)),
+        QLineEdit::Password,QString(),&retry);
+      if (retry && !fresh.isEmpty()) {
+        o.s3Token=s8(fresh);
+        r=connectShowing(o,false);
+      } else r.cancelled=true;
     }
     if (r.cancelled)
     {
@@ -5900,6 +5911,7 @@ int main(int argc, char ** argv)
 #endif
 #include "tests/agentdriver.h"
 #include "tests/hostdriver.h"
+#include "tests/s3driver.h"
 #include "tests/proxydriver.h"
 #include "tests/timedriver.h"
 #include "tests/conflictdriver.h"
