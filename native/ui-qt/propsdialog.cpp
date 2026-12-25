@@ -5,7 +5,10 @@
 #include "propsdialog.h"
 
 #include <QCompleter>
+#include <QSignalBlocker>
 #include <QComboBox>
+#include <QDateTimeEdit>
+#include <QTimeZone>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -90,6 +93,31 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   if (!rq.sizeText.isEmpty()) info->addRow(FscText::tr("Size:"), oneLine(rq.sizeText));
   if (!rq.linkTarget.isEmpty()) info->addRow(FscText::tr("Link to:"), valueLabel(rq.linkTarget));
   if (!rq.modified.isEmpty()) info->addRow(FscText::tr("Changed:"), oneLine(rq.modified));
+  auto * timeToggle = new QCheckBox(FscText::tr("Change modification time"));
+  timeToggle->setObjectName("timeToggle");
+  timeToggle->setEnabled(rq.canChangeTime);
+  auto * when = new QDateTimeEdit(rq.initialTime.isValid() ? rq.initialTime : QDateTime::currentDateTime());
+  when->setObjectName("modifiedTime");
+  when->setDisplayFormat("yyyy-MM-dd HH:mm:ss");
+  when->setCalendarPopup(true);
+  when->setEnabled(false);
+  auto * now = new QPushButton(FscText::tr("Now"));
+  now->setObjectName("setNow");
+  now->setEnabled(false);
+  auto * times = new QHBoxLayout;
+  times->addWidget(when);
+  times->addWidget(now);
+  info->addRow(timeToggle);
+  info->addRow(QString::fromUtf8(QTimeZone::systemTimeZoneId()),times);
+  auto * timeInfo = new QLabel;
+  timeInfo->setObjectName("timeInfo");
+  timeInfo->setText(!rq.canChangeTime ? FscText::tr("Time change unavailable") :
+    (rq.timeMixed ? FscText::tr("Mixed values · ") : QString())+
+    (rq.minuteResolution ? FscText::tr("Resolution: 1 minute") : FscText::tr("Resolution: 1 second")));
+  info->addRow(timeInfo);
+  QObject::connect(now,&QPushButton::clicked,&d,[when]{ when->setDateTime(QDateTime::currentDateTime()); });
+  QObject::connect(timeToggle,&QCheckBox::toggled,when,&QWidget::setEnabled);
+  QObject::connect(timeToggle,&QCheckBox::toggled,now,&QWidget::setEnabled);
   d.setMinimumWidth(400);
   lay->addLayout(info);
   lay->addWidget(hline());
@@ -121,6 +149,53 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   };
   tokenRow("&Owner:", "owner", rq.owner, rq.owners, rq.canChangeOwner, ownerBox, "A user from the list, a user name, or a numeric user id");
   tokenRow("&Group:", "group", rq.group, rq.groups, rq.canChangeGroup, groupBox, "A group from the list, a group name, or a numeric group id");
+  if (rq.remote && (ownerBox || groupBox)) {
+    auto * load = new QPushButton(FscText::tr("Load server accounts"));
+    load->setObjectName("loadAccounts");
+    auto * state = new QLabel;
+    state->setObjectName("accountState");
+    state->setWordWrap(true);
+    og->addRow(load,state);
+    auto filter = [og](QComboBox * box,const QString & name,QStringList entries) {
+      if (!box) return static_cast<QLineEdit *>(nullptr);
+      auto * input = new QLineEdit;
+      input->setObjectName(name);
+      input->setPlaceholderText(FscText::tr("Filter by name or ID"));
+      input->setClearButtonEnabled(true);
+      og->addRow(name=="ownerFilter" ? FscText::tr("Users") : FscText::tr("Groups"),input);
+      input->setProperty("entries",entries);
+      QObject::connect(input,&QLineEdit::textChanged,box,[box,input](const QString & value) {
+        const auto current=box->currentText();
+        QSignalBlocker block(box);
+        box->clear();
+        for (const auto & entry : input->property("entries").toStringList())
+          if (entry.contains(value,Qt::CaseSensitive)) box->addItem(entry);
+        box->setEditText(current);
+      });
+      return input;
+    };
+    auto * userFilter=filter(ownerBox,"ownerFilter",rq.owners);
+    auto * groupFilter=filter(groupBox,"groupFilter",rq.groups);
+    QObject::connect(load,&QPushButton::clicked,&d,[=] {
+      load->setEnabled(false);
+      engine::OwnershipInfo info;
+      const auto ok=engine::requestOwnershipList(info);
+      auto merge=[](QLineEdit * input,const std::vector<std::string> & values) {
+        if (!input) return;
+        auto entries=input->property("entries").toStringList();
+        for (auto & value : values) entries.append(QString::fromStdString(value));
+        entries.removeDuplicates();
+        entries.sort(Qt::CaseSensitive);
+        input->setProperty("entries",entries);
+        input->textChanged(input->text());
+      };
+      merge(userFilter,info.owners);
+      merge(groupFilter,info.groups);
+      state->setText(ok ? FscText::tr("Server entries loaded. Visibility depends on your permissions.") :
+                          FscText::tr("Incomplete or unavailable. Known entries are retained."));
+      load->setEnabled(true);
+    });
+  }
   if (og->rowCount() > 0) lay->addLayout(og); else delete og;
 
   // --- permissions grid (Owner/Group/Others x R/W/X) + octal, kept in sync ---
@@ -172,6 +247,11 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   };
   auto syncBoxesFromOctal = [&] {
     if (guard) return;
+    if (timeToggle->isChecked() && (!when->hasAcceptableInput() || !when->dateTime().isValid() ||
+          when->dateTime().toSecsSinceEpoch()<0 || when->dateTime().toSecsSinceEpoch()>4294967295LL)) {
+      timeInfo->setText(FscText::tr("Invalid date or time"));
+      return;
+    }
     if (!panellogic::validOctal(s8(octEdit->text()))) return;   // while typing: leave the boxes alone
     guard = true; setBoxes(octEdit->text().toInt(nullptr, 8)); guard = false;
   };
@@ -186,6 +266,10 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   cbRec->setVisible(rq.anyDirectory && rq.remote);
   cbAddX->setVisible(rq.anyDirectory && rq.remote);
   lay->addWidget(cbRec);
+  QObject::connect(timeToggle,&QCheckBox::toggled,&d,[=](bool checked) {
+    if (checked) cbRec->setChecked(false);
+    cbRec->setEnabled(!checked);
+  });
   lay->addStretch(1);
 
   auto * bb = okCancel(d);
@@ -198,6 +282,8 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 
   if (execDialog(d, "properties") != QDialog::Accepted) return res;
   res.accepted = true;
+  res.timeChanged = rq.canChangeTime && timeToggle->isChecked();
+  res.modified = when->dateTime();
   res.octal = octEdit->text();
   res.recursive = cbRec->isVisibleTo(&d) ? cbRec->isChecked() : false;
   res.addXToDirs = cbAddX->isChecked() && rq.anyDirectory;
@@ -336,10 +422,19 @@ bool showFilterDialog(QWidget * parent, QString & mask)
 //===========================================================================
 // Open Directory + bookmarks
 //===========================================================================
-QStringList bookmarkList() { return QSettings().value("bookmarks").toStringList(); }
-void setBookmarkList(const QStringList & list) { QSettings s; s.setValue("bookmarks", list); s.sync(); }
+static QString bookmarkKey(const QString & scope) {
+  return scope.isEmpty() ? "bookmarks" : "profileBookmarks/" + scope;
+}
+QStringList bookmarkList(const QString & scope) { return QSettings().value(bookmarkKey(scope)).toStringList(); }
+void setBookmarkList(const QStringList & list, const QString & scope) {
+  QSettings s;
+  if (list.isEmpty()) s.remove(bookmarkKey(scope));
+  else s.setValue(bookmarkKey(scope),list);
+  s.sync();
+}
 
-bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen)
+bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent,
+                             QString & chosen, const QString & scope, const QString & profile)
 {
   QDialog d(parent); d.setWindowTitle(FscText::tr("Open directory")); d.resize(480, 380);
   auto * lay = new QVBoxLayout(&d);
@@ -350,25 +445,45 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
 
   auto * bmPage = new QWidget; auto * bmLay = new QHBoxLayout(bmPage);
   auto * list = new QListWidget; list->setObjectName("bookmarks");
+  auto * scopes = new QComboBox;
+  scopes->setObjectName("bookmarkScope");
+  scopes->addItem(FscText::tr("Global bookmarks"),QString());
+  if (!scope.isEmpty()) scopes->addItem(FscText::tr("Profile: %1").arg(profile),scope);
+  lay->insertWidget(2,scopes);
   list->addItems(bookmarkList());
+  QObject::connect(scopes,&QComboBox::currentIndexChanged,&d,[=] {
+    list->clear();
+    list->addItems(bookmarkList(scopes->currentData().toString()));
+    tabs->setCurrentWidget(bmPage);
+  });
   bmLay->addWidget(list, 1);
   auto * btns = new QVBoxLayout;
   auto * bAdd = new QPushButton(FscText::tr("&Add")); bAdd->setToolTip(FscText::tr("Bookmark the path typed above"));
   auto * bRemove = new QPushButton(FscText::tr("&Remove"));
   auto * bUp = new QPushButton(FscText::tr("&Up")); auto * bDown = new QPushButton(FscText::tr("&Down"));
-  btns->addWidget(bAdd); btns->addWidget(bRemove); btns->addWidget(bUp); btns->addWidget(bDown); btns->addStretch(1);
+  auto * replace = new QPushButton(FscText::tr("Update path"));
+  replace->setObjectName("updateBookmark");
+  btns->addWidget(bAdd); btns->addWidget(replace); btns->addWidget(bRemove); btns->addWidget(bUp); btns->addWidget(bDown); btns->addStretch(1);
   bmLay->addLayout(btns);
   tabs->addTab(bmPage, FscText::tr("Bookmarks"));
 
   auto * recentList = new QListWidget; recentList->addItems(recent);
   tabs->addTab(recentList, FscText::tr("Recent directories"));
 
-  auto save = [&] { QStringList b; for (int i = 0; i < list->count(); ++i) b << list->item(i)->text(); setBookmarkList(b); };
+  auto save = [&] { QStringList b; for (int i = 0; i < list->count(); ++i) b << list->item(i)->text(); setBookmarkList(b,scopes->currentData().toString()); };
+  QObject::connect(replace,&QPushButton::clicked,&d,[&] {
+    const auto value = edit->text().trimmed();
+    if (!list->currentItem() || value.isEmpty() || !list->findItems(value,Qt::MatchExactly).isEmpty()) return;
+    list->currentItem()->setText(value);
+    save();
+  });
+  bAdd->setObjectName("saveBookmark");
   QObject::connect(bAdd, &QPushButton::clicked, &d, [&] {
     const QString p = edit->text().trimmed();
     if (p.isEmpty()) return;
-    if (list->findItems(p, Qt::MatchExactly).isEmpty()) { list->addItem(p); save(); }
-    list->setCurrentRow(list->count() - 1);
+    auto existing = list->findItems(p, Qt::MatchExactly);
+    if (existing.isEmpty()) { list->addItem(p); save(); list->setCurrentRow(list->count()-1); }
+    else list->setCurrentItem(existing.first());
   });
   QObject::connect(bRemove, &QPushButton::clicked, &d, [&] { delete list->takeItem(list->currentRow()); save(); });
   auto moveRow = [&](int delta) {

@@ -110,25 +110,91 @@ async def sftp_server(root):
         def validate_password(self, username, password):
             return username == "test" and password == server.password
 
+    server.first_offsets = []
+
     class Audit(asyncssh.SFTPServer):
+        def readlink(self, path):
+            if getattr(server,"link_fixture",False):
+                # Preserve relative link text in the chroot, including broken links.
+                raw = os.readlink(self.map_path(path))
+                return self.reverse_map_path(raw) if os.path.isabs(raw) else raw
+            return super().readlink(path)
+
+        def posix_rename(self, oldpath, newpath):
+            if getattr(server,"link_fixture",False) and newpath.endswith(b"/denied"):
+                raise asyncssh.SFTPPermissionDenied("test replacement refused")
+            return super().posix_rename(oldpath,newpath)
+
+        def setstat(self, path, attrs):
+            if hasattr(server,"ownership") and (attrs.uid is not None or attrs.gid is not None):
+                # Virtual identities only. Never change OS accounts or fixture ownership.
+                if path.endswith(b"/exists.txt"):
+                    raise asyncssh.SFTPPermissionDenied("intentional ownership refusal")
+                server.ownership[os.path.basename(path)] = (attrs.uid, attrs.gid)
+                return
+            if getattr(server,"time_fixture",False) and attrs.mtime is not None:
+                if path.endswith(b"/exists.txt"):
+                    raise asyncssh.SFTPPermissionDenied("intentional timestamp refusal")
+                if path.endswith(b"/folder"):
+                    attrs.mtime -= attrs.mtime % 60
+            return super().setstat(path,attrs)
+
+        async def scandir(self, path):
+            if getattr(server,"storage_fixture",False):
+                server.operations.append(("list",path))
+                if path.endswith(b"/denied"):
+                    raise asyncssh.SFTPPermissionDenied("test")
+                if path.endswith(b"/slow"):
+                    import asyncio
+                    await asyncio.sleep(0.4)
+            async for entry in super().scandir(path):
+                if hasattr(server,"ownership") and entry.filename in server.ownership:
+                    entry.attrs.uid,entry.attrs.gid = server.ownership[entry.filename]
+                yield entry
+
+        async def statvfs(self, path):
+            if hasattr(server, "space"):
+                return await server.space(path)
+            return super().statvfs(path)
+
+        def record(self, handle, offset):
+            if not hasattr(handle, "_first_offset"):
+                handle._first_offset = offset
+                server.first_offsets.append((os.path.basename(os.fsdecode(handle.name)), offset))
+
         def open(self, path, flags, attrs):
+            if getattr(server, "deny_fixture", False) and (root / ".deny").exists() and path.endswith(b"/blocked"):
+                raise asyncssh.SFTPPermissionDenied("fixture read denied")
+            if hasattr(server, "audit"):
+                server.audit("open", path)
             server.operations.append(("open", path))
             return super().open(path, flags, attrs)
 
         def read(self, handle, offset, size):
+            self.record(handle, offset)
+            if getattr(server, "disconnect_fixture", False) and (
+                    os.fsdecode(os.path.basename(handle.name)) == "offline" or
+                    (os.fsdecode(os.path.basename(handle.name)) == "drop" and offset >= 131072)):
+                self.connection.abort()
+                raise asyncssh.SFTPFailure("disconnected")
             data = super().read(handle, offset, size)
             server.operations.append(("download", len(data)))
             return data
 
         def write(self, handle, offset, data):
+            self.record(handle, offset)
             server.operations.append(("upload", len(data)))
             return super().write(handle, offset, data)
 
         def remove(self, path):
+            if hasattr(server, "audit"):
+                server.audit("remove", path)
             server.operations.append(("remove", path))
             return super().remove(path)
 
         def rmdir(self, path):
+            if hasattr(server, "audit"):
+                server.audit("rmdir", path)
             server.operations.append(("rmdir", path))
             return super().rmdir(path)
 

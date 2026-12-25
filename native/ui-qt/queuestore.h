@@ -21,18 +21,20 @@ QString endpointId(const Endpoint & e)
 inline QJsonArray encode(const Job & j)
 {
   const auto & s = j.settings;
-  return {j.source, j.destination, j.download, j.upload, j.move, j.confirm,
+  QJsonArray row{j.source, j.destination, j.download, j.upload, j.move, j.confirm,
           j.size, j.modified, j.priority, j.retries, j.pause->individual,
           j.site, j.endpoint, j.interrupted, j.folder,
           s.mode, QString::fromStdString(s.textMask), s.preserveTime, s.setRights,
           QString::fromStdString(s.rightsOctal), s.fileNameCase, s.resume,
           qint64(s.resumeThresholdKB), s.speedLimitKB, QString::fromStdString(s.fileMask),
           s.newerOnly, s.excludeHidden};
+  if (!s.targetName.empty()) row.append(QString::fromStdString(s.targetName));
+  return row;
 }
 
 inline bool decode(const QJsonArray & a, Job & j)
 {
-  if (a.size() != 27) return false;
+  if (a.size() != 27 && a.size() != 28) return false;
   j.source = a[0].toString();
   j.destination = a[1].toString();
   j.download = a[2].toBool();
@@ -67,6 +69,11 @@ inline bool decode(const QJsonArray & a, Job & j)
   if (j.download || j.upload) {
     if (s.fileNameCase == 1) name = name.toUpper();
     if (s.fileNameCase == 2) name = name.toLower();
+  }
+  if (a.size() == 28) {
+    name = a[27].toString();
+    if (!validTargetName(name)) return false;
+    s.targetName = name.toStdString();
   }
   return encode(j) == a && !(j.download && j.upload) && j.priority >= 0 && j.priority <= 2 &&
          j.retries >= 0 && j.retries <= 3 && j.size >= -1 &&
@@ -113,14 +120,27 @@ public:
     return {};
   }
 
-  bool save(const QJsonArray & jobs) {
-    if (path.isEmpty()) return true;
+  bool save(const QJsonArray & jobs, bool verify = false) {
+    if (path.isEmpty()) return !verify;
+    if (verify) {
+      for (const auto & item : jobs) {
+        Job job;
+        if (!decode(item.toArray(), job)) return false;
+      }
+    }
     const auto bytes = pack(jobs);
-    if (bytes == last || (last.isEmpty() && jobs.isEmpty())) return true;
+    if (!verify && (bytes == last || (last.isEmpty() && jobs.isEmpty()))) return true;
     QSaveFile f(path);
     if (bytes.size() > 32 * 1024 * 1024 || !f.open(QIODevice::WriteOnly) ||
         !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         f.write(bytes) != bytes.size() || !f.commit()) return false;
+    if (verify) {
+      QFile saved(path);
+      if (!saved.open(QIODevice::ReadOnly) || saved.read(bytes.size() + 1) != bytes) {
+        last.clear();
+        return false;
+      }
+    }
     last = bytes;
     return true;
   }

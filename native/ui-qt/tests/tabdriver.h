@@ -274,6 +274,21 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
     }
     QObject::disconnect(trace);
     engine::setTransferSettings(original);
+    QSettings saved(root + "/state/transfer-history.ini", QSettings::IniFormat);
+    saved.beginGroup("completed");
+    for (const QString file : {"retry-up.bin", "retry-down.bin", "retry-forever.bin"}) {
+      int found = 0;
+      for (const auto & key : saved.childKeys()) {
+        const auto row = QJsonDocument::fromJson(saved.value(key).toByteArray()).array();
+        if (QFileInfo(row[4].toString()).fileName() != file) continue;
+        ++found;
+        const bool failed = file == "retry-forever.bin";
+        qInfo() << "history" << file << row[6].toInteger() << row[7].toString() << row[8].toInt();
+        require(row[8].toInt() == (failed ? 4 : 2) && row[7].toString() == (failed ? "Failed" : "Success") &&
+                row[6].toInteger() > 0, "one history record with total attempts and bytes");
+      }
+      require(found == 1, "no duplicate retry history");
+    }
     qInfo("PASS outage recovery");
   };
   auto settings = original;
@@ -346,13 +361,16 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
       int questions = 0;
       QTimer answer;
       QObject::connect(&answer, &QTimer::timeout, [&] {
-        auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        if (!box) return;
-        require(disconnect && box->text().endsWith("/Slow/retry-peer.bin") &&
-                box->informativeText() == model->item(0, 9)->text(), "original session overwrite");
+        auto * box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!box || box->objectName() != "overwrite") return;
+        bool path = false, session = false;
+        for (auto * label : box->findChildren<QLabel *>()) {
+          path |= label->text().endsWith("/Slow/retry-peer.bin");
+          session |= label->text().startsWith(model->item(0, 9)->text() + " · Slow@");
+        }
+        require(disconnect && path && session, "original session overwrite");
         ++questions;
-        for (auto * button : box->buttons())
-          if (box->buttonRole(button) == QMessageBox::AcceptRole) { button->click(); return; }
+        box->findChild<QPushButton *>("overwriteButton")->click();
       });
       answer.start(25);
       if (!disconnect) {
@@ -451,12 +469,10 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
   int prompts = 0;
   QTimer conflict;
   QObject::connect(&conflict, &QTimer::timeout, [&] {
-    auto * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-    if (!box || !box->text().startsWith("Already exists:")) return;
-    ++prompts;
-    if (prompts == 1) {
-      for (auto * button : box->buttons()) if (button->text() == FscText::tr("Skip existing")) { button->click(); return; }
-    } else box->reject();
+    auto * box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+    if (!box || box->objectName() != "overwrite") return;
+    if (++prompts == 1) box->findChild<QPushButton *>("skipButton")->click();
+    else box->reject();
   });
   conflict.start(10);
   wait();

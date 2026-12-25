@@ -68,6 +68,23 @@ async def run(root):
         await launch("local")
         assert list((root / "out").iterdir()) == [root / "out/two"]
         await launch("empty")
+        await launch("exit-save")
+        assert len(json.loads(queue.read_bytes())[1]) == 1
+        await launch("exit-restore")
+        assert (root / "out/three").read_bytes() == b"three"
+        await launch("exit-wait")
+        await launch("exit-fail")
+        await launch("exit-upload")
+        assert len(json.loads(queue.read_bytes())[1]) == 1
+        await launch("restart")
+        assert (remote / "payload").read_bytes() == payload
+        (remote / "payload").unlink()
+        await launch("empty")
+        # A restart preserves the unverified partial. Don't mistake it for
+        # the first write of the next, independent crash test.
+        old = remote / "payload.filepart"
+        if old.exists():
+            old.rename(remote / "previous.filepart")
         await launch("kill")
         saved = queue.read_bytes()
         assert not queue.stat().st_mode & 0o077

@@ -1,0 +1,66 @@
+"""Run storage analysis against disposable fixtures only."""
+import asyncio
+import os
+from pathlib import Path
+import sys
+import tempfile
+from sync_servers import backend, docker
+
+
+async def run(root, protocol):
+    (root / ".sync-test").touch()
+    tree = root / "right"
+    (tree / "data/nested").mkdir(parents=True)
+    (tree / "data/empty").mkdir()
+    (tree / "data/nested/large").write_bytes(b"x"*60)
+    (tree / "data/middle").write_bytes(b"x"*30)
+    (tree / "data/.small").write_bytes(b"x"*10)
+    special = tree / "- test ' $() &"
+    special.mkdir()
+    (special / "three").write_bytes(b"x"*3)
+    (special / "link").symlink_to("../data")
+    import shutil
+    shutil.copytree(tree, root / "local", symlinks=True)
+    (tree / "partial/denied").mkdir(parents=True)
+    (tree / "partial/denied/file").write_bytes(b"denied")
+    (tree / "deletion/mixed").mkdir(parents=True)
+    (tree / "deletion/mixed/one").write_bytes(b"one")
+    (tree / "deletion/mixed/two").write_bytes(b"two")
+    (tree / "deletion/untouched").mkdir()
+    (tree / "slow").mkdir()
+    (tree / "slow/file").write_bytes(b"test")
+    async with backend(protocol, root) as server:
+        server.storage_fixture = True
+        if protocol == "sftp":
+            import asyncssh
+            def audit(op,path):
+                if op=="rmdir" and path.rstrip(b"/").endswith(b"/mixed"):
+                    raise asyncssh.SFTPPermissionDenied("fixture refuses final directory removal")
+            server.audit=audit
+        if protocol == "scp":
+            server.before()
+            docker("exec", server.container, "ln", "/home/test/data/middle", "/home/test/other-link")
+        env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
+                   FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
+                   WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="storage-test|"+protocol,
+                   SYNC_PASSWORD=server.password, SYNC_PORT=str(server.port))
+        app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+        try:
+            assert await asyncio.wait_for(app.wait(), 90) == 0
+        finally:
+            if app.returncode is None:
+                app.kill()
+                await app.wait()
+        if protocol=="sftp":
+            visits=[name for op,name in server.operations if op=="list"]
+            print("listings",visits)
+            assert any(b"denied" in name for name in visits)
+            assert visits.count(b"/deletion/untouched")==1 and visits.count(b"/data/empty")==1
+            assert (tree / "deletion/mixed").is_dir() and not list((tree / "deletion/mixed").iterdir())
+        assert not any(op in ("upload", "download") for op, path in server.operations)
+        print("PASS", protocol, "metadata only", server.operations[:6])
+
+
+for mode in sys.argv[2:] or ["sftp", "scp"]:
+    with tempfile.TemporaryDirectory() as tmp:
+        asyncio.run(run(Path(tmp).resolve(), mode))

@@ -92,6 +92,9 @@ struct ConnectOptions
   Protocol protocol = Protocol::Sftp;
   bool tls = false;               // WebDAV/S3: HTTPS. FTP: TLS (see ftpExplicitTls)
   bool ftpExplicitTls = true;     // FTP + tls: explicit (AUTH TLS, port 21) vs implicit (port 990)
+  int serverOffsetMinutes = 0; // added to server wall time, never to UTC timestamps
+  bool detectServerOffset = true; // FTP LIST only
+  bool adjustDst = true; // SSH timestamps, default dstmUnix
   bool ftpPassive = true;         // FTP passive mode
   bool serverCrLf = false;        // the server's text files use CR/LF line endings (Windows servers);
                                   // only matters for text-mode transfers over SFTP/SCP
@@ -196,6 +199,7 @@ struct TransferProgress
   std::int64_t transferred = 0; // bytes transferred for this file
   std::int64_t total = 0;       // total bytes for this file (0 if unknown)
   std::int64_t cps = 0;         // current speed, bytes/sec
+  std::int64_t operationBytes = 0; // all files in this transfer
 };
 // Register a transfer-progress sink. Return TRUE to request cancellation of the current transfer.
 // Pass an empty std::function to clear. Fired on the thread running the transfer.
@@ -275,6 +279,7 @@ struct TransferSettings
   std::string fileMask;            // include/exclude mask ("*.jpg; *.png | *.tmp"), empty = everything
   bool newerOnly = false;          // transfer only files newer than the target
   bool excludeHidden = false;      // skip hidden (dot) files
+  std::string targetName;          // literal top-level rename for one queue item only
 };
 void setTransferSettings(const TransferSettings & settings);
 TransferSettings transferSettings();
@@ -303,6 +308,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
+bool exclusiveRenameSupported();
+bool exclusiveRename(const std::string & from, const std::string & to, std::string & error);
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8,
                   std::string * error = nullptr);
 
@@ -314,6 +321,8 @@ bool remoteChmod(const std::string & nameUtf8, const std::string & octalUtf8, bo
 //--- properties: permissions, owner, group ---
 struct RemoteProps
 {
+  bool setTime=false;
+  std::int64_t modified=0;
   bool setRights = false;  std::string octal;      // e.g. "644" (or "0644")
   bool addXToDirs = false;                         // recursive: directories also get x where r is set
   bool setOwner = false;   std::string owner;      // as typed: a name, a numeric id, or "name [id]"
@@ -329,6 +338,7 @@ struct OwnershipInfo
   std::string owner, group;                   // what all the named entries share; "" when they differ
   std::vector<std::string> owners, groups;    // known users / groups; empty when the server cannot change them
 };
+bool requestOwnershipList(OwnershipInfo & result);
 OwnershipInfo remoteOwnership(const std::vector<std::string> & names);
 
 // Change the properties of an entry of the CURRENT remote directory. Only the parts marked "set" are sent.
@@ -336,6 +346,10 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & props
 
 // Create a link named `name` in the current remote directory pointing to `target`
 // (symbolic = false: a hard link, where the server supports it).
+bool canReplaceLink();
+std::string remoteLinkText(const std::string & path);
+bool replaceRemoteLink(const std::string & path, const std::string & temporary,
+                       const std::string & expected, const std::string & target);
 bool remoteCreateLink(const std::string & nameUtf8, const std::string & targetUtf8, bool symbolic, std::string * error = nullptr);
 
 // Server-side copy ("Duplicate") / move of an entry of the current remote directory into `targetDir`
@@ -345,11 +359,16 @@ bool remoteMoveTo(const std::string & nameUtf8, const std::string & targetDirUtf
 
 // What the active session's protocol/server can do (WinSCP disables what is not available).
 enum class Capability { ChangeMode, ChangeOwner, ChangeGroup, SymbolicLink, HardLink, RemoteCopy, RemoteMove,
-                        SpaceAvailable, Rename, AnyCommand };
+                        SpaceAvailable, Rename, AnyCommand, ChangeTime };
 bool remoteCapable(Capability capability);
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).
+// Read-only, non-following block accounting on an existing SCP shell.
+bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line);
 struct SpaceInfo { std::int64_t total = 0, unused = 0, totalForUser = 0, unusedForUser = 0; };
+// Create on the UI thread, execute on a worker. No foreground terminal access from the worker.
+using SpaceProbe = std::function<bool(SpaceInfo &)>;
+SpaceProbe spaceProbe(int sessionId, const std::string & path);
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error = nullptr);
 
 // "Server and protocol information" of the active session, as label/value rows per section.
@@ -449,11 +468,12 @@ bool shutdown(int timeoutMs);
 
 //--- directory synchronization (TSynchronizeChecklist) ---
 using SyncItem = directorySync::SyncItem;
+bool readSftpPrefix(const std::string & path, std::int64_t bytes, const directorySync::VerificationSink & sink);
 bool syncReadRemoteFile(const std::string & path, const std::string & tempDir, std::string & error,
                         const directorySync::VerificationSink & sink = {});
 bool syncCanStreamVerification();
 bool syncCanRemoveFolders();
-bool syncRemoveEntry(const std::string & path, bool directory, std::string & error);
+bool syncRemoveEntry(const std::string & path, bool directory, std::string & error, bool allowFtp = false);
 bool syncMarkDeletion(int index, bool remote);
 // SCP writes to the final name. Remember the active source across a hard exit.
 struct ScpRetry {

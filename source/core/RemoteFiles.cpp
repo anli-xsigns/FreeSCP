@@ -1378,7 +1378,8 @@ void __fastcall TRemoteFile::SetListingStr(UnicodeString value)
         {
           DebugAssert(Terminal != NULL);
 #ifndef _WIN32
-          if (!LocalizeListingTime(FModification, ListingZone))
+          ListingTimeLocalized = LocalizeListingTime(FModification, ListingZone);
+          if (!ListingTimeLocalized)
 #endif
           FModification = AdjustDateTimeFromUnix(FModification,
             Terminal->SessionData->DSTMode);

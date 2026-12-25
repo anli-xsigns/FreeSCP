@@ -214,6 +214,7 @@ std::thread::id g_queryThread;         // the thread that installed the query ca
 // exists. Overwrite?"): the engine then skips the file without an error, which must not be reported
 // as done. Reset by the operations that check it.
 bool g_userDeclined = false;
+thread_local bool exclusiveNaming = false;
 struct UiInside
 {
   bool Prev;
@@ -552,6 +553,14 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
                            d->FtpPasvMode = o.ftpPassive; break;
     default:               d->FSProtocol = fsSFTPonly; break;
   }
+  // Leave conversion to the protocol parsers. FileZilla excludes UTC
+  // timestamps from the correction and SCP adjusts its textual listing.
+  if (o.protocol == Protocol::Scp || o.protocol == Protocol::Ftp) {
+    d->TimeDifferenceAuto = o.protocol == Protocol::Ftp && o.detectServerOffset;
+    d->TimeDifference = TDateTime(std::clamp(o.serverOffsetMinutes, -1439, 1439) / 1440.0);
+  }
+  if (o.protocol == Protocol::Scp || o.protocol == Protocol::Sftp)
+    d->DSTMode = o.adjustDst ? dstmUnix : dstmWin;
   d->Timeout = std::max(5, std::min(6000, o.timeout));
   d->PingType = (o.pingType == 1) ? ptNullPacket : (o.pingType == 2) ? ptDummyCommand : ptOff;
   d->PingInterval = std::max(1, std::min(3600, o.pingInterval));
@@ -632,6 +641,10 @@ void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * setting
     try { cp.Rights.Octal = FromU8(x.rightsOctal); } catch (...) { cp.PreserveRights = false; }
   }
   cp.FileNameCase = (x.fileNameCase == 1) ? ncUpperCase : (x.fileNameCase == 2) ? ncLowerCase : ncNoChange;
+  if (!x.targetName.empty()) {
+    cp.FileMask = FromU8(x.targetName);
+    cp.FileNameCase = ncNoChange;
+  }
   cp.ResumeSupport = (x.resume == 0) ? rsOn : (x.resume == 2) ? rsOff : rsSmart;
   cp.ResumeThreshold = (x.resumeThresholdKB > 0 ? x.resumeThresholdKB : 0) * 1024;
   cp.CPSLimit = queueRate ? queueRate->load() : (x.speedLimitKB > 0) ? static_cast<unsigned long>(x.speedLimitKB) * 1024UL : 0;
@@ -957,6 +970,12 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
+        if (exclusiveNaming) {
+          g_userDeclined=true;
+          g_lastTransferError=ToU8(Query);
+          Answer=(Answers & qaAbort) ? qaAbort : (Answers & qaNo) ? qaNo : (Answers & qaSkip) ? qaSkip : qaCancel;
+          return;
+        }
         LogLine("  OnQueryUser type=" + std::to_string((int)Type) + " answers=" + std::to_string(Answers) + " msg='" + ToU8(Query) + "'");
         if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr)))
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
@@ -1002,7 +1021,7 @@ static ConnectResult prepareSession(const ConnectOptions & o, PendingSession & p
         {
           TransferProgress tp;
           tp.file = ToU8(P.FileName);
-          tp.transferred = P.TransferredSize;
+          tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred;
           tp.total = P.TransferSize;
           tp.cps = (std::int64_t)P.CPS();
           if (g_progressCb(tp)) P.SetCancel(csCancel);   // sink requested cancel
@@ -1396,17 +1415,14 @@ std::mutex g_poolMtx;
 bool canDetachTransfer() { return g_lastParams.valid && !g_lastParams.interactive; }
 bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
 
-int openParallelConnection(std::string * error)
+static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
-  if (!g_lastParams.valid) { if (error) *error = "no primary connection"; return 0; }
-  try
-  {
-    EnsureEngineInited();
     auto c = std::make_unique<ParConn>();
     c->data.reset(new TSessionData(L""));
-    const engine::ConnectOptions po = g_lastParams.o;   // includes a password typed at the login prompt
+    engine::ConnectOptions po = params.o;
+    if (probe) po.timeout = 4;   // includes a password typed at the login prompt
     ConfigureSessionData(c->data.get(), po, c->tempKeys);
-    PinVerifiedKeys(c->data.get(), g_lastParams);   // the server the user verified, no other
+    PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
     c->term.reset(new TTerminal(c->data.get(), Configuration));
     c->term->OnPromptUser = [po, cp](TTerminal *, TPromptKind, UnicodeString, UnicodeString Instructions, TStrings *, TStrings * Results, bool & Result, void *)
@@ -1419,11 +1435,60 @@ int openParallelConnection(std::string * error)
         else Answer = (Answers & qaYes) ? qaYes : ((Answers & qaOK) ? qaOK : Answers); };
     c->term->OnProgress = [cp](TFileOperationProgressType & P)
       { if (queueRate) P.SetCPSLimit(queueRate->load());
-        if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
+        if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
     c->term->OnShowExtendedException = [](TTerminal *, Exception * E, void *)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
+    if (probe) {
+      c->term->OnQueryUser = [](TObject *, const UnicodeString &, TStrings *, unsigned int answers,
+                               const TQueryParams *, unsigned int & answer, TQueryType, void *) {
+        g_lastTransferError = "Space query failed";
+        answer = (answers & qaAbort) ? qaAbort : (answers & qaCancel) ? qaCancel : qaNo;
+      };
+      c->term->OnPromptUser = [](TTerminal *, TPromptKind, UnicodeString, UnicodeString, TStrings *, TStrings *, bool & result, void *) {
+        result = false;
+      };
+    }
     try { c->term->Open(); } catch (...) { RemoveTempKeys(c->tempKeys); throw; }
     RemoveTempKeys(c->tempKeys);
+    return c;
+}
+
+SpaceProbe spaceProbe(int sessionId, const std::string & path)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock) return {};
+  for (const auto & session : g_sess) {
+    if (session->id != sessionId || !session->term || !session->term->Active) continue;
+    const auto & params = session->params;
+    // Do not repeat interactive logins or run two instances of the FTP state machine.
+    if (!params.valid || params.interactive || params.o.protocol == Protocol::Ftp ||
+        !session->term->IsCapable[fcCheckingSpaceAvailable]) return {};
+    if (params.o.protocol == Protocol::Sftp && params.hostKey.IsEmpty()) return {};
+    return [params,path](SpaceInfo & info) {
+      try {
+        g_lastTransferError.clear();
+        auto connection = openPrivateTerminal(params,true);
+        if (!connection->term->IsCapable[fcCheckingSpaceAvailable]) return false;
+        TSpaceAvailable space;
+        space.UnusedBytesAvailableToUser = -1;
+        connection->term->SpaceAvailable(FromU8(path),space);
+        if (!g_lastTransferError.empty() || space.UnusedBytesAvailableToUser < 0) return false;
+        info = {space.BytesOnDevice,space.UnusedBytesOnDevice,
+                space.BytesAvailableToUser,space.UnusedBytesAvailableToUser};
+        return true;
+      } catch (...) { return false; }
+    };
+  }
+  return {};
+}
+
+int openParallelConnection(std::string * error)
+{
+  if (!g_lastParams.valid) { if (error) *error = "no primary connection"; return 0; }
+  try
+  {
+    EnsureEngineInited();
+    auto c = openPrivateTerminal(g_lastParams,false);
     std::lock_guard<std::mutex> pk(g_poolMtx);
     for (size_t i = 0; i < g_pool.size(); ++i)
       if (!g_pool[i]) { g_pool[i] = std::move(c); return int(i + 1); }
@@ -1654,6 +1719,18 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
+bool exclusiveRenameSupported() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && !g_terminal->SessionData->UsePosixRename;
+}
+bool exclusiveRename(const std::string & from, const std::string & to, std::string & error) {
+  ENGINE_LOCK;
+  if (!exclusiveRenameSupported()) return false;
+  struct Restore { ~Restore() { exclusiveNaming=false; } } restore;
+  exclusiveNaming=true;
+  return remoteRename(from,to,&error);
+}
+
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;
@@ -1820,6 +1897,28 @@ bool FinishOp(std::string * error)
 std::string OpError(Exception & E) { return g_lastTransferError.empty() ? ExceptionToU8(E) : g_lastTransferError; }
 } // namespace
 
+bool requestOwnershipList(OwnershipInfo & result)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || !g_terminal->IsCapable[fcUserGroupListing]) return false;
+  try {
+    g_lastTransferError.clear();
+    auto * fs=g_terminal->GetFileSystemForCapability(fcUserGroupListing);
+    if (!fs) return false;
+    fs->LookupUsersGroups();
+    result.byId=OwnershipById();
+    for (bool group : {false,true}) {
+      const auto * tokens=group ? g_terminal->Groups : g_terminal->Users;
+      if (!tokens) continue;
+      for (int i=0;i<tokens->Count();++i) {
+        const auto text=ToU8(ShowToken(*tokens->Token(i),result.byId));
+        if (!text.empty()) (group ? result.groups : result.owners).push_back(text);
+      }
+    }
+    return g_lastTransferError.empty() && !result.groups.empty() && !result.owners.empty();
+  } catch (...) { return false; }
+}
+
 OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
 {
   ENGINE_LOCK;
@@ -1873,6 +1972,15 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
     if (rf == nullptr) { if (error) *error = "file not in current listing"; return false; }
     TRemoteProperties props;
     TValidProperties valid;
+    if (p.setTime) {
+      if (!g_terminal->IsCapable[fcTimestampChanging] || p.recursive || rf->IsSymLink ||
+          p.modified<0 || p.modified>4294967295LL) {
+        if (error) *error="Unsupported modification time or target";
+        return false;
+      }
+      valid << vpModification;
+      props.Modification=p.modified;
+    }
     if (p.setRights) { valid << vpRights; props.Rights.Octal = FromU8(p.octal); props.AddXToDirectories = p.addXToDirs; }
     if (p.setOwner) { valid << vpOwner; props.Owner = TokenOf(p.owner, false, rf); }
     if (p.setGroup) { valid << vpGroup; props.Group = TokenOf(p.group, true, rf); }
@@ -1987,9 +2095,37 @@ bool remoteCapable(Capability capability)
     case Capability::RemoteMove: c = fcRemoteMove; break;
     case Capability::SpaceAvailable: c = fcCheckingSpaceAvailable; break;
     case Capability::Rename: c = fcRename; break;
+    case Capability::ChangeTime: c = fcTimestampChanging; break;
     case Capability::AnyCommand: c = fcAnyCommand; break;
   }
   try { return g_terminal->IsCapable[c]; } catch (...) { return false; }
+}
+
+bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || g_lastParams.o.protocol!=Protocol::Scp || !remoteCapable(Capability::AnyCommand) ||
+      root.empty() || root.front()!='/' || root.find_first_of("\r\n")!=std::string::npos ||
+      root.find('\0')!=std::string::npos) return false;
+  std::string quoted = "'";
+  for (char c : root) {
+    if (c=='\'') quoted += "'\\''";
+    else quoted += c;
+  }
+  quoted += "'";
+  // stat never dereferences symlinks here. NUL records are hex encoded so even
+  // newlines and shell output markers in child names cannot split a response.
+  const auto cmd = "LC_ALL=C; export LC_ALL; (find " + quoted +
+      " -exec stat --printf='%b %s %h %f %d:%i %n\\0' -- {} + && printf 'DONE\\0') | od -An -v -tx1";
+  try {
+    g_lastTransferError.clear();
+    bool ok=true;
+    g_terminal->AnyCommand(FromU8(cmd),[&](const UnicodeString & value, TCaptureOutputType kind) {
+      if (kind==cotOutput) line(ToU8(value));
+      else if (kind==cotError || (kind==cotExitCode && ToU8(value)!="0")) ok=false;
+    });
+    return ok && g_lastTransferError.empty();
+  } catch (...) { return false; }
 }
 
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error)
@@ -2162,6 +2298,84 @@ static std::unique_ptr<TRemoteFile> historyEntry(const UnicodeString & full)
   return std::unique_ptr<TRemoteFile>(file ? file->Duplicate(true) : nullptr);
 }
 
+bool canReplaceLink() {
+  ENGINE_LOCK;
+  return remoteConnected() && g_terminal->FSProtocol==cfsSFTP && remoteCapable(Capability::SymbolicLink);
+}
+
+std::string remoteLinkText(const std::string & path) {
+  ENGINE_LOCK;
+  if (!canReplaceLink()) return {};
+  try {
+    auto file=historyEntry(FromU8(path));
+    if (!file || !file->IsSymLink) return {};
+    if (file->LinkTo.IsEmpty()) {
+      TRemoteFile * target=nullptr;
+      try { g_terminal->GetFileSystemForCapability(fcSymbolicLink)->ReadSymlink(file.get(),target); }
+      catch (...) {} // READLINK may succeed even when STAT of the target fails.
+      delete target;
+    }
+    return ToU8(file->LinkTo);
+  } catch (...) { return {}; }
+}
+
+bool replaceRemoteLink(const std::string & path, const std::string & temporary,
+                       const std::string & expected, const std::string & target) {
+  ENGINE_LOCK;
+  if (expected.empty() || target.empty() || remoteLinkText(path)!=expected) return false;
+  const auto old=FromU8(path), tmp=FromU8(temporary);
+  if (UnixExtractFilePath(old)!=UnixExtractFilePath(tmp) || tmp==old) return false;
+  bool created=false;
+  try {
+    auto * fs=g_terminal->GetFileSystemForCapability(fcSymbolicLink);
+    fs->CreateLink(tmp,FromU8(target),true);
+    created=true;
+    if (remoteLinkText(temporary)==target && remoteLinkText(path)==expected) {
+      const bool previous=g_terminal->SessionData->UsePosixRename;
+      g_terminal->SessionData->UsePosixRename=true;
+      try { fs->RenameFile(tmp,nullptr,old,true); }
+      catch (...) { g_terminal->SessionData->UsePosixRename=previous; throw; }
+      g_terminal->SessionData->UsePosixRename=previous;
+      return remoteLinkText(path)==target;
+    }
+  } catch (...) {}
+  // Never fall back to unlinking the original when posix-rename is refused.
+  try {
+    if (created && remoteLinkText(temporary)==target) {
+      auto file=historyEntry(tmp);
+      int flags=dfNoRecursive | dfForceDelete;
+      if (file && file->IsSymLink) g_terminal->DeleteFile(tmp,file.get(),&flags);
+    }
+  } catch (...) {}
+  return false;
+}
+
+// Compare a partial transfer without creating or modifying any local destination.
+bool readSftpPrefix(const std::string & path, std::int64_t bytes, const directorySync::VerificationSink & sink)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || g_terminal->FSProtocol != cfsSFTP || bytes <= 0 || !sink) return false;
+  try {
+    const auto full = FromU8(path);
+    auto file = historyEntry(full);
+    if (!file || file->IsDirectory || file->IsSymLink || file->Size < bytes) return false;
+    std::unique_ptr<TStrings> files(new TStringList());
+    files->AddObject(full, file.get());
+    TCopyParamType cp;
+    FillPlainCopyParam(cp);
+    cp.TransferMode = tmBinary;
+    cp.PartOffset = 0;
+    cp.PartSize = bytes;
+    directorySync::VerificationStream stream(bytes, sink);
+    cp.OnTransferOut = [&](TObject *, const unsigned char * data, std::size_t size) {
+      stream(reinterpret_cast<const char *>(data), size);
+    };
+    g_lastTransferError.clear();
+    const bool ok = g_terminal->CopyToLocal(files.get(), L"/", &cp, cpNoConfirmation, nullptr);
+    return ok && g_lastTransferError.empty() && stream.complete();
+  } catch (...) { return false; }
+}
+
 // A directory is a single checklist item. Verify its children by their full paths.
 bool syncReadRemoteFile(const std::string & path, const std::string & tempDir, std::string & error,
                         const directorySync::VerificationSink & sink)
@@ -2217,7 +2431,7 @@ bool syncCanRemoveFolders()
   return remoteConnected() && (g_terminal->FSProtocol == cfsSCP || g_terminal->FSProtocol == cfsSFTP);
 }
 
-bool syncRemoveEntry(const std::string & path, bool directory, std::string & error)
+bool syncRemoveEntry(const std::string & path, bool directory, std::string & error, bool allowFtp)
 {
   ENGINE_LOCK;
   if (!remoteConnected() || path.empty() || path.front() != '/' || path == "/" ||
@@ -2231,7 +2445,7 @@ bool syncRemoveEntry(const std::string & path, bool directory, std::string & err
       // The normal SCP deletion command is recursive. Never use it on a subtree.
       const UnicodeString cmd = UnicodeString(directory ? L"rmdir \"" : L"rm \"") + DelimitStr(full) + UnicodeString(L"\"");
       g_terminal->AnyCommand(cmd, nullptr);
-    } else if (g_terminal->FSProtocol == cfsSFTP) {
+    } else if (g_terminal->FSProtocol == cfsSFTP || (allowFtp && g_terminal->FSProtocol == cfsFTP)) {
       int flags = dfNoRecursive | dfForceDelete;
       g_terminal->DeleteFile(full, file.get(), &flags);
     } else return false;

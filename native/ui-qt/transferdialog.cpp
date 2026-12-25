@@ -19,6 +19,8 @@
 #include <QRadioButton>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QInputDialog>
+#include <QUuid>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -43,11 +45,11 @@ QString transferSummary(const engine::TransferSettings & x)
   return parts.isEmpty() ? QStringLiteral("Default transfer settings") : parts.join(" \xC2\xB7 ");
 }
 
-engine::TransferSettings loadTransferSettings()
+static engine::TransferSettings readSettings(const QString & group)
 {
   engine::TransferSettings x;
   QSettings s;
-  s.beginGroup("transfer");
+  s.beginGroup(group);
   x.mode = qBound(0, s.value("mode", x.mode).toInt(), 2);
   x.textMask = s8(s.value("textMask").toString());
   x.preserveTime = s.value("preserveTime", x.preserveTime).toBool();
@@ -66,10 +68,11 @@ engine::TransferSettings loadTransferSettings()
   return x;
 }
 
-void saveTransferSettings(const engine::TransferSettings & x)
+engine::TransferSettings loadTransferSettings() { return readSettings("transfer"); }
+
+static void writeSettings(QSettings & s, const QString & group, const engine::TransferSettings & x)
 {
-  QSettings s;
-  s.beginGroup("transfer");
+  s.beginGroup(group);
   s.setValue("mode", x.mode);
   s.setValue("textMask", u8(x.textMask));
   s.setValue("preserveTime", x.preserveTime);
@@ -83,6 +86,12 @@ void saveTransferSettings(const engine::TransferSettings & x)
   s.setValue("newerOnly", x.newerOnly);
   s.setValue("excludeHidden", x.excludeHidden);
   s.endGroup();
+}
+
+void saveTransferSettings(const engine::TransferSettings & x)
+{
+  QSettings s;
+  writeSettings(s, "transfer", x);
   s.sync();
 }
 
@@ -164,10 +173,15 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   resume->setCurrentIndex(qBound(0, settings.resume, 2));
   auto * threshold = new QSpinBox; threshold->setRange(0, 100000000); threshold->setSuffix(" KB");
   threshold->setValue((int)std::min<std::int64_t>(std::max<std::int64_t>(settings.resumeThresholdKB, 0), 100000000));
+  resume->setObjectName("resume");
+  fileMask->setObjectName("fileMask");
+  cbTime->setObjectName("preserveTime");
+  rbAuto->setObjectName("autoMode");
+  textMask->setObjectName("textMask");
   auto * resumeRow = new QWidget; auto * resumeLay = new QHBoxLayout(resumeRow); resumeLay->setContentsMargins(0, 0, 0, 0);
   resumeLay->addWidget(resume, 1); resumeLay->addWidget(threshold);
   otherLay->addRow(FscText::tr("Transfer resume / to temporary file name for:"), resumeRow);
-  auto * speed = new QSpinBox; speed->setRange(0, 10000000); speed->setSuffix(" KB/s"); speed->setSpecialValueText("Unlimited");
+  auto * speed = new QSpinBox; speed->setObjectName("jobSpeed"); speed->setRange(0, 10000000); speed->setSuffix(" KB/s"); speed->setSpecialValueText("Unlimited");
   speed->setSingleStep(128); speed->setValue(qMax(0, settings.speedLimitKB));
   otherLay->addRow(FscText::tr("Default &speed per transfer (KB/s):"), speed);
   outer->addWidget(otherBox);
@@ -225,4 +239,230 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   if (!validateTransferSettings(x, &err)) return false;
   settings = x;
   return true;
+}
+
+QString presetNameError(const TransferPresets & presets, const QString & name, const QString & except)
+{
+  if (name.trimmed().isEmpty()) return FscText::tr("Enter a preset name.");
+  for (auto it = presets.cbegin(); it != presets.cend(); ++it)
+    if (it.key() != except && it->name.compare(name.trimmed(), Qt::CaseInsensitive) == 0)
+      return FscText::tr("A preset with this name already exists.");
+  return {};
+}
+
+TransferPresets loadTransferPresets()
+{
+  TransferPresets result;
+  QSettings s;
+  s.beginGroup("transferPresets");
+  for (const auto & id : s.childGroups()) {
+    const auto name = s.value(id + "/name").toString().trimmed();
+    if (QUuid(id).isNull() || !presetNameError(result, name).isEmpty()) continue;
+    result.insert(id, {name, readSettings("transferPresets/" + id)});
+  }
+  return result;
+}
+
+static QString profileKey(const QString & site)
+{
+  return QUuid(site).isNull() ? QString() : QSettings().value("transferProfiles/" + site + "/selection").toString();
+}
+
+engine::TransferSettings profileTransfers(const QString & site)
+{
+  const auto key = profileKey(site);
+  if (key == "custom") return readSettings("transferProfiles/" + site);
+  if (!key.isEmpty()) {
+    const auto presets = loadTransferPresets();
+    if (presets.contains(key)) return presets.value(key).settings;
+  }
+  return engine::transferSettings();
+}
+
+void editProfileTransfers(QWidget * parent, const QString & site)
+{
+  if (QUuid(site).isNull()) return;
+  QDialog d(parent);
+  d.setWindowTitle(FscText::tr("Transfer defaults for this site"));
+  auto * layout = new QVBoxLayout(&d);
+  auto * list = new QComboBox;
+  list->setObjectName("profileDefault");
+  layout->addWidget(list);
+  list->addItem(FscText::tr("Global settings"), QString());
+  const auto presets = loadTransferPresets();
+  for (auto it = presets.cbegin(); it != presets.cend(); ++it)
+    list->addItem(it->name, it.key());
+  list->addItem(FscText::tr("Custom settings"), "custom");
+  list->setCurrentIndex(qMax(0, list->findData(profileKey(site))));
+  auto custom = profileTransfers(site);
+  auto * summary = new QLabel;
+  summary->setTextFormat(Qt::PlainText);
+  summary->setWordWrap(true);
+  layout->addWidget(summary);
+  auto * edit = new QPushButton(FscText::tr("Edit custom settings…"));
+  edit->setObjectName("editCustom");
+  layout->addWidget(edit);
+  auto update = [&] {
+    const auto key = list->currentData().toString();
+    edit->setEnabled(key == "custom");
+    summary->setText(transferSummary(key == "custom" ? custom :
+      key.isEmpty() ? engine::transferSettings() : presets.value(key).settings));
+  };
+  QObject::connect(list, &QComboBox::currentIndexChanged, &d, update);
+  QObject::connect(edit, &QPushButton::clicked, &d, [&] {
+    if (showTransferSettingsDialog(&d, custom)) update();
+  });
+  update();
+  auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  layout->addWidget(buttons);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+  if (d.exec() != QDialog::Accepted) return;
+  QSettings s;
+  const auto group = "transferProfiles/" + site;
+  const auto key = list->currentData().toString();
+  s.remove(group);
+  if (!key.isEmpty()) s.setValue(group + "/selection", key);
+  if (key == "custom") writeSettings(s, group, custom);
+  s.sync();
+  if (s.status() != QSettings::NoError)
+    appMessage(parent, d.windowTitle(), FscText::tr("Could not save the transfer defaults."));
+}
+
+bool saveTransferPresets(const TransferPresets & presets)
+{
+  for (auto it = presets.cbegin(); it != presets.cend(); ++it) {
+    QString error;
+    if (QUuid(it.key()).isNull() || !presetNameError(presets, it->name, it.key()).isEmpty() ||
+        !validateTransferSettings(it->settings, &error)) return false;
+  }
+  QSettings s;
+  s.beginGroup("transferProfiles");
+  for (const auto & site : s.childGroups()) {
+    const auto key = s.value(site + "/selection").toString();
+    if (key != "custom" && !presets.contains(key)) s.remove(site);
+  }
+  s.endGroup();
+  s.remove("transferPresets");
+  for (auto it = presets.cbegin(); it != presets.cend(); ++it) {
+    const auto group = "transferPresets/" + it.key();
+    s.setValue(group + "/name", it->name);
+    writeSettings(s, group, it->settings);
+  }
+  s.sync();
+  return s.status() == QSettings::NoError;
+}
+
+void TransferChoice::addControls(QWidget * parent, QVBoxLayout * layout)
+{
+  auto * selector = new QComboBox;
+  selector->setObjectName("transferPreset");
+  selector->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  auto * form = new QFormLayout;
+  form->addRow(FscText::tr("Transfer preset"), selector);
+  layout->addLayout(form);
+  auto * buttons = new QHBoxLayout;
+  layout->addLayout(buttons);
+  auto action = [&](const QString & text, const QString & id) {
+    auto * b = new QPushButton(text);
+    b->setObjectName(id);
+    b->setAutoDefault(false);
+    buttons->addWidget(b);
+    return b;
+  };
+  auto * create = action(FscText::tr("New…"), "newPreset");
+  auto * edit = action(FscText::tr("Edit…"), "editPreset");
+  auto * rename = action(FscText::tr("Rename…"), "renamePreset");
+  auto * remove = action(FscText::tr("Delete"), "deletePreset");
+  auto * summary = new QLabel;
+  summary->setObjectName("effectiveSettings");
+  summary->setWordWrap(true);
+  summary->setTextFormat(Qt::PlainText);
+  layout->addWidget(summary);
+  auto * adjust = new QPushButton(FscText::tr("Adjust for this transfer…"));
+  adjust->setObjectName("adjustOnce");
+  adjust->setAutoDefault(false);
+  layout->addWidget(adjust, 0, Qt::AlignLeft);
+  auto show = [=](bool once) {
+    auto text = transferSummary(settings);
+    if (!settings.mode) text.prepend(FscText::tr("Binary · "));
+    if (settings.mode == 2 && !settings.textMask.empty()) text += " · " + u8(settings.textMask);
+    if (settings.preserveTime) text += FscText::tr(" · keep timestamp");
+    if (settings.resume == 1 && settings.resumeThresholdKB == 100) text += FscText::tr(" · resume above 100 KB");
+    if (!settings.speedLimitKB) text += FscText::tr(" · no job limit");
+    summary->setText(once ? FscText::tr("This transfer only · ") + text : text);
+  };
+  QObject::connect(selector, &QComboBox::currentIndexChanged, parent, [=] {
+    const auto id = selector->currentData().toString();
+    settings = id == "custom" ? profileTransfers(site) : id.isEmpty() ? engine::transferSettings() : presets.value(id).settings;
+    for (auto * button : {edit, rename, remove}) button->setEnabled(presets.contains(id));
+    show(false);
+  });
+  auto refresh = [=](const QString & selected) {
+    selector->clear();
+    selector->addItem(FscText::tr("Global settings"), QString());
+    if (profileKey(site) == "custom") selector->addItem(FscText::tr("Custom site settings"), "custom");
+    for (auto it = presets.cbegin(); it != presets.cend(); ++it)
+      selector->addItem(it->name, it.key());
+    selector->setCurrentIndex(qMax(0, selector->findData(selected)));
+  };
+  refresh(profileKey(site));
+  auto getName = [=](const QString & id) {
+    QString name = presets.value(id).name;
+    for (;;) {
+      bool ok = false;
+      name = QInputDialog::getText(parent, FscText::tr("Transfer preset"), FscText::tr("Name"),
+                                   QLineEdit::Normal, name, &ok).trimmed();
+      if (!ok) return QString();
+      auto error = presetNameError(presets, name, id);
+      if (error.isEmpty()) return name;
+      appMessage(parent, FscText::tr("Transfer preset"), error);
+    }
+  };
+  QObject::connect(create, &QPushButton::clicked, parent, [=] {
+    const auto name = getName({});
+    auto draft = settings;
+    if (name.isEmpty() || !showTransferSettingsDialog(parent, draft)) return;
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    presets.insert(id, {name, draft});
+    dirty = true;
+    refresh(id);
+  });
+  QObject::connect(edit, &QPushButton::clicked, parent, [=] {
+    auto & preset = presets[selector->currentData().toString()];
+    if (!showTransferSettingsDialog(parent, preset.settings)) return;
+    settings = preset.settings;
+    dirty = true;
+    show(false);
+  });
+  QObject::connect(rename, &QPushButton::clicked, parent, [=] {
+    const auto id = selector->currentData().toString();
+    const auto name = getName(id);
+    if (name.isEmpty()) return;
+    presets[id].name = name;
+    selector->setItemText(selector->currentIndex(), name);
+    dirty = true;
+  });
+  QObject::connect(remove, &QPushButton::clicked, parent, [=] {
+    QSettings s;
+    s.beginGroup("sites");
+    QStringList affected;
+    for (const auto & name : s.childGroups())
+      if (profileKey(s.value(name + "/siteId").toString()) == selector->currentData().toString())
+        affected << name;
+    QString text = FscText::tr("Delete the selected preset?");
+    if (!affected.isEmpty())
+      text += "\n\n" + FscText::tr("These sites will revert to global settings:") + "\n" + affected.join("\n");
+    QMessageBox box(QMessageBox::Question, FscText::tr("Transfer preset"), text,
+                    QMessageBox::Yes | QMessageBox::Cancel, parent);
+    box.setTextFormat(Qt::PlainText);
+    box.setDefaultButton(QMessageBox::Cancel);
+    if (box.exec() != QMessageBox::Yes) return;
+    presets.remove(selector->currentData().toString());
+    dirty = true;
+    refresh({});
+  });
+  QObject::connect(adjust, &QPushButton::clicked, parent, [=] {
+    if (showTransferSettingsDialog(parent, settings)) show(true);
+  });
 }

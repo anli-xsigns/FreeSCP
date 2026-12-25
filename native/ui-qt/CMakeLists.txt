@@ -60,10 +60,10 @@ target_link_libraries(winscp-qt PRIVATE
   OpenSSL::SSL OpenSSL::Crypto)
 if(APPLE)
   enable_language(OBJCXX)
-  target_sources(winscp-qt PRIVATE sessionauth.mm transfernotifications.mm)
-  set_source_files_properties(sessionauth.mm transfernotifications.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm transfernotifications.mm)
+  set_source_files_properties(sessionauth.mm finderdrag.mm transfernotifications.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(winscp-qt PROPERTIES OBJCXX_STANDARD 17)
-  target_link_libraries(winscp-qt PRIVATE "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication" "-framework UserNotifications")
+  target_link_libraries(winscp-qt PRIVATE "-framework AppKit" "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication" "-framework UserNotifications")
   set(FREESCP_SIGN_IDENTITY "" CACHE STRING "Optional local macOS code signing identity")
   if(FREESCP_SIGN_IDENTITY)
     # Keep the designated application identity stable for the macOS Keychain even for local
@@ -191,7 +191,7 @@ if(FREESCP_SYNC_TESTS)
 endif()
 
 # Exercise the real Manage menu against a temporary settings profile.
-add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp logindialog.cpp syncdialog.cpp syncadapters.cpp
+add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
   icons.cpp secrets.cpp keychain.cpp)
 target_link_libraries(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
 target_link_options(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
@@ -212,7 +212,7 @@ endif()
 option(FREESCP_DELETE_TESTS "Build the isolated Qt site deletion test" OFF)
 if(FREESCP_DELETE_TESTS)
   find_package(Qt6 REQUIRED COMPONENTS Test)
-  add_executable(test_site_delete tests/site_delete.cpp logindialog.cpp syncdialog.cpp syncadapters.cpp
+  add_executable(test_site_delete tests/site_delete.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
     icons.cpp secrets.cpp)
   target_link_options(test_site_delete PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
   target_link_libraries(test_site_delete PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)

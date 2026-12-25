@@ -7,6 +7,7 @@
 #define WINSCP_UIQT_PROPSDIALOG_H
 
 #include <QString>
+#include <QDateTime>
 #include <QStringList>
 #include <functional>
 #include "enginebridge.h"
@@ -22,6 +23,8 @@ struct PropsRequest
   QString sizeText;             // "1.2 KiB", or "3 files" style text
   QString linkTarget;           // single symbolic link: what it points to
   QString modified;
+  QDateTime initialTime;
+  bool timeMixed=false, canChangeTime=false, minuteResolution=false;
   QString owner, group;         // as shown: what the entries share ("name [id]" where the session changes
                                 // ownership by id); empty when unknown or when they differ
   QStringList owners, groups;   // remote: the users / groups the session knows, for the drop-down lists
@@ -35,7 +38,9 @@ struct PropsResult
   bool ownerChanged = false;  QString owner;
   bool groupChanged = false;  QString group;
   bool recursive = false;
-  bool anything() const { return rightsChanged || ownerChanged || groupChanged; }
+  bool timeChanged=false;
+  QDateTime modified;
+  bool anything() const { return timeChanged || rightsChanged || ownerChanged || groupChanged; }
 };
 PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & request);
 
@@ -51,9 +56,9 @@ bool showSelectDialog(QWidget * parent, bool select, QString & mask, bool & appl
 bool showFilterDialog(QWidget * parent, QString & mask);
 
 // Open Directory: a path to type plus the bookmarks (QSettings "bookmarks"); returns the chosen path.
-QStringList bookmarkList();
-void setBookmarkList(const QStringList & list);
-bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen);
+QStringList bookmarkList(const QString & scope = {});
+void setBookmarkList(const QStringList & list, const QString & scope = {});
+bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QStringList & recent, QString & chosen, const QString & scope = {}, const QString & profile = {});
 
 // Server and Protocol Information. `space(path, info, error)` is called for the "Space available" page.
 void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & info, const QString & path,

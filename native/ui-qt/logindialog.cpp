@@ -10,6 +10,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "syncdialog.h"
+#include "transferdialog.h"
 #include "uicommon.h"
 #include <QRadioButton>
 #include "icons.h"
@@ -360,6 +361,63 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   conLay->addSpacing(8); conLay->addWidget(toBox); conLay->addWidget(kaBox); conLay->addStretch(1);
   tabs->addTab(conTab, FscText::tr("Connection"));
 
+  // Only the engine interprets server timestamps. The panels and previews
+  // consume the converted time without an additional per-view adjustment.
+  const bool offset = ftp || o.protocol == engine::Protocol::Scp;
+  auto * detect = new QCheckBox(FscText::tr("Detect the time difference automatically"));
+  detect->setObjectName("detectTime");
+  detect->setChecked(o.detectServerOffset);
+  auto * sign = new QComboBox;
+  sign->setObjectName("timeSign");
+  sign->addItems({FscText::tr("Add"), FscText::tr("Subtract")});
+  auto * hours = new QSpinBox;
+  hours->setObjectName("timeHours");
+  hours->setRange(0, 23);
+  hours->setSuffix(FscText::tr(" h"));
+  auto * minutes = new QSpinBox;
+  minutes->setObjectName("timeMinutes");
+  minutes->setRange(0, 59);
+  minutes->setSuffix(FscText::tr(" min"));
+  const int delta = qBound(-1439, o.serverOffsetMinutes, 1439);
+  sign->setCurrentIndex(delta < 0);
+  hours->setValue(qAbs(delta) / 60);
+  minutes->setValue(qAbs(delta) % 60);
+  auto * seasonal = new QCheckBox(FscText::tr("Adjust for daylight saving time at the file date"));
+  seasonal->setObjectName("seasonalTime");
+  seasonal->setChecked(o.adjustDst);
+  auto * clockPage = new QWidget(tabs);
+  auto * clockLayout = new QVBoxLayout(clockPage);
+  auto * correction = new QWidget;
+  auto * row = new QHBoxLayout(correction);
+  row->setContentsMargins(0, 0, 0, 0);
+  row->addWidget(sign);
+  row->addWidget(hours);
+  row->addWidget(minutes);
+  row->addStretch();
+  auto * note = new QLabel(ftp ? FscText::tr("Only local FTP listing times are corrected. UTC timestamps remain unchanged.")
+      : o.protocol == engine::Protocol::Scp ? FscText::tr("Correct the server clock in SCP listings. The daylight saving option applies to Unix timestamps.")
+      : FscText::tr("SFTP reports Unix timestamps. No manual clock offset is needed."));
+  note->setWordWrap(true);
+  clockLayout->addWidget(note);
+  clockLayout->addWidget(detect);
+  clockLayout->addWidget(correction);
+  clockLayout->addWidget(seasonal);
+  detect->setVisible(ftp);
+  correction->setVisible(offset);
+  seasonal->setVisible(isSsh(o.protocol));
+  correction->setEnabled(!ftp || !detect->isChecked());
+  QObject::connect(detect, &QCheckBox::toggled, correction, &QWidget::setDisabled);
+  auto * resetTime = new QPushButton(FscText::tr("Reset time settings"));
+  resetTime->setObjectName("resetTime");
+  QObject::connect(resetTime, &QPushButton::clicked, clockPage, [=] {
+    if (ftp) detect->setChecked(true);
+    sign->setCurrentIndex(0);
+    hours->setValue(0);
+    minutes->setValue(0);
+    seasonal->setChecked(true);
+  });
+  clockLayout->addWidget(resetTime, 0, Qt::AlignLeft);
+  clockLayout->addStretch();
   //--- Proxy ---
   auto * pxTab = new QWidget; auto * pxForm = new QFormLayout(pxTab);
   auto * pxType = new QComboBox; pxType->addItems({ "None", "SOCKS4", "SOCKS5", "HTTP" });
@@ -462,6 +520,9 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   drLay->addLayout(drForm); drLay->addWidget(drHint); drLay->addStretch(1);
   tabs->addTab(drTab, FscText::tr("Directories"));
 
+  if (offset || isSsh(o.protocol)) tabs->addTab(clockPage, FscText::tr("Server time"));
+  else clockPage->hide();
+
   // open on the page that has something set
   tabs->setCurrentIndex(o.tunnel ? 2 : (o.proxyMethod != 0 ? 1 : 0));
   {
@@ -481,6 +542,9 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   });
 
   if (execDialog(d, "advanced") != QDialog::Accepted) return false;
+  if (ftp) o.detectServerOffset = detect->isChecked();
+  if (offset) o.serverOffsetMinutes = (sign->currentIndex() ? -1 : 1) * (60 * hours->value() + minutes->value());
+  if (isSsh(o.protocol)) o.adjustDst = seasonal->isChecked();
   o.ftpPassive = cbPassive->isChecked();
   o.serverCrLf = cbCrLf->isChecked();
   o.utf8Names = utfCombo->currentIndex();
@@ -509,6 +573,9 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
 }
 
 } // namespace
+#ifdef FREESCP_SYNC_TEST
+bool testAdvancedTime(QWidget * parent, engine::ConnectOptions & o) { return showAdvancedDialog(parent, o); }
+#endif
 
 QString protocolName(engine::Protocol p)
 {
@@ -617,6 +684,9 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   o.tls = s.contains("tls") ? s.value("tls").toBool()
                             : ((o.protocol == engine::Protocol::WebDav || o.protocol == engine::Protocol::S3) && o.port == 443);
   o.ftpExplicitTls = s.value("ftpExplicitTls", true).toBool();
+  o.serverOffsetMinutes = qBound(-1439, s.value("serverOffsetMinutes", 0).toInt(), 1439);
+  o.detectServerOffset = s.value("detectServerOffset", true).toBool();
+  o.adjustDst = s.value("adjustDst", true).toBool();
   o.ftpPassive = s.value("ftpPassive", true).toBool();
   o.serverCrLf = s.value("serverCrLf", false).toBool();
   o.utf8Names = qBound(0, s.value("utf8Names", 0).toInt(), 2);
@@ -712,6 +782,9 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("useAgent", o.useAgent);
   s.setValue("tls", o.tls);
   s.setValue("ftpExplicitTls", o.ftpExplicitTls);
+  s.setValue("serverOffsetMinutes", o.serverOffsetMinutes);
+  s.setValue("detectServerOffset", o.detectServerOffset);
+  s.setValue("adjustDst", o.adjustDst);
   s.setValue("ftpPassive", o.ftpPassive);
   s.setValue("serverCrLf", o.serverCrLf);
   s.setValue("utf8Names", o.utf8Names);
@@ -999,7 +1072,10 @@ void deleteSite(const QString & name)
   secrets::forgetSite(name);                 // its keychain items
   QSettings s;
   const QString id = s.value("sites/" + name + "/siteId").toString();
-  if (!QUuid(id).isNull()) s.remove("sync/sites/" + id);
+  if (!QUuid(id).isNull()) {
+    s.remove("sync/sites/" + id);
+    s.remove("transferProfiles/" + id);
+  }
   s.remove("sites/" + name);
   s.sync();
 }
@@ -1379,6 +1455,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   manageMenu->addSeparator();
   auto * actNewFolder = manageMenu->addAction(FscText::tr("New &Folder\xE2\x80\xA6"));
   auto * actDuplicate = manageMenu->addAction(FscText::tr("D&uplicate…"));
+  auto * actTransfers = manageMenu->addAction(FscText::tr("Transfer defaults…"));
   auto * actResetHistory = manageMenu->addAction(FscText::tr("Reset sync history…"));
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
@@ -1439,6 +1516,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const auto id = QSettings().value("sites/" + name + "/siteId").toString();
     return QUuid(id).isNull() ? QString() : "sync/sites/" + id;
   };
+  QObject::connect(actTransfers, &QAction::triggered, &dlg, [&] {
+    engine::ConnectOptions site;
+    if (readSite(currentSiteName(), site, false)) editProfileTransfers(&dlg, u8(site.siteId));
+  });
   QObject::connect(actResetHistory, &QAction::triggered, &dlg, [&] {
     directorySync::confirmReset(&dlg, currentSyncKey(), QString("all folder pairs of “%1”").arg(currentSiteName()));
   });
@@ -1448,6 +1529,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const bool multi = count > 1;
     const bool saved = count == 1 && !currentSiteName().isEmpty();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
+    actTransfers->setEnabled(saved);
     actMove->setEnabled(count > 0);
     color->setEnabled(!multi && !folder);
     notes->setEnabled(!multi && !folder);
