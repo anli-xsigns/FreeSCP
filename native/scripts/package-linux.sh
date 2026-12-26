@@ -79,17 +79,7 @@ ICON_SRC="$NATIVE/ui-qt/icon.png"
 cp "$ICON_SRC" "$APPDIR/freescp.png" 2>/dev/null || :
 cp "$APPDIR/freescp.png" "$APPDIR/.DirIcon" 2>/dev/null || :
 
-cat > "$APPDIR/FreeSCP.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=FreeSCP
-Comment=SFTP, FTP, SCP, WebDAV and S3 file manager - a native port of WinSCP
-Exec=winscp-qt
-Icon=freescp
-Categories=Network;FileTransfer;
-Terminal=false
-X-AppImage-Payload-License=GPL-3.0
-EOF
+cp "$NATIVE/ui-qt/FreeSCP.desktop" "$APPDIR/FreeSCP.desktop"
 
 # The variables pointed into the bundle are saved first (FREESCP_SAVED_<name> = "1:<value>", or "0:"
 # when unset): FreeSCP puts them back once it has started (native/ui-qt/launcherenv.h), so the

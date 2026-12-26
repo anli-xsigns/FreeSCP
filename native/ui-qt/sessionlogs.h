@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "translations.h"
 #include <QDateTime>
 #include <QDialog>
@@ -38,7 +39,7 @@ struct Options {
 #endif
     }
     return {qBound(0,s.value("level",1).toInt(),2),qBound(1,s.value("kib",1024).toInt(),102400),
-      qBound(1,s.value("keep",3).toInt(),20),s.value("directory",dir).toString()};
+      qBound(1,s.value("keep",3).toInt(),20),portable::active()?portable::root+"/state/logs":s.value("directory",dir).toString()};
   }
   void save() const {
     QSettings s;

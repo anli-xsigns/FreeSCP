@@ -88,7 +88,11 @@ target_link_libraries(winscp-qt PRIVATE
   OpenSSL::SSL OpenSSL::Crypto)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(Qt6 REQUIRED COMPONENTS DBus)
-  target_sources(winscp-qt PRIVATE screenlock.h syncalerts.h)
+  target_sources(winscp-qt PRIVATE screenlock.h syncalerts.h linuxdesktop.h)
+  include(GNUInstallDirs)
+  install(TARGETS winscp-qt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES FreeSCP.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+  install(FILES ../../icon.png DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps RENAME freescp.png)
   target_link_libraries(winscp-qt PRIVATE Qt6::DBus)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
@@ -276,6 +280,8 @@ if(FREESCP_SYNC_TESTS)
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
   set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  add_test(NAME portable COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME notificationrules COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/notificationrules.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME automation COMMAND "${Python3_EXECUTABLE}"

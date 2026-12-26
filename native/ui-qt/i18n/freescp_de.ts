@@ -116,6 +116,10 @@
         <translation>Aus dem Finder hochladen</translation>
     </message>
     <message>
+        <source>Upload preview</source>
+        <translation>Upload-Vorschau</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>Verbindung</translation>
     </message>
@@ -1079,6 +1083,14 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>FreeSCP</source>
         <translation>FreeSCP</translation>
+    </message>
+    <message>
+        <source>Portable profile: %1</source>
+        <translation>Portables Profil: %1</translation>
+    </message>
+    <message>
+        <source>Passwords are saved only with a master password.</source>
+        <translation>Passwörter werden nur mit einem Masterpasswort gespeichert.</translation>
     </message>
     <message>
         <source>New Tab</source>
@@ -3299,6 +3311,14 @@ Erwartete Endgröße: %2 Byte.</translation>
 %1</translation>
     </message>
     <message>
+        <source>Cannot open the selection. Check access permissions.</source>
+        <translation>Die Auswahl lässt sich nicht öffnen. Prüfen Sie die Zugriffsrechte.</translation>
+    </message>
+    <message>
+        <source>Choose a connection to review the upload destination?</source>
+        <translation>Eine Verbindung auswählen, um das Upload-Ziel zu prüfen?</translation>
+    </message>
+    <message>
         <source>Refresh</source>
         <translation>Aktualisieren</translation>
     </message>
@@ -5121,6 +5141,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>The saved password could not be read from </source>
         <translation>Gespeichertes Passwort konnte nicht gelesen werden aus </translation>
+    </message>
+    <message>
+        <source>Portable profiles require encrypted passwords.</source>
+        <translation>Portable Profile erfordern verschlüsselte Passwörter.</translation>
     </message>
     <message>
         <source>Cannot update profile references. Check storage and retry.</source>

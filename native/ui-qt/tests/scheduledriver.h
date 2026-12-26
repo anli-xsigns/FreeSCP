@@ -1,3 +1,32 @@
+  uiCmd["portable-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    QSettings db;
+    const auto id=args.at(1);
+    auto label=window.findChild<QLabel*>("portableProfile");
+    require(portable::active() && label && label->text().contains(portable::root),"visible profile");
+    require(!secrets::keychainAvailable() && !scheduleAgent::installed() &&
+            !scheduleAgent::configure(true) && !scheduleAgent::configure(false),"no services");
+    engine::ConnectOptions site;
+    if (args.first()=="create") {
+      require(!db.contains("test/id"),"isolated");
+      db.setValue("test/id",id);
+      site.host="fixture.invalid";
+      site.user="fixture";
+      site.password=site.proxyPassword=site.tunnelPassword="secret-marker";
+      site.keyFile=s8(portable::root+"/keys/test");
+      site.localDir=s8(portable::root+"/data");
+      require(saveSite(id,site),"save profile");
+      transfer::Job job;
+      job.operation="test";
+      history.finish(job,id,"done");
+    } else {
+      require(db.value("test/id")==id && loadSite(id,site) && site.password.empty(),"reload profile");
+      require(site.keyFile==s8(portable::root+"/keys/test") &&
+              site.localDir==s8(portable::root+"/data"),"relative references");
+      require(label->toolTip().contains("/keys/test")==(args.first()=="missing"),"missing key");
+    }
+    qInfo("PASS portable");
+  };
   uiCmd["rules-test"] = [&](const QStringList &args) {
     using syncTest::require;
     scheduleTimer.stop();

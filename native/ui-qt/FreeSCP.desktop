@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FreeSCP
+Comment=SFTP, FTP, SCP, WebDAV and S3 file manager - a native port of WinSCP
+Exec=winscp-qt --desktop-open %F
+MimeType=inode/directory;application/octet-stream;
+Icon=freescp
+Categories=Network;FileTransfer;
+Terminal=false
+X-AppImage-Payload-License=GPL-3.0

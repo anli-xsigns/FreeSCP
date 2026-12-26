@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 // secrets.cpp — see secrets.h.
 //---------------------------------------------------------------------------
+#include "portable.h"
 #include "translations.h"
 #include "secrets.h"
 
@@ -125,6 +126,7 @@ QString unescapePlain(const QString & stored) { return stored.startsWith("plain:
 // every keychain item written; the old keychain items are deleted last.
 bool recodeAll(Form to, const QString & newMaster, bool haveOld, const QString & oldMaster, bool all, QString * error)
 {
+  if (portable::active() && to==Form::Plain) { if (error) *error=FscText::tr("Portable profiles require encrypted passwords."); return false; }
   struct Change { QString site, key, path, plain, who; Form from; };
   QSettings s;
   s.beginGroup("sites");
@@ -363,6 +365,7 @@ QString toStored(const QString & site, const QString & key, const QString & plai
 {
   if (engine::credentialsLocked) { if (ok) *ok=false; return {}; }
   if (ok) *ok = true;
+  if (portable::active() && !masterEnabled()) return {};
   if (masterEnabled())
   {
     if (plain.isEmpty()) return QString();

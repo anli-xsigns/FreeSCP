@@ -1,7 +1,7 @@
   shortcuts::handle=[&](int kind,QString reference,QString path) -> shortcuts::Result {
     using namespace shortcuts;
     externalLaunch=true;
-    if (engine::credentialsLocked) return Locked;
+    if (portable::active() || engine::credentialsLocked) return Locked;
     if (handlingRequest || busy() || attempt || tabSwitching || QApplication::activeModalWidget()) return Busy;
     handlingRequest=true;
     auto reset=qScopeGuard([&]{handlingRequest=false;});
