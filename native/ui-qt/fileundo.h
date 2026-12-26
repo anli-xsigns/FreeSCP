@@ -75,7 +75,7 @@ class FileUndo {
         if (!session) return true;
         if (meta.size<0 || (remaining-=meta.size)<0) return false;
         if (meta.size && !engine::readSftpPrefix(p.toStdString(),meta.size,[&](const char *data,size_t size){
-              hash.addData(QByteArrayView(data,qsizetype(size)));
+              hash.addData(QByteArray::fromRawData(data,qsizetype(size)));
             })) return false;
         return transfer::inspectPath(p,true,error).sameAs(meta) && error.empty();
       }
