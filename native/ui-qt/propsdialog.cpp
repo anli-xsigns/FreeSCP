@@ -579,6 +579,14 @@ void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & 
   QObject::connect(tabs, &QTabWidget::currentChanged, &d, [&, spaceTab](int i) { if (i == spaceTab && spaceTable->topLevelItemCount() == 0) fill(); });
 
   tabs->addTab(new serverResources::Page(session,target),FscText::tr("Resources"));
+  auto *loadPage=new QWidget;
+  auto *loadLayout=new QVBoxLayout(loadPage);
+  auto *targetLabel=new QLabel;
+  targetLabel->setTextFormat(Qt::PlainText);
+  targetLabel->setText(target);
+  loadLayout->addWidget(targetLabel);
+  loadLayout->addWidget(new serverResources::Series(session));
+  tabs->addTab(loadPage,FscText::tr("Server load"));
 
   auto * bb = new QDialogButtonBox(QDialogButtonBox::Close);
   auto * copy = bb->addButton(FscText::tr("Copy to Clip&board"), QDialogButtonBox::ActionRole);

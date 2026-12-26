@@ -416,7 +416,7 @@ struct LogChunk {
 using LogProbe=std::function<LogChunk(std::int64_t)>;
 LogProbe logProbe(int sessionId,const std::string &path);
 using ResourceProbe = std::function<std::vector<std::string>()>;
-ResourceProbe resourceProbe(int sessionId);
+ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;
 SpaceProbe spaceProbe(int sessionId, const std::string & path);
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error = nullptr);

@@ -4807,6 +4807,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Ressourcen</translation>
     </message>
     <message>
+        <source>Server load</source>
+        <translation>Serverauslastung</translation>
+    </message>
+    <message>
         <source>Copy to Clip&amp;board</source>
         <translation>In die &amp;Zwischenablage kopieren</translation>
     </message>
@@ -6964,6 +6968,10 @@ CPUs: %3
 RAM: %4
 Dateisysteme:
 %5</translation>
+    </message>
+    <message>
+        <source>Last 120 samples · CPU and RAM in percent · 1-minute load average</source>
+        <translation>Letzte 120 Messungen · CPU und RAM in Prozent · Systemlast im 1-Minuten-Mittel</translation>
     </message>
     <message>
         <source>Read server resources</source>

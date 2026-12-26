@@ -65,6 +65,54 @@
       qInfo()<<"PASS live log bounded tail pause split Unicode filter find rotation truncate missing close"<<shell;
       return;
     }
+    if (shell) {
+      serverResources::Series series(engine::activeSessionId());
+      series.show();
+      QApplication::processEvents();
+      int calls=0;
+      auto original=series.factory;
+      series.factory=[&]{++calls;return original();};
+      auto wait=[&] {
+        QElapsedTimer t;
+        t.start();
+        while (!series.table->rowCount() && t.elapsed()<9000) {QApplication::processEvents();QThread::msleep(5);}
+        require(series.table->rowCount()>0,"resource sample");
+      };
+      require(calls==0 && !series.table->rowCount(),"no automatic monitoring");
+      series.start->click();
+      wait();
+      require(series.table->item(0,2)->text()!="—" && series.table->item(0,3)->text()!="—","memory and load");
+      series.stop->click();
+      const auto time=QDateTime::fromSecsSinceEpoch(1700000000);
+      series.clock=[&]{return time;};
+      series.factory=[&]() ->engine::ResourceProbe {
+        ++calls;
+        return []{return serverResources::Lines{"TICKS 1000 500","MEM 1000 250","LOAD 2.50"};};
+      };
+      series.start->click();
+      wait();
+      series.seconds->setValue(10);
+      series.record({"TICKS 1100 525","MEM 1000 250","LOAD 2.5"},time.addSecs(10));
+      require(series.table->item(1,0)->text()==time.addSecs(10).toString(Qt::ISODate) &&
+              series.table->item(1,1)->text()=="75.00" && series.table->item(1,2)->text()=="75.00" &&
+              series.table->item(1,3)->text()=="2.50","time and percentages");
+      series.pause->click();
+      series.sample();
+      require(calls==2,"paused");
+      series.pause->click();
+      series.sample();
+      require(calls==3 && series.table->item(2,1)->text()=="—","no overlap and gap");
+      series.stop->click();
+      series.sample();
+      require(calls==3,"stopped");
+      for (int i=0;i<135;++i) series.record({},time.addSecs(i));
+      require(series.table->rowCount()==120,"bounded load series");
+      series.connected=[]{return false;};
+      series.start->click();
+      require(calls==3 && series.start->isEnabled(),"disconnect");
+      series.hide();
+      qInfo()<<"PASS on-demand load samples, simulated time, missing values, pause, stop, overlap guard, retention, disconnect"<<calls;
+    }
     serverResources::Page page(engine::activeSessionId(),"fixture");
     int calls=0;
     const auto probe=page.factory;
