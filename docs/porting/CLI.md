@@ -134,3 +134,25 @@ CTest schedule_agent uses a disposable home and simulated clock. It writes
 and inspects real service definitions, substitutes registration in the test
 binary and dispatches independent processes including a concurrent foreground
 tick. tests/schedule.py covers calendar transitions and SFTP failures.
+
+## Automated tasks
+
+Open Commands → Automated tasks for the current schedules and the latest
+500 executions recorded by the app, CLI and background service. Filter by
+profile, start date and outcome. Schedule rows show the next slot. The
+details for an executed transfer show paths and completed bytes. The
+synchronization log button opens retained records linked to the selected run.
+
+Pausing affects future slots. Resuming calculates a new slot, and the
+scheduler revalidates its binding before it runs. Cancellation is cooperative
+at transfer or step boundaries and addresses one run ID. It cannot undo files
+already written. A run whose process exited without a result is interrupted.
+
+Run again requests a new comparison or transfer preview and confirmation.
+Resolve deletions in the synchronization dialog. Workflow retries require
+the original active connection and a fresh workflow preview. Sensitive
+labels and paths are masked and cannot be used for an automatic retry.
+
+The automation CTest exercises the UI filters and targeted cancellation in
+a disposable offscreen profile. schedule_agent, tests/workflows.py and
+tests/clitransfer.py check persisted outcomes and associated log IDs.

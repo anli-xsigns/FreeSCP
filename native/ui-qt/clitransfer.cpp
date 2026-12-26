@@ -1,4 +1,6 @@
 #include "commandline.h"
+#include "automation.h"
+#include <QScopeGuard>
 #include "logindialog.h"
 #include "transfermetadata.h"
 #include <QTemporaryDir>
@@ -24,7 +26,7 @@ struct Plan {
 
   Exit scan(const QString &from,const QString &to,bool newParent=false,int depth=0)
   {
-    if (interrupted) return Cancelled;
+    if (interrupted || automation::cancelled()) return Cancelled;
     if (depth>128 || entries.size()>=100000) return Failed;
     auto source=transfer::inspectPath(from,!upload,error);
     if (!error.empty() || !source.exists || source.link ||
@@ -126,7 +128,7 @@ struct Plan {
     const auto checked=scan(from,to);
     if (checked!=Ok) return checked;
     for (const auto &entry:entries) {
-      if (interrupted) return Cancelled;
+      if (interrupted || automation::cancelled()) return Cancelled;
       auto current=transfer::inspectPath(entry.to,upload,error);
       if (!error.empty()) return Failed;
       if (current.exists!=entry.target.exists || (current.exists && !current.sameAs(entry.target))) return Conflict;
@@ -158,6 +160,10 @@ Result transferFiles(const QStringList &args)
   QJsonObject info{{"profile",profile.name},{"direction",upload?"upload":"download"},
                    {"source",from},{"target",to},{"conflict",overwrite?"overwrite":"fail"},{"bytes",0}};
   if (!execute) return {Ok,"preview",info};
+  automation::Run activity("cli",upload?"upload":"download",profile.name,profile.name);
+  activity.data["from"]=automation::safe(from);
+  activity.data["to"]=automation::safe(to);
+  activity.data["overwrite"]=overwrite;
   engine::ConnectOptions site;
   if (!loadUnattendedSite(profile.name,site)) return {Locked,"locked",info};
   site.remoteDir.clear();
@@ -174,7 +180,7 @@ Result transferFiles(const QStringList &args)
     return q.cancelIndex;
   });
   engine::setPromptCallback([](const auto &,auto &) { return false; });
-  engine::setProgressSink([](const auto &) { return interrupted!=0; });
+  engine::setProgressSink([](const auto &) { return interrupted!=0 || automation::cancelled(); });
   Plan plan{upload,overwrite,{},0,{}};
   auto code=Connection;
   try {
@@ -186,6 +192,10 @@ Result transferFiles(const QStringList &args)
   engine::setProgressSink({});
   engine::setPromptCallback({});
   info.insert("bytes",plan.bytes);
+  activity.data["bytes"]=plan.bytes;
+  if (automation::cancelled()) code=Cancelled;
+  activity.finish(interrupted || code==Cancelled?"cancelled":code==Ok?"completed":
+                  code==Conflict?"conflict":plan.bytes?"partial":"failed");
   if (interrupted || code==Cancelled) return {Cancelled,"cancelled",info};
   if (untrusted) return {Connection,"untrusted",info};
   if (code==Conflict) return {Conflict,"conflict",info};

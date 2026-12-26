@@ -110,7 +110,7 @@ inline QByteArray bindPair(const NamedPair &p,const Resolve &resolve,Remote (&si
 inline QString execute(const NamedPair &p,Remote (&sides)[2],const std::function<bool()> &cancelled) {
   const auto previous=engine::activeSession();
   engine::setScheduledSync(true);
-  engine::setProgressSink([&](const auto &){ return cancelled(); });
+  engine::setProgressSink([&](const auto &){ return cancelled() || automation::cancelled(); });
   const auto restore=qScopeGuard([&] {
     engine::setProgressSink(nullptr);
     engine::setScheduledSync(false);
@@ -131,7 +131,7 @@ inline QString execute(const NamedPair &p,Remote (&sides)[2],const std::function
     record.save();
   });
   plan.scheduled=true;
-  plan.cancelled=cancelled;
+  plan.cancelled=[&]{return cancelled() || automation::cancelled();};
   const auto review=FscText::tr("Paused. Review the folders and connection before enabling again.");
   try {
     for (const auto &side:sides) {
@@ -198,10 +198,12 @@ public:
         slot+((now-slot)/(60LL*plan.minutes)+1)*60LL*plan.minutes;
       const bool gap=plan.mode && QDateTime::fromSecsSinceEpoch(slot,QTimeZone(plan.zone)).time()!=plan.time;
       const auto stamp=QDateTime::fromSecsSinceEpoch(slot,QTimeZone(plan.zone)).toString(Qt::ISODate)+"  ";
+      automation::Run activity(background?"service":"app","schedule",p.name,p.id);
       plan.due=upcoming;
       if (gap || now-slot>=60 || !upcoming) {
         plan.status=stamp+FscText::tr("Missed. No automatic catch-up.");
         plan.enabled=upcoming!=0;
+        activity.finish("missed");
       } else {
         // Persist the claim before touching either tree. Interrupted runs stay paused.
         plan.enabled=false;
@@ -222,6 +224,7 @@ public:
           }
         }
       }
+      activity.finish(plan.enabled?"completed":activity.cancelled()?"cancelled":"paused");
       if (plan.save(p.id) && report) report(p.name+"  "+plan.status);
     }
   }

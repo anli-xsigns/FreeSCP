@@ -1,3 +1,56 @@
+  uiCmd["automation-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    scheduleTimer.stop();
+    if (args.first()=="restart") {
+      const auto rows=automation::runs();
+      require(rows.size()==4,"four distinct runs");
+      int interrupted=0;
+      for (const auto &row:rows) {
+        if (row["status"]=="interrupted") ++interrupted;
+        require(!QJsonDocument(row).toJson().contains("fixture-secret"),"redaction");
+      }
+      require(interrupted==1,"abandoned run detected");
+      qInfo("PASS interrupted, redacted and persisted");
+      return;
+    }
+    const auto orphan=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QSettings().setValue(automation::key(orphan),QJsonDocument(QJsonObject{
+      {"id",orphan},{"profile","orphan"},{"status","running"},{"source","service"},{"kind","schedule"},
+      {"start",QDateTime::currentMSecsSinceEpoch()}}).toJson());
+    scheduled::Plan schedule;
+    schedule.binding=QByteArray(64,'a');
+    schedule.enabled=true;
+    schedule.due=QDateTime::currentSecsSinceEpoch()+120;
+    const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    require(schedule.save(id) && automation::toggle(id,false) && !scheduled::Plan::load(id).enabled,"pause");
+    require(automation::toggle(id,true) && scheduled::Plan::load(id).enabled,"resume");
+    automation::Run done("app","workflow","token=fixture-secret","token=fixture-secret");
+    done.finish("completed");
+    automation::Run one("service","schedule","One","1");
+    automation::Run two("cli","sync","Two","2");
+    QTimer::singleShot(0,&window,[&] {
+      auto *d=QApplication::activeModalWidget();
+      auto *table=d->findChild<QTableWidget*>();
+      auto *profile=d->findChild<QLineEdit*>("runProfile");
+      auto *status=d->findChild<QComboBox*>("runStatus");
+      require(table && table->rowCount()==4 && profile && status,"overview rows");
+      status->setCurrentIndex(status->findData("running"));
+      require(table->rowCount()==2,"running filter");
+      auto *from=d->findChildren<QDateEdit*>().first();
+      from->setDate(QDate::currentDate().addDays(1));
+      require(table->rowCount()==0,"date filter");
+      from->setDate(QDate::currentDate());
+      profile->setText("one");
+      require(table->rowCount()==1 && table->item(0,0)->text()=="One","profile filter");
+      d->findChild<QPushButton*>("stopRun")->click();
+      require(one.cancelled() && !two.cancelled(),"only selected job");
+      qobject_cast<QDialog*>(d)->accept();
+    });
+    automation::show(&window,[](QString){});
+    two.finish("completed");
+    one.finish("cancelled");
+    qInfo("PASS typed filters and selective cancellation");
+  };
   uiCmd["schedule-test"] = [&](const QStringList &args) {
     using namespace directorySync;
     using syncTest::require;

@@ -3487,12 +3487,64 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verbunden</translation>
     </message>
     <message>
+        <source>Command line</source>
+        <translation>Kommandozeile</translation>
+    </message>
+    <message>
+        <source>Background service</source>
+        <translation>Hintergrunddienst</translation>
+    </message>
+    <message>
         <source>Cancelled</source>
         <translation>Abgebrochen</translation>
     </message>
     <message>
+        <source>Running</source>
+        <translation>In Ausführung</translation>
+    </message>
+    <message>
         <source>Failed</source>
         <translation>Fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Partial</source>
+        <translation>Teilweise ausgeführt</translation>
+    </message>
+    <message>
+        <source>Interrupted</source>
+        <translation>Unterbrochen</translation>
+    </message>
+    <message>
+        <source>Missed</source>
+        <translation>Verpasst</translation>
+    </message>
+    <message>
+        <source>Enabled</source>
+        <translation>Aktiviert</translation>
+    </message>
+    <message>
+        <source>Compare again</source>
+        <translation>Erneut vergleichen</translation>
+    </message>
+    <message>
+        <source>Run again</source>
+        <translation>Erneut starten</translation>
+    </message>
+    <message>
+        <source>Review the profile, conflicts and deletions before retrying.</source>
+        <translation>Prüfen Sie vor dem erneuten Start das Profil, Konflikte und Löschungen.</translation>
+    </message>
+    <message>
+        <source>Start this reviewed job?</source>
+        <translation>Diesen geprüften Auftrag starten?</translation>
+    </message>
+    <message>
+        <source>Automated tasks</source>
+        <translation>Automatisierte Aufgaben</translation>
+    </message>
+    <message>
+        <source>Check the current schedule and try again.</source>
+        <translation>Prüfen Sie den aktuellen Zeitplan und versuchen Sie es erneut.</translation>
     </message>
     <message>
         <source>Number in preview order</source>
@@ -3573,6 +3625,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Status</source>
         <translation>Status</translation>
+    </message>
+    <message>
+        <source>Next run</source>
+        <translation>Nächster Lauf</translation>
+    </message>
+    <message>
+        <source>Cancel job</source>
+        <translation>Auftrag abbrechen</translation>
     </message>
     <message>
         <source>Close</source>

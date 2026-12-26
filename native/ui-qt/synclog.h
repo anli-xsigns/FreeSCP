@@ -1,4 +1,5 @@
 #pragma once
+#include "automation.h"
 #include "translations.h"
 #include "syncitem.h"
 #include <QDateEdit>
@@ -99,6 +100,7 @@ struct Run {
     s.setValue(key(id),QJsonDocument(data).toJson(QJsonDocument::Compact));
     trim(limit());
     saved=id;
+    automation::link(id);
     if (!retrying && QCoreApplication::instance())
       QMetaObject::invokeMethod(QCoreApplication::instance(),[id]{ if (finished) finished(id); },Qt::QueuedConnection);
     return id;

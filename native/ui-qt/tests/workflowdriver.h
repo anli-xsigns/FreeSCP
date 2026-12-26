@@ -15,6 +15,18 @@
     require(ctx.current(),"bound session");
     if (!fresh) {
       require(workflows::read().size()==2,"definitions persist");
+      const auto events=automation::runs();
+      require(events.size()==4,"each project run recorded once");
+      int passed=0;
+      for (const auto &event:events) {
+        require(event["kind"]=="workflow" && event["source"]=="app","project trigger");
+        if (event["status"]=="completed") {
+          ++passed;
+          const auto links=event["logs"].toArray();
+          require(!links.isEmpty() && syncLog::ids().contains(links.first().toString()),"project sync reference");
+        }
+      }
+      require(passed==2,"project results");
       for (const auto &f:workflows::read()) {
         bool ok=false;
         const auto text=preview(ctx,f,ok);

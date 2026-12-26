@@ -1753,3 +1753,6 @@ the selection-specific property pages and persistent splitter.
 
 ## Background schedules (FSC-181)
 [Optional user service](CLI.md#scheduled-runs-without-a-window) with per-profile grants and shared slot claims.
+
+## Automated tasks (FSC-182)
+[Run history and schedule controls](CLI.md#automated-tasks) are available under Commands.
