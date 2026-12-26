@@ -1,4 +1,4 @@
-  uiCmd["history-test"] = [&](const QStringList & args) {
+  uiCmd["transfer-history-test"] = [&](const QStringList & args) {
     using syncTest::require;
     const auto root = qEnvironmentVariable("SYNC_ROOT");
     const auto target = root + "/out";
@@ -9,6 +9,55 @@
       return state.childKeys().size();
     };
     auto wait = [&] { uiCmd.at("waitidle")({}); };
+    auto checkActions=[&](bool first){
+      QTimer::singleShot(0,&window,[&]{
+        auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *tree=dialog->findChild<QTreeWidget*>();
+        auto button=[&](QString id){return dialog->findChild<QPushButton*>("history"+id);};
+        auto *save=dialog->findChild<QCheckBox*>();
+        require(tree && tree->topLevelItemCount()>0 && save->isChecked()!=first,"session default");
+        auto *limit=dialog->findChild<QSpinBox*>();
+        if (first) {
+          require(!QFile::exists(root+"/state/file-actions.ini"),"memory only");
+          auto *site=dialog->findChild<QComboBox*>("historySite");
+          auto *kind=dialog->findChild<QComboBox*>("historyAction");
+          auto *result=dialog->findChild<QComboBox*>("historyResult");
+          site->setCurrentText("Second");
+          require(tree->topLevelItemCount()==1,"site filter");
+          kind->setCurrentText(FscText::tr("Move"));
+          require(tree->topLevelItemCount()==0,"combined action");
+          site->setCurrentIndex(0);
+          kind->setCurrentIndex(0);
+          auto *date=dialog->findChildren<QDateEdit*>().last();
+          date->setDate(QDate::currentDate().addDays(-1));
+          require(tree->topLevelItemCount()==0,"date filter");
+          date->setDate(QDate::currentDate());
+          result->setCurrentText(FscText::tr("Skipped"));
+          require(tree->topLevelItemCount()==1,"skipped filter");
+          result->setCurrentIndex(0);
+          auto *group=tree->topLevelItem(tree->topLevelItemCount()-1);
+          require(group->childCount()==2,"one transfer group");
+          tree->setCurrentItem(group->child(0));
+          require(button("Transfer")->isEnabled(),"linked transfer");
+          QTimer::singleShot(0,&window,[]{
+            auto *transfer=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            syncTest::require(transfer->findChild<QTableWidget*>()->rowCount()==1,"exact transfer");
+            transfer->reject();
+          });
+          button("Transfer")->click();
+          save->setChecked(true);
+          limit->setValue(5);
+        } else {
+          require(limit->value()==5 && tree->topLevelItemCount()<=5,"retention");
+          tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+          require(!button("Undo")->isEnabled(),"no historic undo");
+          button("Clear")->click();
+          require(!tree->topLevelItemCount() && count()==7 && QFile::exists(target+"/a"),"clear metadata only");
+        }
+        dialog->reject();
+      });
+      operations.show(&window,fileUndo,undoAction,history);
+    };
     if (args.first() == "create") {
       require(history.days() == 30 && history.enabled(), "defaults");
       submit({root + "/a", root + "/missing"}, target, false, false, false);
@@ -38,6 +87,8 @@
       sample.destination = root + "/remote";
       sample.historyAttempts = 4;
       history.finish(sample, "Test server", "failed: token=bad private key=bad");
+      operations.add({},"Second",FscText::tr("Create file"),sample.source,sample.destination,FscText::tr("Failed"));
+      checkActions(true);
       btnClear->click();
       require(count() == 7 && !queueModel->rowCount(), "independent history");
       QSettings state(path, QSettings::IniFormat);
@@ -47,6 +98,7 @@
       return;
     }
     require(count() == 7 && !queueModel->rowCount(), "restart and expiry");
+    checkActions(false);
     pauseAll->trigger();
     submit({root + "/cancel"}, target, false, false, false);
     QTimer::singleShot(0, &window, [&] {

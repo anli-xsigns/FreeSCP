@@ -300,6 +300,8 @@ if(FREESCP_SYNC_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME diagnostic COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostic.py" "$<TARGET_FILE:test_sync_ui>")
+  add_test(NAME operationhistory COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/history.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME versionhistory COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/versionhistory.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME portable COMMAND "${Python3_EXECUTABLE}"

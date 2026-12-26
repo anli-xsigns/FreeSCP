@@ -54,6 +54,15 @@
           const int original=tabBar->currentIndex();
           require(connectWith(o) && tabBar->currentIndex()!=original,"second session");
           fileUndo.enable(visibleSession(),true);
+          const auto secondDir=right->path();
+          QTimer::singleShot(0,&window,[]{
+            auto *input=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            input->setTextValue("undo-extra");
+            input->accept();
+          });
+          right->onActivated();
+          doMkdir();
+          require(right->path()==secondDir && right->entryNamed("undo-extra"),"second session directory");
           undo(0);
           tabBar->setCurrentIndex(original);
           pane->onActivated();
@@ -61,7 +70,26 @@
           undo(0);
           fileUndo.enable(visibleSession(),true);
         }
-        undo(1);
+        QTimer::singleShot(0,&window,[&]{
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *tree=d->findChild<QTreeWidget*>();
+          for (int i=0;i<tree->topLevelItemCount();++i) {
+            auto *row=tree->topLevelItem(i)->child(0);
+            if (row->text(2)==FscText::tr("Rename")) {tree->setCurrentItem(row);break;}
+          }
+          if (remote) require(d->findChild<QComboBox*>("historySite")->count()>=4,"distinct endpoints");
+          auto *b=d->findChild<QPushButton*>("historyUndo");
+          require(b->isEnabled(),"allow current undo");
+          QTimer::singleShot(0,&window,[]{
+            auto *preview=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            preview->findChild<QPushButton*>("undoFiles")->click();
+            preview->reject();
+          });
+          b->click();
+          require(!tree->topLevelItem(0)->child(0)->text(7).isEmpty(),"related undo");
+          d->reject();
+        });
+        operations.show(&window,fileUndo,undoAction,history);
         pane->selectNames({"one","two"});
         QTimer::singleShot(0,&window,[]{
           auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());

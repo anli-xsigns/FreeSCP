@@ -132,6 +132,12 @@ public:
            ::stat(QFile::encodeName(QFileInfo(to).path()).constData(),&b)==0 &&
            a.st_dev==b.st_dev && !S_ISLNK(a.st_mode) && !QFileInfo::exists(to) && !QFileInfo(to).isSymLink();
   }
+  std::function<void(quint64,QString,QString,bool)> report;
+  bool available(quint64 token) const {
+    if (!token || token!=generation || running || !connected() || !action->isEnabled()) return false;
+    for (const auto &step:steps) if (!step.done && !step.fingerprint.isEmpty()) return true;
+    return false;
+  }
   explicit FileUndo(QAction *a):action(a) { exclude(FscText::tr("No recorded file action.")); }
   bool enabled(int id) const {return verified.contains(id);}
   void enable(int id,bool on) {
@@ -198,6 +204,7 @@ public:
           step.result=FscText::tr("Done");
           fileMarks::relocate(scope,step.current,step.original);
         } else pending=true;
+        if (report) report(generation,step.current,step.original,step.done);
         rows->topLevelItem(i)->setText(2,step.result);
       }
       action->setEnabled(pending);

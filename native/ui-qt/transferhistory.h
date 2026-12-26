@@ -64,8 +64,8 @@ public:
     db->endGroup();
     db->sync();
   }
-  void finish(const Job & job, const QString & connection, const QString & status) {
-    if (!enabled()) return;
+  QString finish(const Job & job, const QString & connection, const QString & status) {
+    if (!enabled()) return {};
     const auto now = QDateTime::currentMSecsSinceEpoch();
     const QString id = QString::number(now) + "-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString result = status.startsWith("failed") ? "Failed" : status.startsWith("partial") ? "Partial" :
@@ -75,9 +75,10 @@ public:
       safe(job.deliveryTarget.isEmpty() ? job.destination : job.deliveryTarget),
       job.historyBytes->load(), result, job.historyAttempts, reason(status)};
     db->setValue("completed/" + id, QJsonDocument(row).toJson(QJsonDocument::Compact));
+    return id;
   }
 
-  void show(QWidget * parent) {
+  void show(QWidget * parent,QString only={}) {
     if (!db) return;
     prune();
     QDialog dialog(parent);
@@ -131,6 +132,7 @@ public:
       auto ids = db->childKeys();
       ids.sort();
       for (auto it = ids.crbegin(); it != ids.crend(); ++it) {
+        if (!only.isEmpty() && only!=*it) continue;
         const auto data = QJsonDocument::fromJson(db->value(*it).toByteArray()).array();
         if (data.size() != Count) continue;
         const int row = table->rowCount();
