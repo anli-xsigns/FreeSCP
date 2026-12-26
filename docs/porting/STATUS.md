@@ -1783,3 +1783,6 @@ Automatic installation needs separate consent and a build-time public verificati
 ## Update channels (FSC-191)
 [Stable, Beta and Dev](UPDATES.md#channels-and-build-numbers) share a catalog.
 The installed build and the selected channel are separate.
+
+## First LAN login on macOS (FSC-287)
+[Local network permission wait and isolated reproduction](LAN-ACCESS.md).

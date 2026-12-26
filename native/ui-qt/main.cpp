@@ -196,6 +196,7 @@
 #include "syncdialog.h"
 #include "keepuptodate.h"
 #include "connectwindow.h"
+#include "lanaccess.h"
 #include "launcherenv.h"
 #include "externaleditor.h"
 #include "editor.h"
@@ -1156,6 +1157,7 @@ int main(int argc, char ** argv)
   // steps of the login, the time taken, Cancel. Test hooks: WINSCP_CONNECT_CANCEL_MS=<ms> presses
   // Cancel after that long; with WINSCP_DIALOG_SHOTS the window is saved as connecting.png when the
   // login ends.
+  bool lanTimeout=false;
   auto connectShowing = [&](const engine::ConnectOptions & o, bool reopen) -> engine::ConnectResult {
     ConnectWindow cw(&window, QString("%1@%2").arg(u8(o.user), u8(o.host)), [] { engine::cancelConnect(); });
     engine::setInformationCallback([&cw](const std::string & step) { cw.addStep(u8(step)); });
@@ -1164,7 +1166,23 @@ int main(int argc, char ** argv)
     const int cancelMs = qEnvironmentVariableIntValue("WINSCP_CONNECT_CANCEL_MS");
     if (cancelMs > 0) QTimer::singleShot(cancelMs, &cw, [&cw] { cw.cancel(); });
     QApplication::processEvents();
-    const engine::ConnectResult r = reopen ? engine::reconnect() : engine::connect(o);
+    lanTimeout=false;
+    engine::ConnectResult r;
+    if (cw.cancelled()) r.cancelled=true;
+    else r=reopen?engine::reconnect():engine::connect(o);
+#ifdef Q_OS_MACOS
+    if (!reopen && !r.ok && !r.cancelled && lanAccess::candidate(u8(r.error),o.tunnel,o.proxyMethod)) {
+      auto outcome=lanAccess::wait(u8(o.host),o.port,[&]{return cw.cancelled() || engine::credentialsLocked;},[&] {
+        cw.addStep(FscText::tr("Waiting for local network access (up to 30 seconds)…"));
+      });
+      if (outcome==lanAccess::Result::Retry) r=engine::connect(o);
+      if (outcome==lanAccess::Result::Cancelled) r.cancelled=true;
+      lanTimeout=outcome==lanAccess::Result::Timeout;
+      if (lanTimeout) {
+        r.error+="\n"+s8(FscText::tr("Check System Settings → Privacy & Security → Local Network."));
+      }
+    }
+#endif
     const QString shots = qEnvironmentVariable("WINSCP_DIALOG_SHOTS");
     if (!shots.isEmpty()) cw.grab().save(shots + "/connecting.png");
     gConnectWindow = nullptr;
@@ -3025,13 +3043,21 @@ int main(int argc, char ** argv)
       return s.contains("no route to host") || s.contains("network is unreachable") ||
              s.contains("host is down") || s.contains("connection timed out");
     };
-    for (int attempt = 1; !r.ok && !r.cancelled && attempt < 3 && transientNetworkError(r.error); ++attempt)
+    for (int attempt = 1; !r.ok && !r.cancelled && !lanTimeout && attempt < 3 && transientNetworkError(r.error); ++attempt)
     {
       window.statusBar()->showMessage(FscText::tr("Network route not ready; retrying (%1/2)…").arg(attempt));
       QEventLoop wait;
       QTimer::singleShot(500, &wait, &QEventLoop::quit);
       wait.exec();
       r = connectShowing(o, false);
+    }
+    while (lanTimeout && !r.ok && !r.cancelled && !uiScripted()) {
+      QMessageBox message(QMessageBox::Warning,FscText::tr("Login"),u8(r.error),
+                          QMessageBox::Retry|QMessageBox::Cancel,&window);
+      message.setTextFormat(Qt::PlainText);
+      message.setDefaultButton(QMessageBox::Cancel);
+      if (message.exec()!=QMessageBox::Retry || engine::credentialsLocked) r.cancelled=true;
+      else r=connectShowing(o,false);
     }
     if (!r.ok && !r.cancelled && o.protocol==engine::Protocol::S3 && !uiScripted() &&
         (u8(r.error).contains("expired",Qt::CaseInsensitive) || u8(r.error).contains("token",Qt::CaseInsensitive))) {
