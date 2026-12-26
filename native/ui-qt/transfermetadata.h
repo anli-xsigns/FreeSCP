@@ -32,7 +32,8 @@ struct Metadata {
   }
 };
 
-inline Metadata inspectPath(const QString & path, bool remote, std::string & error, QSet<QString> * siblings = nullptr) {
+inline Metadata inspectPath(const QString & path, bool remote, std::string & error, QSet<QString> * siblings = nullptr,
+                            engine::DirEntry *details = nullptr) {
   const QFileInfo info(path);
   Metadata result;
   if (!remote) {
@@ -52,6 +53,7 @@ inline Metadata inspectPath(const QString & path, bool remote, std::string & err
       if (siblings) siblings->insert(name);
       if (name == info.fileName() + ".filepart") result.partial = true;
       if (name != info.fileName()) continue;
+      if (details) *details=entry;
       result.exists = true;
       result.folder = entry.isDir;
       result.link = entry.isLink;

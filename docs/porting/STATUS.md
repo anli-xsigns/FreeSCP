@@ -1969,3 +1969,26 @@ trash. The guest verified both FreeSCP restore and Finder restore. Finder
 disabled **Put Back** in this test. Selecting the file in Trash, copying
 and using **Move Item Here** in the original folder restored the exact
 contents and removed the Trash entry. No Finder settings are changed.
+
+## SFTP trash retention (FSC-218)
+
+Automatic cleanup is off by default. In Server trash, save an existing folder
+on the active saved SFTP profile, inspect the age preview and choose a number
+of full 24-hour periods. Enabling or changing the rule requires confirmation.
+The age preview includes unverified receipts, which cleanup skips. Only moves
+made with verification enabled receive content evidence. Changing the configured
+folder clears the policy and its evidence. Disabling stops scheduled cleanup.
+
+An active session is checked at most hourly while visible and idle, or on
+request with the saved rule. No connection is opened for cleanup. The local
+clock at successful move defines the start. Verification reads at most 16 MiB
+per root item per pass into a streaming digest and covers at most 256 entries
+and 32 levels. It rejects links, incomplete listings, incomplete timestamps,
+changed trees and missing evidence. Unknown files in the bin stay untouched.
+The operation history records results, skips and failures.
+
+As with undo, SFTP has no portable identity for an identical replacement.
+Verification and removal are separate operations. Use a private trash
+directory with no concurrent writers. Entries are removed children first
+without recursive deletion, so new children prevent removal of their parent.
+A failure can leave a partially removed tree. Inspect it manually.

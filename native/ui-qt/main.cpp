@@ -4019,8 +4019,29 @@ int main(int argc, char ** argv)
       operations.add(id,site,to.isEmpty()?FscText::tr("Permanent deletion"):FscText::tr("Restore"),
                      from,to,ok?FscText::tr("Success"):FscText::tr("Failed"));
     };
+    trash.history=[&,site=actionSite(visibleSession())](QString id,QString from,QString result){
+      operations.add(id,site,FscText::tr("Server trash cleanup"),from,{},result);
+    };
     return trash;
   };
+  // Only work on the visible, already connected SFTP session.
+  QHash<int,QDateTime> nextCleanup;
+  auto *cleanupTimer=new QTimer(&window);
+  QObject::connect(cleanupTimer,&QTimer::timeout,&window,[&]{
+    if (gTransferRunning.load() || engine::insideEngine() || scheduling || reconnecting ||
+        tabSwitching || QApplication::activeModalWidget() || !right->isRemote()) return;
+    const auto session=visibleSession();
+    const auto now=QDateTime::currentDateTimeUtc();
+    if (!session || nextCleanup.value(session)>now) return;
+    auto trash=serverTrash();
+    if (!trash.retentionDays()) return;
+    nextCleanup.insert(session,now.addSecs(3600));
+    if (trash.cleanDue(now) && visibleSession()==session) {
+      right->history->analysis={};
+      right->refresh();
+    }
+  });
+  cleanupTimer->start(60000);
   auto manageTrash = [&] {
     if (busy()) return;
     auto trash = serverTrash();

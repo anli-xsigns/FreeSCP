@@ -15,6 +15,65 @@
     auto trash=serverTrash();
     require(trash.available(),"SFTP");
     require(!ServerTrash("other","other").enabled(),"profile isolation");
+    if (args.first()=="retention") {
+      require(trash.enabled() && !trash.retentionDays(),"retention initially off");
+      const auto root=qEnvironmentVariable("SYNC_ROOT")+"/right/parent/bin/";
+      QString old;
+      require(trash.put("/data/legacy",&old).isEmpty(),"unverified receipt");
+      for (const bool allow:{false,true}) {
+        QTimer::singleShot(0,&window,[allow]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box && box->defaultButton()==box->button(QMessageBox::Cancel),"retention default");
+          box->button(allow?QMessageBox::Yes:QMessageBox::Cancel)->click();
+        });
+        require(trash.setRetention(&window,30)==allow && trash.retentionDays()==(allow?30:0),"explicit opt in");
+      }
+      const auto before=QDateTime::currentDateTimeUtc();
+      QString normal,folder,changed,linked,unsafe,restricted;
+      require(trash.put("/data/restricted",&restricted).isEmpty() &&
+              trash.put("/data/normal",&normal).isEmpty() && trash.put("/data/tree",&folder).isEmpty() &&
+              trash.put("/data/changed",&changed).isEmpty() && trash.put("/data/linked",&linked).isEmpty() &&
+              trash.put("/data/unsafe",&unsafe).isEmpty(),"retention moves");
+      auto after=QDateTime::currentDateTimeUtc().addDays(30);
+      require(trash.cleanDue(before.addDays(30).addSecs(-1))==0,"not a full 30 days");
+      auto due=trash.due(30,after);
+      require(due.size()==7,"preview");
+      for (const auto &item:due) if (item.id==normal) {
+        require(item.bytes==6 && item.digest.size()==32,"known size and evidence");
+        auto boundary=QDateTime::fromString(item.receipt[2],Qt::ISODateWithMs).addSecs(30*86400);
+        require(trash.due(30,boundary).size()>trash.due(30,boundary.addMSecs(-1)).size(),"exact boundary");
+      }
+      QFile mutation(root+changed);
+      auto prior=QFileInfo(mutation).lastModified();
+      require(mutation.open(QIODevice::WriteOnly|QIODevice::Truncate) && mutation.write("CHANGED")==7 &&
+              mutation.flush() && mutation.setFileTime(prior,QFileDevice::FileModificationTime),"same size and time");
+      mutation.close();
+      require(QFile::remove(root+linked) && QFile::link(root+"untracked",root+linked),"replacement link");
+      require(QFile::link(root+"untracked",root+unsafe+"/foreign"),"unexpected subtree link");
+      require(trash.setRetention(&window,0) && !trash.cleanDue(after),"disabled");
+      QTimer::singleShot(0,&window,[]{
+        auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        box->button(QMessageBox::Yes)->click();
+      });
+      require(trash.setRetention(&window,30),"reenable");
+      int reports=0,skipped=0,failed=0;
+      auto log=trash.history;
+      trash.history=[&](QString group,QString name,QString result){
+        ++reports;
+        if (result==FscText::tr("Failed")) ++failed;
+        if (result==FscText::tr("Skipped")) ++skipped;
+        log(group,name,result);
+      };
+      auto removed=trash.cleanDue(after);
+      qInfo()<<"retention removed/reported/skipped/failed"<<removed<<reports<<skipped<<failed;
+      require(removed==2 && reports==7 && skipped==4 && failed==1 && QFile::exists(root+restricted),"only verified unchanged items removed");
+      require(!QFile::exists(root+normal) && !QFile::exists(root+folder) && QFile::exists(root+old) &&
+              QFile::exists(root+changed) && QFileInfo(root+linked).isSymLink() &&
+              QFile::exists(root+unsafe+"/child") && QFile::exists(root+"untracked"),"protected items");
+      require(trash.configure({}) && !trash.retentionDays(),"trash change resets policy");
+      qInfo()<<"PASS retention full days, consent, disable, file, tree, mutation, untracked and links";
+      return;
+    }
     if (args.first()=="undo") {
       const auto root=qEnvironmentVariable("SYNC_ROOT");
       auto undo=[&](int expected,int count=1){

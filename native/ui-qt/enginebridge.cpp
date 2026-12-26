@@ -2085,6 +2085,23 @@ bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
   catch (...) { if (error) *error = g_lastTransferError.empty() ? "unknown error" : g_lastTransferError; return false; }
 }
 
+bool removeSftpEntry(int session, const std::string &path, bool directory)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected() || g_terminal->FSProtocol!=cfsSFTP || activeSessionId()!=session ||
+      path.empty() || path.front()!='/') return false;
+  try {
+    std::unique_ptr<TRemoteFileList> owner;
+    auto *file=queuedFile(path,owner);
+    if (!file || file->IsSymLink || bool(file->IsDirectory)!=directory ||
+        UnixExcludeTrailingBackslash(file->FullFileName)!=FromU8(path)) return false;
+    int flags=dfNoRecursive|dfForceDelete;
+    g_lastTransferError.clear();
+    g_terminal->DeleteFile(FromU8(path),file,&flags);
+    return g_lastTransferError.empty();
+  } catch (...) { return false; }
+}
+
 bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolute)
 {
   LogLine("remoteDelete('" + nameUtf8 + "') ...");
