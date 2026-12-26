@@ -150,6 +150,7 @@
 #include "storagemap.h"
 #include "storageexport.h"
 #include "serverresources.h"
+#include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
 #include "openrules.h"
@@ -5696,6 +5697,12 @@ int main(int argc, char ** argv)
     mNew->addAction(appIcon("newdir"), FscText::tr("&Directory\xE2\x80\xA6\tF7"), doMkdir);
     mNew->addAction(appIcon("link"), FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
     mFiles->addSeparator();
+    mFiles->addAction(FscText::tr("Create server archive…"),[&] {
+      auto *pane=active;
+      if (busy() || !pane->isRemote() || engine::credentialsLocked) return;
+      const auto id=pane->spaceSession?pane->spaceSession:visibleSession();
+      if (serverArchive::create(&window,id,pane->path(),pane->selectedItems())) pane->refresh();
+    });
     mFiles->addAction(FscText::tr("Follow remote log…"),followLog);
     mFiles->addAction(FscText::tr("Preview"), doPreview);
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);
@@ -6701,6 +6708,7 @@ int main(int argc, char ** argv)
 #include "tests/storagedriver.h"
 #include "tests/terminaldriver.h"
 #include "tests/resourcesdriver.h"
+#include "tests/archivedriver.h"
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"
