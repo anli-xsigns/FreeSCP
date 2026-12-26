@@ -250,8 +250,32 @@ bool keychainEnabled() { return keychainWanted() && !masterEnabled(); }
 QString keychainName() { return keychain::describe(); }
 bool touchIdAvailable() { return keychain::biometricAvailable(); }
 bool touchIdWanted() { return keychain::biometricWanted(); }
-bool unlocked() { return (!masterEnabled() || gHaveMaster) && !gKeychainLost && !keychain::sessionLocked(); }
+bool unlocked() { return !engine::credentialsLocked && (!masterEnabled() || gHaveMaster) && !gKeychainLost && !keychain::sessionLocked(); }
 void lock() { gMaster.clear(); gHaveMaster = false; gDeclined = false; gKeychainCache.clear(); keychain::lockSession(); }
+static unsigned generation=0;
+void expire() {
+  ++generation;
+  engine::credentialsLocked=true;
+  QSettings().setValue("security/locked",true);
+  lock();
+}
+bool resume(const QString &password) {
+  if (!engine::credentialsLocked) return true;
+  const auto before=generation;
+  const bool master=masterEnabled();
+  const QString check=master ? verifier() : QSettings().value("security/idleVerifier").toString();
+  if (password.isEmpty() || check.isEmpty() || !engine::masterVerify(s8(password),s8(check))) return false;
+  QString error;
+  if ((!master && touchIdWanted() && !keychain::authorize(&error)) || before!=generation) {
+    lock();
+    return false;
+  }
+  if (master) { gMaster=password; gHaveMaster=true; }
+  askAgain();
+  QSettings().remove("security/locked");
+  engine::credentialsLocked=false;
+  return true;
+}
 void askAgain() { gDeclined = false; gKeychainFailed = false; gKeychainLost = false; gKeychainWarned = false; }
 bool isProtected(const QString & stored) { return formOf(stored) != Form::Plain; }
 bool isInKeychain(const QString & stored) { return formOf(stored) == Form::Keychain; }
@@ -306,6 +330,7 @@ void startup(QWidget *)
 
 bool unlock(QWidget * parent)
 {
+  if (engine::credentialsLocked) return false;
   if (!masterEnabled() || gHaveMaster) return true;
   const QString v = verifier();
   if (!qEnvironmentVariableIsEmpty("WINSCP_MASTER_PASSWORD"))      // scripted runs
@@ -324,6 +349,7 @@ bool unlock(QWidget * parent)
       attempt == 0 ? QString("The passwords of the saved sites are protected.\n\n&Master password:")
                    : QString("That is not the master password.\n\n&Master password:"),
       QLineEdit::Password, QString(), &okIn);
+    if (engine::credentialsLocked) return false;
     if (!okIn) { gDeclined = true; return false; }
     if (engine::masterVerify(s8(given), s8(v))) { gMaster = given; gHaveMaster = true; return true; }
   }
@@ -335,6 +361,7 @@ bool unlock(QWidget * parent)
 QString toStored(const QString & site, const QString & key, const QString & plain, const QString & who,
                  QWidget * parent, bool * ok)
 {
+  if (engine::credentialsLocked) { if (ok) *ok=false; return {}; }
   if (ok) *ok = true;
   if (masterEnabled())
   {
@@ -382,6 +409,7 @@ QString toStored(const QString & site, const QString & key, const QString & plai
 
 QString fromStored(const QString & site, const QString & key, const QString & stored, QWidget * parent, bool * ok)
 {
+  if (engine::credentialsLocked) { if (ok) *ok=false; return {}; }
   if (ok) *ok = true;
   if (!stored.isEmpty() && keychainEnabled() && keychain::sessionLocked())
   {
@@ -394,6 +422,7 @@ QString fromStored(const QString & site, const QString & key, const QString & st
       return QString();
     }
   }
+  if (engine::credentialsLocked) { keychain::lockSession(); if (ok) *ok=false; return {}; }
   switch (formOf(stored))
   {
     case Form::Plain: return unescapePlain(stored);
@@ -461,6 +490,7 @@ void forgetSite(const QString & site)
 
 bool setMaster(const QString & current, const QString & newPassword, QString * error)
 {
+  if (engine::credentialsLocked) { if (error) *error=FscText::tr("Unlock saved passwords first."); return false; }
   if (newPassword.isEmpty()) { if (error) *error = FscText::tr("The master password cannot be empty."); return false; }
   const bool had = masterEnabled();
   if (had && !engine::masterVerify(s8(current), s8(verifier()))) { if (error) *error = FscText::tr("The current master password is wrong."); return false; }
@@ -473,7 +503,12 @@ bool setMaster(const QString & current, const QString & newPassword, QString * e
 
 bool removeMaster(const QString & current, QString * error)
 {
+  if (engine::credentialsLocked) { if (error) *error=FscText::tr("Unlock saved passwords first."); return false; }
   if (!masterEnabled()) return true;
+  if (QSettings().value("security/idleMinutes").toInt() || QSettings().value("security/screenLock").toBool()) {
+    if (error) *error=FscText::tr("Disable automatic locking before removing the master password.");
+    return false;
+  }
   if (!engine::masterVerify(s8(current), s8(verifier()))) { if (error) *error = FscText::tr("The current master password is wrong."); return false; }
   if (!recodeAll(keychainWanted() ? Form::Keychain : Form::Plain, QString(), true, current, true, error)) return false;
   QSettings s; s.remove(kVerifierKey); s.sync();
@@ -483,6 +518,7 @@ bool removeMaster(const QString & current, QString * error)
 
 bool setUseKeychain(bool on, QString * error)
 {
+  if (engine::credentialsLocked) { if (error) *error=FscText::tr("Unlock saved passwords first."); return false; }
   if (!on && touchIdWanted())
   {
     if (error) *error = "Turn off Touch ID before disabling the Keychain.";
@@ -497,6 +533,7 @@ bool setUseKeychain(bool on, QString * error)
 
 bool setTouchIdWanted(bool on, QString * error)
 {
+  if (engine::credentialsLocked) { if (error) *error=FscText::tr("Unlock saved passwords first."); return false; }
   if (!touchIdAvailable()) { if (error) *error = "Touch ID protection is only available with the macOS Keychain."; return false; }
   if (!keychain::authorize(error, true)) return false;
   if (masterEnabled()) { if (error) *error = "Disable the master password first to use Touch ID protection."; return false; }

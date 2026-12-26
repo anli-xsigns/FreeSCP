@@ -172,6 +172,13 @@
     NamedPair remote{a,"/safe",{"local",data.value(2)+"@"+data.value(3)}};
     require(savePair(remote,"sftp"),"save sftp");
     arm(remote);
+    QSettings().setValue("security/idleVerifier",u8(engine::masterVerifier("fixture-passphrase")));
+    secrets::expire();
+    scheduler.tick();
+    require(Plan::load(remote.id).due==now && !QFileInfo::exists(root+"/right/safe/aaa"),"locked schedule");
+    std::string listingError;
+    engine::listRemoteDir("/safe",&listingError);
+    require(listingError.empty() && secrets::resume("fixture-passphrase"),"active session and resume");
     scheduler.tick();
     require(Plan::load(remote.id).enabled && QFileInfo::exists(root+"/right/safe/aaa"),"sftp upload");
     remote.right="/blocked";

@@ -1,4 +1,5 @@
 #include "secrets.h"
+#include "enginebridge.h"
 #ifdef FREESCP_SECRET_SITE_TEST
 #include "logindialog.h"
 #endif
@@ -42,6 +43,10 @@ int main(int argc,char **argv)
     REQUIRE(secrets::toStored("C","pass",value,"",nullptr,&ok).isEmpty() && !ok);
     REQUIRE(s.value("sites/A/pass")=="keychain:");
   } else {
+    s.setValue("security/idleVerifier",QString::fromStdString(engine::masterVerifier("fixture-passphrase")));
+    secrets::expire();
+    REQUIRE(secrets::fromStored("A","pass","keychain:",nullptr,&ok).isEmpty() && !ok);
+    REQUIRE(!secrets::resume("wrong") && secrets::resume("fixture-passphrase"));
     for (auto path : QStringList{"A/pass","B/proxyPass","B/tunnelPass"}) {
       const auto marker=s.value("sites/"+path).toString();
       REQUIRE(secrets::isInKeychain(marker));

@@ -50,6 +50,15 @@
     require(signal.open(QIODevice::WriteOnly),"loss signal");
     signal.close();
     require(wait([&] {return tabSessions[i].lost;}),"loss detection");
+    if (phase=="lock") {
+      QSettings().setValue("security/idleVerifier",u8(engine::masterVerifier("fixture-passphrase")));
+      secrets::expire();
+      delay(1300);
+      require(!attempt && tabSessions[i].lost && engine::activeSessionId()==current,"paused while locked");
+      require(secrets::resume("fixture-passphrase"),"resume");
+      QFile released(root+"/released");
+      require(released.open(QIODevice::WriteOnly),"release signal");
+    }
     if (phase=="close") closeTab(i);
     else if (phase=="disable") configure(false);
     else if (phase=="queue") {

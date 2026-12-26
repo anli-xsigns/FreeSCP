@@ -23,6 +23,7 @@
 #include <memory>
 
 namespace engine {
+inline std::atomic<bool> credentialsLocked{false};
 
 struct DirEntry
 {

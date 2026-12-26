@@ -176,7 +176,7 @@ public:
   std::function<QString(const NamedPair &,Remote (&)[2])> run;
   std::function<void(QString)> report;
   void tick() {
-    if (running) return;
+    if (engine::credentialsLocked || running) return;
     running=true;
     const auto reset=qScopeGuard([&]{ running=false; });
     const auto now=clock();

@@ -14,12 +14,15 @@ async def run(root, case):
     (remote/"kept").mkdir(parents=True)
     (root/"local").mkdir()
     connections=[[], []]
+    early=[]
     dropped=False
     key=asyncssh.generate_private_key("ssh-ed25519")
 
     async def listen(which, port=0, hostkey=key):
         class Server(asyncssh.SSHServer):
             def connection_made(self, conn):
+                if case=="lock" and dropped and which==0 and not (root/"released").exists():
+                    early.append(True)
                 connections[which].append((time.monotonic(), conn))
 
             def password_auth_supported(self):
@@ -67,6 +70,7 @@ async def run(root, case):
         # Applying preferences refreshes the foreground free-space probe.
         assert len(connections[1])==baseline[1]+int(case=="disable"), (baseline,list(map(len,connections)))
         assert len(attempts)==int(case not in ("off","disable","close","limit")), attempts
+        assert not early, "reconnect while locked"
         if attempts:
             assert attempts[0]>=(2.15 if case=="queue" else 1.9 if case=="retry" else .95), attempts
         if case=="ok":
@@ -81,6 +85,6 @@ async def run(root, case):
         b.close()
 
 
-for phase in sys.argv[2:] or "ok off key prompt missing retry limit disable close queue".split():
+for phase in sys.argv[2:] or "lock ok off key prompt missing retry limit disable close queue".split():
     with tempfile.TemporaryDirectory() as folder:
         asyncio.run(run(Path(folder).resolve(),phase))
