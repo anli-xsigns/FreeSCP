@@ -1938,3 +1938,16 @@ tests/trash.py exercises disposable local and SFTP trees, a second session to th
 ### FSC-216 — File operation history
 Files → File operations groups results by action with endpoint, path, timestamp and filters. The latest supported group can open the guarded undo preview. A completed transfer links by its history ID when transfer history is enabled. Clearing either log leaves the other alone. The file log is session-only by default (500 entries, adjustable 1–5000). Local retention stores redacted paths and operation metadata, never undo authority.
 tests/history.py has a distinct transfer-history-test command and a dedicated operationhistory CTest. It checks grouping, retention, redaction, filters and exact transfer navigation across two launches. tests/trash.py exercises two SFTP sessions plus local changes and rollback from history.
+
+## Active macOS window title (FSC-290)
+
+The main window uses the full active tab label followed by “ — FreeSCP”.
+With no tab it uses “FreeSCP”. Changing the title of an inactive tab leaves
+the window title unchanged. No other connection fields or paths are appended.
+The application name and launcher remain unchanged. A custom tab name can
+be visible to other applications that list windows.
+
+The rename and reopen tests compare the main window title offscreen. On
+the Cocoa platform in a disposable macOS guest they also read the title of
+the underlying NSWindow. The Sidebar 2.3.1 window list was not verified
+because the guest lacked a valid license.
