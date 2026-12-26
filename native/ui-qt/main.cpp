@@ -179,6 +179,11 @@
 #include "customcommands.h"
 #include "workflows.h"
 #include "sessionlogs.h"
+#include "diagnostics.h"
+#ifdef FREESCP_SYNC_TEST
+#include <sys/resource.h>
+#include <signal.h>
+#endif
 #include "destinationnames.h"
 #include "appendfile.h"
 #ifdef Q_OS_MACOS
@@ -6146,6 +6151,7 @@ int main(int argc, char ** argv)
       sessionLogs::configure(&window);
       if (!sessionLogs::writer().level()) logView->clear();
     });
+    mOptions->addAction(FscText::tr("Diagnostic package"),[&]{diagnostics::show(&window);});
     mOptions->addAction(FscText::tr("Open &Diagnostics Log File"), [&]{
       const QString p = sessionLogs::writer().path();
       window.statusBar()->showMessage(FscText::tr("Diagnostics log: ") + p);

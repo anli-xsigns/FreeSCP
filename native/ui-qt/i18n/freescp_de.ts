@@ -7601,5 +7601,45 @@ Auswahl:
         <source>Protected token unavailable</source>
         <translation>Geschütztes Token nicht verfügbar</translation>
     </message>
+    <message>
+        <source>Session log unavailable.</source>
+        <translation>Sitzungsprotokoll nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Log shortened to the last 16 KiB.</source>
+        <translation>Protokoll auf die letzten 16 KiB gekürzt.</translation>
+    </message>
+    <message>
+        <source>Diagnostic package</source>
+        <translation>Diagnosepaket</translation>
+    </message>
+    <message>
+        <source>Only the preview is saved as a local text file. Nothing is sent.</source>
+        <translation>Nur die Vorschau wird als lokale Textdatei gespeichert. Es erfolgt kein Versand.</translation>
+    </message>
+    <message>
+        <source>Runtime details</source>
+        <translation>Laufzeitdetails</translation>
+    </message>
+    <message>
+        <source>Logging status</source>
+        <translation>Protokollstatus</translation>
+    </message>
+    <message>
+        <source>Include sanitized session events</source>
+        <translation>Bereinigte Sitzungsereignisse aufnehmen</translation>
+    </message>
+    <message>
+        <source>Logging level: %1</source>
+        <translation>Protokollstufe: %1</translation>
+    </message>
+    <message>
+        <source>Choose output folder</source>
+        <translation>Ausgabeordner auswählen</translation>
+    </message>
+    <message>
+        <source>Could not save the diagnostic package.</source>
+        <translation>Das Diagnosepaket konnte nicht gespeichert werden.</translation>
+    </message>
 </context>
 </TS>
