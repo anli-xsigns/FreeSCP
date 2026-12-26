@@ -30,7 +30,7 @@ inline bool requested(int argc,char **argv)
   return false;
 }
 
-enum Exit { Ok=0, Usage=2, Missing=3, Ambiguous=4, Locked=5, Invalid=6 };
+enum Exit { Ok=0, Usage=2, Missing=3, Ambiguous=4, Locked=5, Invalid=6, Connection=7, Conflict=8, Failed=9, Cancelled=10 };
 struct Profile {
   Exit code;
   QString status;
@@ -68,6 +68,13 @@ inline Profile lookup(QString ref)
   return {Ok,"ready",matches.first()};
 }
 
+struct Result {
+  Exit code;
+  QString status;
+  QJsonObject info;
+};
+Result transferFiles(const QStringList &args);
+
 inline int run(int argc,char **argv)
 {
   // Validate original arguments before Qt can consume framework switches.
@@ -84,7 +91,7 @@ inline int run(int argc,char **argv)
   QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,root);
 #endif
   const bool json=args.contains("--json");
-  if (args.last()=="--json") args.removeLast();
+  if (!args.isEmpty() && args.last()=="--json") args.removeLast();
   auto report=[&](Exit code,QString status,QString message={},QJsonObject info={}) {
     info.insert("schema",1);
     info.insert("code",int(code));
@@ -95,7 +102,8 @@ inline int run(int argc,char **argv)
     return int(code);
   };
   if (args==QStringList{"--help"} || args==QStringList{"-h"}) {
-    const QString usage="FreeSCP --help | --version | --check-profile NAME|name:NAME|id:UUID [--json]";
+    const QString usage="FreeSCP --help | --version | --check-profile NAME|name:NAME|id:UUID [--json]\n"
+                        "FreeSCP --upload|--download PROFILE SOURCE TARGET [--overwrite] [--execute] [--json]";
     return report(Ok,"help",usage,{{"usage",usage}});
   }
   if (args==QStringList{"--version"})
@@ -104,6 +112,16 @@ inline int run(int argc,char **argv)
   if (args.size()==2 && args.first()=="--check-profile" && !args.last().startsWith('-')) {
     const auto match=lookup(args.last());
     return report(match.code,match.status);
+  }
+  if (args.value(0)=="--upload" || args.value(0)=="--download") {
+    const auto result=transferFiles(args);
+    const auto &data=result.info;
+    QString text=result.status;
+    if (!data.isEmpty())
+      text+=QString(" %1 %2 %3 -> %4 (%5), %6 bytes")
+        .arg(data["direction"].toString(),data["profile"].toString(),data["source"].toString(),
+             data["target"].toString(),data["conflict"].toString(),QString::number(data["bytes"].toInteger()));
+    return report(result.code,result.status,text,data);
   }
   return report(Usage,"usage","Invalid arguments. Run FreeSCP --help.");
 }

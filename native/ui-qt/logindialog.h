@@ -27,6 +27,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
 
 // Saved sites (QSettings group "sites/<name>").
 QStringList savedSiteNames();
+bool loadUnattendedSite(const QString &name, engine::ConnectOptions &o);
+
 bool loadSite(const QString & name, engine::ConnectOptions & o);
 // False if the site was not saved (a master password is set and was not given, or the keychain
 // refused: see secrets.h). `carryFrom`: while a stored password could not be read in this run, an

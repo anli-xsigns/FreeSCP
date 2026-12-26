@@ -55,7 +55,7 @@ configure_file(buildinfo.h.in buildinfo.h @ONLY)
 include_directories("${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
   syncdialog.cpp syncadapters.cpp
-  icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
+  clitransfer.cpp icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
 target_compile_definitions(winscp-qt PRIVATE FREESCP_VERSION="${FREESCP_VERSION}")
 if(APPLE)
   set_source_files_properties(${WINSCP_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -294,6 +294,9 @@ if(FREESCP_SYNC_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/german.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME appearance COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/appearance.py" $<TARGET_FILE:test_sync_ui>)
+  add_test(NAME sync_cli_transfer COMMAND "${FREESCP_SYNC_PYTHON}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/clitransfer.py" $<TARGET_FILE:test_sync_ui>)
+  set_tests_properties(sync_cli_transfer PROPERTIES LABELS "sync;integration" TIMEOUT 150 SKIP_RETURN_CODE 77)
   foreach(protocol local scp sftp)
     add_test(NAME sync_${protocol} COMMAND "${FREESCP_SYNC_PYTHON}" -B
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/sync_e2e.py" $<TARGET_FILE:test_sync_ui> ${protocol})

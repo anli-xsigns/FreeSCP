@@ -817,7 +817,7 @@ void saveFolderPaths(const QStringList & paths)
   s.sync();
 }
 
-static bool readSite(const QString & name, engine::ConnectOptions & o, bool withPasswords)
+static bool readSite(const QString & name, engine::ConnectOptions & o, bool withPasswords, bool interactive = true)
 {
   QSettings s;
   if (!s.childGroups().contains("sites")) return false;
@@ -825,7 +825,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   if (s.childKeys().isEmpty()) { s.endGroup(); return false; }
   o = engine::ConnectOptions();
   QString id = s.value("siteId").toString();
-  if (QUuid(id).isNull()) {
+  if (interactive && QUuid(id).isNull()) {
     id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     s.setValue("siteId", id);
   }
@@ -837,7 +837,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   o.user = s8(s.value("user").toString());
   // encrypted values need the master password: asked for once per run; without it the password is
   // simply not filled in (the connection then asks for it, as for a site saved without one)
-  QWidget * top = QApplication::activeWindow();
+  QWidget * top = interactive ? QApplication::activeWindow() : nullptr;
   const QString passStored = withPasswords?s.value("pass").toString():QString();
   const QString proxyPassStored = withPasswords?s.value("proxyPass").toString():QString();
   const QString tunnelPassStored = withPasswords?s.value("tunnelPass").toString():QString();
@@ -897,6 +897,22 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   o.ftpPingInterval = qBound(1, s.value("ftpPingInterval", 30).toInt(), 3600);
   s.endGroup();
   return true;
+}
+
+bool loadUnattendedSite(const QString &name, engine::ConnectOptions &o)
+{
+  QSettings db;
+  if (db.value("security/locked").toBool() || !db.value("security/masterVerifier").toString().isEmpty()
+      || !readSite(name,o,false,false)) return false;
+  db.beginGroup("sites/"+name);
+  auto plain = [&](QString key,std::string &out) {
+    auto value=db.value(key).toString();
+    if (secrets::isProtected(value)) return false;
+    out=s8(value.startsWith("plain:") ? value.mid(6) : value);
+    return true;
+  };
+  return plain("pass",o.password) && plain("proxyPass",o.proxyPassword) &&
+         plain("tunnelPass",o.tunnelPassword) && db.status()==QSettings::NoError;
 }
 
 bool loadSite(const QString & name, engine::ConnectOptions & o)
