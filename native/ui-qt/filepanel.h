@@ -26,6 +26,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileIconProvider>
+#include "systemtype.h"
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHash>
@@ -994,41 +995,18 @@ public:
     static QFileIconProvider prov;
     static QIcon upIcon = appIcon("folderup");
     static QIcon genericFile = [] { QIcon i = prov.icon(QFileIconProvider::File); return usable(i) ? i : appIcon("file"); }();
-    static QHash<QString, QIcon> byExt;
     static QIcon folderLink = linkOverlayIcon(folderIcon()), fileLink = linkOverlayIcon(genericFile);
     if (e.isParent) return upIcon;
     if (e.isDir) return e.isLink ? folderLink : folderIcon();
     if (e.isLink) return fileLink;
-    QString n = u8(e.name); int dot = n.lastIndexOf('.');
-    QString ext = (dot > 0) ? n.mid(dot + 1).toLower() : QString();
-    if (ext.isEmpty()) return genericFile;
-    auto it = byExt.find(ext);
-    if (it != byExt.end()) return it.value();
-    QIcon ic = prov.icon(QFileInfo("x." + ext));   // type icon by extension
-    if (!usable(ic)) ic = genericFile;
-    byExt.insert(ext, ic);
-    return ic;
+    const auto icon=systemType::lookup(u8(e.name),FRemote).icon;
+    return usable(icon)?icon:genericFile;
   }
-  // The "Type" column: what kind of file this is, from its name.
-  static QString typeOf(const engine::DirEntry & e) {
+  QString typeOf(const engine::DirEntry & e) const {
     if (e.isParent) return FscText::tr("Parent directory");
     if (e.isLink) return e.isDir ? FscText::tr("Link to folder") : FscText::tr("Symbolic link");
     if (e.isDir) return FscText::tr("File folder");
-    static QMimeDatabase db;
-    static QHash<QString, QString> byExt;
-    const QString n = u8(e.name); const int dot = n.lastIndexOf('.');
-    const QString ext = (dot > 0) ? n.mid(dot + 1).toLower() : QString();
-    if (ext.isEmpty()) return FscText::tr("File");
-    auto it = byExt.find(ext);
-    if (it != byExt.end()) return it.value();
-    const QMimeType mt = db.mimeTypeForFile("x." + ext, QMimeDatabase::MatchExtension);
-    QString t = (mt.isValid() && !mt.isDefault()) ? mt.comment() : QString();
-    // no description on this system (the comment is then just the MIME name): "TXT File", as Windows
-    // shows a type it has no name for
-    if (t.isEmpty() || t.contains('/')) t = (ext == "txt") ? QString("Text Document") : ext.toUpper() + " File";
-    else t[0] = t[0].toUpper();
-    byExt.insert(ext, t);
-    return t;
+    return systemType::lookup(u8(e.name),FRemote).label;
   }
   void refresh() { FNav = true; navigate(FPath); FNav = false; }
   // Norton-style: toggle selection of the current row, then move down one.

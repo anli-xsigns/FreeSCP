@@ -65,10 +65,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 if(APPLE)
   enable_language(OBJCXX)
-  target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm quicklook.mm)
-  set_source_files_properties(sessionauth.mm finderdrag.mm quicklook.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm)
+  set_source_files_properties(sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(winscp-qt PROPERTIES OBJCXX_STANDARD 17)
-  target_link_libraries(winscp-qt PRIVATE "-framework Quartz" "-framework AppKit" "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication")
+  target_link_libraries(winscp-qt PRIVATE "-framework UniformTypeIdentifiers" "-framework Quartz" "-framework AppKit" "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication")
   set(FREESCP_SIGN_IDENTITY "" CACHE STRING "Optional local macOS code signing identity")
   if(FREESCP_SIGN_IDENTITY)
     # Keep the designated application identity stable for the macOS Keychain even for local
@@ -205,6 +205,8 @@ if(FREESCP_SYNC_TESTS)
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
   set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  add_test(NAME system_file_types COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/systemtypes.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME display_settings COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/display.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME shortcuts COMMAND "${Python3_EXECUTABLE}"
