@@ -2705,6 +2705,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>&amp;Verknüpfung…	Ctrl+Alt+F6</translation>
     </message>
     <message>
+        <source>Create server archive…</source>
+        <translation>Serverarchiv erstellen…</translation>
+    </message>
+    <message>
         <source>Follow remote log…</source>
         <translation>Entferntes Protokoll verfolgen…</translation>
     </message>
@@ -6980,6 +6984,48 @@ Dateisysteme:
     <message>
         <source>Request read-only system information using a separate SSH shell.</source>
         <translation>Systeminformationen über eine separate SSH-Shell mit rein lesenden Abfragen abrufen.</translation>
+    </message>
+    <message>
+        <source>Checking server archive…</source>
+        <translation>Serverarchiv wird geprüft…</translation>
+    </message>
+    <message>
+        <source>Writing server archive data…</source>
+        <translation>Archivdaten werden auf dem Server geschrieben…</translation>
+    </message>
+    <message>
+        <source>Server archive</source>
+        <translation>Serverarchiv</translation>
+    </message>
+    <message>
+        <source>Select files or folders first.</source>
+        <translation>Wähle zuerst Dateien oder Ordner aus.</translation>
+    </message>
+    <message>
+        <source>New archive name (.tar.gz)</source>
+        <translation>Neuer Archivname (.tar.gz)</translation>
+    </message>
+    <message>
+        <source>Target exists. Choose another name?</source>
+        <translation>Ziel vorhanden. Anderen Namen wählen?</translation>
+    </message>
+    <message>
+        <source>Server archive unavailable. Check SSH, Python 3 and read permissions.</source>
+        <translation>Serverarchiv nicht verfügbar. Prüfe SSH, Python 3 und Leserechte.</translation>
+    </message>
+    <message>
+        <source>Server supports tar.gz via Python 3.
+Target: %1
+Selection:
+%2</source>
+        <translation>Server unterstützt tar.gz über Python 3.
+Ziel: %1
+Auswahl:
+%2</translation>
+    </message>
+    <message>
+        <source>Archive creation failed. Check free space, permissions and target name.</source>
+        <translation>Archiv konnte nicht erstellt werden. Prüfe freien Speicherplatz, Rechte und Zielnamen.</translation>
     </message>
 </context>
 </TS>

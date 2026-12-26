@@ -415,6 +415,8 @@ struct LogChunk {
 };
 using LogProbe=std::function<LogChunk(std::int64_t)>;
 LogProbe logProbe(int sessionId,const std::string &path);
+using ArchiveCommand = std::function<std::string(const std::string &, const std::string &)>;
+ArchiveCommand archiveCommand(int sessionId);
 using ResourceProbe = std::function<std::vector<std::string>()>;
 ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;
