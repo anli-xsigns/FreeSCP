@@ -141,6 +141,24 @@ public:
   std::function<bool()> cancelled = [] { return false; };
   QList<Change> changes;
   bool scheduled = false;
+  bool readOnly = false;
+  QByteArray snapshot() const {
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    for (int i:{0,1}) for (auto it=trees[i].cbegin();it!=trees[i].cend();++it)
+      digest.addData(QJsonDocument(QJsonArray{i,it.key(),QString::fromLatin1(it.value())}).toJson(QJsonDocument::Compact));
+    return digest.result().toHex();
+  }
+  void saveUnchanged() {
+    if (!complete || readOnly) return;
+    QSet<QString> present;
+    for (const auto &tree:trees) for (auto it=tree.cbegin();it!=tree.cend();++it)
+      present.insert(key(it.key()));
+    settings.beginGroup(group);
+    for (const auto &old:settings.childKeys()) if (!present.contains(old)) settings.remove(old);
+    settings.endGroup();
+    for (auto it=trees[0].cbegin();it!=trees[0].cend();++it)
+      if (it.value()==trees[1].value(it.key())) remember(it.key(),it.value());
+  }
   bool complete = false;
   Comparison(Remote a, Remote b) : sides{a,b} {}
   bool compare(int direction, bool remove) {
@@ -169,15 +187,10 @@ public:
     }
     QMap<QString,bool> paths;
     for (const auto & tree : trees) for (const auto & path : tree.keys()) paths[path] = true;
-    QSet<QString> present;
-    for (const auto & path : paths.keys()) present.insert(key(path));
-    settings.beginGroup(group);
-    for (const auto & old : settings.childKeys()) if (!present.contains(old)) settings.remove(old);
-    settings.endGroup();
     QList<Change> deletions;
     for (const auto & path : paths.keys()) {
       const auto a = trees[0].value(path), b = trees[1].value(path);
-      if (a == b) { remember(path,a); continue; }
+      if (a == b) continue;
       Change c{path,{a,b}};
       const auto base = settings.value(group + key(path)).toByteArray();
       if (!a.isEmpty() && !b.isEmpty() && (a == "dir") != (b == "dir")) c.conflict = true;
@@ -200,6 +213,7 @@ public:
     }
     changes.append(deletions);
     complete = true;
+    saveUnchanged();
     return true;
   }
   bool apply(const Change & c) {

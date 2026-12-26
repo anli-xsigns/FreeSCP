@@ -39,6 +39,7 @@ public:
   ~Session();
   PreviewSnapshot compare(const Options & options);
   void discard();
+  std::function<bool()> cancelled;
   void apply(const PreviewSnapshot & displayed);
 
 private:

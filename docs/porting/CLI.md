@@ -71,3 +71,40 @@ request cancellation. A nonzero result can include completed files.
 Run tests/clitransfer.py with test_sync_ui as its argument in a Python
 environment with AsyncSSH. The test uses an isolated home, a random loopback
 port and an ephemeral server key. The CTest name is sync_cli_transfer.
+
+## Synchronize a saved pair
+
+    winscp-qt --sync 'Daily files'
+    winscp-qt --sync 'Daily files' --execute PLAN
+    winscp-qt --sync 'Daily files' --execute PLAN --allow-delete
+
+Use the saved name or id:UUID. This command always prints schema 1 JSON.
+Inspect direction, exclusions, changes and deletes. Pass the exact plan value
+from the preview to --execute. The preview leaves both directory trees and
+sync history untouched. It reads included files for content verification.
+Remote checks can transfer the full data to temporary storage.
+
+The plan binds the selected profile, rules, endpoints, directory identities,
+included content and proposed actions. A fresh comparison must match before
+execution. A deletion requires the profile's mirror or history setting and
+--allow-delete. Never reuse approval after a nonzero result. Inspect both
+sides and generate another preview. No rollback is attempted.
+
+Local pairs and previously trusted SFTP connections with accessible unattended
+credentials use the existing sync comparison and history. Remote profiles
+require stable site IDs and matching saved endpoints. Missing roots and
+unreadable or unsafe entries fail closed. No interactive login is attempted.
+
+| Code | Status |
+|---|---|
+| 0 | preview, unchanged or changed |
+| 2–6 | Invalid invocation, unresolved profile or unavailable pair |
+| 8 | conflict or deletion-blocked |
+| 9 | unreadable or failed |
+| 10 | cancelled |
+| 11 | partial, including a failure where completion could not be verified |
+| 12 | stale plan |
+
+Execution records the outcome in the sync log. Run cli_sync with CTest for
+isolated local fixtures. The sync_cli_transfer fixture also checks saved SFTP
+pairs, repeated runs, cancellation and a denied second transfer.
