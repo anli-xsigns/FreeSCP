@@ -2377,6 +2377,22 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Neuer Name für %1</translation>
     </message>
     <message>
+        <source>Move to Trash</source>
+        <translation>In den Papierkorb legen</translation>
+    </message>
+    <message>
+        <source>Move selected items to the macOS Trash? (%1)</source>
+        <translation>Ausgewählte Objekte in den macOS-Papierkorb legen? (%1)</translation>
+    </message>
+    <message>
+        <source>Trash unavailable.</source>
+        <translation>Papierkorb nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Permanently delete selected items without using the Trash? (%1)</source>
+        <translation>Ausgewählte Objekte ohne Papierkorb endgültig löschen? (%1)</translation>
+    </message>
+    <message>
         <source>Move to server trash</source>
         <translation>In Serverpapierkorb verschieben</translation>
     </message>

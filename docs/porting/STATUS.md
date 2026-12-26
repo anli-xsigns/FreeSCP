@@ -1951,3 +1951,21 @@ The rename and reopen tests compare the main window title offscreen. On
 the Cocoa platform in a disposable macOS guest they also read the title of
 the underlying NSWindow. The Sidebar 2.3.1 window list was not verified
 because the guest lacked a valid license.
+
+## macOS Trash (FSC-217)
+
+Regular local Delete, F8 and the file menus use the macOS Trash. The Files
+and context menus offer a separate permanent command that always prompts.
+A trash error leaves the affected entry in place. Operation history records
+each outcome and the returned destination. FreeSCP can undo the last group
+during the same session for verified items with an unoccupied original path.
+The existing snapshot limits apply. Links are moved as links, never followed
+for undo. Restore these or unverifiable items manually in Finder.
+
+In a disposable macOS guest, run the offscreen test_sync_ui command
+`local-trash-test` with SYNC_ROOT=/Users/admin/fsc217 (fresh folder with
+.sync-test) and FREESCP_KEYCHAIN=off. Other test profiles use a simulated
+trash. The guest verified both FreeSCP restore and Finder restore. Finder
+disabled **Put Back** in this test. Selecting the file in Trash, copying
+and using **Move Item Here** in the original folder restored the exact
+contents and removed the Trash entry. No Finder settings are changed.
