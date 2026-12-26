@@ -3232,8 +3232,8 @@ int main(int argc, char ** argv)
   // Open a system terminal with an ssh command to the current server (the "open in PuTTY" of Windows),
   // logging in the way the session did: same host, port, user, private key and jump host.
   QPointer<sshTerminal::Session> embedded;
-  std::function<void(bool)> openTerminal;
-  openTerminal = [&](bool internal) {
+  std::function<void(bool,QString)> openTerminal;
+  openTerminal = [&](bool internal,QString root) {
     if (engine::credentialsLocked) return;
     if (internal && connOpts.proxyMethod!=0) {
       appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("This proxy configuration is not supported by the integrated terminal."));
@@ -3298,7 +3298,7 @@ int main(int argc, char ** argv)
     }
     if (internal) {
       embedded=new sshTerminal::Session;
-      if (!embedded->start(tg,temps,connOpts.useAgent)) {
+      if (!embedded->start(tg,temps,connOpts.useAgent,root)) {
         delete embedded.data();
         appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("Could not start SSH."));
         return;
@@ -3311,11 +3311,16 @@ int main(int argc, char ** argv)
             return;
           }
           const auto index=terminals->pages->indexOf(page);
-          openTerminal(true);
+          openTerminal(true,{});
           if (terminals && terminals->current()!=page && index>=0) terminals->remove(index);
         };
       }
       terminals->add(embedded,visibleSession(),tg);
+      embedded->navigate=[&,page=embedded] {
+        if (page && !busy() && page->source==visibleSession() && right->isRemote() && !right->spaceSession &&
+            !page->workingDirectory.isEmpty() && right->path()!=page->workingDirectory)
+          right->navigate(page->workingDirectory);
+      };
       return;
     }
     // A throwaway script: it removes itself and, once ssh ends (or the window closes), any converted key.
@@ -3348,8 +3353,15 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage(FscText::tr("Opened terminal: ") + sshCmd);
   };
 
-  auto doOpenTerminal=[&]{openTerminal(false);};
-  auto integratedTerminal=[&]{openTerminal(true);};
+  right->onDirectoryChange=[&](const QString &path) {
+    if (terminals && terminals->current() && right->isRemote() && !right->spaceSession)
+      terminals->current()->followPath(visibleSession(),path);
+  };
+  auto terminalHere=[&] {
+    if (right->isRemote() && !right->spaceSession && !right->path().isEmpty()) openTerminal(true,right->path());
+  };
+  auto doOpenTerminal=[&]{openTerminal(false,{});};
+  auto integratedTerminal=[&]{openTerminal(true,{});};
 
   // Transfer settings (WinSCP's Transfer Settings dialog): they apply to every transfer and
   // synchronization from now on and are remembered.
@@ -5767,6 +5779,7 @@ int main(int argc, char ** argv)
     mCommands->addAction(actSync);
     mCommands->addAction(appIcon("find"), FscText::tr("&Find Files\xE2\x80\xA6\tCtrl+Alt+F"), [&]{ doFind(QString()); });
     mCommands->addSeparator();
+    mCommands->addAction(appIcon("terminal"),FscText::tr("Open terminal here"),terminalHere);
     mCommands->addAction(appIcon("terminal"),FscText::tr("Integrated SSH terminal"),integratedTerminal);
     mCommands->addAction(appIcon("terminal"), FscText::tr("Open &Terminal\tCtrl+T"), doOpenTerminal);
 

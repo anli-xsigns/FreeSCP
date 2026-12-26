@@ -1,11 +1,12 @@
-  uiCmd["terminal-test"] = [&](const QStringList &) {
+  uiCmd["terminal-test"] = [&](const QStringList &args) {
     using syncTest::require;
     engine::ConnectOptions o;
     o.host="127.0.0.1";
     o.user="test";
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.port=qEnvironmentVariableIntValue("SYNC_PORT");
-    o.protocol=engine::Protocol::Sftp;
+    const bool here=args.contains("here");
+    o.protocol=here?engine::Protocol::Scp:engine::Protocol::Sftp;
     o.useAgent=false;
     require(connectWith(o),"terminal SFTP");
     auto wait=[&](auto predicate,const char *message) {
@@ -21,6 +22,38 @@
       }
       require(predicate(),message);
     };
+    if (here) {
+      const auto path=qEnvironmentVariable("SPECIAL");
+      const QString normal="/home/test/safe";
+      require(right->navigate(path),"special path selection");
+      terminalHere();
+      require(embedded && embedded->running(),"open terminal here");
+      auto *page=embedded.data();
+      wait([&]{return page->screen->toPlainText().contains("password:",Qt::CaseInsensitive);},"auth");
+      page->screen->send(QByteArray::fromStdString(o.password)+"\r");
+      wait([&]{return page->prompt && page->workingDirectory==path;},"exact shell path");
+      page->follow->setChecked(true);
+      require(!page->followPath(page->source+1,normal),"reject another session");
+      require(right->navigate(normal),"file navigation");
+      wait([&]{return page->prompt && page->workingDirectory==normal;},"follow directory");
+      require(right->navigate(path),"file navigation special");
+      wait([&]{return page->prompt && page->workingDirectory==path;},"literal special path");
+      page->screen->send("echo partial");
+      require(right->navigate(normal) && !page->prompt,"started typing");
+      page->screen->send("\r");
+      wait([&]{return page->prompt;},"command complete");
+      require(page->workingDirectory==path,"partial input untouched");
+      page->screen->send("sleep 1\r");
+      require(!page->followPath(page->source,normal),"busy program");
+      wait([&]{return page->prompt;},"sleep complete");
+      page->reveal->click();
+      require(right->path()==path && page->prompt,"reveal without feedback");
+      page->follow->setChecked(false);
+      require(right->navigate(normal) && page->workingDirectory==path && page->prompt,"detach");
+      delete terminals.data();
+      qInfo()<<"PASS exact shell cwd, safe follow, no busy or partial input, reverse, detach";
+      return;
+    }
     auto login=[&](int prompts) {
       integratedTerminal();
       require(embedded && embedded->running(),"ssh running");

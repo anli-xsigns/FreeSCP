@@ -20,6 +20,8 @@
 #include <QTextBlock>
 #include <QPointer>
 #include <QTabWidget>
+#include <QCheckBox>
+#include <QUuid>
 #include <QPushButton>
 #include <QCloseEvent>
 #include <QTabBar>
@@ -156,11 +158,42 @@ class Session final: public QWidget {
     size.ws_row=qBound(2,screen->viewport()->height()/qMax(1,font.lineSpacing()),250);
     return size;
   }
+  QByteArray marker,buffer;
+  bool typed=false;
+  void observe(const QByteArray &data) {
+    if (marker.isEmpty()) return;
+    buffer+=data;
+    while (true) {
+      const auto pos=buffer.indexOf(marker);
+      if (pos<0) {buffer=buffer.right(marker.size()-1);return;}
+      const auto end=buffer.indexOf('\a',pos+marker.size());
+      if (end<0) {if (buffer.size()>65536) buffer.clear();return;}
+      const auto raw=buffer.mid(pos+marker.size(),end-pos-marker.size());
+      buffer.remove(0,end+1);
+      const auto path=QByteArray::fromHex(raw);
+      const auto decoded=QString::fromUtf8(path);
+      if (raw!=path.toHex() || decoded.toUtf8()!=path || !safePath(decoded)) continue;
+      workingDirectory=decoded;
+      prompt=!typed;
+      updateControls();
+    }
+  }
+  void updateControls() {
+    follow->setEnabled(!detached && !workingDirectory.isEmpty() && running());
+    reveal->setEnabled(!detached && prompt && running());
+  }
+  static bool safePath(const QString &path) {
+    return path.startsWith('/') && path.toUtf8().size()<=3000 &&
+      !path.contains(QRegularExpression("[\\p{Cc}\\p{Cf}]")) && QDir::cleanPath(path)==path;
+  }
+  static QByteArray quoted(const QString &path) {
+    return QByteArray::fromStdString(terminallogic::shellQuote(path.toStdString()));
+  }
   void receive() {
     char buf[8192];
     for (int i=0;i<4 && fd>=0;++i) {
       const auto n=::read(fd,buf,sizeof buf);
-      if (n>0) screen->display(QByteArray(buf,n));
+      if (n>0) {const QByteArray data(buf,n);observe(data);screen->display(data);}
       else {
         if (!n || (errno!=EINTR && errno!=EAGAIN)) reader->setEnabled(false);
         break;
@@ -169,6 +202,8 @@ class Session final: public QWidget {
   }
   void release() {
     poll.stop();
+    prompt=false;
+    updateControls();
     if (reader) {reader->setEnabled(false);reader->deleteLater();reader=nullptr;}
     if (fd>=0) {::close(fd);fd=-1;}
     for (const auto &path:cleanup) QFile::remove(path);
@@ -177,7 +212,24 @@ class Session final: public QWidget {
 public:
   int source=0;
   QString label;
-  bool detached=false;
+  bool detached=false,prompt=false;
+  QString workingDirectory;
+  QCheckBox *follow=new QCheckBox(FscText::tr("Follow file tab"));
+  QPushButton *reveal=new QPushButton(FscText::tr("Open terminal directory in file tab"));
+  std::function<void()> navigate;
+  bool followPath(int id,const QString &path) {
+    if (detached || !isVisible() || !running() || id!=source || !follow->isChecked() || !prompt ||
+        typed || engine::credentialsLocked || !safePath(path) || path==workingDirectory) return false;
+    const auto command="builtin cd -- "+quoted(path)+"\r";
+    if (command.size()>3500) return false;
+    screen->send(command);
+    return true;
+  }
+  void detach() {
+    detached=true;
+    follow->setChecked(false);
+    updateControls();
+  }
   Screen *screen=new Screen;
   QLabel *status=new QLabel;
   bool running() const {return child>0;}
@@ -186,10 +238,24 @@ public:
     auto *layout=new QVBoxLayout(this);
     layout->addWidget(status);
     layout->addWidget(screen);
+    auto *actions=new QHBoxLayout;
+    actions->addWidget(follow);
+    actions->addWidget(reveal);
+    layout->addLayout(actions);
+    follow->hide();
+    reveal->hide();
+    updateControls();
+    QObject::connect(reveal,&QPushButton::clicked,this,[this] {
+      if (navigate && prompt && running() && !detached && !engine::credentialsLocked) navigate();
+    });
     status->setTextFormat(Qt::PlainText);
     screen->send=[this](const QByteArray &bytes) {
-      if (!engine::credentialsLocked && fd>=0 && child>0 && isVisible())
+      if (!engine::credentialsLocked && fd>=0 && child>0 && isVisible()) {
+        prompt=false;
+        typed=!bytes.endsWith('\r') && !bytes.endsWith('\n') && !bytes.endsWith('\x03');
+        updateControls();
         if (::write(fd,bytes.constData(),bytes.size())!=bytes.size()) status->setText(FscText::tr("Input interrupted"));
+      }
     };
     screen->resized=[this] {
       if (fd>=0) {auto size=sizeForShell(); ::ioctl(fd,TIOCSWINSZ,&size);}
@@ -230,7 +296,7 @@ public:
     status->setText(FscText::tr("Shell closed"));
     if (ended && pid>0) ended(true);
   }
-  bool start(const terminallogic::SshTarget &t,const QStringList &temps,bool agent) {
+  bool start(const terminallogic::SshTarget &t,const QStringList &temps,bool agent,const QString &root={}) {
     cleanup=temps;
     if (engine::credentialsLocked || !QFileInfo("/usr/bin/ssh").isExecutable() || !dir.isValid() || terminallogic::sshCommand(t).empty()) return false;
     auto host=[](const std::string &h,const std::string &u,int port,const std::string &key) {
@@ -263,7 +329,21 @@ public:
     QByteArray socket="SSH_AUTH_SOCK="+qgetenv("SSH_AUTH_SOCK");
     char program[]="/usr/bin/ssh",terminal[]="-tt",flag[]="-F",alias[]="freescp-destination";
     char path[]="PATH=/usr/bin:/bin",term[]="TERM=xterm",lang[]="LANG=en_US.UTF-8";
-    char *args[]={program,terminal,flag,file.data(),alias,nullptr};
+    QByteArray command;
+    if (!root.isEmpty()) {
+      if (!safePath(root)) return false;
+      follow->show();
+      reveal->show();
+      const auto token=QUuid::createUuid().toString(QUuid::Id128).toLatin1();
+      marker="\033]777;"+token+";";
+      // Only this opt-in shell reports its directory. Never infer idle state from visible prompt text.
+      const auto hook=QByteArray("printf '\\033]777;")+token+
+        ";%s\\007' \"$(printf '%s' \"$PWD\" | od -An -v -tx1 | tr -d ' \\n')\"";
+      command="cd "+quoted(root)+" || exit 1; if command -v bash >/dev/null 2>&1; then export PROMPT_COMMAND="+
+        QByteArray::fromStdString(terminallogic::shellQuote(hook.toStdString()))+
+        "; exec bash --noprofile --norc -i; else exec \"$SHELL\" -i; fi";
+    }
+    char *args[]={program,terminal,flag,file.data(),alias,command.isEmpty()?nullptr:command.data(),nullptr};
     char *env[]={path,term,lang,agent && socket.size()>14?socket.data():nullptr,nullptr};
     auto size=sizeForShell();
     child=terminalFork(&fd,&size);
@@ -341,7 +421,7 @@ public:
   void detach(int source) {
     for (int i=0;i<pages->count();++i) {
       auto *page=static_cast<Session*>(pages->widget(i));
-      if (page->source==source) {page->detached=true;mark(page,states.value(page));}
+      if (page->source==source) {page->detach();mark(page,states.value(page));}
     }
   }
 protected:

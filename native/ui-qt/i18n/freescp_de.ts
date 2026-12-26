@@ -2817,6 +2817,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Dateien &amp;suchen…	Ctrl+Alt+F</translation>
     </message>
     <message>
+        <source>Open terminal here</source>
+        <translation>Terminal hier öffnen</translation>
+    </message>
+    <message>
         <source>Integrated SSH terminal</source>
         <translation>Integriertes SSH-Terminal</translation>
     </message>
@@ -6830,6 +6834,14 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Empty</source>
         <translation>Leer</translation>
+    </message>
+    <message>
+        <source>Follow file tab</source>
+        <translation>Dateitab folgen</translation>
+    </message>
+    <message>
+        <source>Open terminal directory in file tab</source>
+        <translation>Terminalordner im Dateitab öffnen</translation>
     </message>
     <message>
         <source>Input interrupted</source>

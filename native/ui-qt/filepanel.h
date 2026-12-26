@@ -172,6 +172,7 @@ public:
   std::vector<engine::DirEntry> listRemote(const QString & path, std::string * error = nullptr) {
     return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
   }
+  std::function<void(const QString &)> onDirectoryChange;
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -707,6 +708,7 @@ public:
       while (history->paths.size() > history->index + 1) history->paths.removeLast();
       if (history->paths.isEmpty() || history->paths.last() != path) { history->paths.append(path); history->index = history->paths.size() - 1; }
     }
+    const bool changedPath=FPath!=path;
     FPath = path;
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
@@ -723,6 +725,7 @@ public:
     updateNavButtons();
     updateStatus();
     if (onStatusChanged) onStatusChanged();
+    if (changedPath && listError.empty() && onDirectoryChange) onDirectoryChange(FPath);
     return listError.empty();
   }
 
