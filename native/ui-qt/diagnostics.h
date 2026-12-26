@@ -57,9 +57,15 @@ inline QString save(const QString &folder,const QString &preview) {
   const auto path=QDir(folder).filePath("FreeSCP-diagnostics-"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".txt");
   QSaveFile file(path);
   file.setDirectWriteFallback(false);
-  if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)) return {};
+  // Buffered Qt writes can report full success on a short final flush.
+  if (!file.open(QIODevice::WriteOnly|QIODevice::Unbuffered) || !file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)) return {};
   const auto bytes=preview.toUtf8();
-  if (file.write(bytes)!=bytes.size() || !file.commit()) return {};
+  if (file.write(bytes)!=bytes.size() || !file.flush() || file.size()!=bytes.size() ||
+      ::fsync(file.handle())!=0) {
+    file.cancelWriting();
+    return {};
+  }
+  if (!file.commit()) return {};
   return path;
 }
 inline void show(QWidget *parent) {
