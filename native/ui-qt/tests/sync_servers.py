@@ -130,7 +130,11 @@ async def sftp_server(root):
         def posix_rename(self, oldpath, newpath):
             if getattr(server,"link_fixture",False) and newpath.endswith(b"/denied"):
                 raise asyncssh.SFTPPermissionDenied("test replacement refused")
-            return super().posix_rename(oldpath,newpath)
+            result=super().posix_rename(oldpath,newpath)
+            if getattr(server,"drop_after_publish",False) and newpath==b"/drop":
+                server.published+=1
+                self.channel.get_connection().abort()
+            return result
 
         def setstat(self, path, attrs):
             if hasattr(server,"ownership") and (attrs.uid is not None or attrs.gid is not None):

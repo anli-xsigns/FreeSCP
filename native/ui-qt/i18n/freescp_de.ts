@@ -1071,6 +1071,16 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
 </translation>
     </message>
     <message>
+        <source>Append</source>
+        <translation>Anhängen</translation>
+    </message>
+    <message>
+        <source>Append the entire source to %1?
+Expected final size: %2 bytes.</source>
+        <translation>Gesamten Quellinhalt an %1 anhängen?
+Erwartete Endgröße: %2 Byte.</translation>
+    </message>
+    <message>
         <source>Enter a different file name without paths or wildcards.</source>
         <translation>Geben Sie einen anderen Dateinamen ohne Pfad oder Platzhalter ein.</translation>
     </message>

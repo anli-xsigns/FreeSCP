@@ -29,7 +29,7 @@ inline bool verifiedPrefix(const Job & job, const Metadata & source, const Metad
 
 inline Decision compareFiles(QWidget * parent, const Metadata & source, const Metadata & target,
                              const QString & from, const QString & to, const QString & connection,
-                             bool upload, bool download, int index, int count, bool changed, bool partial, bool canResume, bool & apply) {
+                             bool upload, bool download, int index, int count, bool changed, bool partial, bool canResume, bool & apply, bool canAppend=false) {
   QDialog dialog(parent);
   dialog.setObjectName("overwrite");
   dialog.setWindowTitle(FscText::tr("Confirm overwrite"));
@@ -108,6 +108,7 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   };
   add(FscText::tr("Rename…"), "renameButton", Decision::Rename);
   add(FscText::tr("Newer only"), "newerButton", Decision::Newer)->setEnabled(times && !blocked && !partial);
+  if (canAppend) add(FscText::tr("Append"), "appendButton", Decision::Append);
   if (canResume) add(FscText::tr("Resume"), "resumeButton", Decision::Resume);
   auto * cancel = actions->button(QDialogButtonBox::Cancel);
   cancel->setDefault(true);
