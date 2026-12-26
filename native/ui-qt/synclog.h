@@ -84,7 +84,7 @@ struct Run {
     for (const auto &item:items) add(prefix+QString::fromStdString(item.name),int(item.action),success?Done:Unverified);
     if (!success) result=Failed;
   }
-  void save() {
+  QString save() {
     const auto end=QDateTime::currentMSecsSinceEpoch();
     data["end"]=double(end);
     data["result"]=int(result);
@@ -93,6 +93,7 @@ struct Run {
     QSettings s;
     s.setValue(key(id),QJsonDocument(data).toJson(QJsonDocument::Compact));
     trim(limit());
+    return id;
   }
 };
 inline bool matches(const QJsonObject &run,QDate from,QDate to,QString profile,int result,QString query) {

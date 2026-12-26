@@ -31,6 +31,7 @@ struct Target {
   QStringList names;
   int session=0;
   bool remote=false;
+  bool directory=false;
 };
 inline QList<Command> list() {
   QSettings s;
@@ -75,6 +76,7 @@ inline Calls expand(const Command &c,const Target &t) {
   if (!valid(c) || c.remote!=t.remote || t.names.isEmpty() || !t.folder.startsWith('/') || !valid(t.folder)) return {};
   QStringList paths;
   for (const auto &n:t.names) {
+    if (t.directory && n=="." && t.names.size()==1) { paths.append(t.folder); continue; }
     if (!valid(n) || n.isEmpty() || n.contains('/') || n=="." || n=="..") return {};
     paths.append(QDir(t.folder).filePath(n));
   }

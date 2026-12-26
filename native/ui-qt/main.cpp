@@ -145,6 +145,7 @@
 #include "serversync.h"
 #include "syncschedule.h"
 #include "customcommands.h"
+#include "workflows.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -4021,6 +4022,19 @@ int main(int argc, char ** argv)
   };
   auto doQuit = [&] { window.close(); };
 
+  auto workflowContext=[&] {
+    const auto data=tabBar->tabData(curTab).toStringList();
+    const auto scope=bookmarkScope(right);
+    const auto session=engine::activeSessionId();
+    const auto connection=workflows::digest({scope,data.value(2),data.value(3)});
+    return workflows::Context{scope,connection,tabBar->tabText(curTab),{data.value(2),data.value(3)},
+      session,left,right,[&,session,scope,connection] {
+        const auto current=tabBar->tabData(curTab).toStringList();
+        return !scope.isEmpty() && scope==bookmarkScope(right) && engine::activeSessionId()==session &&
+          engine::remoteConnected() && !left->isRemote() && right->isRemote() &&
+          workflows::digest({scope,current.value(2),current.value(3)})==connection;
+      }};
+  };
   scheduled::Scheduler scheduler;
   scheduler.resolve=[&](const directorySync::NamedPair &p,int side,serverSync::Remote &remote) {
     bool found=false;
@@ -5302,6 +5316,14 @@ int main(int argc, char ** argv)
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
+    mCommands->addAction(FscText::tr("Project workflows"),[&] {
+      if (busy() || attempt) return;
+      auto ctx=workflowContext();
+      if (!ctx.current()) { appMessage(&window,FscText::tr("Project workflows"),FscText::tr("Connect with a saved profile first.")); return; }
+      gTransferRunning=true;
+      const auto release=qScopeGuard([&]{ gTransferRunning=false; dispatch(); });
+      workflows::manage(&window,ctx);
+    });
     mCommands->addAction(FscText::tr("Custom commands"),[&] {
       if (busy() || attempt || !active) return;
       const bool remote=active->isRemote();
@@ -6089,6 +6111,7 @@ int main(int argc, char ** argv)
 #include "tests/existingdriver.h"
 #include "tests/scheduledriver.h"
 #include "tests/commanddriver.h"
+#include "tests/workflowdriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
