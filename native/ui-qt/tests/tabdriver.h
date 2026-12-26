@@ -774,7 +774,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
     require(menu, "tab context menu");
     for (auto * action : menu->actions()) {
-      if (action->text() != title) continue;
+      if (action->text().section('\t',0,0) != title) continue;
       require(action->isEnabled() == enabled, "command enabled state");
       menu->close();
       if (enabled && trigger) action->trigger();

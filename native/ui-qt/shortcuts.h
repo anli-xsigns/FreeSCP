@@ -42,6 +42,12 @@ inline QString label(QString id,const QVariantMap &map) {
   for (auto k : keys(id,map)) result<<k.toString(QKeySequence::NativeText);
   return result.join(", ");
 }
+// Only advertise the binding. Installing another QAction shortcut here
+// would compete with the real command while the popup is open.
+inline QString contextLabel(QString title,const QString &id) {
+  const auto current=label(id,saved);
+  return title.section('\t',0,0).remove('&')+(current.isEmpty()?QString():"\t"+current);
+}
 inline void define(QString id,Context scope,QString name,QList<QKeySequence> defaults) {
   commands.insert(id,{scope,name,defaults,{}});
 }

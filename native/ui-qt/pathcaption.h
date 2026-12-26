@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
+#include <QToolButton>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -52,6 +53,56 @@ class PathCaption : public QStackedWidget
   }
 
 
+  void hiddenMenu(QPoint position) {
+    if (onClicked) onClicked();
+    QMenu menu;
+    const auto version = revision;
+    for (const QString & p : hidden) {
+      auto * action = menu.addAction(QString(p).replace("&", "&&"));
+      action->setData(p);
+      auto * sub = menu.addMenu(FscText::tr("Subfolders of %1").arg(QString(p).replace("&","&&")));
+      connect(sub,&QMenu::aboutToShow,this,[this,version,p,sub] {
+        sub->clear();
+        populate(sub,p,version);
+      });
+    }
+    auto * action = menu.exec(position);
+    if (action && version==revision && action->parent()==&menu && action->data().isValid()) visit(action->data().toString());
+  }
+
+  // The bar still paints and handles pointer gestures. Native buttons expose
+  // the same destinations to keyboard navigation and platform accessibility.
+  QList<QToolButton*> segments;
+  void syncSegments() {
+    while (segments.size()>parts.size()) {
+      auto *button=segments.takeLast();
+      button->hide();
+      button->deleteLater();
+    }
+    for (int i=0;i<parts.size();++i) {
+      if (i==segments.size()) {
+        auto *button=new QToolButton(bar);
+        button->setAttribute(Qt::WA_TransparentForMouseEvents);
+        button->setStyleSheet("QToolButton { background:transparent; border:0; }"
+                              "QToolButton:focus { border:2px solid palette(window-text); }");
+        button->setFocusPolicy(Qt::TabFocus);
+        segments.append(button);
+        connect(button,&QToolButton::clicked,this,[this,i,button]{
+          if (segments.value(i)!=button) return;
+          const auto target=parts[i].path;
+          if (target.isEmpty()) hiddenMenu(button->mapToGlobal(button->rect().bottomLeft()));
+          else if (i==parts.size()-1) startEdit();
+          else visit(target);
+        });
+      }
+      auto *button=segments[i];
+      const auto &part=parts[i];
+      button->setAccessibleName(part.path.isEmpty()?FscText::tr("Hidden directories"):part.path);
+      button->setGeometry(part.rect.intersected(bar->rect()));
+      button->setVisible(!button->geometry().isEmpty());
+    }
+  }
+
   void layoutPath()
   {
     parts.clear(); hidden.clear(); hover = -1;
@@ -81,6 +132,7 @@ class PathCaption : public QStackedWidget
     limit = parts.size()>1 ? qMax(0,x-w) : 0;
     if (limit) parts.last().rect.setRight(w-1);
     offset = qMin(offset,limit);
+    syncSegments();
     bar->update();
   }
 
@@ -140,6 +192,7 @@ public:
     bar->setMouseTracking(true);
     bar->setFocusPolicy(Qt::StrongFocus);
     bar->installEventFilter(this);
+    edit->setAccessibleName(FscText::tr("Directory path"));
     edit->setFrame(false);
     edit->installEventFilter(this);
     addWidget(bar); addWidget(edit);
@@ -150,7 +203,7 @@ public:
     });
   }
 
-  void setPath(const QString & p) { invalidate(); if (path!=p) offset=0; path = p; bar->setToolTip(path); layoutPath(); }
+  void setPath(const QString & p) { invalidate(); if (path!=p) offset=0; path = p; bar->setToolTip(path); bar->setAccessibleName(path); layoutPath(); }
   void setActive(bool a) { active = a; bar->update(); }
   void startEdit() { edit->setText(path); setCurrentWidget(edit); edit->setFocus(); edit->selectAll(); }
   bool editing() const { return currentWidget() == edit; }
@@ -261,20 +314,7 @@ protected:
       }
       else if (i < 0 || i == parts.size()-1) { if (onClicked) onClicked(); startEdit(); }
       else if (parts[i].path.isEmpty()) {
-        if (onClicked) onClicked();
-        QMenu menu;
-        const auto version = revision;
-        for (const QString & p : hidden) {
-          auto * action = menu.addAction(QString(p).replace("&", "&&"));
-          action->setData(p);
-          auto * sub = menu.addMenu(FscText::tr("Subfolders of %1").arg(QString(p).replace("&","&&")));
-          connect(sub,&QMenu::aboutToShow,this,[this,version,p,sub] {
-            sub->clear();
-            populate(sub,p,version);
-          });
-        }
-        auto * action = menu.exec(mouse->globalPosition().toPoint());
-        if (action && version==revision && action->parent()==&menu && action->data().isValid()) visit(action->data().toString());
+        hiddenMenu(mouse->globalPosition().toPoint());
       } else { const QString p = parts[i].path; visit(p); }
       return true;
     }

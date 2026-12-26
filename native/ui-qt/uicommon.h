@@ -3,6 +3,8 @@
 //---------------------------------------------------------------------------
 #ifndef WINSCP_UIQT_UICOMMON_H
 #define WINSCP_UIQT_UICOMMON_H
+#include <QPointer>
+#include <QApplication>
 
 #include <string>
 #include <functional>
@@ -220,7 +222,12 @@ inline int execDialog(QDialog & d, const QString & name)
       else d.done(QDialog::Accepted);
     });
   }
-  return d.exec();
+  const QPointer<QWidget> trigger=QApplication::focusWidget();
+  const auto result = d.exec();
+  if (trigger && trigger->isVisible() && trigger->isEnabled() &&
+      d.parentWidget() && trigger->window()==d.parentWidget()->window())
+    trigger->setFocus(Qt::OtherFocusReason);
+  return result;
 }
 
 #endif
