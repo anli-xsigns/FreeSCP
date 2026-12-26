@@ -2733,6 +2733,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Größte Ordner…</translation>
     </message>
     <message>
+        <source>Usage by file type…</source>
+        <translation>Belegung nach Dateityp…</translation>
+    </message>
+    <message>
         <source>Largest files…</source>
         <translation>Größte Dateien…</translation>
     </message>
@@ -6690,6 +6694,18 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Open folder</source>
         <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Usage by file type</source>
+        <translation>Belegung nach Dateityp</translation>
+    </message>
+    <message>
+        <source>Files: %1 B · Missing values: %2 · Unassigned: %3</source>
+        <translation>Dateien: %1 B · Fehlende Werte: %2 · Nicht zugeordnet: %3</translation>
+    </message>
+    <message>
+        <source>No extension</source>
+        <translation>Ohne Endung</translation>
     </message>
 </context>
 </TS>

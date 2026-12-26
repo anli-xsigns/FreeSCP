@@ -76,4 +76,77 @@ inline void folderReport(QWidget *parent,const Scan &scan) {
   dialog.resize(720,460);
   dialog.exec();
 }
+
+struct TypeGroup {QStringList paths; qint64 total=0; int missing=0;};
+struct Distribution {QMap<QString,TypeGroup> groups; qint64 total=0; int missing=0;};
+inline Distribution types(const Scan &scan) {
+  Distribution result;
+  for (auto it=scan.entries.begin();it!=scan.entries.end();++it) {
+    if (!it->file || !under(scan.root,it.key())) continue;
+    const auto name=QFileInfo(it.key()).fileName();
+    const auto dot=name.lastIndexOf('.');
+    const QString suffix=dot<=0?QString():name.mid(dot+1).toCaseFolded();
+    auto &group=result.groups[suffix];
+    group.paths<<it.key();
+    if (!it->complete || it->stale || it->total>std::numeric_limits<qint64>::max()-result.total) {
+      ++group.missing;
+      ++result.missing;
+    } else {
+      group.total+=it->total;
+      result.total+=it->total;
+    }
+  }
+  return result;
+}
+
+inline Choice typeReport(QWidget *parent,const Scan &scan) {
+  const auto data=types(scan);
+  const auto keys=data.groups.keys();
+  QDialog dialog(parent);
+  dialog.setWindowTitle(FscText::tr("Usage by file type"));
+  QVBoxLayout layout(&dialog);
+  auto difference=scan.entries.value(scan.root).total-data.total;
+  auto *summary=new QLabel;
+  summary->setTextFormat(Qt::PlainText);
+  summary->setText(unit(scan.blocks)+" · "+FscText::tr("Files: %1 B · Missing values: %2 · Unassigned: %3")
+    .arg(data.total).arg(data.missing).arg(complete(scan) && difference>=0?QString::number(difference)+" B":FscText::tr("Unknown")));
+  layout.addWidget(summary);
+  QTableWidget table(keys.size(),5);
+  table.setHorizontalHeaderLabels({FscText::tr("Type"),FscText::tr("Files"),FscText::tr("Bytes"),"%",FscText::tr("Unknown")});
+  table.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+  table.setSelectionMode(QAbstractItemView::SingleSelection);
+  table.setSelectionBehavior(QAbstractItemView::SelectRows);
+  layout.addWidget(&table);
+  for (int i=0;i<keys.size();++i) {
+    const auto &group=data.groups[keys[i]];
+    const QStringList cells={keys[i].isEmpty()?FscText::tr("No extension"):"."+keys[i],
+      QString::number(group.paths.size()),QString::number(group.total),
+      data.total?QString::number(group.total*100.0/data.total,'f',2):QString("—"),QString::number(group.missing)};
+    for (int c=0;c<cells.size();++c) table.setItem(i,c,new QTableWidgetItem(cells[c]));
+  }
+  QListWidget files;
+  layout.addWidget(&files);
+  QDialogButtonBox buttons(QDialogButtonBox::Close);
+  auto *show=buttons.addButton(FscText::tr("Show in folder"),QDialogButtonBox::ActionRole);
+  layout.addWidget(&buttons);
+  auto update=[&] {
+    files.clear();
+    const int row=table.currentRow();
+    if (row>=0) for (const auto &path:data.groups.value(keys[row]).paths) {
+      auto *item=new QListWidgetItem(QDir(scan.root).relativeFilePath(path),&files);
+      item->setData(Qt::UserRole,path);
+    }
+    files.setCurrentRow(0);
+    show->setEnabled(files.count()>0);
+  };
+  QObject::connect(&table,&QTableWidget::itemSelectionChanged,&dialog,update);
+  QObject::connect(show,&QPushButton::clicked,&dialog,&QDialog::accept);
+  QObject::connect(&files,&QListWidget::itemDoubleClicked,&dialog,&QDialog::accept);
+  QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  if (!keys.isEmpty()) table.selectRow(0);
+  update();
+  dialog.resize(700,520);
+  return {dialog.exec() && files.currentItem()?files.currentItem()->data(Qt::UserRole).toString():QString(),false};
+}
 }

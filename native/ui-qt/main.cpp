@@ -3592,13 +3592,13 @@ int main(int argc, char ** argv)
     if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
     if (owner==pane->history && !scan.root.isEmpty()) report(&window,scan);
   };
-  auto largestFiles = [&](FilePanel *pane) {
+  auto fileReport = [&](FilePanel *pane,auto report) {
     if (busy()) return;
     const auto owner=pane->history;
     const auto &scan=owner->analysis;
     if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
     if (owner!=pane->history || scan.root.isEmpty()) return;
-    const auto choice=storage::ranking(&window,scan);
+    const auto choice=report(&window,scan);
     if (owner!=pane->history || choice.path.isEmpty()) return;
     if (choice.refresh) { analyzeStorage(pane,choice.path); return; }
     const auto name=QFileInfo(choice.path).fileName();
@@ -5647,7 +5647,8 @@ int main(int argc, char ** argv)
       if (!busy()) storage::timeline(&window,storageTarget(active),active->history->analysis);
     });
     mFiles->addAction(FscText::tr("Largest folders…"),[&] { storageReport(active,storage::folderReport); });
-    mFiles->addAction(FscText::tr("Largest files…"),[&] { largestFiles(active); });
+    mFiles->addAction(FscText::tr("Usage by file type…"),[&] { fileReport(active,storage::typeReport); });
+    mFiles->addAction(FscText::tr("Largest files…"),[&] { fileReport(active,storage::ranking); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
       const auto root=active->history->analysis.root;
       analyzeStorage(active,root.isEmpty()?active->path():root);

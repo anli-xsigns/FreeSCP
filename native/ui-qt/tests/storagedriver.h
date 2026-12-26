@@ -96,6 +96,27 @@
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
       if (pane==left) {
+        auto typed=scan;
+        typed.entries[root+"/one.JPG"]=typed.entries.take(root+"/middle");
+        typed.entries[root+"/two.jpg"]=typed.entries.take(root+"/.small");
+        typed.entries[root+"/two.jpg"].own=20;
+        typed.entries[root+"/nested/.env"]=typed.entries.take(root+"/nested/large");
+        typed.entries[root+"/nested/.env"].own=50;
+        typed.aggregate();
+        const auto groups=storage::types(typed);
+        require(groups.total==100 && groups.groups.size()==2 && groups.groups.value("jpg").total==50 &&
+          groups.groups.value("").paths==QStringList{root+"/nested/.env"},"type totals");
+        QTimer::singleShot(0,&window,[] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          table->selectRow(1);
+          require(d->findChild<QListWidget*>()->count()==2 && table->item(1,3)->text()=="50.00","group paths");
+          d->accept();
+        });
+        require(storage::typeReport(&window,typed).path==root+"/one.JPG","typed navigation");
+        typed.entries[root+"/one.JPG"].complete=false;
+        require(storage::types(typed).missing==1 && storage::types(typed).total==70,"missing metadata");
+        qInfo()<<"PASS file types, casing, hidden files, percentages, paths and incomplete metadata";
         auto sample=scan;
         sample.entries[root+"/middle"].own=20;
         sample.entries[root+"/.small"].own=0;
@@ -174,7 +195,7 @@
           table->item(0,1)->text()=="60" && table->item(1,1)->text()=="30","top two");
         dialog->accept();
       });
-      largestFiles(pane);
+      fileReport(pane,storage::ranking);
       require(pane->path()==root+"/nested" && pane->selectedItems()==QStringList{"large"},"reveal ranked file");
       pane->goBack();
       auto copy=scan;
