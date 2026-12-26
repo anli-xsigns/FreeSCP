@@ -41,6 +41,26 @@
         d->reject();
       });
       storage::compareHistory(&window,list,0);
+      const auto out=qEnvironmentVariable("SYNC_ROOT")+"/report";
+      a.entries["=SUM(2,3)"].total=123;
+      a.entries["/Ä,\"<script>\n"].complete=false;
+      a.entries["/"].complete=false;
+      const auto input=storage::snapshot("private-marker",a);
+      auto data=storage::report(input,{},{});
+      require(storage::report(before,after,"gone").rows.first().last().isEmpty(),"unknown not zero");
+      require(storage::saveReport(data,false,out+".csv") && storage::saveReport(data,true,out+".html"),"report writes");
+      require(!storage::saveReport(data,true,qEnvironmentVariable("SYNC_ROOT")),"report write failure");
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *scope=d->findChildren<QComboBox*>().first();
+        require(scope->count()==2,"select comparison");
+        scope->setCurrentIndex(1);
+        d->findChild<QLineEdit*>()->setText("/large");
+        require(d->findChild<QTableWidget*>()->rowCount()==1,"filtered export");
+        d->reject();
+      });
+      storage::exportDialog(&window,"first",a,history);
+      qInfo()<<"PASS export preview, partial data, comparison, cancel and write failure";
       qInfo()<<"PASS offline growth, shrinkage, unknown, zero and root difference";
       QTimer::singleShot(0,&window,[] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -63,6 +83,55 @@
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
     require(connectWith(o),"test connection");
+    if (args.first()=="update") {
+      const QString root="/updates";
+      const auto local=qEnvironmentVariable("SYNC_ROOT")+"/change";
+      right->navigate(root);
+      auto &scan=right->history->analysis;
+      storage::Progress state;
+      scan=storage::measure(root,true,false,state);
+      require(scan.entries.value(root).total==30,"initial data");
+      const auto saved=storage::snapshot("server",scan);
+      const auto before=scan.listings;
+      gConfirmOverwrite=false;
+      submit({local},root+"/a",false,true,false);
+      uiCmd.at("waitidle")({});
+      require(scan.entries.value(root).total==50 && scan.entries.value(root+"/a").total==50 &&
+        !scan.entries.value(root).stale && scan.listings==before+1,"queued overwrite and targeted listing");
+      const auto path=root+"/a/change";
+      scan.change(path,false,true,50);
+      scan.change(path,false,true,50);
+      require(scan.entries.value(root).total==50,"idempotent");
+      storage::reconcile(scan,true);
+      require(storage::rank(scan).rows.first().value==50 && saved["entries"].toArray().first().toObject()["total"].toInteger()==30,
+        "live ranking and immutable history");
+      transfer::Job job;
+      job.relay.from=engine::activeSessionId();
+      job.relay.to=job.relay.from+100;
+      job.relay.move=true;
+      job.relay.source=path;
+      storageJob(job,"partial: Copied, source not removed");
+      require(scan.entries.contains(path),"partial source retained");
+      storageJob(job,"done");
+      require(!scan.entries.contains(path) && scan.entries[root].total==0,"confirmed source removal");
+      const auto base=qEnvironmentVariable("SYNC_ROOT")+"/move-fixture";
+      left->navigate(base);
+      auto &disk=left->history->analysis;
+      disk=storage::measure(base,false,false,state);
+      require(copyOrMoveWithin(left,true,{"middle"},base+"/nested","middle") && disk.entries[base].total==100 &&
+        disk.entries[base+"/nested"].total==90 && !disk.entries[base].stale,"within-tree move");
+      require(copyOrMoveWithin(left,false,{".small"},base+"/nested","copy") && disk.entries[base].total==110,"copy");
+      disk.change(base+"/nested/copy",false,false);
+      require(disk.entries[base].stale,"uncertain event");
+      storage::reconcile(disk,false);
+      require(!disk.entries[base].stale && disk.entries[base].total==110,"recheck one branch");
+      storage::Scan empty;
+      empty.change(path,false,true,1);
+      storage::reconcile(empty,true);
+      require(empty.listings==0 && empty.pending.isEmpty(),"no implicit scan");
+      qInfo()<<"PASS queued upload, overwrite, repeated completion, confirmed move, copy, stale repair, inactive";
+      return;
+    }
     if (shell) {
       storage::Progress state;
       auto test=storage::measure("/home/test",true,true,state);
@@ -73,7 +142,11 @@
       require(!ranked.rows.isEmpty() && ranked.missing.isEmpty(),"SSH ranking");
       for (const auto &entry:ranked.rows)
         require(entry.value==test.entries.value(entry.path).own && !entry.path.endsWith("/link"),"SSH disk units and link");
-      auto prior=test.entries.value(test.root).total;
+      const auto prior=test.entries.value(test.root).total;
+      test.change("/home/test/data/middle",false,true,30);
+      require(test.entries[test.root].stale,"hardlink pending block recheck");
+      storage::reconcile(test,true);
+      require(!test.entries[test.root].stale && test.entries[test.root].total==prior,"rechecked single hardlink");
       test.erase("/home/test/data/middle");
       test.aggregate();
       require(test.entries.value(test.root).total==prior,"hardlink remains");
@@ -190,6 +263,42 @@
       uncertain.entries[root+"/middle"].modified=QDateTime();
       require(storage::older(uncertain,cutoff,0,true).unknown==QStringList{root+"/middle"},"unknown date");
       qInfo()<<"PASS age boundary, minimum and imprecise timestamps"<<root;
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *view=static_cast<storage::MapView*>(d->findChild<QWidget*>("storageMap"));
+        auto *list=d->findChild<QListWidget*>();
+        auto *trail=d->findChild<QComboBox*>();
+        auto key=[&](int k) {
+          QKeyEvent event(QEvent::KeyPress,k,Qt::NoModifier);
+          QApplication::sendEvent(view,&event);
+        };
+        require(view && view->tiles.size()==4 && list->count()==4,"map items");
+        for (int width:{850,1040}) {
+          d->resize(width,540);
+          QApplication::processEvents();
+          const auto image=view->grab().toImage();
+          const int expected[]={60,30,10,0};
+          for (int i=0;i<4;++i) {
+            const auto &area=view->tiles[i].area;
+            require(qAbs(100.*area.width()*area.height()/(view->width()*view->height())-expected[i])<=2,"map geometry");
+            if (i<3) {
+              const auto point=QPointF(area.right()-9,area.top()+9)*image.devicePixelRatio();
+              require(image.pixelColor(point.toPoint())!=view->palette().base().color(),"painted area");
+            }
+          }
+        }
+        const auto before=view->grab().toImage();
+        key(Qt::Key_Right);
+        require(list->currentRow()==1 && view->grab().toImage()!=before,"map keyboard and highlight");
+        key(Qt::Key_Left);
+        key(Qt::Key_Return);
+        require(trail->count()==2 && list->count()==1 && view->tiles.first().path.endsWith("/large"),"map folder");
+        key(Qt::Key_Backspace);
+        require(trail->count()==1 && list->count()==4 && list->currentRow()==0,"map back");
+        d->reject();
+      });
+      storage::treeMap(&window,scan);
+      qInfo()<<"PASS treemap geometry, pixels, keyboard and navigation";
       const int visits=scan.listings;
       if (pane==right) {
         require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
