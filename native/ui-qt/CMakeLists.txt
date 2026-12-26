@@ -78,6 +78,9 @@ if(APPLE)
     COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/compile.sh"
       "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/Actions.swift" "${intent_object}" ${intent_archs}
     DEPENDS shortcuts/Actions.swift shortcuts/compile.sh VERBATIM)
+  # One producer even when parallel Make builds the app and UI tests together.
+  add_custom_target(FreeSCPIntents DEPENDS "${intent_object}")
+  add_dependencies(winscp-qt FreeSCPIntents)
   target_sources(winscp-qt PRIVATE "${intent_object}")
   execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE swiftc OUTPUT_STRIP_TRAILING_WHITESPACE)
   get_filename_component(swift_bin "${swiftc}" DIRECTORY)
@@ -236,6 +239,7 @@ if(FREESCP_SYNC_TESTS)
   target_link_libraries(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
   target_link_options(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
   if(APPLE)
+    add_dependencies(test_sync_ui FreeSCPIntents)
     target_link_libraries(test_sync_ui PRIVATE "-framework ScreenCaptureKit")
     target_sources(test_sync_ui PRIVATE tests/quicklookcapture.mm tests/dockcapture.mm)
     set_source_files_properties(tests/quicklookcapture.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
