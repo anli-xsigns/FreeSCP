@@ -477,7 +477,28 @@ public:
     layout->addWidget(nav);
     layout->addWidget(ops);
     layout->addWidget(FCaption);
+    auto *filterRow=new QHBoxLayout;
+    quick->setObjectName("quickFilter");
+    quick->setPlaceholderText(FscText::tr("Filter files and folders"));
+    quick->setAccessibleName(quick->placeholderText());
+    quick->setClearButtonEnabled(true);
+    quick->installEventFilter(this);
+    hits->setObjectName("quickHits");
+    filterRow->addWidget(quick,1);
+    filterRow->addWidget(hits);
+    layout->addLayout(filterRow);
     layout->addWidget(split, 1);
+    QWidget::setTabOrder(quick,FView);
+    connect(quick,&QLineEdit::returnPressed,this,[this]{FView->setFocus();});
+    connect(quick,&QLineEdit::textChanged,this,[this](const QString &value){
+      const auto selected=selectedItems();
+      history->quick=value;
+      history->quickPath=FPath;
+      applyFilters();
+      selectNames(selected);
+      updateStatus();
+      if (onStatusChanged) onStatusChanged();
+    });
     layout->addWidget(status);
 
     QObject::connect(FView, &QTableView::doubleClicked,
@@ -677,6 +698,7 @@ public:
   struct Navigation {
     storage::Scan analysis;
     QStringList paths;
+    QString quick,quickPath;
     int index = -1;
     quint64 revision = 0;
   };
@@ -728,6 +750,11 @@ public:
     }
     const bool changedPath=FPath!=path;
     FPath = path;
+    if (history->quickPath!=path) history->quick.clear();
+    {
+      const QSignalBlocker block(quick);
+      quick->setText(history->quick);
+    }
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
@@ -1149,11 +1176,21 @@ public:
 protected:
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==quick) {
+      if (ev->type()==QEvent::FocusIn) activateSelf();
+      if (ev->type()==QEvent::KeyPress && static_cast<QKeyEvent*>(ev)->key()==Qt::Key_Escape) {
+        quick->clear();
+        FView->setFocus();
+        return true;
+      }
+      return false;
+    }
     if (ev->type() == QEvent::FocusIn && onActivated) onActivated();
     if (ev->type() == QEvent::KeyPress)
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
       if (obj == FView && FView->hasFocus()) {
+        if (ke->key()==Qt::Key_Escape && !quick->text().isEmpty()) { quick->clear(); return true; }
         if (onClipboardCopy && (shortcuts::matches("copyFiles",ke,QKeySequence::Copy) || shortcuts::matches("cutFiles",ke,QKeySequence::Cut))) {
           if (!ke->isAutoRepeat()) onClipboardCopy(shortcuts::matches("cutFiles",ke,QKeySequence::Cut));
           return true;
@@ -1368,11 +1405,14 @@ private:
       const engine::DirEntry & e = FAll[i];
       if (hiddenEntry(e) && !gShowHidden) { ++FHiddenCount; continue; }
       if (!e.isParent && !match[i]) { ++FFilteredCount; continue; }
+      if (!e.isParent && !history->quick.isEmpty() &&
+          !u8(e.name).contains(history->quick,Qt::CaseInsensitive)) continue;
       visibleOrder.push_back(i);
     }
     sortEntries();
     FDirs = 0; FFiles = 0;
     for (const auto & e : FEntries) { if (e.isParent) continue; if (e.isDir) ++FDirs; else ++FFiles; }
+    hits->setText(FscText::tr("Matches: %1").arg(FFiles+FDirs));
     renderEntries();
   }
 
@@ -1409,6 +1449,8 @@ private:
   }
   void updateNavButtons() { FBackBtn->setEnabled(history->index > 0); FFwdBtn->setEnabled(history->index + 1 < history->paths.size()); }
 
+  QLineEdit *quick=new QLineEdit;
+  QLabel *hits=new QLabel;
   PathCaption * FCaption;
   QComboBox * FDirCombo;
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;

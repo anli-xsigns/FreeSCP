@@ -4351,6 +4351,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Rechte Dateiliste</translation>
     </message>
     <message>
+        <source>Filter files and folders</source>
+        <translation>Dateien und Ordner filtern</translation>
+    </message>
+    <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
         <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
     </message>
@@ -4425,6 +4429,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Group</source>
         <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Matches: %1</source>
+        <translation>Treffer: %1</translation>
     </message>
     <message>
         <source>Not available</source>

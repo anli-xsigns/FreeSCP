@@ -1884,3 +1884,6 @@ The quicksearch CTest runs in English and German. The optional SFTP path
 in tests/quicksearch.py --sftp uses a temporary server. Tests include
 colliding labels, hidden private data, a lock while the search is open,
 disabled commands, conflicting shortcuts and cancellation of a rename.
+
+### FSC-204 — Quick filter
+Shift+Tab from the list reaches a per-tab substring filter. Escape clears it. Counts, masks, hidden entries, selection and navigation are exercised by tests/panels.py on local and SFTP listings, including a server audit during typing.
