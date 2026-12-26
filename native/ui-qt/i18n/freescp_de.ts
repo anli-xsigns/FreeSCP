@@ -2713,6 +2713,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Serverarchiv entpacken…</translation>
     </message>
     <message>
+        <source>Browse server archive…</source>
+        <translation>Serverarchiv durchsuchen…</translation>
+    </message>
+    <message>
         <source>Follow remote log…</source>
         <translation>Entferntes Protokoll verfolgen…</translation>
     </message>
@@ -7060,6 +7064,34 @@ Auswahl:
     <message>
         <source>Extraction failed or the archive changed. Refresh to check for partial results.</source>
         <translation>Entpacken fehlgeschlagen oder Archiv geändert. Aktualisiere die Ansicht, um Teilergebnisse zu prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot read archive. Check format, permissions and archive limits.</source>
+        <translation>Archiv kann nicht gelesen werden. Prüfe Format, Zugriffsrechte und Archivgrenzen.</translation>
+    </message>
+    <message>
+        <source>Archive (read-only) — %1</source>
+        <translation>Archiv (schreibgeschützt) — %1</translation>
+    </message>
+    <message>
+        <source>Check for changes</source>
+        <translation>Auf Änderungen prüfen</translation>
+    </message>
+    <message>
+        <source>Search all archive paths</source>
+        <translation>Alle Archivpfade durchsuchen</translation>
+    </message>
+    <message>
+        <source>Archive path</source>
+        <translation>Archivpfad</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Verknüpfung</translation>
+    </message>
+    <message>
+        <source>Archive changed or unavailable. Reopen to reload.</source>
+        <translation>Archiv geändert oder nicht verfügbar. Öffne es erneut, um die Liste zu aktualisieren.</translation>
     </message>
 </context>
 </TS>

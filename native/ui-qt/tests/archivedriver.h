@@ -65,6 +65,64 @@
     require(call(&window,id,q)==preview,"preview unchanged");
     require(extract(&window,id,root,{"clean.tar.gz"}) && seen==2,"confirm extraction");
     dialogs.stop();
+    right->selectNames({"large.tar.gz"});
+    const auto initial=right->path();
+    require(right->selectedItems()==QStringList{"large.tar.gz"},"fixture selection");
+    q={{"root",root},{"op","browse"},{"archive","broken.tar.gz"}};
+    require(state()=="failed","invalid compression");
+    QTimer cancel;
+    bool stopped=false;
+    QObject::connect(&cancel,&QTimer::timeout,[&]{
+      if (auto *dlg=qobject_cast<QProgressDialog*>(QApplication::activeModalWidget())) {
+        cancel.stop();
+        dlg->findChild<QPushButton*>()->click();
+        stopped=true;
+      }
+    });
+    cancel.start(1);
+    q["archive"]="large.tar.gz";
+    require(state()=="cancelled" && stopped,"cancel index");
+    int stage=0;
+    QTimer navigate;
+    const auto home=qEnvironmentVariable("SYNC_ROOT");
+    QObject::connect(&navigate,&QTimer::timeout,[&]{
+      auto *widget=QApplication::activeModalWidget();
+      if (auto *msg=qobject_cast<QMessageBox*>(widget)) {
+        require(stage==2 && msg->text().contains("changed"),"stale list");
+        stage++;
+        msg->accept();
+        return;
+      }
+      if (!widget || !widget->findChild<QTreeWidget*>()) return;
+      auto *tree=widget->findChild<QTreeWidget*>();
+      auto edits=widget->findChildren<QLineEdit*>();
+      auto buttons=widget->findChildren<QPushButton*>();
+      if (stage==0) {
+        require(tree->topLevelItemCount()==2,"implicit folders");
+        tree->itemActivated(tree->topLevelItem(0),0);
+        require(tree->topLevelItemCount()==2001 && edits.first()->text()=="/first","open folder");
+        buttons.first()->click();
+        require(tree->topLevelItemCount()==2,"back");
+        edits.first()->setText("/second");
+        edits.first()->returnPressed();
+        require(tree->topLevelItemCount()==1 && tree->topLevelItem(0)->text(2)=="7","path bar");
+        edits.last()->setText("data");
+        require(tree->topLevelItemCount()==2 && tree->topLevelItem(0)->text(0)!=tree->topLevelItem(1)->text(0),"distinct paths");
+        edits.last()->setText("second/data");
+        require(tree->topLevelItemCount()==1,"path filter");
+        QFile signal(home+"/change");
+        require(signal.open(QIODevice::WriteOnly),"signal");
+        stage=1;
+      } else if (stage==1 && QFile::exists(home+"/changed")) {
+        stage=2;
+        QTimer::singleShot(0,buttons.at(1),&QPushButton::click);
+      }
+    });
+    navigate.start(30);
+    browse(&window,id,root,right->selectedItems());
+    navigate.stop();
+    require(stage==3 && right->path()==initial && right->selectedItems()==QStringList{"large.tar.gz"},"restore context");
+    qInfo()<<"PASS archive navigation, filtering, 2002 entries, stale view, cancellation and selection";
     qInfo()<<"PASS archive preview cancel conflicts links extraction";
     qInfo()<<"PASS tar.gz preview cancel publish conflicts rights";
   };

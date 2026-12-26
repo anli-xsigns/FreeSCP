@@ -23,6 +23,10 @@ async def run(root,protocol):
             (right/'extracted').mkdir()
             (right/'extracted'/"- $ ' name").write_bytes(b'old')
             (right/'blocked').symlink_to('folder')
+            with tarfile.open(right/'large.tar.gz','w:gz',dereference=True) as t:
+                for path in ['first/data','second/data']+[f'first/{i}' for i in range(2000)]:
+                    t.add(right/'folder'/'data',arcname=path)
+            (right/'broken.tar.gz').write_bytes(b'invalid')
             server.before()
             docker('exec',server.container,'apk','add','--no-cache','python3')
             docker('exec',server.container,'chmod','000','/home/test/locked')
@@ -30,14 +34,31 @@ async def run(root,protocol):
           QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),WINSCP_QUERY_ANSWER="Connect Once",
           WINSCP_UITEST="archive-test|"+protocol,SYNC_PASSWORD=server.password,SYNC_PORT=str(server.port))
         app=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
+        async def change():
+            while not (root/"change").exists() and app.returncode is None: await asyncio.sleep(.05)
+            if (root/"change").exists():
+                docker("exec",server.container,"cp","/home/test/clean.tar.gz","/home/test/large.tar.gz")
+                (root/"changed").touch()
+        watcher=asyncio.create_task(change())
         try:
-            output,_=await asyncio.wait_for(app.communicate(),40)
+            reader=asyncio.create_task(app.communicate())
+            try: output,_=await asyncio.wait_for(asyncio.shield(reader),45)
+            except asyncio.TimeoutError:
+                app.kill()
+                output,_=await reader
+                print(output.decode()[-550:])
+                raise
         finally:
             if app.returncode is None:
                 app.kill()
                 await app.wait()
+        await watcher
         assert server.password.encode() not in output
-        print(output.decode()[-750:])
+        print(output.decode()[-1100:])
+        if protocol=="scp" and app.returncode==0:
+            calls=[line for line in output.decode().splitlines() if "archive request" in line]
+            assert sum('"browse"' in s for s in calls)==3 and sum('"check"' in s for s in calls)==1
+            print("PASS server requests",calls[-4:])
         assert app.returncode==0
         if protocol=='scp':
             docker('exec',server.container,'chmod','600','/home/test/locked')
