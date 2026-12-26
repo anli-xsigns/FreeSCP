@@ -2377,6 +2377,26 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Neuer Name für %1</translation>
     </message>
     <message>
+        <source>Server trash cleanup</source>
+        <translation>Serverpapierkorb bereinigen</translation>
+    </message>
+    <message>
+        <source>Move to Trash</source>
+        <translation>In den Papierkorb legen</translation>
+    </message>
+    <message>
+        <source>Move selected items to the macOS Trash? (%1)</source>
+        <translation>Ausgewählte Objekte in den macOS-Papierkorb legen? (%1)</translation>
+    </message>
+    <message>
+        <source>Trash unavailable.</source>
+        <translation>Papierkorb nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Permanently delete selected items without using the Trash? (%1)</source>
+        <translation>Ausgewählte Objekte ohne Papierkorb endgültig löschen? (%1)</translation>
+    </message>
+    <message>
         <source>Move to server trash</source>
         <translation>In Serverpapierkorb verschieben</translation>
     </message>
@@ -5610,6 +5630,10 @@ Stattdessen als UTF-8 speichern?</translation>
         </translation>
     </message>
     <message>
+        <source>Automatically delete verified items permanently after %1 full days in %2? Verification reads up to 16 MiB per item over SFTP.</source>
+        <translation>Geprüfte Objekte in %2 nach %1 vollen Tagen automatisch endgültig löschen? Die Prüfung liest bis zu 16 MiB pro Objekt über SFTP.</translation>
+    </message>
+    <message>
         <source>Move deleted items to server trash for this profile</source>
         <translation>Gelöschte Elemente für dieses Profil in den Serverpapierkorb verschieben</translation>
     </message>
@@ -5624,6 +5648,38 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Trash history on this computer for this profile and server</source>
         <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
+    </message>
+    <message>
+        <source>Retention in days</source>
+        <translation>Aufbewahrungsdauer in Tagen</translation>
+    </message>
+    <message>
+        <source>Enable automatic cleanup…</source>
+        <translation>Automatische Bereinigung aktivieren…</translation>
+    </message>
+    <message>
+        <source>Disable cleanup</source>
+        <translation>Bereinigung deaktivieren</translation>
+    </message>
+    <message>
+        <source>Clean up now</source>
+        <translation>Jetzt bereinigen</translation>
+    </message>
+    <message>
+        <source>Automatic cleanup after %1 days</source>
+        <translation>Automatische Bereinigung nach %1 Tagen</translation>
+    </message>
+    <message>
+        <source>Due after %1 days: %2</source>
+        <translation>Nach %1 Tagen fällig: %2</translation>
+    </message>
+    <message>
+        <source>Unverified</source>
+        <translation>Ungeprüft</translation>
+    </message>
+    <message>
+        <source>Removed: %1</source>
+        <translation>Entfernt: %1</translation>
     </message>
     <message>
         <source>Restore to</source>

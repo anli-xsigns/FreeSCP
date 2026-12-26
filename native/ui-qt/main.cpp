@@ -1509,7 +1509,15 @@ int main(int argc, char ** argv)
   };
   auto *undoAction=new QAction(&window);
   FileUndo fileUndo(undoAction);
-  fileUndo.report=[&](quint64 token,QString from,QString to,bool ok){operations.undoResult(token,from,to,ok);};
+  fileUndo.report=[&](quint64 token,QString from,QString to,bool ok){
+    operations.undoResult(token,from,to,ok);
+#ifdef Q_OS_MACOS
+    if (ok) for (auto *pane:{left,right}) {
+      auto &scan=pane->history->analysis;
+      if (!pane->isRemote() && storage::under(scan.root,to)) scan.invalidate(QFileInfo(to).path());
+    }
+#endif
+  };
   auto beginUndo=[&](FilePanel *pane,QString title) {
     return fileUndo.begin(title,pane->markScope(),pane->isRemote()?pane->label():FscText::tr("Local"),
                           pane->isRemote()?visibleSession():0);
@@ -4011,8 +4019,29 @@ int main(int argc, char ** argv)
       operations.add(id,site,to.isEmpty()?FscText::tr("Permanent deletion"):FscText::tr("Restore"),
                      from,to,ok?FscText::tr("Success"):FscText::tr("Failed"));
     };
+    trash.history=[&,site=actionSite(visibleSession())](QString id,QString from,QString result){
+      operations.add(id,site,FscText::tr("Server trash cleanup"),from,{},result);
+    };
     return trash;
   };
+  // Only work on the visible, already connected SFTP session.
+  QHash<int,QDateTime> nextCleanup;
+  auto *cleanupTimer=new QTimer(&window);
+  QObject::connect(cleanupTimer,&QTimer::timeout,&window,[&]{
+    if (gTransferRunning.load() || engine::insideEngine() || scheduling || reconnecting ||
+        tabSwitching || QApplication::activeModalWidget() || !right->isRemote()) return;
+    const auto session=visibleSession();
+    const auto now=QDateTime::currentDateTimeUtc();
+    if (!session || nextCleanup.value(session)>now) return;
+    auto trash=serverTrash();
+    if (!trash.retentionDays()) return;
+    nextCleanup.insert(session,now.addSecs(3600));
+    if (trash.cleanDue(now) && visibleSession()==session) {
+      right->history->analysis={};
+      right->refresh();
+    }
+  });
+  cleanupTimer->start(60000);
   auto manageTrash = [&] {
     if (busy()) return;
     auto trash = serverTrash();
@@ -4024,12 +4053,56 @@ int main(int argc, char ** argv)
     right->history->analysis = {};
     right->refresh();
   };
-  auto doDelete = [&] {
+#ifdef Q_OS_MACOS
+  auto localTrash = [&](FilePanel *pane,const QStringList &items,const QString &bundle) {
+    const QString root=pane->path();
+    const auto title=FscText::tr("Move to Trash");
+    if (gConfirmDelete && appMessage(&window,title,
+        FscText::tr("Move selected items to the macOS Trash? (%1)").arg(items.size()),
+        QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
+    if (pane->isRemote() || pane->path()!=root) return;
+    QStringList errors;
+    quint64 group=0;
+    for (const auto &name:items) {
+      const auto path=storage::child(root,name);
+      QString destination,reason;
+      extern bool moveToSystemTrash(const QString &,QString &,QString &);
+      const bool ok=moveToSystemTrash(path,destination,reason);
+      if (ok) {
+        if (!group) group=beginUndo(pane,title);
+        fileUndo.add(group,path,destination);
+        fileMarks::relocate(pane->markScope(),path);
+        auto &scan=pane->history->analysis;
+        if (storage::under(scan.root,path)) scan.erase(path);
+      } else {
+        errors<<name+" — "+(reason.isEmpty()?FscText::tr("Trash unavailable."):reason);
+      }
+      logAction(pane,bundle,title,path,destination,ok,group);
+    }
+    pane->history->analysis.aggregate();
+    pane->refresh();
+    window.statusBar()->showMessage(FscText::tr("Moved %1/%2 to trash").arg(items.size()-errors.size()).arg(items.size()));
+    if (!errors.isEmpty()) appMessage(&window,title,errors.join("\n"));
+  };
+#endif
+  auto deleteSelection = [&](bool permanentLocal) {
+    if (permanentLocal && active->isRemote()) return;
     if (busy()) return;
     QStringList sel = active->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     auto trash = serverTrash();
     const auto bundle=OperationHistory::group();
+#ifdef Q_OS_MACOS
+    if (!active->isRemote()) {
+      if (!permanentLocal) return localTrash(active,sel,bundle);
+      auto *pane=active;
+      const auto root=pane->path();
+      if (appMessage(&window,FscText::tr("Permanent deletion"),
+          FscText::tr("Permanently delete selected items without using the Trash? (%1)").arg(sel.size()),
+          QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes ||
+          pane!=active || pane->isRemote() || pane->path()!=root) return;
+    }
+#endif
     if (active->isRemote() && !trash.enabled()) {
       for (const auto &name : sel) {
         if (trash.protectedPath(QDir(active->path()).filePath(name))) {
@@ -4066,7 +4139,7 @@ int main(int argc, char ** argv)
       if (!errors.isEmpty()) appMessage(&window,FscText::tr("Server trash"),errors.join("\n"));
       return;
     }
-    if (gConfirmDelete && appMessage(&window, FscText::tr("Delete"), FscText::tr("Delete %n item(s)?", nullptr, int(sel.size())),
+    if (!permanentLocal && gConfirmDelete && appMessage(&window, FscText::tr("Delete"), FscText::tr("Delete %n item(s)?", nullptr, int(sel.size())),
                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     engine::logLine("[ui] doDelete: " + std::to_string(sel.size()) + " item(s) remote=" + (active->isRemote() ? "1" : "0") + " in '" + s8(active->path()) + "'");
     int ok = 0; std::string err, lastErr;
@@ -4092,6 +4165,10 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage(FscText::tr("Deleted %1/%2 item(s)").arg(ok).arg(sel.size()));
     if (ok < sel.size()) appMessage(&window, FscText::tr("Delete"), FscText::tr("Some items could not be deleted:\n") + u8(lastErr));
   };
+  auto doDelete = [&] { deleteSelection(false); };
+#ifdef Q_OS_MACOS
+  auto deletePermanently = [&] { deleteSelection(true); };
+#endif
   // Properties (F9) of the selected entries: permissions, and on servers that allow it owner and group.
   auto doProps = [&] {
     if (busy()) return;
@@ -5477,6 +5554,9 @@ int main(int argc, char ** argv)
       add("duplicate", shortcuts::contextLabel(FscText::tr("D&uplicate\xE2\x80\xA6\tShift+F5"),"main-duplicate"), [&]{ doCopyOrMoveWithin(false); }, any);
       add("move", shortcuts::contextLabel(FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"),"main-move-within-directory"), [&]{ doCopyOrMoveWithin(true); }, any);
       add("delete", shortcuts::contextLabel(FscText::tr("&Delete\tF8"),"main-delete-files"), doDelete, any);
+#ifdef Q_OS_MACOS
+      if (!panel->isRemote()) add("delete",FscText::tr("Delete permanently…"),deletePermanently,any);
+#endif
       add("rename", shortcuts::contextLabel(FscText::tr("&Rename\tF2"),"main-rename"), doRename, any);
       if (editableLink(panel)) add("link",FscText::tr("Edit link target…"),editLink);
       menu.addSeparator();
@@ -6330,6 +6410,10 @@ int main(int argc, char ** argv)
     });
     mFiles->addAction(FscText::tr("Server trash…"), manageTrash);
     mFiles->addAction(appIcon("delete"), FscText::tr("&Delete\tF8"), doDelete);
+#ifdef Q_OS_MACOS
+    auto *permanent=mFiles->addAction(FscText::tr("Delete permanently…"),deletePermanently);
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,permanent]{ permanent->setVisible(!active->isRemote()); });
+#endif
     mFiles->addAction(appIcon("rename"), FscText::tr("&Rename\tF2"), doRename);
     auto * editTarget=mFiles->addAction(FscText::tr("Edit link target…"),editLink);
     QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,editTarget] {
@@ -7590,6 +7674,7 @@ int main(int argc, char ** argv)
 #include "tests/diffmergedriver.h"
 #include "tests/checksumdriver.h"
 #ifdef __APPLE__
+#include "tests/localtrashdriver.h"
 #include "tests/quicklookdriver.h"
 #endif
 #include "tests/fileopsdriver.h"

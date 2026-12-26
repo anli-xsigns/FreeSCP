@@ -1,5 +1,6 @@
 """Disposable loopback servers for sync_e2e. Never use a saved user connection."""
 from contextlib import asynccontextmanager
+from pathlib import Path
 import os
 import secrets
 import shutil
@@ -207,6 +208,9 @@ async def sftp_server(root):
             return super().write(handle, offset, data)
 
         def remove(self, path):
+            if getattr(server, "protect_retention", False) and path.startswith(b"/parent/bin/"):
+                if Path(os.fsdecode(self.map_path(path))).read_bytes()==b"restricted":
+                    raise asyncssh.SFTPPermissionDenied("retention fixture")
             if hasattr(server, "audit"):
                 server.audit("remove", path)
             server.operations.append(("remove", path))

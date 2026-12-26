@@ -337,6 +337,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // Remote file operations on the live SFTP session (TTerminal). `name` is the entry name in the
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
+// Never recurse into newly appeared children during retention cleanup.
+bool removeSftpEntry(int session, const std::string &absolutePath, bool directory);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
 bool editorSftp();
 bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error);
