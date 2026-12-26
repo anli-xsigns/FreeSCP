@@ -44,6 +44,8 @@
 #include <QInputDialog>
 #include <QFileDialog>
 #include <QClipboard>
+#include <QSysInfo>
+#include "buildinfo.h"
 #include <QUuid>
 #include <QTreeView>
 #include <QTabBar>
@@ -5203,25 +5205,35 @@ int main(int argc, char ** argv)
     auto * icon = new QLabel; icon->setAlignment(Qt::AlignHCenter);
     icon->setPixmap(QPixmap(":/winscp.png").scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     lay->addWidget(icon);
-    auto * body = new QLabel(
-      "<div align='center'>"
-      "<h2 style='margin:4px'>FreeSCP</h2>"
-      "<p style='margin:2px;color:gray'>Version " FREESCP_VERSION "</p>"
-      "<p style='margin:2px'>A native macOS &amp; Linux port of WinSCP.</p>"
-      "<p style='margin:2px'>SFTP · SCP · FTP · WebDAV · S3</p>"
-      "<p style='margin:8px 2px 2px'><a href='https://github.com/oegea/FreeSCP'>github.com/oegea/FreeSCP</a></p>"
-      "<p style='margin:2px;color:gray'>Free software under the GPLv3 — project started by Oriol Egea.</p>"
-      "<p style='margin:8px 2px 2px'><b>100% free &middot; open source &middot; no telemetry.</b><br>"
-      "Want to support development? <a href='https://ko-fi.com/oriolegea'>Buy me a coffee on Ko-fi</a>.</p>"
-      "<p style='margin:10px 8px 2px;color:gray'>With gratitude to Martin Přikryl and the WinSCP "
-      "contributors. WinSCP has been a fantastic tool on Windows for many years; FreeSCP simply "
-      "brings it to other platforms, using AI to help with the port. No ownership of their work is "
-      "claimed.</p>"
-      "</div>");
-    body->setTextFormat(Qt::RichText); body->setOpenExternalLinks(true); body->setWordWrap(true);
-    body->setMaximumWidth(420);
-    lay->addWidget(body);
-    auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok); lay->addWidget(bb);
+    const auto revision=QStringLiteral(FSC_REVISION).isEmpty()?FscText::tr("Unknown"):QStringLiteral(FSC_REVISION);
+    const QStringList lines{
+      "FreeSCP", "Fork: anli-xsigns/FreeSCP",
+      "Version: "+QCoreApplication::applicationVersion(),
+      "Build: " FSC_BUILD, "Commit: "+revision,
+      FscText::tr("Base version: %1").arg(FSC_BASE),
+      FscText::tr("Operating system: %1").arg(QSysInfo::prettyProductName()),
+      FscText::tr("Architecture: %1").arg(QSysInfo::buildCpuArchitecture())};
+    auto *heading=new QLabel("<h2>FreeSCP</h2>");
+    heading->setAlignment(Qt::AlignCenter);
+    lay->addWidget(heading);
+    auto *values=new QLabel(lines.mid(1).join('\n'));
+    values->setTextFormat(Qt::PlainText);
+    values->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    lay->addWidget(values);
+    auto *link=new QLabel("<a href='https://github.com/anli-xsigns/FreeSCP'>github.com/anli-xsigns/FreeSCP</a>");
+    link->setOpenExternalLinks(true);
+    lay->addWidget(link);
+    auto *credits=new QLabel("<h3>"+FscText::tr("Contributors and license")+"</h3><b>"+
+      FscText::tr("Development and maintenance")+"</b><br>anli-xsigns<br><br>"+
+      FscText::tr("Original FreeSCP port: Oriol Egea")+"<br>"+
+      FscText::tr("WinSCP: Martin Přikryl and the WinSCP team")+"<br>GPLv3");
+    credits->setWordWrap(true);
+    credits->setMinimumWidth(355);
+    lay->addWidget(credits);
+    auto *bb=new QDialogButtonBox(QDialogButtonBox::Ok);
+    lay->addWidget(bb);
+    auto *copy=bb->addButton(FscText::tr("Copy version details"),QDialogButtonBox::ActionRole);
+    QObject::connect(copy,&QPushButton::clicked,&d,[lines]{QApplication::clipboard()->setText(lines.join('\n'));});
     QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
     d.exec();
   };
@@ -6556,6 +6568,18 @@ int main(int argc, char ** argv)
   // WINSCP_UITEST="cmd;cmd;..." drives the UI without a human, after the optional auto-connect.
   // Commands are registered in uiCmd by the features they exercise; the generic ones are below.
   // Arguments are separated by '|'. Each command runs to completion before the next starts.
+  uiCmd["about-test"]=[&](const QStringList &) {
+    if (QApplication::platformName()!="offscreen") return;
+    QTimer::singleShot(0,&window,[&]{
+      auto *dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      auto *box=dlg->findChild<QDialogButtonBox*>();
+      for (auto *button:box->buttons()) if (box->buttonRole(button)==QDialogButtonBox::ActionRole) button->click();
+      for (auto *label:dlg->findChildren<QLabel*>()) qInfo().noquote()<<label->text();
+      qInfo().noquote()<<"COPY"<<QApplication::clipboard()->text();
+      dlg->accept();
+    });
+    showAbout();
+  };
 #ifdef Q_OS_MACOS
   // A self-contained acceptance run, only via the scripted UI with an isolated profile.
   uiCmd["notification-demo"] = [&](const QStringList & args) {

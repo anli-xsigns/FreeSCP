@@ -10,7 +10,7 @@
   <key>CFBundleName</key><string>FreeSCP</string>
   <key>CFBundlePackageType</key><string>XPC!</string>
   <key>CFBundleShortVersionString</key><string>${FREESCP_VERSION}</string>
-  <key>CFBundleVersion</key><string>${FREESCP_VERSION}</string>
+  <key>CFBundleVersion</key><string>${FREESCP_BUILD}</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSExtension</key>
   <dict>

@@ -1,0 +1,4 @@
+#pragma once
+#define FSC_BUILD "@FREESCP_BUILD@"
+#define FSC_REVISION "@FREESCP_REVISION@"
+#define FSC_BASE "@FREESCP_BASE_VERSION@"

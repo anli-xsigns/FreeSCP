@@ -25,7 +25,7 @@
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleVersion</key>
-	<string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
+	<string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
 	<key>CSResourcesFileMapped</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
@@ -83,5 +83,6 @@
       <array><string>NSFilenamesPboardType</string><string>public.file-url</string></array>
     </dict>
   </array>
+	<key>FreeSCPSourceRevision</key><string>${FREESCP_REVISION}</string>
 </dict>
 </plist>

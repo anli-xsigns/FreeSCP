@@ -15,6 +15,11 @@
 #include <QDropEvent>
 #include <memory>
 #include <QMenu>
+#include <QSplitter>
+#include <QScreen>
+#include "translations.h"
+#include <QToolButton>
+#include <QTabWidget>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
@@ -126,13 +131,19 @@ static void exercise(bool reopen)
       tree->setCurrentItem(find(path), 0, QItemSelectionModel::ClearAndSelect);
     };
     auto favorite = [&](QString command) {
-      tree->scrollToItem(tree->currentItem());
-      tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
-      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      CHECK(menu);
-      menu->close();
-      for (auto * a : menu->actions())
-        if (a->isVisible() && a->text() == command) { a->trigger(); return; }
+      for (auto *b : dlg->findChildren<QToolButton*>()) {
+        auto *a = b->defaultAction();
+        if (!a || !a->isVisible() || a->text()!=command) continue;
+        auto *tabs = dlg->findChild<QTabWidget*>("siteProperties");
+        for (int i=0; i<tabs->count(); ++i)
+          if (tabs->widget(i)->isAncestorOf(b)) tabs->setCurrentIndex(i);
+        CHECK(b->isVisible() && b->isEnabled());
+        b->click();
+        return;
+      }
+      for (auto *b : dlg->findChildren<QPushButton*>()) if (b->menu())
+        for (auto *a : b->menu()->actions())
+          if (a->isVisible() && a->isEnabled() && a->text()==command) { a->trigger(); return; }
       qFatal("favorite command");
     };
     auto smart=[&](int step) {
@@ -169,13 +180,9 @@ static void exercise(bool reopen)
       favorite("Smart folders");
     };
     auto colors = [&](QString title = "Tab Color") {
-      tree->scrollToItem(tree->currentItem());
-      tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
-      auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      CHECK(menu);
-      menu->close();
-      for (auto * a : menu->actions())
-        if (a->menu() && a->text().startsWith(title)) return a->menu();
+      dlg->findChild<QTabWidget*>("siteProperties")->setCurrentIndex(1);
+      for (auto *b : dlg->findChildren<QToolButton*>())
+        if (b->isVisible() && b->menu() && b->menu()->title().startsWith(title)) return b->menu();
       qFatal("missing tab colors");
     };
     auto choose = [&](QString value) {
@@ -721,7 +728,16 @@ static void exercise(bool reopen)
       CHECK(child.origins.value("localDir")=="A/Kunde" && child.origins.value("remoteDir")=="A");
       auto *spin=dlg->findChild<QSpinBox*>("loginPort");
       CHECK(spin->value()==2223);
+      auto keepDraft = [] {
+        QTimer::singleShot(0,[] {
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          CHECK(box);
+          for (auto *b:box->buttons()) if (b->text()=="Keep draft") { b->click(); return; }
+          qFatal("keep draft unavailable");
+        });
+      };
       spin->setValue(3333);
+      keepDraft();
       select("A");
       CHECK(spin->value()==3333);
       QTimer::singleShot(0,[] {
@@ -731,9 +747,15 @@ static void exercise(bool reopen)
       favorite("Connection templates");
       CHECK(spin->value()==9922);
       spin->setValue(4444);
+      keepDraft();
       select("A/Kunde");
       CHECK(spin->value()==4444);
       CHECK(renameSite("Other", "Renamed"));
+      QTimer::singleShot(0,[]{
+        auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        CHECK(box);
+        box->button(QMessageBox::Discard)->click();
+      });
     }
     select("A/Kunde/Visible");
     CHECK(QSettings().value("sites/Renamed/symbol") == "server");
@@ -988,13 +1010,9 @@ static void exercise(bool reopen)
         auto * item = find(path);
         CHECK(item);
         tree->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
-        tree->scrollToItem(item);
-        tree->customContextMenuRequested(tree->visualItemRect(item).center());
-        auto * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        CHECK(menu);
-        menu->close();
-        for (auto * a : menu->actions()) if (a->menu() && a->text() == title)
-          for (auto * c : a->menu()->actions()) if (c->text() == choice) {
+        for (auto *b : dlg->findChildren<QToolButton*>())
+          if (b->isVisible() && b->menu() && b->menu()->title()==title)
+            for (auto *c : b->menu()->actions()) if (c->text()==choice) {
             CHECK(!c->icon().isNull());
             c->trigger();
             return;
@@ -1127,6 +1145,185 @@ static void exercise(bool reopen)
   dlg->reject();
 }
 
+// Separate processes share only the temporary INI directory.
+static void properties(bool reopen)
+{
+  auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+  CHECK(d);
+  auto *tree=d->findChild<QTreeWidget*>();
+  auto *tabs=d->findChild<QTabWidget*>("siteProperties");
+  auto *split=d->findChild<QSplitter*>();
+  auto *host=d->findChild<QLineEdit*>("loginHost");
+  auto *save=d->findChild<QPushButton*>("saveSite");
+  auto *manage=d->findChild<QMenu*>("siteManagement");
+  auto *search=d->findChild<QLineEdit*>("siteSearch");
+  CHECK(tabs && split && host && save && manage && search);
+  const auto path=qEnvironmentVariable("TEST_SITE_SHOTS");
+  auto shot=[&](QString state) {
+    QApplication::processEvents();
+    if (!path.isEmpty()) CHECK(d->grab().save(path+"-"+state+".png"));
+  };
+  auto select=[&](QString name) {
+    tree->expandAll();
+    const auto rows=tree->findItems(name,Qt::MatchExactly|Qt::MatchRecursive);
+    CHECK(!rows.isEmpty());
+    tree->setCurrentItem(rows.first(),0,QItemSelectionModel::ClearAndSelect);
+    tree->scrollToItem(tree->currentItem());
+  };
+  auto menu=[&](int count) {
+    tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
+    auto *context=d->findChild<QMenu*>("siteContext");
+    CHECK(context && context->isVisible() && context->actions().size()==count);
+    for (auto *a:context->actions()) CHECK(!a->menu() && a->isEnabled());
+    context->close();
+  };
+  auto answer=[](QString name) {
+    QTimer::singleShot(0,[name] {
+      auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+      CHECK(prompt);
+      prompt->setTextValue(name);
+      prompt->accept();
+    });
+  };
+  CHECK(host->isVisible() && save->isVisible() && !tabs->isTabVisible(4));
+  CHECK(manage->actions().at(0)->menu()->actions().size()==5);
+  CHECK(manage->actions().at(1)->menu()->actions().size()==2);
+  QSettings settings;
+  if (reopen) {
+    CHECK(d->size()==settings.value("expectedSize").toSize());
+    CHECK(split->sizes().first()==settings.value("expectedList").toInt());
+  } else {
+    CHECK(d->width()<=d->screen()->availableGeometry().width());
+    d->resize(760,505);
+    QApplication::processEvents();
+    split->setSizes({360,360});
+    settings.setValue("expectedSize",d->size());
+    settings.setValue("expectedList",split->sizes().first());
+  }
+  const auto width=split->sizes().first();
+  CHECK(search->width()==split->widget(0)->width());
+  d->activateWindow();
+  QApplication::processEvents();
+  search->setFocus();
+  QTest::keyClick(search,Qt::Key_Tab);
+  CHECK(tree->hasFocus());
+  shot("new");
+  const QString name="Test server for a long name";
+  select(name);
+  CHECK(host->isVisible() && tabs->isTabVisible(3));
+  CHECK(tree->visualItemRect(tree->currentItem()).width()>=tree->fontMetrics().horizontalAdvance(name)+26);
+  shot("single");
+  menu(5);
+  for (int i:{1,2,3,0}) {
+    tabs->setCurrentIndex(i);
+    shot("tab"+QString::number(i));
+    CHECK(width==split->sizes().first());
+  }
+  select("Empty");
+  CHECK(!host->isVisible() && !save->isVisible() && tabs->currentIndex()==4);
+  menu(3);
+  shot("folder");
+  select("Kunde");
+  menu(4);
+  select(name);
+  tree->findItems("Visible",Qt::MatchRecursive|Qt::MatchExactly).first()->setSelected(true);
+  CHECK(!tabs->isTabVisible(0) && !tabs->isTabVisible(3) && !save->isVisible());
+  CHECK(tabs->isTabVisible(1) && tabs->isTabVisible(2));
+  shot("multi");
+  menu(3);
+  CHECK(width==split->sizes().first());
+  select("Visible");
+  select(name);
+  CHECK(host->isVisible());
+  auto *notes=d->findChild<QPlainTextEdit*>("siteNotes");
+  auto decide=[](QMessageBox::StandardButton choice) {
+    QTimer::singleShot(0,[choice] {
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      CHECK(box && box->button(choice));
+      if (choice==QMessageBox::Save) QTimer::singleShot(0,[]{
+        auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+        CHECK(prompt);
+        prompt->accept();
+      });
+      box->button(choice)->click();
+    });
+  };
+  if (!reopen) {
+    tabs->setCurrentIndex(2);
+    notes->insertPlainText("saved note");
+    tabs->setCurrentIndex(0);
+    CHECK(notes->toPlainText()=="saved note");
+    decide(QMessageBox::Cancel);
+    select("Visible");
+    CHECK(tree->currentItem()->text(0)==name && notes->toPlainText()=="saved note");
+    CHECK(!settings.contains("sites/"+name+"/note"));
+    decide(QMessageBox::Save);
+    select("Visible");
+    QApplication::processEvents();
+    CHECK(settings.value("sites/"+name+"/note")=="saved note");
+    host->setText("discard.invalid");
+    decide(QMessageBox::Discard);
+    select(name);
+    CHECK(settings.value("sites/Visible/host")=="test.invalid");
+    tree->setCurrentItem(tree->topLevelItem(0),0,QItemSelectionModel::ClearAndSelect);
+    answer("RootFolder");
+    d->findChild<QAction*>("createFolder")->trigger();
+    CHECK(settings.value("siteFolders").toStringList().contains("RootFolder"));
+    select(name);
+    answer("Duplicated");
+    d->findChild<QAction*>("duplicateSite")->trigger();
+    CHECK(settings.value("sites/Duplicated/host")=="sample.invalid");
+  } else CHECK(notes->toPlainText()=="saved note");
+  auto *proto=d->findChild<QComboBox*>("loginProtocol");
+  auto *enc=d->findChild<QComboBox*>("loginEncryption");
+  auto *key=d->findChild<QLineEdit*>("loginKey");
+  auto *token=d->findChild<QLineEdit*>("s3Token");
+  for (int i=0;i<9;++i) {
+    QString site="protocol"+QString::number(i);
+    select(site);
+    CHECK(host->isVisible() && host->text()=="sample.invalid");
+    const int pr=i<2?i:i<5?2:i<7?3:4;
+    CHECK(proto->currentIndex()==pr && key->isVisible()==(i<2));
+    CHECK(enc->isVisible()==(i>=2) && enc->currentIndex()==(i<2?0:i<5?i-2:(i-5)%2));
+    CHECK(token->isVisible()==(i>=7) && token->text().isEmpty());
+    if (i>=7) {
+      CHECK(d->findChild<QLineEdit*>("s3Region")->text()=="eu-west-1");
+      CHECK(d->findChild<QComboBox*>("s3Style")->currentIndex()==1);
+      if (!reopen) token->setText("temporary-marker");
+      shot("s3");
+    }
+    if (!reopen) {
+      tabs->setCurrentIndex(1);
+      d->findChild<QComboBox*>("tabColor")->setCurrentIndex(1);
+      answer(site);
+      save->click();
+    }
+    engine::ConnectOptions o;
+    CHECK(loadSite(site,o) && o.timeout==43 && o.host=="sample.invalid" && o.tabColor=="#e64852");
+    CHECK(o.localDir=="/tmp" && o.remoteDir=="/test" && o.proxyHost=="proxy.invalid" && o.proxyMethod==2);
+    if (i<2) CHECK(o.keyFile=="/fixture/key" && !o.useAgent && o.tunnel && o.tunnelHost=="jump.invalid");
+    if (i>=7) CHECK(o.s3Token.empty() && !settings.contains("sites/"+site+"/s3Token"));
+  }
+  const auto size=d->size();
+  d->resize(d->minimumSizeHint().expandedTo(QSize(600,340)));
+  for (QString item:{name,QString("Empty"),tree->topLevelItem(0)->text(0),QString("Visible")}) {
+    select(item);
+    if (item=="Visible") tree->findItems(name,Qt::MatchRecursive|Qt::MatchExactly).first()->setSelected(true);
+    CHECK(!tree->geometry().intersects(search->geometry()));
+    CHECK(split->sizes().first()>=160 && split->sizes().last()>=290);
+    shot("minimum"+QString::number(tabs->currentIndex())+(item==name?"saved":""));
+  }
+  d->resize(size);
+  split->setSizes({width,split->width()-width-split->handleWidth()});
+  qInfo("PASS properties, scope, geometry, protocols, dirty selection and restart=%d",int(reopen));
+  if (!reopen) d->findChild<QPushButton*>("closeLogin")->click();
+  else {
+    select(name);
+    tree->findItems("Visible",Qt::MatchRecursive|Qt::MatchExactly).first()->setSelected(true);
+    d->findChild<QPushButton*>("loginAction")->click();
+  }
+}
+
 int main(int argc, char ** argv)
 {
   qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -1159,6 +1356,74 @@ int main(int argc, char ** argv)
       for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
         s.setValue("mock/" + name + "/" + service + " [DeleteTest]", true);
     }
+  }
+  if (qEnvironmentVariableIsSet("TEST_PROPERTIES")) {
+    AppCatalog catalog;
+    if (qEnvironmentVariable("FREESCP_LANGUAGE")=="de") CHECK(FscText::install(catalog));
+    auto font=app.font();
+    font.setPointSize(qEnvironmentVariableIntValue("TEST_SITE_FONT"));
+    app.setFont(font);
+    if (!reopen) {
+      QSettings settings;
+      settings.setValue("loginLayout/list",-50);
+      settings.setValue("loginLayout/width",999999);
+      settings.setValue("loginLayout/height","invalid");
+      engine::ConnectOptions o;
+      o.host="sample.invalid";
+      CHECK(saveSite("Test server for a long name",o));
+      for (int i=0;i<9;++i) {
+        using P=engine::Protocol;
+        o.protocol=i==0?P::Sftp:i==1?P::Scp:i<5?P::Ftp:i<7?P::WebDav:P::S3;
+        o.tls=i==3 || i==4 || i==6 || i==8;
+        o.ftpExplicitTls=i!=4;
+        o.keyFile=i<2?"/fixture/key":"";
+        o.tunnel=i<2;
+        o.tunnelHost="jump.invalid";
+        o.useAgent=false;
+        o.timeout=43;
+        o.proxyHost="proxy.invalid";
+        o.proxyMethod=2;
+        o.proxyPort=1080;
+        o.localDir="/tmp";
+        o.remoteDir="/test";
+        o.s3Region="eu-west-1";
+        o.s3Virtual=true;
+        CHECK(saveSite("protocol"+QString::number(i),o));
+      }
+    }
+    QTimer::singleShot(0,[&]{properties(reopen);});
+    auto result=showLoginDialog(nullptr);
+    if (reopen) CHECK(result.ok && result.sites.size()==2);
+    else CHECK(!result.ok && QProcess::execute(app.applicationFilePath(), {temp.path()})==0);
+    if (reopen) for (int step=0;step<4;++step) {
+      QTimer::singleShot(0,[step] {
+        auto *d=QApplication::activeModalWidget();
+        auto *tree=d->findChild<QTreeWidget*>();
+        auto *split=d->findChild<QSplitter*>();
+        CHECK(split->sizes().first()==QSettings().value("loginLayout/list").toInt());
+        tree->expandAll();
+        auto *item=tree->findItems(step==3?"A":"protocol0",Qt::MatchRecursive|Qt::MatchExactly).first();
+        tree->setCurrentItem(item,0,QItemSelectionModel::ClearAndSelect);
+        tree->scrollToItem(item);
+        if (step==0) QTest::keyClick(tree,Qt::Key_Return);
+        if (step==1) {
+          auto pos=tree->visualItemRect(item).center();
+          QTest::mouseClick(tree->viewport(),Qt::LeftButton,Qt::NoModifier,pos);
+          QTest::mouseDClick(tree->viewport(),Qt::LeftButton,Qt::NoModifier,pos);
+        }
+        if (step==2) QTest::keyClick(tree,Qt::Key_Escape);
+        if (step==3) {
+          tree->customContextMenuRequested(tree->visualItemRect(item).center());
+          auto *menu=d->findChild<QMenu*>("siteContext");
+          menu->close();
+          menu->actions().first()->trigger();
+        }
+      });
+      const auto opened=showLoginDialog(nullptr,nullptr,{{"test","connected"}});
+      CHECK(opened.ok==(step!=2));
+      if (step==3) CHECK(opened.sites.contains("Visible") && !opened.sites.contains("Other"));
+    }
+    return 0;
   }
   bool tested = false;
   QTimer::singleShot(0, [&] { exercise(reopen); tested = true; });
