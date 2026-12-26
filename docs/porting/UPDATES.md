@@ -1,0 +1,47 @@
+# Fork updates
+
+FreeSCP uses the GitHub release API for anli-xsigns/FreeSCP. The existing
+startup check remains optional and runs at most once per day. A separate,
+default-off preference enables automatic download and replacement at clean
+exit. The manual dialog also offers to quit after verification. No updater
+forces a restart. A canceled editor prompt, unfinished jobs, shutdown timeout
+or quitting before download completion leaves the installed copy alone.
+A pending download is temporary and will be checked again on a future launch.
+
+## Package contract
+
+Only a user-owned FreeSCP.app or AppImage directly in ~/Applications is
+eligible. Managed and portable copies use their existing installation route.
+The default build has no release trust key. A release maintainer must supply
+the 32-byte public Ed25519 key in hex via FREESCP_UPDATE_KEY at CMake configure
+time. Never supply a private key. Version checks also work without a key.
+
+Use tag vX.Y.Z and one release asset per platform, with the architecture
+spelling returned by QSysInfo::buildCpuArchitecture(), for example
+FreeSCP-linux-x86_64.AppImage or FreeSCP-macos-arm64.zip. The ZIP must
+contain FreeSCP.app at its root and pass codesign verification. The GitHub
+asset label contains the base64 Ed25519 signature of the following bytes,
+with LF after both lines.
+
+    https://github.com/anli-xsigns/FreeSCP/releases/download/<tag>/<asset filename>
+    <lowercase hexadecimal SHA-256 of the asset>
+
+The downloader checks exact origin, platform, version and size (up to 512 MiB).
+A single HTTPS redirect to GitHub release asset storage is permitted.
+The signature is verified again before unpacking. The staged executable
+must report the expected version with --version --json before and after
+atomic exchange. Failure after replacement swaps the original back.
+The previous copy remains alongside the installation under a .previous.app
+or .previous.AppImage suffix. Keep it until the new application has started
+successfully, then move it aside before the next update. An existing backup
+prevents another replacement. A crash after exchange leaves both copies
+available. Profiles and queues are outside the exchanged paths.
+
+## Isolated checks
+
+CTest updatepackage signs temporary executable fixtures with a disposable key,
+checks rejection paths, simulates a startup failure at the final path, and checks
+the installed version. On macOS the fixture is an ad-hoc signed app bundle.
+tests/updatehttps.py exercises the real Qt check on loopback with an ephemeral
+TLS certificate. Scripted fixtures cannot trigger package installation.
+No test release or signing credentials are required.

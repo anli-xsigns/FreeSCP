@@ -2433,10 +2433,6 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Beim Start nach neuen &amp;Versionen suchen</translation>
     </message>
     <message>
-        <source>Asks GitHub for the latest version number, at most once a day. Nothing about you or this computer is sent, and nothing is downloaded.</source>
-        <translation>Fragt höchstens einmal täglich die neueste Versionsnummer bei GitHub ab. Es werden weder persönliche Daten noch Rechnerdaten übermittelt oder Dateien heruntergeladen.</translation>
-    </message>
-    <message>
         <source>Show FreeSCP in the menu bar</source>
         <translation>FreeSCP in der Menüleiste anzeigen</translation>
     </message>
@@ -3199,6 +3195,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Cannot convert this file. Open it in binary mode.</source>
         <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
+    </message>
+    <message>
+        <source>Install verified fork updates on safe exit</source>
+        <translation>Geprüfte Fork-Updates beim regulären Beenden installieren</translation>
+    </message>
+    <message>
+        <source>Check anli-xsigns/FreeSCP daily. Automatic installation requires a signed package and a user-managed copy.</source>
+        <translation>Täglich anli-xsigns/FreeSCP prüfen. Die automatische Installation erfordert ein signiertes Paket und eine selbst verwaltete Kopie.</translation>
     </message>
     <message>
         <source>Notification rules</source>
@@ -6122,8 +6126,44 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Update verfügbar</translation>
     </message>
     <message>
+        <source>Verified. Quit normally to install the update.</source>
+        <translation>Geprüft. Beenden Sie die Anwendung regulär, um das Update zu installieren.</translation>
+    </message>
+    <message>
+        <source>Download incomplete or signature invalid. The installation is unchanged.</source>
+        <translation>Download unvollständig oder Signatur ungültig. Die Installation bleibt unverändert.</translation>
+    </message>
+    <message>
+        <source>Quit now?</source>
+        <translation>Jetzt beenden?</translation>
+    </message>
+    <message>
+        <source>Cannot save the update.</source>
+        <translation>Das Update lässt sich nicht speichern.</translation>
+    </message>
+    <message>
+        <source>FreeSCP %1 is available. Installed version: %2.</source>
+        <translation>FreeSCP %1 ist verfügbar. Installierte Version: %2.</translation>
+    </message>
+    <message>
+        <source>Download now and install at the next safe exit?</source>
+        <translation>Jetzt herunterladen und beim nächsten sicheren Beenden installieren?</translation>
+    </message>
+    <message>
+        <source>Use your package manager or the fork release page. This installation cannot update itself.</source>
+        <translation>Verwenden Sie die Paketverwaltung oder die Release-Seite des Forks. Diese Installation kann sich nicht selbst aktualisieren.</translation>
+    </message>
+    <message>
+        <source>No signed package matches this system.</source>
+        <translation>Kein signiertes Paket passt zu diesem System.</translation>
+    </message>
+    <message>
         <source>Update…</source>
         <translation>Update…</translation>
+    </message>
+    <message>
+        <source>Installation failed. Check the previous copy and permissions.</source>
+        <translation>Installation fehlgeschlagen. Prüfen Sie die vorherige Kopie und die Zugriffsrechte.</translation>
     </message>
     <message>
         <source>Check for Updates</source>

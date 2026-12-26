@@ -1369,6 +1369,7 @@ int main(int argc, char ** argv)
 #endif
     window.close();
   };
+  updates::setQuitHandler(doQuit);
   QTimer checkQuit;
   checkQuit.setSingleShot(true);
   QObject::connect(&checkQuit, &QTimer::timeout, &window, [&] {
@@ -5366,8 +5367,10 @@ int main(int argc, char ** argv)
     cbSession->setChecked(workspace::restoreEnabled());
     envLay->addWidget(cbSession);
     auto * cbUpd = new QCheckBox(FscText::tr("Check for new &versions at startup")); cbUpd->setChecked(updates::enabled());
-    auto * updHint = new QLabel(FscText::tr("Asks GitHub for the latest version number, at most once a day. Nothing about you "
-                                "or this computer is sent, and nothing is downloaded."));
+    auto *autoInstall=new QCheckBox(FscText::tr("Install verified fork updates on safe exit"));
+    autoInstall->setChecked(updates::automatic());
+    autoInstall->setEnabled(updates::supported());
+    auto * updHint = new QLabel(FscText::tr("Check anli-xsigns/FreeSCP daily. Automatic installation requires a signed package and a user-managed copy."));
     updHint->setWordWrap(true); updHint->setStyleSheet("color: gray; margin-left: 22px;");
 #ifdef Q_OS_MACOS
     auto *showMenu=new QCheckBox(FscText::tr("Show FreeSCP in the menu bar"));
@@ -5390,7 +5393,7 @@ int main(int argc, char ** argv)
     envLay->addWidget(thumbnails);
 #endif
     envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(cbOvr);
-    envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(updHint); envLay->addStretch(1);
+    envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(autoInstall); envLay->addWidget(updHint); envLay->addStretch(1);
     tabs->addTab(envTab, FscText::tr("Environment"));
 
     // --- Transfer ---
@@ -5667,6 +5670,7 @@ int main(int argc, char ** argv)
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());
     updates::setEnabled(cbUpd->isChecked());
+    updates::setAutomatic(autoInstall->isChecked());
     actHidden->setChecked(gShowHidden);
     QSettings s;
     s.setValue("ssh/agentSocket", agEdit->text().trimmed());
@@ -6434,6 +6438,7 @@ int main(int argc, char ** argv)
   closeGuard->shown=[&]{hiddenForWork=false;};
 #endif
   bool confirmingExit = false;
+  bool safeUpdateExit=false;
   closeGuard->canClose = [&]() -> bool {
 #ifdef Q_OS_MACOS
     if (!explicitQuit && !confirmingExit && QSettings().value("menu/stayRunning",false).toBool()) {
@@ -6447,7 +6452,11 @@ int main(int argc, char ** argv)
     if (!reviewWatches(&window)) return false;
     scheduleQuit(false);
     const auto ids = openJobs();
-    if (ids.isEmpty()) return closeEditors() && openJobs().isEmpty();
+    safeUpdateExit=false;
+    if (ids.isEmpty()) {
+      safeUpdateExit=closeEditors() && openJobs().isEmpty();
+      return safeUpdateExit;
+    }
     int paused = 0, retrying = 0, activeCount = 0;
     for (auto id : ids) {
       const auto job = records.value(id);
@@ -7244,6 +7253,7 @@ int main(int argc, char ** argv)
   if (!welcomeDue) QTimer::singleShot(1200, &window, [&]{ updates::check(&window, false); });
 
   int rc = app.exec();
+  updates::setQuitHandler({});
 #ifdef Q_OS_MACOS
   freeScpSetShortcutHandler(nullptr);
   shortcuts::handle={};
@@ -7265,5 +7275,6 @@ int main(int argc, char ** argv)
   if (gTransferRunning.load()) { fflush(nullptr); std::_Exit(rc); }
   if (!FilePanel::spaceWorkers().waitForDone(3000)) { fflush(nullptr); std::_Exit(rc); }
   if (!engine::shutdown(3000)) { fflush(nullptr); std::_Exit(rc); }
+  if (!rc && safeUpdateExit && openJobs().isEmpty()) updates::applyOnExit();
   return rc;
 }

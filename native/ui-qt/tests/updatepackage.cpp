@@ -1,0 +1,79 @@
+#include "updatepackage.h"
+using namespace updatePackage;
+static void check(bool ok,int line) {
+  if (!ok) qFatal("Update check failed at line %d",line);
+}
+#define CHECK(expr) check((expr),__LINE__)
+static void write(QString path,QByteArray bytes) {
+  QFile file(path);
+  CHECK(file.open(QIODevice::WriteOnly));
+  CHECK(file.write(bytes)==bytes.size());
+  CHECK(file.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+}
+int main(int argc,char **argv) {
+  QCoreApplication app(argc,argv);
+  QTemporaryDir tmp;
+  CHECK(tmp.isValid() && target().isEmpty());
+  const auto current=tmp.filePath("live");
+  const auto file=tmp.filePath("payload");
+  const auto url=origin+"/download/v99.0.0/"+filename();
+  QByteArray script="#!/bin/sh\necho '{\"version\":\"99.0.0\"}'\n";
+  auto fixture=[&](QByteArray data) {
+#ifdef Q_OS_MACOS
+    auto bundle=tmp.filePath("FreeSCP.app");
+    CHECK(QDir().mkpath(bundle+"/Contents/MacOS"));
+    write(bundle+"/Contents/MacOS/winscp-qt",data);
+    write(bundle+"/Contents/Info.plist","<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>winscp-qt</string><key>CFBundleIdentifier</key><string>org.freescp.test</string></dict></plist>");
+    CHECK(!QProcess::execute("/usr/bin/codesign",{"--force","--sign","-",bundle}));
+    CHECK(!QProcess::execute("/usr/bin/ditto",{"-c","-k","--keepParent",bundle,file}));
+#else
+    write(file,data);
+#endif
+  };
+  auto *gen=EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519,nullptr);
+  EVP_PKEY *secret=nullptr;
+  CHECK(gen && EVP_PKEY_keygen_init(gen)==1 && EVP_PKEY_keygen(gen,&secret)==1);
+  EVP_PKEY_CTX_free(gen);
+  unsigned char raw[32];
+  size_t len=sizeof(raw);
+  CHECK(EVP_PKEY_get_raw_public_key(secret,raw,&len)==1);
+  const QByteArray key(reinterpret_cast<char*>(raw),len);
+  auto sign=[&] {
+    QFile in(file);
+    CHECK(in.open(QIODevice::ReadOnly));
+    auto msg=url.toUtf8()+'\n'+QCryptographicHash::hash(in.readAll(),QCryptographicHash::Sha256).toHex()+'\n';
+    auto *ctx=EVP_MD_CTX_new();
+    CHECK(ctx && EVP_DigestSignInit(ctx,nullptr,nullptr,nullptr,secret)==1);
+    unsigned char sig[64];
+    size_t n=sizeof(sig);
+    CHECK(EVP_DigestSign(ctx,sig,&n,reinterpret_cast<const unsigned char*>(msg.constData()),msg.size())==1);
+    EVP_MD_CTX_free(ctx);
+    QJsonObject obj{{"browser_download_url",url},{"name",filename()},{"size",in.size()},
+                    {"label",QString::fromLatin1(QByteArray(reinterpret_cast<char*>(sig),n).toBase64())}};
+    auto release=[&]{return QJsonObject{{"tag_name","v99.0.0"},{"assets",QJsonArray{obj}}};};
+    auto asset=select(release());
+    obj["name"]="other";
+    CHECK(select(release()).url.isEmpty());
+    obj["name"]=filename();
+    obj["browser_download_url"]="https://example.invalid/file";
+    CHECK(select(release()).url.isEmpty());
+    CHECK(verify(asset,file,key) && !verify(asset,file,QByteArray(32,'x')));
+    return asset;
+  };
+  write(current,"original");
+  fixture(script);
+  auto a=sign();
+  write(file,QByteArray(a.size,'x'));
+  CHECK(!verify(a,file,key));
+  write(file,"partial");
+  CHECK(!install(current,a,file,key));
+  fixture("#!/bin/sh\ncase \"$0\" in */live|*/live/*) exit 1;; esac\n"+script);
+  CHECK(!install(current,sign(),file,key));
+  QFile old(current);
+  CHECK(old.open(QIODevice::ReadOnly) && old.readAll()=="original");
+  old.close();
+  fixture(script);
+  CHECK(install(current,sign(),file,key) && probe(current,"99.0.0"));
+  EVP_PKEY_free(secret);
+  qInfo("PASS signed package, origin, target, tampering, rollback and version");
+}

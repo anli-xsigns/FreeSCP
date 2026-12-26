@@ -54,6 +54,7 @@ cp "$BIN" "$APPDIR/usr/bin/winscp-qt"
 
 # Qt platform plugin (xcb) + image plugins, and their lib closures.
 cp "$QTPLUGINS/platforms/libqxcb.so" "$APPDIR/usr/plugins/platforms/"
+cp "$QTPLUGINS/platforms/libqoffscreen.so" "$APPDIR/usr/plugins/platforms/"
 for p in libqxcb-glx-integration.so; do
   [ -f "$QTPLUGINS/xcbglintegrations/$p" ] && { mkdir -p "$APPDIR/usr/plugins/xcbglintegrations"; \
     cp "$QTPLUGINS/xcbglintegrations/$p" "$APPDIR/usr/plugins/xcbglintegrations/"; }
