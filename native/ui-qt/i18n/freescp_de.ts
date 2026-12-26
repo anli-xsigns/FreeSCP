@@ -2885,6 +2885,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Auswahl &amp;aufheben</translation>
     </message>
     <message>
+        <source>Recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner</translation>
+    </message>
+    <message>
+        <source>Record recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner aufzeichnen</translation>
+    </message>
+    <message>
+        <source>Remove from history</source>
+        <translation>Aus Verlauf entfernen</translation>
+    </message>
+    <message>
         <source>&amp;New</source>
         <translation>&amp;Neu</translation>
     </message>
@@ -4381,6 +4393,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Filter files and folders</source>
         <translation>Dateien und Ordner filtern</translation>
+    </message>
+    <message>
+        <source>Save view for this folder</source>
+        <translation>Ansicht für diesen Ordner speichern</translation>
+    </message>
+    <message>
+        <source>Use general view for this folder</source>
+        <translation>Allgemeine Ansicht für diesen Ordner verwenden</translation>
     </message>
     <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
@@ -6682,8 +6702,28 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Synchronisationsprofile</translation>
     </message>
     <message>
+        <source>Saved searches</source>
+        <translation>Gespeicherte Suchen</translation>
+    </message>
+    <message>
+        <source>Saved list filters</source>
+        <translation>Gespeicherte Listenfilter</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Neuer Name</translation>
+    </message>
+    <message>
         <source>Load</source>
         <translation>Laden</translation>
+    </message>
+    <message>
+        <source>Save as</source>
+        <translation>Speichern unter</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualisieren</translation>
     </message>
     <message>
         <source>Save as…</source>

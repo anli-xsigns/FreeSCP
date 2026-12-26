@@ -21,7 +21,7 @@ async def run(root):
         (folder / ".folder").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
-        for phase in ("initial", "restart", "reset", "quick", "paired"):
+        for phase in ("initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews"):
             if phase=="quick":
                 (src/"quick/Alpha dir").mkdir(parents=True)
                 for name in ("Alpha.txt","Alpha.bin","beta.txt",".alpha"):
@@ -36,6 +36,8 @@ async def run(root):
                 (src/"pair/local").mkdir()
                 (src/"pair/block").touch()
                 (dst/"pair/block").mkdir()
+            if phase=="views":
+                (dst/"quick").mkdir()
             env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                        FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                        WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="panel-test|" + phase,

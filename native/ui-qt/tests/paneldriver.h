@@ -14,6 +14,95 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first()=="views" || args.first()=="restoreViews") {
+      const bool save=args.first()=="views";
+      for (auto *pane:{left,right}) {
+        const auto base=pane==left?qEnvironmentVariable("SYNC_ROOT")+"/a/right":QString("/");
+        const auto child=QDir(base).filePath("quick");
+        auto *h=pane->view()->horizontalHeader();
+        auto action=[&](int offset) {
+          h->customContextMenuRequested(QPoint(10,10));
+          auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+          auto *item=popup->actions()[h->count()+offset];
+          require(item->isEnabled(),"view command");
+          item->trigger();
+          popup->close();
+        };
+        const auto width=pane==left?365:422;
+        const auto general=h->sectionSize(0);
+        require(pane->navigate(child),"view child");
+        if (save) {
+          action(2);
+          h->resizeSection(0,width);
+          h->moveSection(h->visualIndex(0),1);
+          action(-1);
+          pane->changeSort(0,false);
+          pane->setPartialName("Alpha");
+          action(2);
+        }
+        require(pane->navigate(base) && h->sectionSize(0)==general,"general");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/quick") && h->sectionSize(0)==general,"second server");
+          tabBar->setCurrentIndex(tabs[0]);
+        }
+        require(pane->navigate(child) && h->sectionSize(0)==width && h->visualIndex(0)==1 &&
+                !h->isSectionHidden(h->count()-1) && pane->history->analysis.root.isEmpty() &&
+                pane->partialName().isEmpty() && h->model()->headerData(0,Qt::Horizontal).toString().contains("▾"),
+                "specific view");
+        if (!save) {
+          action(3);
+          require(h->sectionSize(0)==general && h->isSectionHidden(h->count()-1),"restore general");
+        }
+      }
+      qInfo()<<"PASS folder views"<<save;
+      return;
+    }
+    if (args.first()=="selection") {
+      for (auto *pane:{left,right}) {
+        auto root=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+        const auto base=pane==left?root:QString("/");
+        const auto child=QDir(base).filePath("quick");
+        require(pane->navigate(base),"selection root");
+        pane->selectNames({"alpha","beta"});
+        auto *view=pane->view();
+        auto focus=[&]{return u8(pane->entries().at(view->currentIndex().row()).name);};
+        auto before=focus();
+        require(pane->navigate(child),"selection child");
+        view->clearSelection();
+        pane->sortByColumn(1);
+        QFile added(root+(pane==left?"/added1":"/added2"));
+        require(added.open(QIODevice::WriteOnly),"added");
+        added.close();
+        pane->goBack();
+        require(pane->selectedItems().size()==2 && pane->selectedItems().contains("alpha") &&
+                pane->selectedItems().contains("beta") && focus()==before,"restored names and focus");
+        pane->goForward();
+        require(pane->selectedItems().isEmpty(),"empty forward");
+        pane->upOne();
+        require(pane->selectedItems().size()==2,"return up");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/") && right->selectedItems().isEmpty(),"independent tab");
+          tabBar->setCurrentIndex(tabs[0]);
+          require(right->selectedItems().size()==2,"tab restore");
+        }
+        pane->navigate(child);
+        pane->setFilter("alpha");
+        pane->upOne();
+        require(pane->selectedItems()==QStringList{"alpha"},"mask");
+        pane->setFilter({});
+        pane->selectNames({"alpha",pane==left?"added1":"added2"});
+        pane->navigate(child);
+        require(added.remove(),"delete fixture");
+        pane->goBack();
+        require(pane->selectedItems()==QStringList{"alpha"},"deleted");
+        pane->selectNames({"plain"});
+        require(pane->selectedItems()==QStringList{"plain"},"explicit override");
+      }
+      qInfo("PASS selection history");
+      return;
+    }
     if (args.first()=="paired") {
       const auto base=qEnvironmentVariable("SYNC_ROOT")+"/b/right/pair";
       require(left->navigate(base) && right->navigate("/pair"),"pair");
@@ -111,7 +200,7 @@
       const int n = pane->isRemote() ? 7 : 5;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      require(popup && popup->actions().size()==n+3,"columns");
+      require(popup && popup->actions().size()==n+5,"columns");
       auto actions = popup->actions();
       require(!actions[0]->isEnabled() && actions[0]->isChecked(),"name fixed");
       require(actions[index]->isChecked()!=hidden && header->isSectionHidden(index)==hidden,"column state");
