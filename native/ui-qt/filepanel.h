@@ -50,6 +50,8 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
+#include <QCache>
+#include <optional>
 #include <QStyle>
 #include <QTableView>
 #include <QTimeZone>
@@ -153,15 +155,7 @@ public:
   std::function<void(bool)> onClipboardCopy;
   std::function<void()> onClipboardPaste;
   std::function<bool(const QString &)> cutItem;
-  void markCutItems() {
-    for (int r = 0; r < int(FEntries.size()); ++r) {
-      auto * item = FModel->item(r, 0);
-      if (!item) continue;
-      auto font = item->font();
-      font.setStrikeOut(cutItem && cutItem(u8(FEntries[r].name)));
-      item->setFont(font);
-    }
-  }
+  void markCutItems() { FModel->refreshColumn(0); }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
   std::function<void(const QString &,qint64)> spaceMeasured;
   int spaceSession = 0; // paired panel, otherwise use the active session at navigation
@@ -423,7 +417,7 @@ public:
     artwork.attach(FView);
     names->artwork=&artwork;
 #endif
-    FModel = new QStandardItemModel(this);
+    FModel = new Listing(this);
     FView->setModel(FModel);
     FView->setFont(denseFont(FView->font()));
     FView->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -598,23 +592,35 @@ public:
   void setDirSize(const QString & forPath, const QString & name, qint64 bytes) {
     if (forPath != FPath || bytes < 0) return;
     FDirSizes.insert(name, bytes);
-    for (int r = 0; r < (int)FEntries.size(); ++r)
-      if (FEntries[r].isDir && !FEntries[r].isParent && u8(FEntries[r].name) == name && FModel->item(r, 1))
-        FModel->item(r, 1)->setText(u8(engine::formatSize(bytes)));
+    visibleCounts.reset();
+    FModel->refreshColumn(1);
     updateStatus();
     if (onStatusChanged) onStatusChanged();
   }
   bool hasDirSize(const QString & name) const { return FDirSizes.contains(name); }
-  // Replace the selection with exactly these entries; the first one becomes the current row.
-  void selectNames(const QStringList & names) {
-    QItemSelectionModel * sm = FView->selectionModel(); if (!sm) return;
-    sm->clearSelection();
-    int first = -1;
-    for (int r = 0; r < (int)FEntries.size(); ++r) {
-      if (FEntries[r].isParent || !names.contains(u8(FEntries[r].name))) continue;
-      sm->select(QItemSelection(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1)), QItemSelectionModel::Select);
-      if (first < 0) first = r;
+  // Select contiguous ranges in one notification, even for a full directory.
+  template<class Match>
+  int selectRanges(Match match,QItemSelectionModel::SelectionFlags flags) {
+    QItemSelection selection;
+    int first=-1, start=-1;
+    for (int r=0;r<=int(FEntries.size());++r) {
+      if (r<int(FEntries.size()) && !FEntries[r].isParent && match(r)) {
+        if (first<0) first=r;
+        if (start<0) start=r;
+      } else if (start>=0) {
+        selection.select(FModel->index(start,0),FModel->index(r-1,FModel->columnCount()-1));
+        start=-1;
+      }
     }
+    FView->selectionModel()->select(selection,flags);
+    return first;
+  }
+
+  void selectNames(const QStringList &names) {
+    auto *sm=FView->selectionModel();
+    const QSet<QString> wanted(names.begin(),names.end());
+    const auto first=selectRanges([&](int r) { return wanted.contains(u8(FEntries[r].name)); },
+                                  QItemSelectionModel::ClearAndSelect);
     if (first >= 0) { sm->setCurrentIndex(FModel->index(first, 0), QItemSelectionModel::NoUpdate); FView->scrollTo(FModel->index(first, 0)); }
     updateStatus();
     if (onStatusChanged) onStatusChanged();
@@ -633,6 +639,7 @@ public:
   }
   void setLocal()
   {
+    ++listingRequest;
     const bool changed = FRemote;
     FRemote = false; FLabel.clear();
     FCaption->invalidate();
@@ -644,6 +651,7 @@ public:
   }
   void setRemote(const QString & label)
   {
+    ++listingRequest;
     const bool changed = !FRemote || FLabel != label;
 #ifdef Q_OS_MACOS
     artwork.reset({});
@@ -699,8 +707,11 @@ public:
   {
     if (FRemote && gTransferRunning.load() && !queueNavigation) return false;
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
+    const auto request=++listingRequest;
     std::string listError;
     std::vector<engine::DirEntry> entries = FRemote ? listRemote(path, &listError) : engine::listLocalDir(s8(path));
+    // Remote callbacks can reenter navigation. Never publish a superseded listing.
+    if (request!=listingRequest) return false;
     if (!FRemote && (!QFileInfo(path).isDir() || !QDir(path).isReadable())) listError = s8(QString("Directory \"%1\" does not exist or cannot be read.").arg(path));
     if (!listError.empty())
     {
@@ -719,14 +730,24 @@ public:
     FPath = path;
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
-    if (FPath != FListedPath || FListedSession != spaceOwner) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
+    const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
+                           listedHistory.lock()==history && listedRemote==FRemote;
+    const auto selection=sameListing?selectedItems():QStringList{};
+    listedHistory=history;
+    listedRemote=FRemote;
+    if (!sameListing) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
     FListedSession = spaceOwner;
     FListedPath = FPath;
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
-    FAll = entries;
+    if (FAll.size()>=10000 && entries.size()<FAll.size()/4) {
+      std::vector<engine::DirEntry>().swap(FEntries);
+      std::vector<size_t>().swap(visibleOrder);
+    }
+    FAll = std::move(entries);
     followListing();
     applyFilters();
+    if (!selection.isEmpty()) selectNames(selection);
     if (listError.empty()) addRecent(FPath);
     fillDirCombo();
     updateNavButtons();
@@ -747,7 +768,9 @@ public:
     FFilterBtn->setChecked(!FFilter.isEmpty());
     FFilterBtn->setToolTip(FFilter.isEmpty() ? "Filter: show only the files matching a mask"
                                              : "Filter: " + FFilter + " (click to show all files)");
+    const auto selection=selectedItems();
     applyFilters();
+    if (!selection.isEmpty()) selectNames(selection);
     updateStatus();
     if (onStatusChanged) onStatusChanged();
     return true;
@@ -760,7 +783,12 @@ public:
   void sortEntries()
   {
     const Column key = (FSortCol >= 0 && FSortCol < (int)FColumns.size()) ? FColumns[FSortCol] : ColName;
-    std::stable_sort(FEntries.begin(), FEntries.end(), [this, key](const engine::DirEntry & a, const engine::DirEntry & b) {
+    // Convert each name once and sort small indices instead of moving
+    // the full metadata record for every comparison.
+    std::vector<QString> names(FAll.size());
+    for (auto i:visibleOrder) names[i]=u8(FAll[i].name);
+    std::stable_sort(visibleOrder.begin(),visibleOrder.end(),[&](size_t i,size_t j) {
+      const auto &a=FAll[i], &b=FAll[j];
       if (a.isParent != b.isParent) return a.isParent > b.isParent;     // ".." first
       if (key==ColUsage) {
         auto score = [&](const auto & e) -> qint64 {
@@ -785,10 +813,123 @@ public:
         case ColType: c = QString::compare(typeOf(a), typeOf(b), Qt::CaseInsensitive); break;
         default: break;
       }
-      if (c == 0) c = QString::compare(u8(a.name), u8(b.name), Qt::CaseInsensitive);   // Name, and the tie-break
-      if (c == 0) c = QString::compare(u8(a.name), u8(b.name));
+      if (c == 0) c = QString::compare(names[i], names[j], Qt::CaseInsensitive);   // Name, and the tie-break
+      if (c == 0) c = QString::compare(names[i], names[j]);
       return FSortAsc ? (c < 0) : (c > 0);
     });
+    FEntries.clear();
+    FEntries.reserve(visibleOrder.size());
+    for (auto i:visibleOrder) FEntries.push_back(FAll[i]);
+  }
+
+  // Indexes represent the whole listing. Keep presentation data only for
+  // recently queried cells, including accessibility and export requests.
+  class Listing final : public QAbstractTableModel {
+    FilePanel *owner;
+    int rows=0;
+    QStandardItemModel headers;
+    mutable QCache<quint64,QStandardItem> cells{2048};
+  public:
+    explicit Listing(FilePanel *panel):QAbstractTableModel(panel),owner(panel) {}
+    int rowCount(const QModelIndex &parent={}) const override { return parent.isValid()?0:rows; }
+    int columnCount(const QModelIndex &parent={}) const override { return parent.isValid()?0:headers.columnCount(); }
+    void setColumnCount(int count) {
+      if (columnCount()==count) return;
+      beginResetModel();
+      headers.setColumnCount(count);
+      cells.clear();
+      endResetModel();
+    }
+    void replace(int count) {
+      cells.clear();
+      if (rows) {
+        beginRemoveRows({},0,rows-1);
+        rows=0;
+        endRemoveRows();
+      }
+      if (count) {
+        beginInsertRows({},0,count-1);
+        rows=count;
+        endInsertRows();
+      }
+    }
+    void refreshColumn(int column) {
+      cells.clear();
+      if (rows && column<columnCount()) emit dataChanged(index(0,column),index(rows-1,column));
+    }
+    QVariant headerData(int section,Qt::Orientation axis,int role=Qt::DisplayRole) const override {
+      return headers.headerData(section,axis,role);
+    }
+    bool setHeaderData(int section,Qt::Orientation axis,const QVariant &value,int role=Qt::EditRole) override {
+      if (!headers.setHeaderData(section,axis,value,role)) return false;
+      emit headerDataChanged(axis,section,section);
+      return true;
+    }
+    QVariant data(const QModelIndex &idx,int role) const override {
+      if (!idx.isValid() || idx.row()>=rows || idx.row()>=int(owner->FEntries.size()) ||
+          idx.column()>=int(owner->FColumns.size())) return {};
+      const auto key=quint64(idx.row())*columnCount()+idx.column();
+      auto *item=cells.object(key);
+      if (!item) {
+        item=owner->makeCell(owner->FEntries[idx.row()],owner->FColumns[idx.column()]);
+        cells.insert(key,item);
+      }
+      return item->data(role);
+    }
+  };
+
+  QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
+    QStandardItem * it = nullptr;
+    switch (c)
+    {
+      case ColName:
+        it = new QStandardItem(u8(e.name)); it->setIcon(iconFor(e));
+#ifdef Q_OS_MACOS
+        if (!FRemote && !e.isLink && !e.isParent && !e.isDir)
+          it->setData(u8(e.name),localArtwork::Loader::PathRole);
+#endif
+        if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
+        if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
+        break;
+      case ColSize:
+        it = new QStandardItem(e.isDir ? (FDirSizes.contains(u8(e.name)) ? u8(engine::formatSize(FDirSizes.value(u8(e.name)))) : QString())
+                                       : u8(engine::formatSize(e.size)));
+        it->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        break;
+      case ColType: it = new QStandardItem(typeOf(e)); break;
+      case ColChanged: it = new QStandardItem(e.isParent ? QString() : formatPanelTime(e.mtimeSecs, e.mtimeHasSeconds)); break;
+      case ColRights: it = new QStandardItem(u8(e.rights)); break;
+      case ColOwner: it = new QStandardItem(ownerOf(e)); break;
+      case ColGroup: it = new QStandardItem(u8(e.groupName)); break;
+      case ColUsage: {
+        it = new QStandardItem;
+        const auto & scan=history->analysis;
+        if (e.isParent || !storage::under(scan.root,FPath)) break;
+        const auto node=scan.entries.constFind(storage::child(FPath,u8(e.name)));
+        const auto base=scan.entries.constFind(FPath);
+        const auto unit=scan.blocks ? FscText::tr("Disk usage") : FscText::tr("File size");
+        it->setToolTip(unit+" · "+(node==scan.entries.cend()?scan.measured:node->measured).toString(Qt::ISODate));
+        if (node==scan.entries.cend() || !node->complete || node->stale) {
+          it->setText(node!=scan.entries.cend() && node->stale ? FscText::tr("Stale") : FscText::tr("Incomplete"));
+          break;
+        }
+        const auto amount=u8(engine::formatSize(node->total));
+        if (base==scan.entries.cend() || base->stale || !base->complete) {
+          it->setText(amount+" · "+FscText::tr("Incomplete"));
+          break;
+        }
+        const double ratio=base->total ? double(node->total)/base->total : 0;
+        it->setData(ratio,storage::Bar::Ratio);
+        it->setText(amount+" · "+QString::number(100*ratio,'f',1)+" %");
+        break;
+      }
+    }
+    if (c==ColName && cutItem && cutItem(u8(e.name))) {
+      auto font=it->font();
+      font.setStrikeOut(true);
+      it->setFont(font);
+    }
+    return it;
   }
 
   void renderEntries()
@@ -798,7 +939,7 @@ public:
 #endif
     // Remove only the rows (NOT clear()) so the columns, header sections and the user's column
     // widths survive a navigation. Sort arrow goes on the header text via setHeaderData.
-    if (FModel->rowCount() > 0) FModel->removeRows(0, FModel->rowCount());
+    if (FModel->rowCount() > 0) FModel->replace(0);
     for (int i = 0; i < (int)FColumns.size(); ++i) {
       QString h = columnTitle(FColumns[i]); if (i == FSortCol) h += FSortAsc ? "  \xE2\x96\xB4" : "  \xE2\x96\xBE";
       if (FColumns[i]==ColUsage && storage::under(history->analysis.root,FPath)) {
@@ -808,61 +949,7 @@ public:
       FModel->setHeaderData(i, Qt::Horizontal, h);
       FModel->setHeaderData(i, Qt::Horizontal, QVariant(int((FColumns[i] == ColSize ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter)), Qt::TextAlignmentRole);
     }
-    for (const auto & e : FEntries)
-    {
-      QList<QStandardItem *> row;
-      for (Column c : FColumns)
-      {
-        QStandardItem * it = nullptr;
-        switch (c)
-        {
-          case ColName:
-            it = new QStandardItem(u8(e.name)); it->setIcon(iconFor(e));
-#ifdef Q_OS_MACOS
-            if (!FRemote && !e.isLink && !e.isParent && !e.isDir)
-              it->setData(u8(e.name),localArtwork::Loader::PathRole);
-#endif
-            if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
-            if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
-            break;
-          case ColSize:
-            it = new QStandardItem(e.isDir ? (FDirSizes.contains(u8(e.name)) ? u8(engine::formatSize(FDirSizes.value(u8(e.name)))) : QString())
-                                           : u8(engine::formatSize(e.size)));
-            it->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            break;
-          case ColType: it = new QStandardItem(typeOf(e)); break;
-          case ColChanged: it = new QStandardItem(e.isParent ? QString() : formatPanelTime(e.mtimeSecs, e.mtimeHasSeconds)); break;
-          case ColRights: it = new QStandardItem(u8(e.rights)); break;
-          case ColOwner: it = new QStandardItem(ownerOf(e)); break;
-          case ColGroup: it = new QStandardItem(u8(e.groupName)); break;
-          case ColUsage: {
-            it = new QStandardItem;
-            const auto & scan=history->analysis;
-            if (e.isParent || !storage::under(scan.root,FPath)) break;
-            const auto node=scan.entries.constFind(storage::child(FPath,u8(e.name)));
-            const auto base=scan.entries.constFind(FPath);
-            const auto unit=scan.blocks ? FscText::tr("Disk usage") : FscText::tr("File size");
-            it->setToolTip(unit+" · "+(node==scan.entries.cend()?scan.measured:node->measured).toString(Qt::ISODate));
-            if (node==scan.entries.cend() || !node->complete || node->stale) {
-              it->setText(node!=scan.entries.cend() && node->stale ? FscText::tr("Stale") : FscText::tr("Incomplete"));
-              break;
-            }
-            const auto amount=u8(engine::formatSize(node->total));
-            if (base==scan.entries.cend() || base->stale || !base->complete) {
-              it->setText(amount+" · "+FscText::tr("Incomplete"));
-              break;
-            }
-            const double ratio=base->total ? double(node->total)/base->total : 0;
-            it->setData(ratio,storage::Bar::Ratio);
-            it->setText(amount+" · "+QString::number(100*ratio,'f',1)+" %");
-            break;
-          }
-        }
-        row << it;
-      }
-      FModel->appendRow(row);
-    }
-    if (cutItem) markCutItems();
+    FModel->replace(int(FEntries.size()));
     if (FModel->rowCount() > 0) FView->selectRow(0);
   }
 
@@ -896,31 +983,34 @@ public:
     if (onStatusChanged) onStatusChanged();
   }
 
+  struct Counts {
+    qint64 bytes = 0;
+    int files = 0, folders = 0, unknown = 0;
+    QString amount() const {
+      const auto known = u8(engine::formatSize(bytes));
+      if (unknown==1) return FscText::tr("%1 + 1 unknown folder").arg(known);
+      return unknown ? FscText::tr("%1 + %2 unknown folders").arg(known).arg(unknown) : known;
+    }
+  };
+  mutable std::optional<Counts> visibleCounts;
   QString statusText() const
   {
-    struct Counts {
-      qint64 bytes = 0;
-      int files = 0, folders = 0, unknown = 0;
-      QString amount() const {
-        const auto known = u8(engine::formatSize(bytes));
-        if (unknown==1) return FscText::tr("%1 + 1 unknown folder").arg(known);
-        return unknown ? FscText::tr("%1 + %2 unknown folders").arg(known).arg(unknown) : known;
-      }
-    } selected, visible;
-    const auto * selection = FView->selectionModel();
-    for (int r=0; r<int(FEntries.size()); ++r) {
-      const auto & e = FEntries[r];
-      if (e.isParent) continue;
-      const auto size = e.isDir ? FDirSizes.value(u8(e.name),-1) : qint64(e.size);
-      auto count = [&](Counts & c) {
-        if (e.isDir) ++c.folders;
-        else ++c.files;
-        if (size>=0) c.bytes += size;
-        else if (e.isDir) ++c.unknown;
-      };
-      count(visible);
-      if (selection && selection->isSelected(FModel->index(r,0))) count(selected);
+    auto add=[this](Counts &c,const engine::DirEntry &e) {
+      if (e.isParent) return;
+      const auto size=e.isDir?FDirSizes.value(u8(e.name),-1):qint64(e.size);
+      if (e.isDir) ++c.folders; else ++c.files;
+      if (size>=0) c.bytes+=size;
+      else if (e.isDir) ++c.unknown;
+    };
+    if (!visibleCounts) {
+      visibleCounts=Counts{};
+      for (const auto &e:FEntries) add(*visibleCounts,e);
     }
+    const auto &visible=*visibleCounts;
+    Counts selected;
+    if (auto *selection=FView->selectionModel())
+      for (const auto &row:selection->selectedRows())
+        if (row.row()>=0 && row.row()<int(FEntries.size())) add(selected,FEntries[row.row()]);
     return FscText::tr("Files %1/%2 · Folders %3/%4 · %5 of %6")
         .arg(selected.files).arg(visible.files).arg(selected.folders).arg(visible.folders)
         .arg(selected.amount(),visible.amount());
@@ -971,28 +1061,18 @@ public:
     for (auto & e : asFiles) e.isDir = false;
     std::vector<bool> match;
     if (!engine::matchFileMask(s8(mask), asFiles, match)) return false;
-    for (int r = 0; r < (int)FEntries.size(); ++r) {
-      if (FEntries[r].isParent || !match[(size_t)r]) continue;
-      if (FEntries[r].isDir && !applyToDirs) continue;
-      sm->select(QItemSelection(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1)),
+    selectRanges([&](int r){ return match[r] && (applyToDirs || !FEntries[r].isDir); },
                  sel ? QItemSelectionModel::Select : QItemSelectionModel::Deselect);
-    }
     updateStatus();
     if (onStatusChanged) onStatusChanged();
     return true;
   }
   void selectAll() {
-    QItemSelectionModel * sm = FView->selectionModel(); if (!sm) return;
-    for (int r = 0; r < (int)FEntries.size(); ++r)
-      if (!FEntries[r].isParent)
-        sm->select(QItemSelection(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1)), QItemSelectionModel::Select);
+    selectRanges([](int){return true;},QItemSelectionModel::Select);
   }
   void clearSelection() { if (FView->selectionModel()) FView->selectionModel()->clearSelection(); }
   void invertSelection() {
-    QItemSelectionModel * sm = FView->selectionModel(); if (!sm) return;
-    for (int r = 0; r < (int)FEntries.size(); ++r)
-      if (!FEntries[r].isParent)
-        sm->select(QItemSelection(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1)), QItemSelectionModel::Toggle);
+    selectRanges([](int){return true;},QItemSelectionModel::Toggle);
   }
   void setStatusLine(const QString & s) { FStatus->setText(s); }
   // The listing as text (name, size column, selected mark) - for scripted UI checks.
@@ -1003,7 +1083,7 @@ public:
       if (FEntries[r].isParent) continue;
       out << QString("%1 %2%3 | %4 | %5").arg(sm && sm->isRowSelected(r, QModelIndex()) ? "*" : " ")
                .arg(u8(FEntries[r].name), FEntries[r].isDir ? "/" : "")
-               .arg(FModel->item(r, 1) ? FModel->item(r, 1)->text() : QString())
+               .arg(FModel->index(r, 1).data().toString())
                .arg(u8(FEntries[r].modified));
     }
     return out;
@@ -1018,7 +1098,7 @@ public:
     QStringList heads; for (Column c : FColumns) heads << columnTitle(c);
     out << heads.join(" | ");
     for (int r = 0; r < FModel->rowCount(); ++r) {
-      QStringList cells; for (int c = 0; c < FModel->columnCount(); ++c) cells << (FModel->item(r, c) ? FModel->item(r, c)->text() : QString());
+      QStringList cells; for (int c = 0; c < FModel->columnCount(); ++c) cells << (FModel->index(r, c).data().toString());
       out << cells.join(" | ");
     }
     return out;
@@ -1217,7 +1297,7 @@ private:
     FConfiguring = true;
     FColumns = FRemote ? std::vector<Column>{ ColName, ColSize, ColChanged, ColRights, ColOwner, ColGroup }
                        : std::vector<Column>{ ColName, ColSize, ColType, ColChanged };
-    FModel->removeRows(0, FModel->rowCount());
+    FModel->replace(0);
     if (!usageBar) usageBar=new storage::Bar(FView);
     if (usageColumn>=0) FView->setItemDelegateForColumn(usageColumn,nullptr);
     usageColumn=int(FColumns.size());
@@ -1276,9 +1356,11 @@ private:
   }
 
   // FAll -> FEntries: drop hidden files (when not shown) and the entries the filter excludes.
+  std::vector<size_t> visibleOrder;
   void applyFilters()
   {
-    FEntries.clear(); FHiddenCount = 0; FFilteredCount = 0;
+    visibleCounts.reset();
+    visibleOrder.clear(); visibleOrder.reserve(FAll.size()); FHiddenCount = 0; FFilteredCount = 0;
     std::vector<bool> match;
     engine::matchFileMask(s8(FFilter), FAll, match);
     for (size_t i = 0; i < FAll.size(); ++i)
@@ -1286,11 +1368,11 @@ private:
       const engine::DirEntry & e = FAll[i];
       if (hiddenEntry(e) && !gShowHidden) { ++FHiddenCount; continue; }
       if (!e.isParent && !match[i]) { ++FFilteredCount; continue; }
-      FEntries.push_back(e);
+      visibleOrder.push_back(i);
     }
+    sortEntries();
     FDirs = 0; FFiles = 0;
     for (const auto & e : FEntries) { if (e.isParent) continue; if (e.isDir) ++FDirs; else ++FFiles; }
-    sortEntries();
     renderEntries();
   }
 
@@ -1332,8 +1414,10 @@ private:
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;
   QAction * FNewLinkAct = nullptr;
   QTableView * FView;
-  QStandardItemModel * FModel;
+  Listing * FModel;
   QLabel * FStatus, * FStatusRight, * FSpace;
+  std::weak_ptr<Navigation> listedHistory;
+  bool listedRemote=false;
   int FListedSession = 0, spaceOwner = 0;
   unsigned long long spaceGeneration = 0;
   void requestSpace(bool readable) {
@@ -1393,6 +1477,7 @@ private:
   QString FPath, FLabel, FFilter;
   bool FRemote = false;
   bool FActive = false;
+  quint64 listingRequest=0;
   bool FNav = false;
   bool FConfiguring = false;
   int FDirs = 0, FFiles = 0, FHiddenCount = 0, FFilteredCount = 0;
