@@ -12,6 +12,7 @@
 #include "folderstyle.h"
 #include "smartfolders.h"
 #include "sitesearch.h"
+#include "siteimport.h"
 #include "folderdefaults.h"
 #include "recentsites.h"
 #include "connectiontest.h"
@@ -1053,10 +1054,16 @@ bool renameSite(const QString & from, const QString & to)
 
 // WebSSH exports its connections as a standard OpenSSH ssh_config file. Import only the portable
 // connection fields; secrets and agent state are deliberately not imported from a text file.
+int importOpenSshConfigFile(QWidget *parent,const QString &path,std::function<void()> reload);
 int importOpenSshConfig(QWidget * parent, std::function<void()> reload)
 {
   const QString path = QFileDialog::getOpenFileName(parent, "Import SSH sessions", QDir::homePath(),
                                                     "SSH config (*.config *.conf ssh_config);;All files (*)");
+  return importOpenSshConfigFile(parent,path,reload);
+}
+
+int importOpenSshConfigFile(QWidget *parent,const QString &path,std::function<void()> reload)
+{
   if (path.isEmpty()) return 0;
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -1139,10 +1146,16 @@ static QString webSshFolder(const QString & group)
 // WebSSH's connections export is JSON. Unlike ssh_config it can carry credentials, but only when
 // the user explicitly enabled "Include passwords and private keys" in WebSSH. Passwords are passed
 // through saveSite(), which stores them in the macOS Keychain by default.
+int importWebSshJsonFile(QWidget *parent,const QString &path,std::function<void()> reload);
 int importWebSshJson(QWidget * parent, std::function<void()> reload)
 {
   const QString path = QFileDialog::getOpenFileName(parent, "Import WebSSH connections", QDir::homePath(),
                                                     "WebSSH connections (*.json);;All files (*)");
+  return importWebSshJsonFile(parent,path,reload);
+}
+
+int importWebSshJsonFile(QWidget *parent,const QString &path,std::function<void()> reload)
+{
   if (path.isEmpty()) return 0;
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly))
@@ -1785,6 +1798,22 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * btnRow = new QHBoxLayout;
   auto * manageBtn = new QPushButton(FscText::tr("&Manage"));
   auto * manageMenu = new QMenu(manageBtn);
+  manageMenu->addAction(FscText::tr("Import FileZilla, WinSCP or Cyberduck…"),&dlg,[&] {
+    const auto title=FscText::tr("Import connections");
+    const auto path=QFileDialog::getOpenFileName(&dlg,title,QDir::homePath(),"*.xml *.ini *.duck *.plist");
+    if (path.isEmpty()) return;
+    QFile file(path);
+    if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
+      appMessage(&dlg,title,FscText::tr("Could not read the file."));
+      return;
+    }
+    const auto entries=siteImport::parse(file.read(8*1024*1024+1));
+    if (file.error()!=QFile::NoError || entries.isEmpty()) {
+      appMessage(&dlg,title,FscText::tr("No valid connections found. Choose a FileZilla XML, WinSCP INI or Cyberduck XML bookmark up to 8 MB."));
+      return;
+    }
+    if (siteImport::preview(&dlg,entries)) reloadSites();
+  });
   auto * actImportWebSsh = manageMenu->addAction(FscText::tr("Import &WebSSH JSON…"));
   auto * actImport = manageMenu->addAction(FscText::tr("&Import SSH sessions\xE2\x80\xA6"));
   manageMenu->addSeparator();

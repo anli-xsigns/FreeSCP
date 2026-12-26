@@ -1,6 +1,8 @@
 // Test the real login dialog with a temporary profile and no system keychain backend.
 #include "keychain.h"
+#include <functional>
 #include "folderdefaults.h"
+#include "siteimport.h"
 #include "logindialog.h"
 #include "recentsites.h"
 #include <QApplication>
@@ -28,6 +30,9 @@
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QUuid>
+
+int importOpenSshConfigFile(QWidget *,const QString &,std::function<void()>);
+int importWebSshJsonFile(QWidget *,const QString &,std::function<void()>);
 
 #define CHECK(expr) do { if (!(expr)) qFatal("line %d: %s", __LINE__, #expr); } while (0)
 
@@ -243,6 +248,46 @@ static void exercise(bool reopen)
       favorite("Connection templates");
     };
     if (!reopen) {
+      QTemporaryDir legacy;
+      CHECK(legacy.isValid());
+      QFile config(legacy.filePath("ssh_config"));
+      CHECK(config.open(QIODevice::WriteOnly));
+      config.write("Host LegacySSH\n HostName legacy.invalid\n User user\n Port 2231\n");
+      config.close();
+      CHECK(importOpenSshConfigFile(dlg,config.fileName(),{})==1);
+      QFile web(legacy.filePath("web.json"));
+      CHECK(web.open(QIODevice::WriteOnly));
+      web.write(R"({"connections":[{"name":"LegacyWeb","host":"web.invalid","user":"test","group":"Web"}]})");
+      web.close();
+      CHECK(importWebSshJsonFile(dlg,web.fileName(),{})==1);
+      CHECK(QSettings().value("sites/LegacySSH/port")==2231 && QSettings().value("sites/LegacyWeb/host")=="web.invalid");
+      qInfo("PASS existing OpenSSH and WebSSH imports");
+      using siteImport::parse;
+      auto rows=parse(R"(<FileZilla3><Servers><Folder expanded="1">Clients<Server><Host>ftp.invalid</Host><Port>990</Port><Protocol>3</Protocol><Name>Visible</Name><User>bob</User><Pass>marker</Pass></Server></Folder></Servers></FileZilla3>)");
+      CHECK(rows.size()==1 && rows.first().folder=="Clients");
+      rows+=parse("[Sessions\\Lab/Remote%20Site]\nHostName=remote.invalid\nUserName=alice\nPortNumber=2233\nPassword=marker\nProxyLocalCommand=never\nFSProtocol=2\n");
+      rows+=parse(R"(<plist version="1.0"><dict><key>Hostname</key><string>cloud.invalid</string><key>Nickname</key><string>Cloud</string><key>Protocol</key><string>davs</string><key>Port</key><integer>443</integer><key>Private Key File</key><string>marker</string></dict></plist>)");
+      rows+=parse("[Sessions\\Skipped]\nHostName=skip.invalid\nFSProtocol=2\n[Sessions\\Unsupported]\nHostName=other.invalid\nFSProtocol=42\n");
+      CHECK(rows.size()==5);
+      CHECK(parse("[Sessions\\Valid]\nHostName=ignored.invalid\n[Sessions\\Bad]\nPortNumber=no").isEmpty());
+      CHECK(parse("<FileZilla3><Servers><Server><Host>a</Host></Server>").isEmpty());
+      CHECK(parse("<!DOCTYPE plist [<!ENTITY x SYSTEM 'file:///not-read'>]><plist/>").isEmpty());
+      auto beforeImport=savedSiteNames();
+      for (bool commit:{false,true}) {
+        QTimer::singleShot(0,[commit] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(!ok->isEnabled() && !table->item(4,0)->flags().testFlag(Qt::ItemIsUserCheckable));
+          for (int row=0;row<3;++row) table->item(row,0)->setCheckState(Qt::Checked);
+          CHECK(!ok->isEnabled());
+          table->item(0,0)->setText("ImportedFTP");
+          CHECK(ok->isEnabled());
+          if (commit) ok->click(); else d->reject();
+        });
+        CHECK(siteImport::preview(dlg,rows)==commit);
+        if (!commit) CHECK(savedSiteNames()==beforeImport);
+      }
       select("B/Kunde/Other");
       QSettings().setValue("sites/Other/unknown", "protected");
       const auto original = QSettings().value("sites/Other/pass");
@@ -476,6 +521,12 @@ static void exercise(bool reopen)
       }
       CHECK(QSettings().value("sites/Visible/keyFile")=="untouched");
       QSettings snapshot;
+      CHECK(snapshot.value("sites/ImportedFTP/folder")=="Clients" && snapshot.value("sites/ImportedFTP/tls").toBool());
+      CHECK(snapshot.value("sites/Remote Site/port")==2233 && snapshot.value("sites/Remote Site/user")=="alice");
+      CHECK(snapshot.value("sites/Cloud/protocol")==3 && snapshot.value("sites/Cloud/tls").toBool());
+      CHECK(!snapshot.contains("sites/Skipped/host") && !snapshot.contains("sites/Unsupported/host"));
+      for (const auto &key:snapshot.allKeys()) CHECK(snapshot.value(key).toString()!="marker" && snapshot.value(key).toString()!="never");
+      qInfo("PASS FileZilla, WinSCP, Cyberduck, malformed inputs, no secrets, conflict, skip, cancel, restart");
       for (const auto &key:snapshot.allKeys()) {
         if (!key.startsWith("siteTemplates/") && !key.startsWith("sites/FromTemplate/")) continue;
         const auto value=snapshot.value(key).toString();

@@ -656,6 +656,22 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Verwalten</translation>
     </message>
     <message>
+        <source>Import FileZilla, WinSCP or Cyberduck…</source>
+        <translation>FileZilla, WinSCP oder Cyberduck importieren…</translation>
+    </message>
+    <message>
+        <source>Import connections</source>
+        <translation>Verbindungen importieren</translation>
+    </message>
+    <message>
+        <source>Could not read the file.</source>
+        <translation>Die Datei konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>No valid connections found. Choose a FileZilla XML, WinSCP INI or Cyberduck XML bookmark up to 8 MB.</source>
+        <translation>Keine gültigen Verbindungen gefunden. Wählen Sie eine FileZilla-XML-Datei, eine WinSCP-INI-Datei oder ein Cyberduck-Lesezeichen im XML-Format mit höchstens 8 MB.</translation>
+    </message>
+    <message>
         <source>Import &amp;WebSSH JSON…</source>
         <translation>&amp;WebSSH-JSON importieren…</translation>
     </message>
@@ -6364,6 +6380,26 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Delete this template?</source>
         <translation>Diese Vorlage löschen?</translation>
+    </message>
+    <message>
+        <source>Select connections to import. Edit names to resolve conflicts. Passwords, commands and trust decisions are excluded.</source>
+        <translation>Wählen Sie die zu importierenden Verbindungen aus. Lösen Sie Konflikte durch Umbenennen. Passwörter, Befehle und Vertrauensentscheidungen werden ausgelassen.</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Unsupported protocol</source>
+        <translation>Nicht unterstütztes Protokoll</translation>
+    </message>
+    <message>
+        <source>Rename to import</source>
+        <translation>Zum Importieren umbenennen</translation>
+    </message>
+    <message>
+        <source>Other fields skipped</source>
+        <translation>Weitere Felder übersprungen</translation>
     </message>
 </context>
 </TS>
