@@ -17,7 +17,11 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QDialogButtonBox>
 #include <QTimer>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QCheckBox>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
@@ -114,6 +118,39 @@ static void exercise(bool reopen)
         if (a->isVisible() && a->text() == command) { a->trigger(); return; }
       qFatal("favorite command");
     };
+    auto smart=[&](int step) {
+      QTimer::singleShot(0,[step] {
+        auto *box=QApplication::activeModalWidget();
+        auto *list=box->findChild<QListWidget*>();
+        auto *buttons=box->findChild<QDialogButtonBox*>();
+        CHECK(list && buttons);
+        if (step) box->findChild<QComboBox*>()->setCurrentIndex(1);
+        auto *name=box->findChild<QLineEdit*>("viewName");
+        if (step==2) {
+          QTimer::singleShot(0,[] {
+            auto *confirm=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            CHECK(confirm);
+            confirm->button(QMessageBox::Yes)->click();
+          });
+          for (auto *b:buttons->buttons()) if (buttons->buttonRole(b)==QDialogButtonBox::DestructiveRole) {
+            b->click();
+            return;
+          }
+          qFatal("missing remove");
+        }
+        name->setText(step?"Servers":"First");
+        box->findChild<QLineEdit*>("viewTag")->setText("shared");
+        box->findChild<QLineEdit*>("viewHost")->setText("TEST.invalid");
+        box->findChild<QComboBox*>("viewProtocol")->setCurrentIndex(1);
+        CHECK(list->count()==(step?3:2));
+        auto *mode=box->findChild<QComboBox*>("matchMode");
+        mode->setCurrentIndex(1);
+        CHECK(list->count()>2);
+        mode->setCurrentIndex(0);
+        buttons->button(QDialogButtonBox::Save)->click();
+      });
+      favorite("Smart folders");
+    };
     auto colors = [&](QString title = "Tab Color") {
       tree->scrollToItem(tree->currentItem());
       tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
@@ -151,6 +188,59 @@ static void exercise(bool reopen)
           if (b->text().startsWith("&Save")) { b->click(); return; }
         qFatal("save button");
       };
+    auto templates=[&](bool remove) {
+      select("A/Kunde/Visible");
+      QTimer::singleShot(0,[remove] {
+        auto *box=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *list=box->findChild<QComboBox*>("templates");
+        auto *table=box->findChild<QTableWidget*>();
+        CHECK(list && table);
+        auto press=[&](QString action) {
+          auto *b=box->findChild<QPushButton*>("template_"+action);
+          CHECK(b && b->isEnabled());
+          b->click();
+        };
+        auto name=[](QString title) {
+          QTimer::singleShot(0,[title] {
+            auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            CHECK(prompt);
+            prompt->setTextValue(title);
+            prompt->accept();
+          });
+        };
+        if (remove) {
+          CHECK(list->count()==2);
+          while (list->count()) {
+            QTimer::singleShot(0,[] {
+              auto *q=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+              CHECK(q);
+              q->button(QMessageBox::Yes)->click();
+            });
+            press("delete");
+          }
+          box->reject();
+          return;
+        }
+        QTimer::singleShot(0,[name] {
+          auto *edit=QApplication::activeModalWidget();
+          CHECK(edit->findChild<QCheckBox*>("change_port")->isChecked());
+          name("Base");
+          edit->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        press("from");
+        CHECK(list->count()==1 && table->rowCount()==6);
+        name(" base ");
+        press("copy");
+        CHECK(list->count()==1);
+        name("Draft");
+        press("copy");
+        name("Example");
+        press("rename");
+        CHECK(list->count()==2 && list->currentText()=="Example");
+        box->accept();
+      });
+      favorite("Connection templates");
+    };
     if (!reopen) {
       select("B/Kunde/Other");
       QSettings().setValue("sites/Other/unknown", "protected");
@@ -268,6 +358,65 @@ static void exercise(bool reopen)
         favorite("&Move to…");
         CHECK(find(folder.mid(1)+"/Other")->toolTip(0).contains("Shared"));
       }
+      smart(0);
+      CHECK(find("First/Other"));
+      QSettings().setValue("sites/NewProfile/host","test.invalid");
+      QSettings().setValue("sites/NewProfile/tags",QStringList{"Shared"});
+      select("First/Other");
+      smart(1);
+      CHECK(!find("First") && find("Servers/Other") && find("Servers")->childCount()==3);
+      CHECK(find("Servers/NewProfile"));
+      deleteSite("NewProfile");
+      auto bulk=[&](int step) {
+        select("Favorites/Visible");
+        find("A/Kunde/Visible")->setSelected(true);
+        find("Servers/Other")->setSelected(true);
+        QTimer::singleShot(0,[step] {
+          auto *box=QApplication::activeModalWidget();
+          auto *table=box->findChild<QTableWidget*>();
+          auto *ok=box->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(table && ok && !ok->isEnabled());
+          auto *port=box->findChild<QCheckBox*>("change_port");
+          CHECK(port->text().contains("mixed"));
+          port->click();
+          auto *field=box->findChild<QLineEdit*>("new_port");
+          field->setText("99999");
+          CHECK(!ok->isEnabled());
+          field->setText("9922");
+          CHECK(ok->isEnabled()==(step>0));
+          CHECK(table->rowCount()==2 && table->item(0,3)->text()=="9922");
+          if (!step) port->click();
+          box->findChild<QCheckBox*>("change_localDir")->click();
+          auto *dir=box->findChild<QLineEdit*>("new_localDir");
+          dir->setText("relative");
+          CHECK(!ok->isEnabled());
+          dir->setText("/private/tmp");
+          CHECK(ok->isEnabled());
+          if (step==2) ok->click(); else qobject_cast<QDialog*>(box)->reject();
+        });
+        favorite("Edit connections");
+      };
+      history.setValue("sites/Other/port",2222);
+      history.setValue("sites/Other/protocol",2);
+      bulk(0);
+      CHECK(!history.contains("sites/Visible/localDir"));
+      history.setValue("sites/Other/protocol",0);
+      bulk(1);
+      CHECK(history.value("sites/Other/port")==2222);
+      history.setValue("sites/Visible/keyFile","untouched");
+      history.setValue("sites/Visible/trustMarker","private");
+      bulk(2);
+      CHECK(history.value("sites/Visible/pass")=="keychain:");
+      CHECK(history.value("sites/Visible/trustMarker")=="private");
+      history.setValue("sites/Visible/s3Token","token-marker");
+      templates(false);
+      CHECK(!history.contains("sites/FromTemplate/host"));
+      CHECK(dlg->findChild<QLineEdit*>("loginPassword")->text().isEmpty());
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==9922);
+      dlg->findChild<QLineEdit*>("loginHost")->setText("copy.invalid");
+      save("FromTemplate",true);
+      CHECK(!history.contains("sites/FromTemplate/host"));
+      save("FromTemplate",false);
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -298,6 +447,28 @@ static void exercise(bool reopen)
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
       CHECK(find("Favorites/Renamed")->toolTip(0).contains("Shared"));
       CHECK(find("B/Kunde/Renamed")->toolTip(0).contains("Shared"));
+      for (QString site:{"Visible","Renamed"}) {
+        CHECK(QSettings().value("sites/"+site+"/port").toInt()==9922);
+        CHECK(QSettings().value("sites/"+site+"/localDir")=="/private/tmp");
+      }
+      CHECK(QSettings().value("sites/Visible/keyFile")=="untouched");
+      QSettings snapshot;
+      for (const auto &key:snapshot.allKeys()) {
+        if (!key.startsWith("siteTemplates/") && !key.startsWith("sites/FromTemplate/")) continue;
+        const auto value=snapshot.value(key).toString();
+        CHECK(value!="keychain:" && value!="untouched" && value!="private" && value!="token-marker");
+      }
+      templates(true);
+      CHECK(snapshot.value("sites/FromTemplate/port")==9922);
+      CHECK(snapshot.value("sites/FromTemplate/host")=="copy.invalid");
+      CHECK(snapshot.value("sites/FromTemplate/tags").toStringList().contains("Shared"));
+      qInfo("PASS templates, collision, copy, rename, no secrets, draft, cancel, restart and deletion");
+      qInfo("PASS explicit site edits, repeated selection, mixed protocol rejection, cancel, restart");
+      CHECK(find("Servers/Renamed") && !find("Servers/Other") && !find("Servers/NewProfile"));
+      select("Servers/Renamed");
+      smart(2);
+      CHECK(!find("Servers") && find("B/Kunde/Renamed"));
+      qInfo("PASS smart folder rules, live preview, rename, restart and non-destructive delete");
       CHECK(find("Recent connections")->child(0)==find("Recent connections/Renamed"));
       select("Recent connections/Renamed");
       favorite("Remove from recent connections");

@@ -536,6 +536,10 @@ Nicht gespeichert: %1</translation>
         <translation>Neue Verbindung</translation>
     </message>
     <message>
+        <source>Smart folder</source>
+        <translation>Intelligenter Ordner</translation>
+    </message>
+    <message>
         <source>Session</source>
         <translation>Sitzung</translation>
     </message>
@@ -674,6 +678,18 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>Clear recent connections</source>
         <translation>Verlauf der Verbindungen leeren</translation>
+    </message>
+    <message>
+        <source>Smart folders</source>
+        <translation>Intelligente Ordner</translation>
+    </message>
+    <message>
+        <source>Connection templates</source>
+        <translation>Verbindungsvorlagen</translation>
+    </message>
+    <message>
+        <source>Edit connections</source>
+        <translation>Verbindungen bearbeiten</translation>
     </message>
     <message>
         <source>Edit tags…</source>
@@ -5346,12 +5362,64 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Übertragungsvorgaben für diese Verbindung</translation>
     </message>
     <message>
+        <source>Local start folder</source>
+        <translation>Lokaler Startordner</translation>
+    </message>
+    <message>
+        <source>Remote start folder</source>
+        <translation>Entfernter Startordner</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tags</translation>
+    </message>
+    <message>
         <source>Global settings</source>
         <translation>Globale Einstellungen</translation>
     </message>
     <message>
         <source>Custom settings</source>
         <translation>Eigene Einstellungen</translation>
+    </message>
+    <message>
+        <source>Template fields</source>
+        <translation>Vorlagenfelder</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Vorlage</translation>
+    </message>
+    <message>
+        <source> (mixed)</source>
+        <translation> (gemischt)</translation>
+    </message>
+    <message>
+        <source>Comma-separated tags</source>
+        <translation>Tags durch Kommas trennen</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Einstellung</translation>
+    </message>
+    <message>
+        <source>Choose a value for each selected setting.</source>
+        <translation>Wählen Sie für jede aktivierte Einstellung einen Wert.</translation>
+    </message>
+    <message>
+        <source>Enter a port from 1 to 65535.</source>
+        <translation>Geben Sie einen Port zwischen 1 und 65535 ein.</translation>
+    </message>
+    <message>
+        <source>Change ports separately for incompatible protocols.</source>
+        <translation>Ändern Sie die Ports für inkompatible Protokolle getrennt.</translation>
+    </message>
+    <message>
+        <source>Use absolute start folders or leave them empty.</source>
+        <translation>Geben Sie absolute Pfade für die Startordner ein oder lassen Sie die Felder leer.</translation>
+    </message>
+    <message>
+        <source>Use distinct, nonempty tags.</source>
+        <translation>Verwenden Sie unterschiedliche, nicht leere Tags.</translation>
     </message>
     <message>
         <source>Edit custom settings…</source>
@@ -6200,6 +6268,66 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Testing connection…</source>
         <translation>Verbindung wird getestet…</translation>
+    </message>
+    <message>
+        <source>New smart folder</source>
+        <translation>Neuer intelligenter Ordner</translation>
+    </message>
+    <message>
+        <source>All conditions</source>
+        <translation>Alle Bedingungen</translation>
+    </message>
+    <message>
+        <source>At least one condition</source>
+        <translation>Mindestens eine Bedingung</translation>
+    </message>
+    <message>
+        <source>Any protocol</source>
+        <translation>Beliebiges Protokoll</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Tag</translation>
+    </message>
+    <message>
+        <source>Host contains</source>
+        <translation>Host enthält</translation>
+    </message>
+    <message>
+        <source>Matching connections</source>
+        <translation>Passende Verbindungen</translation>
+    </message>
+    <message>
+        <source>Delete view</source>
+        <translation>Ansicht löschen</translation>
+    </message>
+    <message>
+        <source>Delete only this view and keep all connections?</source>
+        <translation>Nur diese Ansicht löschen und alle Verbindungen behalten?</translation>
+    </message>
+    <message>
+        <source>From connection…</source>
+        <translation>Aus Verbindung…</translation>
+    </message>
+    <message>
+        <source>Use for new connection</source>
+        <translation>Für neue Verbindung verwenden</translation>
+    </message>
+    <message>
+        <source>The transfer preset is missing. Edit the template first.</source>
+        <translation>Die Übertragungsvorlage fehlt. Bearbeiten Sie zuerst die Verbindungsvorlage.</translation>
+    </message>
+    <message>
+        <source>Template name</source>
+        <translation>Vorlagenname</translation>
+    </message>
+    <message>
+        <source>A template with this name already exists.</source>
+        <translation>Eine Vorlage mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Delete this template?</source>
+        <translation>Diese Vorlage löschen?</translation>
     </message>
 </context>
 </TS>

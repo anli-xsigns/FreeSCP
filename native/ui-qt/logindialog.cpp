@@ -10,7 +10,8 @@
 #include "shortcuts.h"
 #include "logindialog.h"
 #include "folderstyle.h"
-#include "sitetags.h"
+#include "smartfolders.h"
+#include "sitetemplates.h"
 #include "recentsites.h"
 #include "connectiontest.h"
 #include "syncdialog.h"
@@ -1345,7 +1346,17 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     while (sites->topLevelItemCount() > 1) delete sites->takeTopLevelItem(1);
     folders.clear();
     QTreeWidgetItem * favorites = nullptr;
-    QMap<QString,QTreeWidgetItem*> byId;
+    QMap<QString,QTreeWidgetItem*> byId,views;
+    const auto rules=smartFolders::rules();
+    for (auto i=rules.cbegin();i!=rules.cend();++i) {
+      auto *group=new QTreeWidgetItem(sites,QStringList{i->name});
+      group->setIcon(0,appIcon("find"));
+      group->setToolTip(0,FscText::tr("Smart folder"));
+      group->setData(0,kSiteTypeRole,kFavorites);
+      group->setFlags(Qt::ItemIsEnabled);
+      group->setExpanded(true);
+      views.insert(i.key(),group);
+    }
     for (const QString & path : savedFolderPaths()) ensureFolder(path);
     for (const QString & name : savedSiteNames())
     {
@@ -1366,6 +1377,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
       it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+      for (auto i=rules.cbegin();i!=rules.cend();++i) {
+        if (!i->matches(name)) continue;
+        auto *link=it->clone();
+        link->setFlags(Qt::ItemIsEnabled|Qt::ItemIsSelectable);
+        views.value(i.key())->addChild(link);
+      }
       if (settings.value("sites/" + name + "/favorite").toBool()) {
         if (!favorites) {
           favorites = new QTreeWidgetItem(QStringList("Favorites"));
@@ -1606,6 +1623,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // Selection only loads connection metadata. Keep untouched fields in their
   // original store, even if the user edits another field while it is locked.
   QString sourceSite;
+  siteFields::Fields draft;
   bool advancedEdited = false;
   auto unchangedFields = [&] {
     QStringList keys;
@@ -1677,6 +1695,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
 
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *) {
+    draft.clear();
     sourceSite.clear();
     advancedEdited = false;
     engine::ConnectOptions o;
@@ -1709,6 +1728,14 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
   auto *forgetRecent=manageMenu->addAction(FscText::tr("Remove from recent connections"));
   auto *clearRecent=manageMenu->addAction(FscText::tr("Clear recent connections"));
+  manageMenu->addAction(FscText::tr("Smart folders"),&dlg,[&] {
+    if (smartFolders::edit(&dlg)) {
+      reloadSites();
+      sites->setCurrentItem(newSite);
+    }
+  });
+  auto *templates=manageMenu->addAction(FscText::tr("Connection templates"));
+  auto *bulkEdit=manageMenu->addAction(FscText::tr("Edit connections"));
   auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
   auto * removeFavorite = manageMenu->addAction(FscText::tr("Remove from Favorites"));
@@ -1807,6 +1834,34 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     reloadSites();
     sites->setCurrentItem(newSite);
   });
+  QObject::connect(templates,&QAction::triggered,&dlg,[&] {
+    const auto fields=siteTemplates::choose(&dlg,sites->selectedSites().size()==1?currentSiteName():QString());
+    if (fields.isEmpty()) return;
+    sites->setCurrentItem(newSite,0,QItemSelectionModel::ClearAndSelect);
+    sourceSite.clear();
+    notes->clear();
+    advancedEdited=false;
+    engine::ConnectOptions o;
+    const int choice=fields.value("protocol",0).toInt();
+    o.protocol=choice==7?engine::Protocol::WebDav:choice==5 || choice==6?engine::Protocol::Ftp:
+               kProtocols[qBound(0,choice,4)];
+    o.tls=choice>=4;
+    o.ftpExplicitTls=choice!=6;
+    o.port=fields.value("port",defaultPort(o.protocol,o.tls,o.ftpExplicitTls)).toInt();
+    o.localDir=s8(fields.value("localDir").toString());
+    o.remoteDir=s8(fields.value("remoteDir").toString());
+    setForm(o);
+    draft=fields;
+    formEdited=true;
+    host->setFocus();
+  });
+  QObject::connect(bulkEdit,&QAction::triggered,&dlg,[&] {
+    const auto selected=sites->selectedSites();
+    if (siteFields::edit(&dlg,selected)) {
+      reloadSites();
+      selectSite(selected.first());
+    }
+  });
   QObject::connect(editTags,&QAction::triggered,&dlg,[&] {
     const auto selected=sites->selectedSites();
     if (siteTags::edit(&dlg,selected)) {
@@ -1844,6 +1899,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     forgetRecent->setVisible(std::any_of(names.begin(),names.end(),[&](const auto &name) {
       return recent.contains(QSettings().value("sites/"+name+"/siteId").toString());
     }));
+    bulkEdit->setVisible(names.size()>1);
     editTags->setVisible(!names.isEmpty());
     addFavorite->setVisible(favorites < names.size());
     removeFavorite->setVisible(favorites > 0);
@@ -2069,7 +2125,16 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     QString name = QInputDialog::getText(&dlg, FscText::tr("Save session"), FscText::tr("Site name:"), QLineEdit::Normal, def, &okIn).trimmed();
     if (!okIn || name.isEmpty()) return;
     name.replace('/', '_');                  // '/' would nest the QSettings group
+    if (!draft.isEmpty() && savedSiteNames().contains(name,Qt::CaseInsensitive)) {
+      appMessage(&dlg,FscText::tr("Save session"),FscText::tr("A site named \"%1\" already exists.").arg(name));
+      return;
+    }
     if (!saveForm(name)) { appMessage(&dlg, FscText::tr("Save session"), FscText::tr("The site could not be saved. Check the password store and settings.")); return; }
+    if (!draft.isEmpty()) {
+      siteFields::Fields extra;
+      for (const auto &key:{"tags","preset"}) if (draft.contains(key)) extra.insert(key,draft.value(key));
+      siteFields::write(name,extra);
+    }
     setSavedSiteFolder(name, currentFolder());
     reloadSites();
     selectSite(name);
