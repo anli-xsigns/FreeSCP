@@ -14,6 +14,51 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first()=="selection") {
+      for (auto *pane:{left,right}) {
+        auto root=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+        const auto base=pane==left?root:QString("/");
+        const auto child=QDir(base).filePath("quick");
+        require(pane->navigate(base),"selection root");
+        pane->selectNames({"alpha","beta"});
+        auto *view=pane->view();
+        auto focus=[&]{return u8(pane->entries().at(view->currentIndex().row()).name);};
+        auto before=focus();
+        require(pane->navigate(child),"selection child");
+        view->clearSelection();
+        pane->sortByColumn(1);
+        QFile added(root+(pane==left?"/added1":"/added2"));
+        require(added.open(QIODevice::WriteOnly),"added");
+        added.close();
+        pane->goBack();
+        require(pane->selectedItems().size()==2 && pane->selectedItems().contains("alpha") &&
+                pane->selectedItems().contains("beta") && focus()==before,"restored names and focus");
+        pane->goForward();
+        require(pane->selectedItems().isEmpty(),"empty forward");
+        pane->upOne();
+        require(pane->selectedItems().size()==2,"return up");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/") && right->selectedItems().isEmpty(),"independent tab");
+          tabBar->setCurrentIndex(tabs[0]);
+          require(right->selectedItems().size()==2,"tab restore");
+        }
+        pane->navigate(child);
+        pane->setFilter("alpha");
+        pane->upOne();
+        require(pane->selectedItems()==QStringList{"alpha"},"mask");
+        pane->setFilter({});
+        pane->selectNames({"alpha",pane==left?"added1":"added2"});
+        pane->navigate(child);
+        require(added.remove(),"delete fixture");
+        pane->goBack();
+        require(pane->selectedItems()==QStringList{"alpha"},"deleted");
+        pane->selectNames({"plain"});
+        require(pane->selectedItems()==QStringList{"plain"},"explicit override");
+      }
+      qInfo("PASS selection history");
+      return;
+    }
     if (args.first()=="paired") {
       const auto base=qEnvironmentVariable("SYNC_ROOT")+"/b/right/pair";
       require(left->navigate(base) && right->navigate("/pair"),"pair");

@@ -742,12 +742,45 @@ public:
     storage::Scan analysis;
     QStringList paths;
     QString quick,quickPath;
+    struct Selection {
+      QStringList names;
+      QString focus;
+    };
+    QHash<QString,Selection> selections;
     int index = -1;
     quint64 revision = 0;
   };
   using History = std::shared_ptr<Navigation>;
   History history = std::make_shared<Navigation>();
+  QString selectionKey() const {
+    return QString::number(FListedSession)+(listedRemote?"R":"L")+FListedPath;
+  }
+  void saveSelection() {
+    auto owner=listedHistory.lock();
+    if (!owner || owner!=history || FListedPath.isEmpty()) return;
+    const int row=FView->currentIndex().row();
+    const QString focus=row>=0 && row<int(FEntries.size())?u8(FEntries[row].name):QString();
+    owner->selections.insert(selectionKey(),{selectedItems(),focus});
+  }
+  void restoreSelection() {
+    const auto saved=history->selections.constFind(selectionKey());
+    if (saved==history->selections.cend()) return;
+    const auto state=saved.value();
+    auto *sm=FView->selectionModel();
+    sm->clear();
+    if (!state.names.isEmpty()) selectNames(state.names);
+    if (state.focus.isEmpty()) return;
+    const auto name=s8(state.focus);
+    for (int i=0;i<int(FEntries.size());++i) if (FEntries[i].name==name) {
+      const auto index=FModel->index(i,0);
+      sm->setCurrentIndex(index,QItemSelectionModel::NoUpdate);
+      FView->scrollTo(index);
+      break;
+    }
+  }
   void useHistory(History next) {
+    saveSelection();
+    ++listingRequest;
     FCaption->invalidate();
     history = next;
     ++history->revision;
@@ -792,6 +825,7 @@ public:
       while (history->paths.size() > history->index + 1) history->paths.removeLast();
       if (history->paths.isEmpty() || history->paths.last() != path) { history->paths.append(path); history->index = history->paths.size() - 1; }
     }
+    saveSelection();
     const bool changedPath=FPath!=path;
     FPath = path;
     if (history->quickPath!=path) history->quick.clear();
@@ -803,7 +837,6 @@ public:
     FCaption->setPath(FPath);
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
                            listedHistory.lock()==history && listedRemote==FRemote;
-    const auto selection=sameListing?selectedItems():QStringList{};
     listedHistory=history;
     listedRemote=FRemote;
     if (!sameListing) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
@@ -818,8 +851,7 @@ public:
     FAll = std::move(entries);
     followListing();
     applyFilters();
-    if (!selection.isEmpty()) selectNames(selection);
-    if (listError.empty()) addRecent(FPath);
+    if (listError.empty()) { restoreSelection(); addRecent(FPath); }
     fillDirCombo();
     updateNavButtons();
     updateStatus();

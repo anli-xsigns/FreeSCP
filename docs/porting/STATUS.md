@@ -1907,3 +1907,6 @@ The Find dialog stores masks, size ranges and units, date ranges and type. Loadi
 
 ### FSC-207 — Recent files and folders
 Files lists up to 30 distinct successful opens and directory visits. Remote entries require the matching profile and endpoint fingerprint. Selecting a recent file locates it without launching. Recording, forgetting and clearing are independent of bookmarks and navigation. tests/bookmarks.py uses a stub opener and disposable SFTP profiles across restarts.
+
+### FSC-208 — Return selection
+Per-tab navigation keeps marked names and the focused row in memory, scoped by listing owner and path. tests/panels.py exercises back, forward, parent, tab isolation, changed sorting, deletion, empty selection and masks. Explicit selections override restored rows.
