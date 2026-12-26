@@ -1,5 +1,26 @@
   uiCmd["storage-test"] = [&](const QStringList & args) {
     using syncTest::require;
+    const storage::History history{qEnvironmentVariable("SYNC_ROOT")+"/history"};
+    if (args.first()=="history") {
+      require(history.series().size()==4,"separate persisted keys");
+      auto id=storage::seriesId("first","/data",false);
+      auto list=history.read(id);
+      require(list.size()==2 && list.first().toObject()["complete"].toBool(),"retained newest");
+      require(list.first().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==102 &&
+        list.last().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==101,"immutable values");
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d && d->findChildren<QComboBox*>().first()->count()==4 &&
+          d->findChild<QTableWidget*>()->rowCount()>0,"offline timeline populated");
+        d->reject();
+      });
+      storage::timeline(&window,{},storage::Scan{},history);
+      list.removeAt(0);
+      require(history.write(id,list) && history.read(id).size()==1,"single delete");
+      require(history.write(id,{}) && history.series().size()==3,"clear one series");
+      qInfo()<<"PASS offline history after restart, identity, root, units, retention, deletion";
+      return;
+    }
     const bool shell=args.first()=="scp";
     engine::ConnectOptions o;
     o.host="127.0.0.1";
@@ -73,6 +94,27 @@
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
       const int visits=scan.listings;
+      if (pane==right) {
+        require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
+        require(history.save("first",scan) && history.series().isEmpty(),"history disabled");
+        QSettings settings;
+        settings.setValue("storage/history",true);
+        settings.setValue("storage/limit",2);
+        for (int n=0;n<3;++n) {
+          auto sample=scan;
+          sample.measured=scan.measured.addSecs(n);
+          sample.entries[root].total+=n;
+          require(history.save("first",sample),"history save");
+        }
+        require(history.save("second",scan),"connection separation");
+        auto other=scan;
+        other.blocks=true;
+        require(history.save("first",other),"unit separation");
+        other.root="/data/nested";
+        require(history.save("first",other) && history.series().size()==4,"root separation");
+        settings.setValue("storage/history",false);
+        require(scan.listings==visits && scan.entries.value(root).total==100,"no rescan or mutation");
+      }
       QTimer::singleShot(0,&window,[] {
         auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
         auto *table=dialog->findChild<QTableWidget*>();

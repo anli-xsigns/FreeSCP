@@ -144,7 +144,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
-#include "storageranking.h"
+#include "storagehistory.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -3492,6 +3492,13 @@ int main(int argc, char ** argv)
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
   };
+  auto storageTarget = [&](FilePanel *pane) -> QString {
+    if (!pane->isRemote()) return "local";
+    const auto session=pane->spaceSession?pane->spaceSession:visibleSession();
+    for (const auto &tab:tabSessions) if (tab.sessionId==session && tab.session>=0)
+      return tab.siteId+"@"+transfer::endpointId(tab.endpoint);
+    return {};
+  };
   auto analyzeStorage = [&](FilePanel * pane, QString root, bool automatic=false) {
     if (busy()) return;
     const bool remote=pane->isRemote();
@@ -3544,6 +3551,8 @@ int main(int argc, char ** argv)
     if (owner!=pane->history) return;
     const bool incomplete=!result.entries.value(root).complete || result.entries.value(root).stale;
     current.merge(result);
+    if (!partial && !storage::History().save(storageTarget(pane),current))
+      appMessage(&window,title,FscText::tr("Could not update storage history."));
     if (!automatic && !result.cancelled && pane->path()!=root) pane->navigate(root);
     else if (!automatic && !result.cancelled) pane->refresh();
     pane->displayUsage(true);
@@ -5599,6 +5608,9 @@ int main(int argc, char ** argv)
     bothPanels << mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
     bothPanels << mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
     mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
+    mFiles->addAction(FscText::tr("Storage history…"),[&] {
+      if (!busy()) storage::timeline(&window,storageTarget(active),active->history->analysis);
+    });
     mFiles->addAction(FscText::tr("Largest files…"),[&] { largestFiles(active); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
       const auto root=active->history->analysis.root;

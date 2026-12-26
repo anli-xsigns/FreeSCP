@@ -1693,6 +1693,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Blockmessung nicht verfügbar. Analysieren Sie zum Wechsel der Einheit den gesamten Baum erneut.</translation>
     </message>
     <message>
+        <source>Could not update storage history.</source>
+        <translation>Der Speicherverlauf konnte nicht aktualisiert werden.</translation>
+    </message>
+    <message>
         <source>Measured</source>
         <translation>Gemessen</translation>
     </message>
@@ -2711,6 +2715,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Compare F&amp;iles	Ctrl+Shift+D</source>
         <translation>Date&amp;ien vergleichen	Ctrl+Shift+D</translation>
+    </message>
+    <message>
+        <source>Storage history…</source>
+        <translation>Speicherverlauf…</translation>
     </message>
     <message>
         <source>Largest files…</source>
@@ -5598,8 +5606,44 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Beendet</translation>
     </message>
     <message>
+        <source>Storage history</source>
+        <translation>Speicherverlauf</translation>
+    </message>
+    <message>
+        <source>Store future measurements locally with target reference, full paths, sizes, measurement type, time and completeness. Oldest snapshots are removed per series on save.</source>
+        <translation>Künftige Messungen lokal mit Zielreferenz, vollständigen Pfaden, Größen, Messart, Zeitpunkt und Vollständigkeit speichern. Beim Speichern werden die ältesten Messstände je Reihe entfernt.</translation>
+    </message>
+    <message>
+        <source>Save storage history</source>
+        <translation>Speicherverlauf speichern</translation>
+    </message>
+    <message>
+        <source>Snapshots per series: </source>
+        <translation>Messstände je Reihe: </translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Save current analysis</source>
+        <translation>Aktuelle Analyse speichern</translation>
+    </message>
+    <message>
+        <source>Delete snapshot</source>
+        <translation>Messstand löschen</translation>
+    </message>
+    <message>
+        <source>Clear series</source>
+        <translation>Reihe leeren</translation>
+    </message>
+    <message>
+        <source>Clear this series?</source>
+        <translation>Diese Reihe leeren?</translation>
+    </message>
+    <message>
+        <source>Delete this snapshot?</source>
+        <translation>Diesen Messstand löschen?</translation>
     </message>
     <message>
         <source>Result</source>
