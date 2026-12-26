@@ -43,6 +43,7 @@ cp "$BUILD/harness/winscp-harness" "$DIST/winscp-harness"
 
 echo "==> checks"
 BIN="$DIST/FreeSCP.app/Contents/MacOS/winscp-qt"
+lipo "$DIST/FreeSCP.app/Contents/PlugIns/FreeSCPShare.appex/Contents/MacOS/FreeSCPShare" -verify_arch arm64 x86_64
 echo "architectures: $(lipo -archs "$BIN")"
 [ "$(lipo -archs "$BIN" | tr ' ' '\n' | sort | tr '\n' ' ')" = "arm64 x86_64 " ] || { echo "not universal"; exit 1; }
 for ARCH in arm64 x86_64; do

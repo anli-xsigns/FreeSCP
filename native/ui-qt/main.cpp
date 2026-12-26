@@ -358,7 +358,7 @@ int main(int argc, char ** argv)
   // LaunchServices sets HOME independently. Keep app-launched fixtures in
   // the same disposable profile as directly launched integration tests.
   const auto fixture=qgetenv("SYNC_ROOT");
-  if ((qgetenv("WINSCP_UITEST")=="folder-service-test" || qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
+  if ((qgetenv("WINSCP_UITEST")=="share-test" || qgetenv("WINSCP_UITEST")=="folder-service-test" || qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
       qgetenv("FREESCP_KEYCHAIN")=="off" && !access("/private/tmp/fixture/profile/.sync-test",F_OK)) {
 
     qputenv("HOME",fixture);
@@ -1292,6 +1292,7 @@ int main(int argc, char ** argv)
       else if (editguard::preserve(&window,copy.path).isEmpty()) copy.stage->setAutoRemove(false);
     }
     if (auto deliver = deliveries.take(id)) status = deliver(status);
+    if (records[id].promised) records[id].staging.reset();
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
     parked.remove(id);
@@ -2301,7 +2302,7 @@ int main(int argc, char ** argv)
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
                     const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {},
-                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false) {
+                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false, std::shared_ptr<QTemporaryDir> sharedFiles={}) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -2390,6 +2391,10 @@ int main(int argc, char ** argv)
         job.settings.speedLimitKB = settings.speedLimitKB;
         job.settings.mode = 0;
         job.settings.resume = 2;
+      }
+      if (sharedFiles) {
+        jobs.back().staging=sharedFiles;
+        jobs.back().promised=true; // never persist or replay a private, short-lived input
       }
       if (deliver) {
         jobs.back().promised = true;
@@ -5730,9 +5735,9 @@ int main(int argc, char ** argv)
   addFKey("quit", FscText::tr("F10 Quit"), doQuit);
 
 #ifdef Q_OS_MACOS
-  struct FinderSelection { macServices::Action action; QStringList paths; };
+  struct FinderSelection { macServices::Action action; QStringList paths; std::shared_ptr<QTemporaryDir> stage; };
   QList<FinderSelection> incomingSelections;
-  bool externalLaunch=!incomingLinks.requests.isEmpty();
+  bool externalLaunch=!incomingLinks.requests.isEmpty() || !incomingLinks.shares.isEmpty();
   bool handlingRequest=false;
   QTimer serviceTimer;
   incomingLinks.notify=[&]{
@@ -5742,11 +5747,16 @@ int main(int argc, char ** argv)
   if (externalLaunch) serviceTimer.start(250);
   macServices::install(&window,[&](macServices::Action action,QStringList paths) {
     externalLaunch=true;
-    incomingSelections.append(FinderSelection{action,paths});
+    incomingSelections.append(FinderSelection{action,paths,{}});
     serviceTimer.start(250);
   });
   QObject::connect(&serviceTimer,&QTimer::timeout,&window,[&] {
     if (handlingRequest) return;
+    while (!incomingLinks.shares.isEmpty()) {
+      auto stage=std::make_shared<QTemporaryDir>(QDir::tempPath()+"/freescp-share-XXXXXX");
+      auto files=finderUpload::importShare(incomingLinks.shares.takeFirst(),*stage);
+      if (!files.isEmpty()) incomingSelections.append(FinderSelection{macServices::Action::Upload,files,stage});
+    }
     if (incomingSelections.isEmpty() && incomingLinks.requests.isEmpty()) { serviceTimer.stop(); return; }
     if (gTransferRunning.load() || engine::insideEngine() || attempt ||
         tabSwitching || QApplication::activeModalWidget()) return;
@@ -5754,7 +5764,7 @@ int main(int argc, char ** argv)
     handlingRequest=true;
     auto nextRequest=qScopeGuard([&]{
       handlingRequest=false;
-      if (!incomingSelections.isEmpty() || !incomingLinks.requests.isEmpty()) serviceTimer.start(250);
+      if (!incomingSelections.isEmpty() || !incomingLinks.requests.isEmpty() || !incomingLinks.shares.isEmpty()) serviceTimer.start(250);
     });
     if (window.isMinimized()) window.showNormal();
     window.show();
@@ -5821,7 +5831,7 @@ int main(int argc, char ** argv)
     settings.fileNameCase=0;
     settings.namePolicy=0;
     settings.targetName.clear();
-    submit(ready,destination,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true);
+    submit(ready,destination,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true,selection.stage);
   });
   menuBarStatus.setup(window,appIcon("queue"),doConnect,[&](const QString &id) {
     if (busy() || engine::credentialsLocked) return;
@@ -6525,6 +6535,7 @@ int main(int argc, char ** argv)
 #include "tests/macmenudriver.h"
 #include "tests/dockmenudriver.h"
 #include "tests/servicedriver.h"
+#include "tests/sharedriver.h"
 #include "tests/folderservicedriver.h"
 #include "tests/linkdriver.h"
 #include "tests/dockdriver.h"
