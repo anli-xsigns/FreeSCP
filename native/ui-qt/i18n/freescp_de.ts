@@ -2741,6 +2741,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Alte Dateien…</translation>
     </message>
     <message>
+        <source>Find duplicate files…</source>
+        <translation>Doppelte Dateien suchen…</translation>
+    </message>
+    <message>
         <source>Largest files…</source>
         <translation>Größte Dateien…</translation>
     </message>
@@ -6734,6 +6738,14 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Before %1 · %2 files · %3 B · Unknown: %4</source>
         <translation>Vor %1 · %2 Dateien · %3 B · Unbekannt: %4</translation>
+    </message>
+    <message>
+        <source>Duplicate files</source>
+        <translation>Doppelte Dateien</translation>
+    </message>
+    <message>
+        <source>SHA-256 · %1 groups · Estimated savings: %2 B</source>
+        <translation>SHA-256 · %1 Gruppen · Geschätzte Ersparnis: %2 B</translation>
     </message>
 </context>
 </TS>

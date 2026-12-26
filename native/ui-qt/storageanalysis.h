@@ -17,7 +17,7 @@ struct Node {
   bool folder=false, complete=true, stale=false, changed=false;
   bool file=false;
   QDateTime modified;
-  QString inode;
+  QString inode,identity;
   QDateTime measured;
 };
 inline QString child(const QString & root, const QString & name) { return QDir(root).filePath(name); }
@@ -133,7 +133,7 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         if (validTime) n.modified=QDateTime::fromSecsSinceEpoch(seconds);
         n.own=used*512;
         n.size=bytes;
-        if (!n.folder && links>1) n.inode=QString::fromLatin1(fields[4]);
+        if (!n.folder && links>1) n.identity=n.inode=QString::fromLatin1(fields[4]);
         nodes.insert(path,n);
         ++progress.count;
       }
@@ -174,6 +174,9 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
           const QFileInfo info(key);
           n.file=info.isFile();
           n.modified=info.lastModified();
+          struct stat attr;
+          if (::lstat(QFile::encodeName(key).constData(),&attr)==0 && attr.st_nlink>1)
+            n.identity=QString::number(attr.st_dev)+":"+QString::number(attr.st_ino);
         } else if (n.file && e.mtimeHasSeconds && e.mtimeSecs) {
           transfer::Metadata stamp;
           stamp.exists=stamp.precise=true;

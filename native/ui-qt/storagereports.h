@@ -1,5 +1,6 @@
 #pragma once
 #include "storagehistory.h"
+#include "checksums.h"
 #include <QHBoxLayout>
 #include <QDateTimeEdit>
 #include <QRegularExpressionValidator>
@@ -236,5 +237,71 @@ inline Choice ageReport(QWidget *parent,const Scan &scan) {
   const auto code=dialog.exec();
   if (code==2 && !found.unknown.isEmpty()) return {storage::parent(found.unknown.first()),true};
   return {code==1?found.paths.value(list.currentRow()):QString(),false};
+}
+
+inline QList<checksums::File> candidates(const Scan &scan,bool remote) {
+  QMap<qint64,QStringList> sizes;
+  QSet<QString> seen;
+  for (auto it=scan.entries.begin();it!=scan.entries.end();++it) {
+    if (!it->file || !under(scan.root,it.key()) || it->stale || !it->complete || it->size<0) continue;
+    if (!it->identity.isEmpty()) {
+      if (seen.contains(it->identity)) continue;
+      seen.insert(it->identity);
+    }
+    sizes[it->size].append(it.key());
+  }
+  QList<checksums::File> files;
+  for (auto it=sizes.begin();it!=sizes.end();++it) {
+    if (it->size()<2) continue;
+    for (const auto &path:it.value()) {
+      checksums::File file{path,remote};
+      file.meta.size=it.key();
+      files.append(file);
+    }
+  }
+  return files;
+}
+inline Choice duplicates(QWidget *parent,const Scan &scan,bool remote) {
+  auto files=candidates(scan,remote);
+  const auto title=FscText::tr("Duplicate files");
+  if (!files.isEmpty()) {
+    const auto state=checksums::verify(parent,files);
+    if (state!=checksums::Result::Complete) {
+      if (state==checksums::Result::Incomplete)
+        QMessageBox::warning(parent,title,FscText::tr("Incomplete verification. Read failed, file changed or operation cancelled."));
+      return {};
+    }
+  }
+  QMap<QPair<qint64,QByteArray>,QStringList> groups;
+  for (const auto &file:files) groups[{file.meta.size,file.digest}]<<file.path;
+  QDialog dialog(parent);
+  dialog.setWindowTitle(title);
+  QVBoxLayout layout(&dialog);
+  auto *summary=new QLabel;
+  layout.addWidget(summary);
+  QListWidget list;
+  layout.addWidget(&list);
+  int number=0;
+  long double savings=0;
+  for (auto it=groups.begin();it!=groups.end();++it) {
+    if (it->size()<2) continue;
+    ++number;
+    savings+=static_cast<long double>(it.key().first)*(it->size()-1);
+    for (const auto &path:it.value()) {
+      auto *item=new QListWidgetItem(QString("%1 · %2 B · %3").arg(number).arg(it.key().first).arg(path),&list);
+      item->setData(Qt::UserRole,path);
+    }
+  }
+  summary->setText(FscText::tr("SHA-256 · %1 groups · Estimated savings: %2 B").arg(number).arg(double(savings),0,'f',0)+
+    (complete(scan)?QString():" · "+FscText::tr("Incomplete")));
+  QDialogButtonBox buttons(QDialogButtonBox::Close);
+  auto *show=buttons.addButton(FscText::tr("Show in folder"),QDialogButtonBox::ActionRole);
+  show->setEnabled(number>0);
+  list.setCurrentRow(0);
+  layout.addWidget(&buttons);
+  QObject::connect(show,&QPushButton::clicked,&dialog,&QDialog::accept);
+  QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  dialog.resize(680,410);
+  return {dialog.exec() && list.currentItem()?list.currentItem()->data(Qt::UserRole).toString():QString(),false};
 }
 }

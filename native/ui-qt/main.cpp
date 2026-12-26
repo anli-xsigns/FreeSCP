@@ -5649,6 +5649,12 @@ int main(int argc, char ** argv)
     mFiles->addAction(FscText::tr("Largest folders…"),[&] { storageReport(active,storage::folderReport); });
     mFiles->addAction(FscText::tr("Usage by file type…"),[&] { fileReport(active,storage::typeReport); });
     mFiles->addAction(FscText::tr("Old files…"),[&] { fileReport(active,storage::ageReport); });
+    mFiles->addAction(FscText::tr("Find duplicate files…"),[&] {
+      auto *pane=active;
+      fileReport(pane,[&](QWidget *parent,const storage::Scan &scan) {
+        return storage::duplicates(parent,scan,pane->isRemote());
+      });
+    });
     mFiles->addAction(FscText::tr("Largest files…"),[&] { fileReport(active,storage::ranking); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
       const auto root=active->history->analysis.root;
