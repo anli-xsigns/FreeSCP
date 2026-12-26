@@ -167,6 +167,7 @@
 #include "logviewer.h"
 #include "batchrename.h"
 #include "fileundo.h"
+#include "operationhistory.h"
 #include "openrules.h"
 #include <unistd.h>
 #include <QUuid>
@@ -1480,8 +1481,21 @@ int main(int argc, char ** argv)
                                              QCryptographicHash::Sha256);
     return QString::fromLatin1(site.toUtf8().toHex()+"/"+hash.toHex());
   };
+  OperationHistory operations;
+  QHash<quint64,QString> operationGroups;
+  auto actionSite=[&](int id) {
+    if (!id) return FscText::tr("Local");
+    for (const auto &tab:tabSessions) if (tab.sessionId==id)
+      return QString("%1:%2 · #%3").arg(u8(tab.endpoint.host)).arg(tab.endpoint.port).arg(id);
+    return FscText::tr("Remote")+" #"+QString::number(id);
+  };
+  auto logAction=[&](FilePanel *pane,QString bundle,QString action,QString from,QString to,bool ok,quint64 token=0){
+    operations.add(bundle,actionSite(pane->isRemote()?visibleSession():0),action,from,to,
+                   ok?FscText::tr("Success"):FscText::tr("Failed"),ok?token:0);
+  };
   auto *undoAction=new QAction(&window);
   FileUndo fileUndo(undoAction);
+  fileUndo.report=[&](quint64 token,QString from,QString to,bool ok){operations.undoResult(token,from,to,ok);};
   auto beginUndo=[&](FilePanel *pane,QString title) {
     return fileUndo.begin(title,pane->markScope(),pane->isRemote()?pane->label():FscText::tr("Local"),
                           pane->isRemote()?visibleSession():0);
@@ -1559,7 +1573,18 @@ int main(int argc, char ** argv)
       if (job.download) job.destination = job.relay.destination;
       job.operation = job.relay.move ? "Server move" : "Server copy";
     }
-    if (row >= 0) history.finish(records.value(id), queueModel->item(row, 9)->text(), status);
+    if (row >= 0) {
+      const auto job=records.value(id);
+      const auto link=history.finish(job,queueModel->item(row,9)->text(),status);
+      auto endpoint=job.relay.to?actionSite(job.relay.from)+" → "+actionSite(job.relay.to):
+        job.upload?actionSite(0)+" → "+actionSite(job.session):job.download?
+          actionSite(job.session)+" → "+actionSite(0):actionSite(0);
+      operations.add(operationGroups.take(id),endpoint,job.move||job.relay.move?FscText::tr("Move"):FscText::tr("Copy"),
+        job.source,job.deliveryTarget.isEmpty()?job.destination:job.deliveryTarget,
+        status=="done"?FscText::tr("Success"):status=="skipped"?FscText::tr("Skipped"):
+        status.startsWith("partial")?FscText::tr("Partial"):status.startsWith("failed")?FscText::tr("Failed"):
+        FscText::tr("Cancelled"),status=="done"?group:0,link);
+    }
     queueStatus(row, status);
     if (status.startsWith("failed") || status.startsWith("partial")) {
       ++failures;
@@ -2602,6 +2627,7 @@ int main(int argc, char ** argv)
       }
     }
     Jobs jobs;
+    const auto bundle=OperationHistory::group();
     quint64 undoGroup=0;
     for (const auto & path : sources) {
       const QFileInfo file(path);
@@ -2618,6 +2644,7 @@ int main(int argc, char ** argv)
         if (!undoGroup) undoGroup=fileUndo.begin(FscText::tr("Move"),"local",FscText::tr("Local"),0);
         undoMoves.insert(id,undoGroup);
       }
+      operationGroups.insert(id,bundle);
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, forceConfirm || gConfirmOverwrite, settings});
       bool folder = false;
       qint64 size = -1;
@@ -3732,6 +3759,7 @@ int main(int argc, char ** argv)
     std::string err;
     bool ok = active->isRemote() ? engine::remoteMakeDir(s8(name), &err)
                                  : engine::localMakeDir(s8(active->path()), s8(name), &err);
+    logAction(active,{},FscText::tr("Create directory"),{},QDir(active->path()).filePath(name),ok);
     active->refresh();
     if (ok) { window.statusBar()->showMessage(FscText::tr("Created ") + name); return; }
     // WinSCP surfaces a failed folder creation as an error dialog (e.g. permission denied),
@@ -3791,6 +3819,7 @@ int main(int argc, char ** argv)
     } else {
       QFile f(active->path() + "/" + name); ok = !f.exists() && f.open(QIODevice::WriteOnly | QIODevice::NewOnly); if (ok) f.close(); else err = "cannot create";
     }
+    logAction(active,{},FscText::tr("Create file"),{},QDir(active->path()).filePath(name),ok);
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Created %1").arg(name) : FscText::tr("Create file failed — %1").arg(u8(err)));
   };
@@ -3816,9 +3845,11 @@ int main(int argc, char ** argv)
       auto *pane=active;
       BatchRename dialog(&window,pane,sel);
       quint64 group=0;
-      dialog.renamed=[&](QString from,QString to) {
-        if (!group) group=beginUndo(pane,FscText::tr("Rename"));
-        fileUndo.add(group,QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(to));
+      const auto bundle=OperationHistory::group();
+      dialog.renamed=[&](QString from,QString to,bool ok) {
+        if (!group && ok) group=beginUndo(pane,FscText::tr("Rename"));
+        if (ok) fileUndo.add(group,QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(to));
+        logAction(pane,bundle,FscText::tr("Rename"),QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(to),ok,group);
       };
       dialog.exec();
       return;
@@ -3832,7 +3863,9 @@ int main(int argc, char ** argv)
     std::string err;
     bool ok = active->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
                                  : engine::localRename(s8(active->path()), s8(sel.first()), s8(nn), &err);
-    if (ok) fileUndo.add(beginUndo(active,FscText::tr("Rename")),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
+    auto group=ok?beginUndo(active,FscText::tr("Rename")):0;
+    logAction(active,{},FscText::tr("Rename"),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn),ok,group);
+    if (ok) fileUndo.add(group,QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
     if (ok) fileMarks::relocate(active->markScope(),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
@@ -3961,8 +3994,13 @@ int main(int argc, char ** argv)
   };
   auto serverTrash = [&] {
     const int i = tabBar->currentIndex();
-    return ServerTrash(transferSite(), i >= 0 && i < int(tabSessions.size()) ?
+    ServerTrash trash(transferSite(), i >= 0 && i < int(tabSessions.size()) ?
         transfer::endpointId(tabSessions[i].endpoint) : QString());
+    trash.record=[&,site=actionSite(visibleSession())](QString id,QString from,QString to,bool ok){
+      operations.add(id,site,to.isEmpty()?FscText::tr("Permanent deletion"):FscText::tr("Restore"),
+                     from,to,ok?FscText::tr("Success"):FscText::tr("Failed"));
+    };
+    return trash;
   };
   auto manageTrash = [&] {
     if (busy()) return;
@@ -3980,6 +4018,7 @@ int main(int argc, char ** argv)
     QStringList sel = active->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     auto trash = serverTrash();
+    const auto bundle=OperationHistory::group();
     if (active->isRemote() && !trash.enabled()) {
       for (const auto &name : sel) {
         if (trash.protectedPath(QDir(active->path()).filePath(name))) {
@@ -4006,6 +4045,7 @@ int main(int argc, char ** argv)
           if (!group) group=beginUndo(active,FscText::tr("Move to server trash"));
           fileUndo.add(group,path,QDir(trash.path()).filePath(receipt),receipt);
         }
+        logAction(active,bundle,FscText::tr("Server trash"),path,QDir(trash.path()).filePath(receipt),result.isEmpty(),group);
         if (result.isEmpty()) fileMarks::relocate(active->markScope(),path);
         if (!result.isEmpty()) errors << name + " — " + result;
       }
@@ -4024,6 +4064,7 @@ int main(int argc, char ** argv)
     for (const QString & f : sel) {
       bool r = active->isRemote() ? engine::remoteDelete(s8(f), &err) : engine::localDelete(s8(active->path()), s8(f), &err);
       const auto target=storage::child(active->path(),f);
+      logAction(active,bundle,FscText::tr("Permanent deletion"),target,{},r);
       if (r) fileMarks::relocate(active->markScope(),target);
       if (storage::under(scan.root,target)) {
         if (r) scan.erase(target);
@@ -4099,6 +4140,7 @@ int main(int argc, char ** argv)
       rq.canChangeRights = true;
     }
     rq.s3Object=rq.remote && connOpts.protocol==engine::Protocol::S3;
+    const auto bundle=OperationHistory::group();
     const PropsResult r = showPropertiesDialog(&window, rq);
     if (!r.accepted || !r.anything()) return;
     QStringList failures,successes;
@@ -4139,6 +4181,7 @@ int main(int argc, char ** argv)
         if (!item || difference>=(rq.remote && !item->mtimeHasSeconds ? 60 : 1))
           errors[n]=FscText::tr("Could not verify modification time");
       }
+      logAction(panel,bundle,FscText::tr("Properties"),QDir(panel->path()).filePath(n),{},!errors.contains(n));
       if (errors.contains(n)) failures << n+" — "+errors[n];
       else successes << n;
     }
@@ -4238,6 +4281,7 @@ int main(int argc, char ** argv)
   auto copyOrMoveWithin = [&](FilePanel * panel, bool move, const QStringList & names, const QString & targetDir, const QString & newName) -> bool {
     int ok = 0; QString lastErr;
     quint64 group=0;
+    const auto bundle=OperationHistory::group();
     const QString tdir = resolveTarget(panel, targetDir);      // "archive" = a directory below this one, never "/"
     for (const QString & n : names)
     {
@@ -4270,6 +4314,7 @@ int main(int argc, char ** argv)
         if (!group) group=beginUndo(panel,FscText::tr("Move"));
         fileUndo.add(group,from,target);
       }
+      logAction(panel,bundle,move?FscText::tr("Move"):FscText::tr("Copy"),from,target,ok>before,group);
       if (move && ok>before) fileMarks::relocate(panel->markScope(),from,target);
       if (move && from!=target) scan.change(from,true,ok>before);
       scan.change(target,false,ok>before);
@@ -4293,6 +4338,7 @@ int main(int argc, char ** argv)
     if (src==dst && src->isRemote()) {
       if (!move && names.size()==1 && src->entryNamed(names.first())->isDir) {
         const auto result=duplicateTree(&window,QDir(src->path()).filePath(names.first()),dest,names.first(),true);
+        logAction(src,{},FscText::tr("Copy"),QDir(src->path()).filePath(names.first()),QDir(dest).filePath(names.first()),result.isEmpty());
         if (!result.isEmpty()) appMessage(&window,FscText::tr("Duplicate"),result);
         src->refresh();
         return;
@@ -4331,6 +4377,7 @@ int main(int argc, char ** argv)
         if (!showRemoteCopyDialog(&window, false, {source}, directory, proposed) ||
             session != visibleSession() || busy()) return;
         const auto result = duplicateTree(&window, source, resolveTarget(panel, directory), proposed, panel->isRemote());
+        logAction(panel,{},FscText::tr("Copy"),source,QDir(resolveTarget(panel,directory)).filePath(proposed),result.isEmpty());
         panel->refresh();
         if (!result.isEmpty()) appMessage(&window, FscText::tr("Incomplete duplicate"), result);
         else window.statusBar()->showMessage(FscText::tr("Duplicated %1").arg(source));
@@ -4347,6 +4394,7 @@ int main(int argc, char ** argv)
           session!=visibleSession() || session!=engine::activeSessionId() || busy()) return;
       gTransferRunning=true;
       const auto result=duplicateTree(&window,source,resolveTarget(panel,directory),proposed,true,true);
+      logAction(panel,{},FscText::tr("Copy"),source,QDir(resolveTarget(panel,directory)).filePath(proposed),result.isEmpty());
       gTransferRunning=false;
       panel->refresh();
       dispatch();
@@ -6198,6 +6246,7 @@ int main(int argc, char ** argv)
         entry->addAction(FscText::tr("Remove from history"),[row]{recentTargets::forget(row);});
       }
     });
+    mFiles->addAction(FscText::tr("File operations"),[&]{operations.show(&window,fileUndo,undoAction,history);});
     mFiles->addAction(undoAction);
     auto *allowVerification=mFiles->addAction(FscText::tr("Verify SFTP changes for undo"));
     allowVerification->setCheckable(true);
@@ -6965,6 +7014,7 @@ int main(int argc, char ** argv)
   if (portable::active()) queueDirectory=portable::root+"/state";
   const auto queueError = store.load(queueDirectory, recovered);
   history.open(queueDirectory);
+  operations.open(queueDirectory);
   moves.open(queueDirectory);
   if (moves.pending()) window.statusBar()->showMessage(FscText::tr("Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.").arg(moves.pending()));
   if (!queueError.isEmpty()) {

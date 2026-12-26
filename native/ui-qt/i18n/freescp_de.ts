@@ -2909,6 +2909,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Aus Verlauf entfernen</translation>
     </message>
     <message>
+        <source>File operations</source>
+        <translation>Dateioperationen</translation>
+    </message>
+    <message>
         <source>Verify SFTP changes for undo</source>
         <translation>SFTP-Änderungen für Rücknahme prüfen</translation>
     </message>
@@ -6184,6 +6188,26 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>All connections</source>
         <translation>Alle Verbindungen</translation>
+    </message>
+    <message>
+        <source>All actions</source>
+        <translation>Alle Aktionen</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>Ziel</translation>
+    </message>
+    <message>
+        <source>Undo of</source>
+        <translation>Rücknahme von</translation>
+    </message>
+    <message>
+        <source>Save file history locally</source>
+        <translation>Dateiverlauf lokal speichern</translation>
+    </message>
+    <message>
+        <source>Maximum entries</source>
+        <translation>Maximale Einträge</translation>
     </message>
     <message>
         <source>All results</source>
