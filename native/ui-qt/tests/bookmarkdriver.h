@@ -7,6 +7,9 @@
     options.protocol=engine::Protocol::Sftp;
     const bool first=args.first()=="initial";
     QSettings settings;
+    const auto localBase=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+    const QVariant priorFile=QStringList{"local",localBase+"/plain","file"};
+    if (!first) require(recentTargets::list().contains(priorFile),"persist recent target");
     if (first) {
       settings.setValue("bookmarks",QStringList{"/global"});
       require(saveSite("First",options),"first profile");
@@ -319,6 +322,50 @@
       }
       qInfo() << "PASS history directions, cancellation, repeated visits, tab restoration, branching and unreachable target";
     }
+    auto *recentMenu=window.findChild<QMenu*>("recentTargets");
+    require(recentMenu && !recentScope(right).isEmpty(),"recent endpoint");
+    recentTargets::clear();
+    left->onActivated();
+    require(left->navigate(localBase+"/common") && left->navigate(localBase),"visit local");
+    const auto beforeOpen=recentTargets::list();
+    auto previousOpen=systemOpen;
+    left->selectNames({"plain"});
+    systemOpen=[](QString){return false;};
+    doOpen();
+    require(recentTargets::list()==beforeOpen,"no failed opens");
+    systemOpen=[](QString path){return QFileInfo(path).isFile();};
+    doOpen();
+    doOpen();
+    systemOpen=previousOpen;
+    require(recentTargets::list().first()==priorFile && recentTargets::list().count(priorFile)==1,"dedupe");
+    recentMenu->aboutToShow();
+    auto *firstTarget=recentMenu->actions().at(3)->menu();
+    left->selectNames({"beta"});
+    firstTarget->actions().first()->trigger();
+    require(left->selectedItems()==QStringList{"plain"},"locate file");
+    const auto favorites=bookmarkList();
+    const auto index=left->history->index;
+    firstTarget->actions().last()->trigger();
+    require(!recentTargets::list().contains(priorFile),"forget one");
+    recentMenu->actions().at(1)->trigger();
+    recentMenu->actions().first()->trigger();
+    require(!recentTargets::enabled() && recentTargets::list().isEmpty() &&
+        index==left->history->index && bookmarkList()==favorites,"independent history");
+    right->navigate("/global");
+    require(recentTargets::list().isEmpty(),"disabled history");
+    recentMenu->actions().first()->trigger();
+    for (int i=0;i<35;i++) recentTargets::add("local","/fixture/"+QString::number(i),false);
+    require(recentTargets::list().size()==30,"history bound");
+    recentTargets::clear();
+    right->navigate("/common");
+    require(recentTargets::list().first().toStringList()[0]==recentScope(right),"remote identity");
+    left->onActivated();
+    left->selectNames({"plain"});
+    systemOpen=[](QString path){return QFileInfo(path).isFile();};
+    doOpen();
+    systemOpen=previousOpen;
+    right->onActivated();
+    qInfo("PASS recent files and folders");
     if (!first) {
       deleteSite("Second");
       require(bookmarkScope(right).isEmpty() && bookmarkList()==QStringList{"/global"},"global only");

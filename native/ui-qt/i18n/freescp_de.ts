@@ -2885,6 +2885,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Auswahl &amp;aufheben</translation>
     </message>
     <message>
+        <source>Recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner</translation>
+    </message>
+    <message>
+        <source>Record recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner aufzeichnen</translation>
+    </message>
+    <message>
+        <source>Remove from history</source>
+        <translation>Aus Verlauf entfernen</translation>
+    </message>
+    <message>
         <source>&amp;New</source>
         <translation>&amp;Neu</translation>
     </message>

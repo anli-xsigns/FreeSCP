@@ -1904,3 +1904,6 @@ The navigation group passed all 42 non-sync CTests on macOS plus focused Linux r
 
 ### FSC-205 — Saved search and list criteria
 The Find dialog stores masks, size ranges and units, date ranges and type. Loading keeps the current target, clears the content query and waits for Start. Filter saves both mask and partial name. tests/search.py checks create, explicit update, rename, collision handling, removal and repeat results across two processes including the SFTP content warning.
+
+### FSC-207 — Recent files and folders
+Files lists up to 30 distinct successful opens and directory visits. Remote entries require the matching profile and endpoint fingerprint. Selecting a recent file locates it without launching. Recording, forgetting and clearing are independent of bookmarks and navigation. tests/bookmarks.py uses a stub opener and disposable SFTP profiles across restarts.

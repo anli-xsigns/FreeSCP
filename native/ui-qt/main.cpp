@@ -174,6 +174,7 @@
 #include "bookmarkbar.h"
 #include "directorypairs.h"
 #include "syncbrowse.h"
+#include "recenttargets.h"
 #include "serverpair.h"
 #include "serversync.h"
 #include "syncschedule.h"
@@ -2499,6 +2500,24 @@ int main(int argc, char ** argv)
     if (workspace::profileName(id).isEmpty()) return {};
     return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
   };
+  auto recentScope=[&](FilePanel *pane) -> QString {
+    if (!pane->isRemote()) return "local";
+    const int index=tabBar->currentIndex();
+    if (index<0 || index>=int(tabSessions.size())) return {};
+    const auto &tab=tabSessions[index];
+    if (tab.lost || !tab.sessionId || tab.sessionId!=engine::activeSessionId()) return {};
+    const auto key=transfer::serverKey(tab.endpoint);
+    if (key.isEmpty()) return {};
+    const auto endpoint=QCryptographicHash::hash(key.toUtf8()+'\0'+QByteArray::fromStdString(tab.endpoint.user),
+                                                 QCryptographicHash::Sha256).toHex();
+    return tab.siteId.toUtf8().toHex()+"/"+endpoint;
+  };
+  auto openedFile=[&](QString name){
+    auto scope=recentScope(active);
+    auto path=QDir(active->path()).filePath(name);
+    return [scope,path]{recentTargets::add(scope,path,true);};
+  };
+  left->onDirectoryChange=[&](QString path){recentTargets::add(recentScope(left),path,false);};
   auto * toggleBookmarks = new QAction(FscText::tr("Bookmark bars"),&window);
   toggleBookmarks->setObjectName("toggleBookmarks");
   toggleBookmarks->setCheckable(true);
@@ -3557,6 +3576,7 @@ int main(int argc, char ** argv)
   };
 
   right->onDirectoryChange=[&](const QString &path) {
+    recentTargets::add(recentScope(right),path,false);
     if (terminals && terminals->current() && right->isRemote() && !right->spaceSession)
       terminals->current()->followPath(visibleSession(),path);
   };
@@ -4458,6 +4478,7 @@ int main(int argc, char ** argv)
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to open")); return; }
     QString f = sel.first();
+    auto remember=openedFile(f);
     const QString localPath = fileForOutside(f, "Open");
     if (localPath.isEmpty()) return;
     const auto program=openRules::program(f);
@@ -4471,17 +4492,19 @@ int main(int argc, char ** argv)
         return;
       }
     }
+    remember();
     window.statusBar()->showMessage(active->isRemote() ? ("Opened " + f + " (auto-uploads on save)") : ("Opened " + f));
   };
   // F4 with an external editor or the associated application (Preferences > Editors).
   auto editOutside = [&](const QString & f, const exteditor::Editor & e) {
+    auto remember=openedFile(f);
     const QString localPath = fileForOutside(f, "Edit",e.kind==exteditor::External && e.text);
     if (localPath.isEmpty()) return;
     const QString how = active->isRemote() ? " (uploaded again on every save)" : QString();
     if (e.kind == exteditor::Associated)
     {
       if (uiScripted()) { fprintf(stderr, "[exteditor] associated %s\n", localPath.toUtf8().constData()); fflush(stderr); }
-      else QDesktopServices::openUrl(QUrl::fromLocalFile(localPath));
+      else if (systemOpen(localPath)) remember();
       window.statusBar()->showMessage(FscText::tr("Opened ") + f + how);
       return;
     }
@@ -4503,6 +4526,7 @@ int main(int argc, char ** argv)
       appMessage(&window, FscText::tr("Edit"), FscText::tr("The editor could not be started:\n\n") + u8(e.command) + "\n\nCheck it in Preferences > Editors.");
       return;
     }
+    remember();
     log("Editing " + f + " in " + u8(e.command) + how);
     window.statusBar()->showMessage(FscText::tr("Opened ") + f + " in the external editor" + how);
   };
@@ -4514,6 +4538,7 @@ int main(int argc, char ** argv)
     QStringList sel = active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
+    auto remember=openedFile(f);
     // Preferences > Editors: the first editor whose mask matches (none: the internal one)
     if (const exteditor::Editor * e = exteditor::forFile(gEditors, s8(f)); !forceInternal && e != nullptr && e->kind != exteditor::Internal)
     { editOutside(f, *e); return; }
@@ -4616,6 +4641,7 @@ int main(int argc, char ** argv)
       out = in.readAll();
       return true;
     };
+    remember();
     editors.append(ed);
     ed->show();
   };
@@ -5281,12 +5307,13 @@ int main(int argc, char ** argv)
     action->setEnabled(names.size()==1);
     return action;
   };
-  auto visitFile = [&](FilePanel *pane,const QString &scope,const QString &path) {
+  auto visitFile = [&](FilePanel *pane,const QString &scope,const QString &path,bool recent=false) {
+    auto current=[&]{return recent?recentScope(pane):fileScope(pane);};
     const auto split=path.lastIndexOf('/');
     const auto name=path.mid(split+1);
-    if (scope.isEmpty() || fileScope(pane)!=scope || split<0) return false;
+    if (scope.isEmpty() || current()!=scope || split<0) return false;
     pane->onActivated();
-    if (!pane->navigate(path.left(qMax(1,int(split)))) || scope!=fileScope(pane)) return false;
+    if (!pane->navigate(path.left(qMax(1,int(split)))) || scope!=current()) return false;
     for (const auto &entry:pane->entries()) {
       if (!entry.isDir && u8(entry.name)==name) {
         pane->selectNames({name});
@@ -6076,6 +6103,37 @@ int main(int argc, char ** argv)
     mMark->addAction(FscText::tr("&Clear Selection"), [&]{ active->clearSelection(); });
 
     auto * mFiles = mb->addMenu(FscText::tr("&Files"));
+    auto *recent=mFiles->addMenu(FscText::tr("Recent files and folders"));
+    recent->setObjectName("recentTargets");
+    QObject::connect(recent,&QMenu::aboutToShow,recent,[&,recent]{
+      recent->clear();
+      auto *record=recent->addAction(FscText::tr("Record recent files and folders"));
+      record->setCheckable(true);
+      record->setChecked(recentTargets::enabled());
+      QObject::connect(record,&QAction::toggled,record,[](bool on){QSettings().setValue("visited/record",on);});
+      recent->addAction(FscText::tr("Clear history"),recentTargets::clear);
+      recent->addSeparator();
+      for (auto row:recentTargets::list()) {
+        const auto fields=row.toStringList();
+        if (fields.size()!=3) continue;
+        const auto scope=fields[0],path=fields[1];
+        const bool file=fields[2]=="file";
+        QString endpoint=scope=="local"?FscText::tr("Local"):workspace::profileName(
+            QString::fromUtf8(QByteArray::fromHex(scope.section('/',0,0).toLatin1())));
+        if (endpoint.isEmpty()) endpoint=FscText::tr("Remote")+" #"+scope.right(8);
+        auto label=(file?FscText::tr("File"):FscText::tr("Folder"))+" · "+endpoint+" · "+path;
+        auto *entry=recent->addMenu(label.replace("&","&&"));
+        entry->addAction(file?FscText::tr("Select file"):FscText::tr("Open directory"),[&,scope,path,file]{
+          auto *pane=scope=="local"?(active->isRemote()?left:active):right;
+          if (recentScope(pane)!=scope || !pane->isVisible()) return favoriteError();
+          pane->onActivated();
+          if (file) {
+            if (!visitFile(pane,scope,path,true)) favoriteError();
+          } else if (pane->navigate(path) && recentScope(pane)==scope) recentTargets::add(scope,path,false);
+        });
+        entry->addAction(FscText::tr("Remove from history"),[row]{recentTargets::forget(row);});
+      }
+    });
     mFiles->setObjectName("filesMenu");
     auto * mNew = mFiles->addMenu(appIcon("newfile"), FscText::tr("&New"));
     mNew->addAction(appIcon("newfile"), FscText::tr("&File\xE2\x80\xA6\tShift+F4"), doNewFile);
