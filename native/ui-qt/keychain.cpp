@@ -206,6 +206,8 @@ Result read(const Item & item, QByteArray & secret, QString * error)
     bool failed = false;
     CFMutableDictionaryRef q = query(item, false, error, &failed);
     if (failed) { CFRelease(q); return Result::Failed; }
+    if (item.service=="FreeSCP webhook")
+      CFDictionarySetValue(q,kSecUseAuthenticationUI,kSecUseAuthenticationUIFail);
     CFDictionarySetValue(q, kSecReturnData, kCFBooleanTrue);
     CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
     CFTypeRef data = nullptr;
@@ -229,6 +231,23 @@ Result read(const Item & item, QByteArray & secret, QString * error)
 #elif defined(Q_OS_LINUX)
   if (!available()) return Result::Failed;
   GError *problem=nullptr;
+  if (item.service=="FreeSCP webhook") {
+    // Omit SECRET_SEARCH_UNLOCK. A scheduled notification cannot request a prompt.
+    auto *attributes=secret_attributes_build(&schema,"service",qUtf8Printable(item.service),
+                                            "account",qUtf8Printable(item.account),nullptr);
+    GList *items=secret_service_search_sync(nullptr,&schema,attributes,SECRET_SEARCH_LOAD_SECRETS,nullptr,&problem);
+    g_hash_table_unref(attributes);
+    auto *value=items ? secret_item_get_secret(SECRET_ITEM(items->data)) : nullptr;
+    if (value) {
+      gsize length=0;
+      const auto *raw=secret_value_get(value,&length);
+      secret=QByteArray(raw,int(length));
+      secret_value_unref(value);
+    }
+    g_list_free_full(items,g_object_unref);
+    if (problem || secret.isEmpty()) {serviceFailure(problem,error); return Result::Failed;}
+    return Result::Found;
+  }
   gchar *value=secret_password_lookup_sync(&schema,nullptr,&problem,
     "service",qUtf8Printable(item.service),"account",qUtf8Printable(item.account),nullptr);
   if (!value) {

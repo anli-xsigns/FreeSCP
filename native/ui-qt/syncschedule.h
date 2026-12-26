@@ -224,7 +224,8 @@ public:
           }
         }
       }
-      activity.finish(plan.enabled?"completed":activity.cancelled()?"cancelled":"paused");
+      activity.finish(plan.enabled?"completed":activity.cancelled()?"cancelled":
+                      settings.value("security/locked").toBool()?"locked":"paused");
       if (plan.save(p.id) && report) report(p.name+"  "+plan.status);
     }
   }

@@ -3189,6 +3189,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
     </message>
     <message>
+        <source>Webhook settings</source>
+        <translation>Webhook-Einstellungen</translation>
+    </message>
+    <message>
         <source>Session logging</source>
         <translation>Sitzungsprotokollierung</translation>
     </message>
@@ -7384,6 +7388,58 @@ Auswahl:
     <message>
         <source>Mute runs without changes</source>
         <translation>Läufe ohne Änderungen stummschalten</translation>
+    </message>
+    <message>
+        <source>Enable HTTPS webhook</source>
+        <translation>HTTPS-Webhook aktivieren</translation>
+    </message>
+    <message>
+        <source>Use a protected bearer token</source>
+        <translation>Geschütztes Bearer-Token verwenden</translation>
+    </message>
+    <message>
+        <source>HTTPS destination</source>
+        <translation>HTTPS-Ziel</translation>
+    </message>
+    <message>
+        <source>New token</source>
+        <translation>Neues Token</translation>
+    </message>
+    <message>
+        <source>Success</source>
+        <translation>Erfolg</translation>
+    </message>
+    <message>
+        <source>Failure</source>
+        <translation>Fehler</translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation>Gesperrt</translation>
+    </message>
+    <message>
+        <source>Example</source>
+        <translation>Beispiel</translation>
+    </message>
+    <message>
+        <source>Send test event</source>
+        <translation>Testereignis senden</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Zugestellt</translation>
+    </message>
+    <message>
+        <source>Webhook delivery failed</source>
+        <translation>Webhook-Zustellung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Check the HTTPS destination and events.</source>
+        <translation>Prüfen Sie das HTTPS-Ziel und die Ereignisauswahl.</translation>
+    </message>
+    <message>
+        <source>Protected token unavailable</source>
+        <translation>Geschütztes Token nicht verfügbar</translation>
     </message>
 </context>
 </TS>

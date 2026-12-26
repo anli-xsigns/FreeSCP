@@ -1756,3 +1756,6 @@ the selection-specific property pages and persistent splitter.
 
 ## Automated tasks (FSC-182)
 [Run history and schedule controls](CLI.md#automated-tasks) are available under Commands.
+
+## Webhooks (FSC-183)
+[Optional HTTPS notifications](CLI.md#https-webhooks) report delivery independently of job state.

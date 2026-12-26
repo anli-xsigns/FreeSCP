@@ -403,6 +403,7 @@ int main(int argc, char ** argv)
   // WINSCP_SETTINGS_ORG names another store (e.g. to render screenshots with the real platform
   // plugin without touching the user's settings).
   commandLine::settingsScope();
+  webhooks::initialize(false);
   sessionLogs::writer().configure(sessionLogs::Options::load());
   engine::setApplicationLog([](const std::string &entry){sessionLogs::writer().write(entry);});
   engine::installCrashHandler();
@@ -5916,6 +5917,7 @@ int main(int argc, char ** argv)
     });
     mCommands->addAction(FscText::tr("Event sounds"),[&] {sounds.settings(&window);});
     mCommands->addAction(FscText::tr("Synchronization notifications"),[&] { syncAlerts::configure(&window); });
+    mCommands->addAction(FscText::tr("Webhook settings"),[&]{webhooks::configure(&window);});
     mCommands->addAction(FscText::tr("Automated tasks"),[&] {
       automation::show(&window,[&](QString id) {
         if (busy() || attempt) return;

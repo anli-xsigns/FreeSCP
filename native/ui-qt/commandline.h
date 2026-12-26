@@ -1,5 +1,6 @@
 #pragma once
 #include "buildinfo.h"
+#include "webhooks.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -92,6 +93,7 @@ inline int run(int argc,char **argv)
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,root);
 #endif
+  webhooks::initialize(true);
   const bool json=args.contains("--json") || args.value(0)=="--sync";
   if (!args.isEmpty() && args.last()=="--json") args.removeLast();
   auto report=[&](Exit code,QString status,QString message={},QJsonObject info={}) {
