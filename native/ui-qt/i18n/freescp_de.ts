@@ -668,6 +668,18 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Umbenennen…</translation>
     </message>
     <message>
+        <source>Remove from recent connections</source>
+        <translation>Aus zuletzt verwendeten Verbindungen entfernen</translation>
+    </message>
+    <message>
+        <source>Clear recent connections</source>
+        <translation>Verlauf der Verbindungen leeren</translation>
+    </message>
+    <message>
+        <source>Edit tags…</source>
+        <translation>Tags bearbeiten…</translation>
+    </message>
+    <message>
         <source>Add to Favorites</source>
         <translation>Zu Favoriten hinzufügen</translation>
     </message>
@@ -848,6 +860,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Folder “%1” already exists. Nothing was moved.</source>
         <translation>Ordner „%1“ ist bereits vorhanden. Nichts wurde verschoben.</translation>
+    </message>
+    <message>
+        <source>Enter the password again to test the changed destination.</source>
+        <translation>Geben Sie das Passwort erneut ein, um das geänderte Ziel zu testen.</translation>
     </message>
     <message numerus="yes">
         <source>Login (%n)</source>
@@ -6128,6 +6144,62 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Connect</source>
         <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>Connection tags</source>
+        <translation>Verbindungs-Tags</translation>
+    </message>
+    <message>
+        <source>Checked tags apply to the selection. A dash keeps mixed assignments. Renaming and deleting affect all connections.</source>
+        <translation>Markierte Tags gelten für die Auswahl. Ein Strich behält gemischte Zuordnungen bei. Umbenennen und Löschen gelten für alle Verbindungen.</translation>
+    </message>
+    <message>
+        <source>Tag name</source>
+        <translation>Tag-Name</translation>
+    </message>
+    <message>
+        <source>Remove this tag from all connections?</source>
+        <translation>Dieses Tag von allen Verbindungen entfernen?</translation>
+    </message>
+    <message>
+        <source>Login succeeded. The test connection is closed.</source>
+        <translation>Anmeldung erfolgreich. Die Testverbindung ist geschlossen.</translation>
+    </message>
+    <message>
+        <source>Connection test cancelled.</source>
+        <translation>Verbindungstest abgebrochen.</translation>
+    </message>
+    <message>
+        <source>The host name could not be resolved.</source>
+        <translation>Der Hostname konnte nicht aufgelöst werden.</translation>
+    </message>
+    <message>
+        <source>The host key or certificate could not be verified. Check the server identity before logging in.</source>
+        <translation>Der Hostschlüssel oder das Zertifikat konnte nicht überprüft werden. Prüfen Sie vor der Anmeldung die Serveridentität.</translation>
+    </message>
+    <message>
+        <source>Login failed or requires additional authentication.</source>
+        <translation>Die Anmeldung ist fehlgeschlagen oder erfordert eine zusätzliche Authentifizierung.</translation>
+    </message>
+    <message>
+        <source>The connection test timed out.</source>
+        <translation>Zeitüberschreitung beim Verbindungstest.</translation>
+    </message>
+    <message>
+        <source>Unlock saved passwords before connecting.</source>
+        <translation>Entsperren Sie vor dem Verbinden die gespeicherten Passwörter.</translation>
+    </message>
+    <message>
+        <source>Could not establish a connection. Check the server and connection settings.</source>
+        <translation>Verbindung fehlgeschlagen. Prüfen Sie den Server und die Verbindungseinstellungen.</translation>
+    </message>
+    <message>
+        <source>Test connection</source>
+        <translation>Verbindung testen</translation>
+    </message>
+    <message>
+        <source>Testing connection…</source>
+        <translation>Verbindung wird getestet…</translation>
     </message>
 </context>
 </TS>

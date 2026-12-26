@@ -1,6 +1,7 @@
 // Test the real login dialog with a temporary profile and no system keychain backend.
 #include "keychain.h"
 #include "logindialog.h"
+#include "recentsites.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
@@ -17,6 +18,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QTreeWidget>
 #include <QUuid>
 
@@ -195,6 +199,75 @@ static void exercise(bool reopen)
       find("B/Kunde/Other")->setSelected(true);
       favorite("Add to Favorites");
       CHECK(find("Favorites/Visible") && find("Favorites/Other"));
+      auto tags=[&](int step) {
+        QTimer::singleShot(0,dlg,[&,step] {
+          auto *box=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          CHECK(box);
+          auto *list=box->findChild<QListWidget*>();
+          auto *input=box->findChild<QLineEdit*>();
+          auto *add=box->findChild<QPushButton*>("addTag");
+          CHECK(list && input && add);
+          input->setText("  ");
+          CHECK(!add->isEnabled());
+          if (!step) {
+            input->setText(" Test  Group ");
+            add->click();
+            input->setText("test GROUP");
+            CHECK(!add->isEnabled());
+            input->setText("Keep");
+            add->click();
+          } else if (step==1) {
+            CHECK(list->count()==2 && list->item(0)->checkState()==Qt::PartiallyChecked);
+            list->item(1)->setCheckState(Qt::Checked);
+            input->setText("Shared");
+            box->findChild<QPushButton*>("renameTag")->click();
+          } else {
+            list->setCurrentRow(0);
+            if (step==2) { list->item(0)->setCheckState(Qt::Unchecked); box->reject(); return; }
+            QTimer::singleShot(0,dlg,[] {
+              auto *msg=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+              CHECK(msg);
+              msg->button(QMessageBox::Yes)->click();
+            });
+            box->findChild<QPushButton*>("deleteTag")->click();
+          }
+          box->accept();
+        });
+        favorite("Edit tags…");
+      };
+      select("Favorites/Visible");
+      tags(0);
+      select("A/Kunde/Visible");
+      find("Favorites/Other")->setSelected(true);
+      tags(1);
+      select("Favorites/Visible");
+      tags(2);
+      CHECK(find("A/Kunde/Visible")->toolTip(0).contains("Keep"));
+      tags(3);
+      CHECK(!find("A/Kunde/Visible")->toolTip(0).contains("Keep"));
+      CHECK(find("Favorites/Other")->toolTip(0).contains("Shared"));
+      QSettings history;
+      const auto otherId=history.value("sites/Other/siteId").toString();
+      const auto visibleId=history.value("sites/Visible/siteId").toString();
+      for (int i=0;i<11;++i) recentSites::remember(QUuid::createUuid().toString());
+      CHECK(recentSites::ids().size()==10);
+      recentSites::store({});
+      recentSites::remember(otherId);
+      recentSites::remember(visibleId);
+      recentSites::remember(otherId);
+      CHECK((recentSites::ids()==QStringList{otherId,visibleId}));
+      CHECK(history.value("menu/recentTime/"+otherId).toLongLong()>0);
+      for (QString folder:{"/A/Kunde Alt","/B/Kunde"}) {
+        select("Favorites/Other");
+        QTimer::singleShot(0,[folder] {
+          auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+          CHECK(prompt);
+          prompt->setTextValue(folder);
+          prompt->accept();
+        });
+        favorite("&Move to…");
+        CHECK(find(folder.mid(1)+"/Other")->toolTip(0).contains("Shared"));
+      }
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -223,6 +296,18 @@ static void exercise(bool reopen)
       search->clear();
       select("Favorites/Renamed");
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
+      CHECK(find("Favorites/Renamed")->toolTip(0).contains("Shared"));
+      CHECK(find("B/Kunde/Renamed")->toolTip(0).contains("Shared"));
+      CHECK(find("Recent connections")->child(0)==find("Recent connections/Renamed"));
+      select("Recent connections/Renamed");
+      favorite("Remove from recent connections");
+      CHECK(!find("Recent connections/Renamed") && find("Favorites/Renamed"));
+      select("Recent connections/Visible");
+      favorite("Clear recent connections");
+      CHECK(!find("Recent connections") && find("Favorites/Visible") && recentSites::ids().isEmpty());
+      select("Favorites/Renamed");
+      qInfo("PASS recent sites limit, deduplication, time, move, rename, removal and restart");
+      qInfo("PASS mixed tag assignments, cancel, delete, favorite and restart");
       CHECK(notes->toPlainText() == sample);
       notes->clear();
       save("Renamed", false);

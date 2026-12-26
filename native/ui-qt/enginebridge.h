@@ -257,6 +257,7 @@ struct ServerQuery
 // thread publishes a successful result, in the order the connections finish.
 struct LoginCallbacks
 {
+  bool diagnosticOnly = false;
   std::function<int(const ServerQuery &)> query;
   std::function<bool(const PromptRequest &, std::vector<std::string> &)> prompt;
   std::function<bool()> cancelled;

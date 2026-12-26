@@ -10,6 +10,9 @@
 #include "shortcuts.h"
 #include "logindialog.h"
 #include "folderstyle.h"
+#include "sitetags.h"
+#include "recentsites.h"
+#include "connectiontest.h"
 #include "syncdialog.h"
 #include "transferdialog.h"
 #include "uicommon.h"
@@ -922,6 +925,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
     return false;
   const QString folder = savedSiteFolder(from);
   const auto note = s.value("sites/" + name + "/note").toString();
+  const auto tags=siteTags::read(name);
   const bool favorite = s.value("sites/" + name + "/favorite").toBool();
   const auto symbol = tabColor::symbol(from);
   // Copies get their own identity. Editing an existing profile retains its settings.
@@ -931,6 +935,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
   if (!folder.isEmpty()) s.setValue("folder", folder);
   if (!note.isEmpty()) s.setValue("note", note);
+  if (!tags.isEmpty()) s.setValue("tags",tags);
   if (favorite) s.setValue("favorite", true);
   if (!symbol.isEmpty()) s.setValue("symbol", symbol);
   if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
@@ -1027,6 +1032,8 @@ bool renameSite(const QString & from, const QString & to)
   const auto note = s.value("sites/" + from + "/note").toString();
   if (!note.isEmpty()) s.setValue("sites/" + to + "/note", note);
   if (s.value("sites/" + from + "/favorite").toBool()) s.setValue("sites/" + to + "/favorite", true);
+  const auto tags=siteTags::read(from);
+  if (!tags.isEmpty()) s.setValue(siteTags::key(to),tags);
   s.setValue("sites/" + to + "/siteId", u8(o.siteId));
   s.remove("sites/" + from + "/siteId");
   deleteSite(from);
@@ -1246,6 +1253,7 @@ void deleteSite(const QString & name)
   secrets::forgetSite(name);                 // its keychain items
   QSettings s;
   const QString id = s.value("sites/" + name + "/siteId").toString();
+  recentSites::forget(id);
   if (!QUuid(id).isNull()) {
     s.remove("sync/sites/" + id);
     s.remove("transferProfiles/" + id);
@@ -1337,6 +1345,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     while (sites->topLevelItemCount() > 1) delete sites->takeTopLevelItem(1);
     folders.clear();
     QTreeWidgetItem * favorites = nullptr;
+    QMap<QString,QTreeWidgetItem*> byId;
     for (const QString & path : savedFolderPaths()) ensureFolder(path);
     for (const QString & name : savedSiteNames())
     {
@@ -1344,11 +1353,15 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
                          : new QTreeWidgetItem(sites, QStringList(name));
       it->setIcon(0, tabColor::profileIcon(name));
-      const auto state = status.value(settings.value("sites/" + name + "/siteId").toString());
+      const auto id=settings.value("sites/"+name+"/siteId").toString();
+      if (!id.isEmpty()) byId.insert(id,it);
+      const auto state=status.value(id);
       if (!state.isEmpty()) {
         it->setText(1, state);
         it->setToolTip(0, name + " — " + state);
       }
+      const auto tags=siteTags::read(name);
+      if (!tags.isEmpty()) it->setToolTip(0,"<qt>"+(state.isEmpty()?name:name+" — "+state).toHtmlEscaped()+"<br>"+tags.join(", ").toHtmlEscaped()+"</qt>");
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
@@ -1365,6 +1378,20 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         link->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         favorites->addChild(link);
       }
+    }
+    QTreeWidgetItem *recent=nullptr;
+    for (const auto &id:recentSites::ids()) {
+      if (!byId.contains(id)) continue;
+      if (!recent) {
+        recent=new QTreeWidgetItem(QStringList{FscText::tr("Recent connections")});
+        recent->setData(0,kSiteTypeRole,kFavorites);
+        recent->setFlags(Qt::ItemIsEnabled);
+        sites->insertTopLevelItem(favorites?2:1,recent);
+        recent->setExpanded(true);
+      }
+      auto *link=byId.value(id)->clone();
+      link->setFlags(Qt::ItemIsEnabled|Qt::ItemIsSelectable);
+      recent->addChild(link);
     }
   };
   reloadSites();
@@ -1416,6 +1443,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * port = new QSpinBox; port->setObjectName("loginPort"); port->setRange(1, 65535); port->setValue(22);
   auto * user = new QLineEdit; user->setPlaceholderText(FscText::tr("username"));
   auto * pass = new QLineEdit; pass->setEchoMode(QLineEdit::Password); pass->setPlaceholderText(FscText::tr("password (or key passphrase)"));
+  host->setObjectName("loginHost");
+  user->setObjectName("loginUser");
+  pass->setObjectName("loginPassword");
   auto * keyEdit = new QLineEdit; keyEdit->setPlaceholderText(FscText::tr("(optional) SSH private key"));
   auto * keyLabel = new QLabel(FscText::tr("Private key:"));
   auto * keyWidget = keyRow(&dlg, keyEdit);
@@ -1677,6 +1707,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actTransfers = manageMenu->addAction(FscText::tr("Transfer defaults…"));
   auto * actResetHistory = manageMenu->addAction(FscText::tr("Reset sync history…"));
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
+  auto *forgetRecent=manageMenu->addAction(FscText::tr("Remove from recent connections"));
+  auto *clearRecent=manageMenu->addAction(FscText::tr("Clear recent connections"));
+  auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
   auto * removeFavorite = manageMenu->addAction(FscText::tr("Remove from Favorites"));
   auto * symbols = manageMenu->addMenu(FscText::tr("Symbol"));
@@ -1763,6 +1796,24 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateActions();
   QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateActions);
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
+  QObject::connect(forgetRecent,&QAction::triggered,&dlg,[&] {
+    for (const auto &name:sites->selectedSites())
+      recentSites::forget(QSettings().value("sites/"+name+"/siteId").toString());
+    reloadSites();
+    sites->setCurrentItem(newSite);
+  });
+  QObject::connect(clearRecent,&QAction::triggered,&dlg,[&] {
+    recentSites::store({});
+    reloadSites();
+    sites->setCurrentItem(newSite);
+  });
+  QObject::connect(editTags,&QAction::triggered,&dlg,[&] {
+    const auto selected=sites->selectedSites();
+    if (siteTags::edit(&dlg,selected)) {
+      reloadSites();
+      selectSite(selected.first());
+    }
+  });
   auto favoriteSelection = [&](bool enabled) {
     const auto names = sites->selectedSites();
     if (names.isEmpty()) return;
@@ -1788,6 +1839,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const auto names = sites->selectedSites();
     int favorites = 0;
     for (const auto & name : names) if (QSettings().value("sites/" + name + "/favorite").toBool()) ++favorites;
+    const auto recent=recentSites::ids();
+    clearRecent->setVisible(!recent.isEmpty());
+    forgetRecent->setVisible(std::any_of(names.begin(),names.end(),[&](const auto &name) {
+      return recent.contains(QSettings().value("sites/"+name+"/siteId").toString());
+    }));
+    editTags->setVisible(!names.isEmpty());
     addFavorite->setVisible(favorites < names.size());
     removeFavorite->setVisible(favorites > 0);
     symbols->menuAction()->setVisible(!names.isEmpty());
@@ -2159,6 +2216,32 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     else deleteSite(name);
     reloadSites();
     sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
+  });
+  auto *testConnection=new QPushButton(FscText::tr("Test connection"));
+  testConnection->setObjectName("testConnection");
+  btnRow->addWidget(testConnection);
+  auto updateTest=[&] {
+    testConnection->setEnabled(!host->text().trimmed().isEmpty() && sites->selectedSites().size()<2 &&
+      (!sites->currentItem() || sites->currentItem()->data(0,kSiteTypeRole).toInt()!=kFolderItem));
+  };
+  QObject::connect(host,&QLineEdit::textChanged,&dlg,updateTest);
+  QObject::connect(sites,&QTreeWidget::itemSelectionChanged,&dlg,updateTest);
+  updateTest();
+  QObject::connect(testConnection,&QPushButton::clicked,&dlg,[&] {
+    if (!validS3()) return;
+    auto o=getForm();
+    if (engine::credentialsLocked) {
+      appMessage(&dlg,testConnection->text(),connectionTest::describe(connectionTest::Locked));
+      return;
+    }
+    if (!sourceSite.isEmpty() && (o.host!=adv.host || o.port!=adv.port || o.protocol!=adv.protocol ||
+        o.user!=adv.user || o.tls!=adv.tls) && !pass->isModified() &&
+        !QSettings().value("sites/"+sourceSite+"/pass").toString().isEmpty()) {
+      appMessage(&dlg,testConnection->text(),FscText::tr("Enter the password again to test the changed destination."));
+      return;
+    }
+    if (!resolve(o,false)) return;
+    connectionTest::Dialog test(&dlg,o);
   });
   btnRow->addStretch(1);
   auto * loginBtn = new QPushButton(FscText::tr("Login")); loginBtn->setDefault(true);

@@ -118,8 +118,11 @@ FILE * OpenPrivateLog(const std::string & Path)
 std::string DiagnosticsLogPath() { return LogDir() + "/freescp.log"; }
 std::string SessionLogPath() { return LogDir() + "/freescp-session.log"; }
 
+// Worker logins never invoke a GUI callback directly.
+thread_local engine::LoginCallbacks * workerLogin = nullptr;
 void LogLine(const std::string & s)
 {
+  if (workerLogin && workerLogin->diagnosticOnly) return;
   std::lock_guard<std::mutex> lk(g_logMtx);
   if (applicationLog) { applicationLog(s); return; }
   if (g_logFp == nullptr) g_logFp = OpenPrivateLog(DiagnosticsLogPath());
@@ -232,8 +235,6 @@ struct UiInside
   UiInside() : Prev(g_uiInside) { g_uiInside = true; }
   ~UiInside() { g_uiInside = Prev; }
 };
-// Worker logins never invoke a GUI callback directly.
-thread_local engine::LoginCallbacks * workerLogin = nullptr;
 thread_local TTerminal * openingTerminal = nullptr;
 thread_local bool g_connecting = false;
 std::function<bool(const engine::PromptRequest &, std::vector<std::string> &)> g_promptCb;
@@ -1182,6 +1183,17 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
+        if (workerLogin && workerLogin->diagnosticOnly) {
+          // Tests cannot grant trust, accept changed keys or retry a rejected login.
+          ServerQuery q;
+          q.identity=IsIdentityQuery(Params);
+          workerLogin->query(q);
+          if (Answers & qaCancel) Answer=qaCancel;
+          else if (Answers & qaAbort) Answer=qaAbort;
+          else if (Answers & qaNo) Answer=qaNo;
+          else throw Exception(L"Connection test requires confirmation");
+          return;
+        }
         if (exclusiveNaming || scheduledSync || (credentialsLocked && (Answers & qaRetry))) {
           g_userDeclined=true;
           g_lastTransferError=ToU8(Query);
@@ -1318,6 +1330,14 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
   auto batch=o;
   batch.forwardAgent=false;
   result = prepareSession(batch, *pending);
+  if (callbacks.diagnosticOnly && pending->session) {
+    auto &term=pending->session->term;
+    if (term) {
+      try { if (term->Active) term->Close(); } catch (...) {}
+      term.reset();
+    }
+    return nullptr;
+  }
   return result.ok ? pending : nullptr;
 }
 

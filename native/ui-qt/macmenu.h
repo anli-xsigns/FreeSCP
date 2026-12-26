@@ -7,19 +7,11 @@
 #include <QSettings>
 #include "translations.h"
 #include "workspace.h"
+#include "recentsites.h"
 #include "queuetotals.h"
 
 // Store only stable profile IDs. Resolve against the saved sites at use time.
 namespace macMenu {
-inline void remember(QString id) {
-  if (id.isEmpty()) return;
-  QSettings s;
-  auto list=s.value("menu/recentIds").toStringList();
-  list.removeAll(id);
-  list.prepend(id);
-  s.setValue("menu/recentIds",list.mid(0,10));
-}
-
 class Status {
   QMenu menu,dock;
   QSystemTrayIcon item;
@@ -76,7 +68,7 @@ public:
           const auto folder=s.value(key+"folder").toString();
           add(favorites,folder.isEmpty()?name:folder+" / "+name,s.value(key+"siteId").toString(),site);
         }
-        for (const auto &id:s.value("menu/recentIds").toStringList())
+        for (const auto &id:recentSites::ids())
           add(recent,workspace::profileName(id),id,site);
         for (const auto &name:workspace::names()) add(layouts,name,name,layout);
         for (auto m:{favorites,recent,layouts}) m->menuAction()->setVisible(!m->isEmpty());
