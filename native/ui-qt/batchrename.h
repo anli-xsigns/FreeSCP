@@ -92,6 +92,7 @@ class BatchRename final : public QDialog {
         ok=false;
 #endif
       }
+      if (ok && renamed) renamed(from,to);
       if (ok) fileMarks::relocate(pane->markScope(),QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(to));
       rows->item(i,2)->setText(ok?FscText::tr("Done"):FscText::tr("Failed"));
       if (!ok) { rows->item(i,2)->setToolTip(u8(error)); break; }
@@ -99,6 +100,7 @@ class BatchRename final : public QDialog {
     pane->refresh();
   }
 public:
+  std::function<void(QString,QString)> renamed;
   BatchRename(QWidget * parent,FilePanel * panel,QStringList selected)
     : QDialog(parent),pane(panel),names(selected) {
     setWindowTitle(FscText::tr("Rename multiple items"));

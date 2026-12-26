@@ -166,6 +166,7 @@
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
+#include "fileundo.h"
 #include "openrules.h"
 #include <unistd.h>
 #include <QUuid>
@@ -1479,6 +1480,13 @@ int main(int argc, char ** argv)
                                              QCryptographicHash::Sha256);
     return QString::fromLatin1(site.toUtf8().toHex()+"/"+hash.toHex());
   };
+  auto *undoAction=new QAction(&window);
+  FileUndo fileUndo(undoAction);
+  auto beginUndo=[&](FilePanel *pane,QString title) {
+    return fileUndo.begin(title,pane->markScope(),pane->isRemote()?pane->label():FscText::tr("Local"),
+                          pane->isRemote()?visibleSession():0);
+  };
+  QHash<quint64,quint64> undoMoves;
   auto storageJob=[&](const transfer::Job &job,const QString &status) {
     if (status=="skipped") return;
     const bool done=status=="done";
@@ -1528,6 +1536,10 @@ int main(int argc, char ** argv)
       else if (editguard::preserve(&window,copy.path).isEmpty()) copy.stage->setAutoRemove(false);
     }
     if (auto deliver = deliveries.take(id)) status = deliver(status);
+    const auto group=undoMoves.take(id);
+    if (group && status=="done") fileUndo.add(group,records[id].source,records[id].destination);
+    else if (!group && status=="done" && (records[id].move || records[id].relay.move))
+      fileUndo.exclude(FscText::tr("Only verified moves to an unused path on the same filesystem are reversible."));
     storageJob(records[id],status);
     if (records[id].promised) records[id].staging.reset();
     const int row = rowOf(id);
@@ -2590,6 +2602,7 @@ int main(int argc, char ** argv)
       }
     }
     Jobs jobs;
+    quint64 undoGroup=0;
     for (const auto & path : sources) {
       const QFileInfo file(path);
       auto name = file.fileName();
@@ -2601,6 +2614,10 @@ int main(int argc, char ** argv)
       const auto dest = mapped.contains(path)?mapped.value(path).target:u8(engine::joinPath(s8(directory), s8(name)));
       const QString op = editor ? "Edit-upload" : move ? "Move" : download ? "Download" : upload ? "Upload" : "Copy";
       const quint64 id = ++nextJob;
+      if (move && !download && !upload && !relay && FileUndo::sameDevice(path,dest)) {
+        if (!undoGroup) undoGroup=fileUndo.begin(FscText::tr("Move"),"local",FscText::tr("Local"),0);
+        undoMoves.insert(id,undoGroup);
+      }
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, forceConfirm || gConfirmOverwrite, settings});
       bool folder = false;
       qint64 size = -1;
@@ -3795,7 +3812,17 @@ int main(int argc, char ** argv)
   auto doRename = [&] {
     if (busy()) return;
     QStringList sel = active->selectedItems();
-    if (sel.size()>1) { BatchRename(&window,active,sel).exec(); return; }
+    if (sel.size()>1) {
+      auto *pane=active;
+      BatchRename dialog(&window,pane,sel);
+      quint64 group=0;
+      dialog.renamed=[&](QString from,QString to) {
+        if (!group) group=beginUndo(pane,FscText::tr("Rename"));
+        fileUndo.add(group,QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(to));
+      };
+      dialog.exec();
+      return;
+    }
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select exactly one item to rename")); return; }
     bool okIn = !scriptedRename.isEmpty();
     QString nn = okIn ? scriptedRename : QInputDialog::getText(&window, FscText::tr("Rename"),
@@ -3805,6 +3832,7 @@ int main(int argc, char ** argv)
     std::string err;
     bool ok = active->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
                                  : engine::localRename(s8(active->path()), s8(sel.first()), s8(nn), &err);
+    if (ok) fileUndo.add(beginUndo(active,FscText::tr("Rename")),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
     if (ok) fileMarks::relocate(active->markScope(),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
@@ -3969,9 +3997,15 @@ int main(int argc, char ** argv)
           FscText::tr("Move %n item(s) to server trash?", nullptr, int(sel.size())),
           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
       QStringList errors;
+      quint64 group=0;
       for (const auto &name : sel) {
         const auto path = QDir(active->path()).filePath(name);
-        auto result = trash.put(path);
+        QString receipt;
+        auto result = trash.put(path,&receipt);
+        if (result.isEmpty()) {
+          if (!group) group=beginUndo(active,FscText::tr("Move to server trash"));
+          fileUndo.add(group,path,QDir(trash.path()).filePath(receipt),receipt);
+        }
         if (result.isEmpty()) fileMarks::relocate(active->markScope(),path);
         if (!result.isEmpty()) errors << name + " — " + result;
       }
@@ -3998,6 +4032,7 @@ int main(int argc, char ** argv)
       }
       if (r) ++ok; else lastErr = err;
     }
+    if (ok) fileUndo.exclude(FscText::tr("Permanent deletion cannot be reversed."));
     scan.aggregate();
     for (const auto & path : recheck) analyzeStorage(active,path,true);
     engine::logLine("[ui] doDelete done: " + std::to_string(ok) + "/" + std::to_string(sel.size()) + (lastErr.empty() ? "" : (" lastErr=" + lastErr)));
@@ -4202,11 +4237,17 @@ int main(int argc, char ** argv)
   // a remote panel (nothing is downloaded), on this machine for a local one.
   auto copyOrMoveWithin = [&](FilePanel * panel, bool move, const QStringList & names, const QString & targetDir, const QString & newName) -> bool {
     int ok = 0; QString lastErr;
+    quint64 group=0;
     const QString tdir = resolveTarget(panel, targetDir);      // "archive" = a directory below this one, never "/"
     for (const QString & n : names)
     {
       const int before=ok;
       const QString nn = (names.size() == 1 && !newName.isEmpty()) ? newName : n;
+      std::string checkError;
+      const bool reversible=move && (panel->isRemote()?
+         (engine::exclusiveRenameSupported() && fileUndo.enabled(visibleSession()) &&
+          !transfer::inspectPath(QDir(tdir).filePath(nn),true,checkError).exists && checkError.empty()):
+         FileUndo::sameDevice(QDir(panel->path()).filePath(n),QDir(tdir).filePath(nn)));
       if (panel->isRemote())
       {
         std::string err;
@@ -4223,6 +4264,12 @@ int main(int argc, char ** argv)
       auto &scan=panel->history->analysis;
       const auto from=storage::child(panel->path(),n);
       const auto target=storage::child(tdir,nn);
+      if (move && ok>before && !reversible && !group)
+        fileUndo.exclude(FscText::tr("Only verified moves to an unused path on the same filesystem are reversible."));
+      if (reversible && ok>before) {
+        if (!group) group=beginUndo(panel,FscText::tr("Move"));
+        fileUndo.add(group,from,target);
+      }
       if (move && ok>before) fileMarks::relocate(panel->markScope(),from,target);
       if (move && from!=target) scan.change(from,true,ok>before);
       scan.change(target,false,ok>before);
@@ -6150,6 +6197,26 @@ int main(int argc, char ** argv)
         });
         entry->addAction(FscText::tr("Remove from history"),[row]{recentTargets::forget(row);});
       }
+    });
+    mFiles->addAction(undoAction);
+    auto *allowVerification=mFiles->addAction(FscText::tr("Verify SFTP changes for undo"));
+    allowVerification->setCheckable(true);
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,allowVerification]{
+      allowVerification->setEnabled(right->isRemote() && visibleSession() && engine::exclusiveRenameSupported());
+      allowVerification->setChecked(fileUndo.enabled(visibleSession()));
+    });
+    QObject::connect(allowVerification,&QAction::triggered,&window,[&,allowVerification](bool on){
+      const auto id=visibleSession();
+      if (on && QMessageBox::question(&window,FscText::tr("Undo file action"),
+          FscText::tr("Read SFTP files after changes and before undo for this session? Up to 16 MiB per item. No file contents are saved."),
+          QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) on=false;
+      if (id && visibleSession()==id) fileUndo.enable(id,on);
+      allowVerification->setChecked(on);
+    });
+    QObject::connect(undoAction,&QAction::triggered,&window,[&]{
+      if (busy()) return;
+      fileUndo.preview(&window,serverTrash());
+      left->refresh(); right->refresh();
     });
     mFiles->setObjectName("filesMenu");
     auto * mNew = mFiles->addMenu(appIcon("newfile"), FscText::tr("&New"));

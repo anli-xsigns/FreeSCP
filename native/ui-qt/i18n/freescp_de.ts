@@ -2369,8 +2369,20 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Sitzungsregisterkarten</translation>
     </message>
     <message>
+        <source>Only verified moves to an unused path on the same filesystem are reversible.</source>
+        <translation>Nur geprüfte Verschiebungen auf einen freien Pfad im selben Dateisystem können rückgängig gemacht werden.</translation>
+    </message>
+    <message>
         <source>New name for %1</source>
         <translation>Neuer Name für %1</translation>
+    </message>
+    <message>
+        <source>Move to server trash</source>
+        <translation>In Serverpapierkorb verschieben</translation>
+    </message>
+    <message>
+        <source>Permanent deletion cannot be reversed.</source>
+        <translation>Endgültiges Löschen lässt sich nicht rückgängig machen.</translation>
     </message>
     <message>
         <source>Operation not supported by the server.</source>
@@ -2895,6 +2907,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Remove from history</source>
         <translation>Aus Verlauf entfernen</translation>
+    </message>
+    <message>
+        <source>Verify SFTP changes for undo</source>
+        <translation>SFTP-Änderungen für Rücknahme prüfen</translation>
+    </message>
+    <message>
+        <source>Read SFTP files after changes and before undo for this session? Up to 16 MiB per item. No file contents are saved.</source>
+        <translation>In dieser Sitzung nach Änderungen und vor dem Rückgängigmachen SFTP-Dateien lesen? Bis zu 16 MiB je Eintrag. Dateiinhalte werden nicht gespeichert.</translation>
     </message>
     <message>
         <source>&amp;New</source>
@@ -6266,8 +6286,56 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Diesen Messstand löschen?</translation>
     </message>
     <message>
+        <source>Reconnect to the original session or enable verification.</source>
+        <translation>Zur ursprünglichen Sitzung wechseln oder Prüfung aktivieren.</translation>
+    </message>
+    <message>
+        <source>Destination occupied or inaccessible.</source>
+        <translation>Ziel belegt oder nicht erreichbar.</translation>
+    </message>
+    <message>
+        <source>Changed or unverifiable item.</source>
+        <translation>Eintrag geändert oder nicht überprüfbar.</translation>
+    </message>
+    <message>
+        <source>Cannot rename without replacement. Check permissions.</source>
+        <translation>Umbenennen ohne Überschreiben fehlgeschlagen. Berechtigungen prüfen.</translation>
+    </message>
+    <message>
+        <source>No recorded file action.</source>
+        <translation>Keine Dateiaktion aufgezeichnet.</translation>
+    </message>
+    <message>
+        <source>Undo unavailable: %1</source>
+        <translation>Rücknahme nicht verfügbar: %1</translation>
+    </message>
+    <message>
+        <source>No verified changes.</source>
+        <translation>Keine bestätigten Änderungen.</translation>
+    </message>
+    <message>
+        <source>Requires verified SFTP or local files.</source>
+        <translation>Nur für geprüftes SFTP oder lokale Dateien verfügbar.</translation>
+    </message>
+    <message>
+        <source>Undo %1…</source>
+        <translation>%1 rückgängig machen…</translation>
+    </message>
+    <message>
         <source>Result</source>
         <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <source>Current path</source>
+        <translation>Aktueller Pfad</translation>
+    </message>
+    <message>
+        <source>Original path</source>
+        <translation>Ursprünglicher Pfad</translation>
+    </message>
+    <message>
+        <source>Undo file action</source>
+        <translation>Dateiaktion rückgängig machen</translation>
     </message>
     <message>
         <source>Attempts</source>

@@ -1919,3 +1919,10 @@ Restore the first visible name per listing or use its former position when missi
 
 ### FSC-219 — File color labels
 The context menu adds five named colors and removal. The name column exposes accessible text and a bordered marker, independent of links and storage bars. Only successful operations relocate or remove mappings. tests/panels.py checks local and independent SFTP endpoints, light and dark selected rows, restart, sort, filtering, rename, copy, move and recreation after deletion.
+
+### FSC-215 — Undo file actions
+Files offers a separate session-only preview for the last recorded operation. Rename (including batches), moves to a free path on the same filesystem and server trash use exclusive rename on undo. A collision or changed snapshot leaves the path alone. Retry skips completed steps. Permanent deletion has no inverse.
+
+Local snapshots use device, inode, mode, change time and modified time. SFTP verification is opt-in per active session because it reads file bytes into a streaming digest after changes and again before undo. SFTP provides no portable inode identity. An identical replacement with identical observable metadata cannot be distinguished. Unsupported sessions, links, inaccessible or incomplete snapshots, over 256 entries or 32 levels and SFTP trees over 16 MiB per item are excluded. Verification and rename are separate operations, so avoid concurrent writers. No fallback copy or deletion is attempted.
+
+tests/trash.py exercises disposable local and SFTP trees, a second session to the same server, permission denial, batch rename, conflict with partial success, retry, equal-length changes with restored timestamps, cancellation and trash receipts. tests/panels.py exercises the normal file actions with verification off.
