@@ -3217,6 +3217,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Sitzungsprotokoll</translation>
     </message>
     <message>
+        <source>Waiting for local network access (up to 30 seconds)…</source>
+        <translation>Warten auf Zugriff auf das lokale Netzwerk (bis zu 30 Sekunden) …</translation>
+    </message>
+    <message>
+        <source>Check System Settings → Privacy &amp; Security → Local Network.</source>
+        <translation>Prüfen Sie die Systemeinstellungen → Datenschutz &amp; Sicherheit → Lokales Netzwerk.</translation>
+    </message>
+    <message>
         <source>Cannot convert this file. Open it in binary mode.</source>
         <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
     </message>
