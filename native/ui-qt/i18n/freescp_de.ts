@@ -2713,6 +2713,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Date&amp;ien vergleichen	Ctrl+Shift+D</translation>
     </message>
     <message>
+        <source>Largest files…</source>
+        <translation>Größte Dateien…</translation>
+    </message>
+    <message>
         <source>Analyze again…</source>
         <translation>Erneut analysieren…</translation>
     </message>
@@ -6590,6 +6594,22 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Wrong password or invalid backup.</source>
         <translation>Falsches Passwort oder ungültige Sicherung.</translation>
+    </message>
+    <message>
+        <source>Largest files</source>
+        <translation>Größte Dateien</translation>
+    </message>
+    <message>
+        <source>Maximum results: </source>
+        <translation>Maximale Trefferzahl: </translation>
+    </message>
+    <message>
+        <source>Recheck incomplete branch</source>
+        <translation>Unvollständigen Zweig neu prüfen</translation>
+    </message>
+    <message>
+        <source>Missing or stale values: %1 · %2</source>
+        <translation>Fehlende oder veraltete Werte: %1 · %2</translation>
     </message>
 </context>
 </TS>

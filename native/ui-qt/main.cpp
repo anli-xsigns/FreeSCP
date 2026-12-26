@@ -144,6 +144,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#include "storageranking.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -3550,6 +3551,21 @@ int main(int argc, char ** argv)
       (blocks ? FscText::tr("Disk usage") : FscText::tr("File size"))+" · "+current.measured.toString(Qt::ISODate));
     if (!automatic) dispatch();
   };
+  auto largestFiles = [&](FilePanel *pane) {
+    if (busy()) return;
+    const auto owner=pane->history;
+    const auto &scan=owner->analysis;
+    if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
+    if (owner!=pane->history || scan.root.isEmpty()) return;
+    const auto choice=storage::ranking(&window,scan);
+    if (owner!=pane->history || choice.path.isEmpty()) return;
+    if (choice.refresh) { analyzeStorage(pane,choice.path); return; }
+    const auto name=QFileInfo(choice.path).fileName();
+    pane->setFilter({});
+    const auto restoreHidden=qScopeGuard([hidden=gShowHidden] { gShowHidden=hidden; });
+    if (name.startsWith('.')) gShowHidden=true;
+    if (pane->navigate(storage::parent(choice.path))) pane->selectNames({name});
+  };
   auto selectedFolder = [](FilePanel * pane) {
     const auto names=pane->selectedItems();
     if (names.size()==1) {
@@ -5583,6 +5599,7 @@ int main(int argc, char ** argv)
     bothPanels << mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
     bothPanels << mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
     mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
+    mFiles->addAction(FscText::tr("Largest files…"),[&] { largestFiles(active); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
       const auto root=active->history->analysis.root;
       analyzeStorage(active,root.isEmpty()?active->path():root);

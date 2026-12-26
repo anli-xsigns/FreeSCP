@@ -14,6 +14,10 @@
       qInfo() << "block records" << state.count.load() << test.entries.keys() << test.entries.value(test.root).complete;
       require(test.entries.value(test.root).complete && test.entries.value(test.root).total>0,"shell blocks");
       require(!test.entries.value("/home/test/data/middle").inode.isEmpty(),"hardlink detected");
+      auto ranked=storage::rank(test);
+      require(!ranked.rows.isEmpty() && ranked.missing.isEmpty(),"SSH ranking");
+      for (const auto &entry:ranked.rows)
+        require(entry.value==test.entries.value(entry.path).own && !entry.path.endsWith("/link"),"SSH disk units and link");
       auto prior=test.entries.value(test.root).total;
       test.erase("/home/test/data/middle");
       test.aggregate();
@@ -69,6 +73,25 @@
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
       const int visits=scan.listings;
+      QTimer::singleShot(0,&window,[] {
+        auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *table=dialog->findChild<QTableWidget*>();
+        dialog->findChild<QSpinBox*>()->setValue(2);
+        require(table->rowCount()==2 && table->item(0,0)->text()=="nested/large" &&
+          table->item(0,1)->text()=="60" && table->item(1,1)->text()=="30","top two");
+        dialog->accept();
+      });
+      largestFiles(pane);
+      require(pane->path()==root+"/nested" && pane->selectedItems()==QStringList{"large"},"reveal ranked file");
+      pane->goBack();
+      auto copy=scan;
+      copy.entries[root+"/large"]=copy.entries.value(root+"/nested/large");
+      copy.entries[root+"-outside/file"]=copy.entries.value(root+"/large");
+      copy.entries[root+"/middle"].complete=false;
+      auto ranked=storage::rank(copy);
+      require(ranked.rows.size()==3 && ranked.rows.first().path==root+"/large" &&
+              ranked.missing.contains(root+"/middle") && scan.listings==visits,"ties, names, scope and missing");
+      qInfo()<<"PASS ranked files, missing values, cached navigation"<<root;
       pane->setFilter("middle");
       ratio("middle",30);
       pane->setFilter({});

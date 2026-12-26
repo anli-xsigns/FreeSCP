@@ -14,6 +14,7 @@ namespace storage {
 struct Node {
   qint64 size=0, own=0, total=0;
   bool folder=false, complete=true, stale=false, changed=false;
+  bool file=false;
   QString inode;
   QDateTime measured;
 };
@@ -124,6 +125,7 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         }
         Node n;
         n.folder=S_ISDIR(mode);
+        n.file=S_ISREG(mode);
         n.own=used*512;
         n.size=bytes;
         if (!n.folder && links>1) n.inode=QString::fromLatin1(fields[4]);
@@ -162,6 +164,8 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         const auto key=child(path,name);
         auto & n=nodes[key];
         n.folder=e.isDir && !e.isLink;
+        n.file=!e.isDir && !e.isLink;
+        if (!remote && n.file) n.file=QFileInfo(key).isFile();
         if (n.folder) todo << key;
         else {
           n.own=n.size=e.size;
