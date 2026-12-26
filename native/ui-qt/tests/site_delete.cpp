@@ -19,6 +19,8 @@
 #include <QTest>
 #include <QDialogButtonBox>
 #include <QTimer>
+#include <QTableWidget>
+#include <QCheckBox>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
@@ -311,6 +313,47 @@ static void exercise(bool reopen)
       CHECK(!find("First") && find("Servers/Other") && find("Servers")->childCount()==3);
       CHECK(find("Servers/NewProfile"));
       deleteSite("NewProfile");
+      auto bulk=[&](int step) {
+        select("Favorites/Visible");
+        find("A/Kunde/Visible")->setSelected(true);
+        find("Servers/Other")->setSelected(true);
+        QTimer::singleShot(0,[step] {
+          auto *box=QApplication::activeModalWidget();
+          auto *table=box->findChild<QTableWidget*>();
+          auto *ok=box->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(table && ok && !ok->isEnabled());
+          auto *port=box->findChild<QCheckBox*>("change_port");
+          CHECK(port->text().contains("mixed"));
+          port->click();
+          auto *field=box->findChild<QLineEdit*>("new_port");
+          field->setText("99999");
+          CHECK(!ok->isEnabled());
+          field->setText("9922");
+          CHECK(ok->isEnabled()==(step>0));
+          CHECK(table->rowCount()==2 && table->item(0,3)->text()=="9922");
+          if (!step) port->click();
+          box->findChild<QCheckBox*>("change_localDir")->click();
+          auto *dir=box->findChild<QLineEdit*>("new_localDir");
+          dir->setText("relative");
+          CHECK(!ok->isEnabled());
+          dir->setText("/private/tmp");
+          CHECK(ok->isEnabled());
+          if (step==2) ok->click(); else qobject_cast<QDialog*>(box)->reject();
+        });
+        favorite("Edit connections");
+      };
+      history.setValue("sites/Other/port",2222);
+      history.setValue("sites/Other/protocol",2);
+      bulk(0);
+      CHECK(!history.contains("sites/Visible/localDir"));
+      history.setValue("sites/Other/protocol",0);
+      bulk(1);
+      CHECK(history.value("sites/Other/port")==2222);
+      history.setValue("sites/Visible/keyFile","untouched");
+      history.setValue("sites/Visible/trustMarker","private");
+      bulk(2);
+      CHECK(history.value("sites/Visible/pass")=="keychain:");
+      CHECK(history.value("sites/Visible/trustMarker")=="private");
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -341,6 +384,12 @@ static void exercise(bool reopen)
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
       CHECK(find("Favorites/Renamed")->toolTip(0).contains("Shared"));
       CHECK(find("B/Kunde/Renamed")->toolTip(0).contains("Shared"));
+      for (QString site:{"Visible","Renamed"}) {
+        CHECK(QSettings().value("sites/"+site+"/port").toInt()==9922);
+        CHECK(QSettings().value("sites/"+site+"/localDir")=="/private/tmp");
+      }
+      CHECK(QSettings().value("sites/Visible/keyFile")=="untouched");
+      qInfo("PASS explicit site edits, repeated selection, mixed protocol rejection, cancel, restart");
       CHECK(find("Servers/Renamed") && !find("Servers/Other") && !find("Servers/NewProfile"));
       select("Servers/Renamed");
       smart(2);

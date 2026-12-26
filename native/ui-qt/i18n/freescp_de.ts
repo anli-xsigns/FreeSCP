@@ -684,6 +684,10 @@ Nicht gespeichert: %1</translation>
         <translation>Intelligente Ordner</translation>
     </message>
     <message>
+        <source>Edit connections</source>
+        <translation>Verbindungen bearbeiten</translation>
+    </message>
+    <message>
         <source>Edit tags…</source>
         <translation>Tags bearbeiten…</translation>
     </message>
@@ -5354,12 +5358,64 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Übertragungsvorgaben für diese Verbindung</translation>
     </message>
     <message>
+        <source>Local start folder</source>
+        <translation>Lokaler Startordner</translation>
+    </message>
+    <message>
+        <source>Remote start folder</source>
+        <translation>Entfernter Startordner</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tags</translation>
+    </message>
+    <message>
         <source>Global settings</source>
         <translation>Globale Einstellungen</translation>
     </message>
     <message>
         <source>Custom settings</source>
         <translation>Eigene Einstellungen</translation>
+    </message>
+    <message>
+        <source>Template fields</source>
+        <translation>Vorlagenfelder</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Vorlage</translation>
+    </message>
+    <message>
+        <source> (mixed)</source>
+        <translation> (gemischt)</translation>
+    </message>
+    <message>
+        <source>Comma-separated tags</source>
+        <translation>Tags durch Kommas trennen</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Einstellung</translation>
+    </message>
+    <message>
+        <source>Choose a value for each selected setting.</source>
+        <translation>Wählen Sie für jede aktivierte Einstellung einen Wert.</translation>
+    </message>
+    <message>
+        <source>Enter a port from 1 to 65535.</source>
+        <translation>Geben Sie einen Port zwischen 1 und 65535 ein.</translation>
+    </message>
+    <message>
+        <source>Change ports separately for incompatible protocols.</source>
+        <translation>Ändern Sie die Ports für inkompatible Protokolle getrennt.</translation>
+    </message>
+    <message>
+        <source>Use absolute start folders or leave them empty.</source>
+        <translation>Geben Sie absolute Pfade für die Startordner ein oder lassen Sie die Felder leer.</translation>
+    </message>
+    <message>
+        <source>Use distinct, nonempty tags.</source>
+        <translation>Verwenden Sie unterschiedliche, nicht leere Tags.</translation>
     </message>
     <message>
         <source>Edit custom settings…</source>

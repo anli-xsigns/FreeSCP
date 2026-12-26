@@ -11,6 +11,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "smartfolders.h"
+#include "sitefields.h"
 #include "recentsites.h"
 #include "connectiontest.h"
 #include "syncdialog.h"
@@ -1731,6 +1732,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       sites->setCurrentItem(newSite);
     }
   });
+  auto *bulkEdit=manageMenu->addAction(FscText::tr("Edit connections"));
   auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
   auto * removeFavorite = manageMenu->addAction(FscText::tr("Remove from Favorites"));
@@ -1829,6 +1831,13 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     reloadSites();
     sites->setCurrentItem(newSite);
   });
+  QObject::connect(bulkEdit,&QAction::triggered,&dlg,[&] {
+    const auto selected=sites->selectedSites();
+    if (siteFields::edit(&dlg,selected)) {
+      reloadSites();
+      selectSite(selected.first());
+    }
+  });
   QObject::connect(editTags,&QAction::triggered,&dlg,[&] {
     const auto selected=sites->selectedSites();
     if (siteTags::edit(&dlg,selected)) {
@@ -1866,6 +1875,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     forgetRecent->setVisible(std::any_of(names.begin(),names.end(),[&](const auto &name) {
       return recent.contains(QSettings().value("sites/"+name+"/siteId").toString());
     }));
+    bulkEdit->setVisible(names.size()>1);
     editTags->setVisible(!names.isEmpty());
     addFavorite->setVisible(favorites < names.size());
     removeFavorite->setVisible(favorites > 0);
