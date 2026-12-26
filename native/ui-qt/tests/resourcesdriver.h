@@ -8,6 +8,63 @@
     o.port=qEnvironmentVariableIntValue("SYNC_PORT");
     o.protocol=shell?engine::Protocol::Scp:engine::Protocol::Sftp;
     require(connectWith(o),"resource fixture");
+    if (args.contains("capture")) {
+      require(!engine::logProbe(engine::activeSessionId(),"/stream"),"no trace copy");
+      qInfo()<<"PASS live log unavailable during packet recording";
+      return;
+    }
+    if (args.contains("log")) {
+      const auto home=qEnvironmentVariable("SYNC_ROOT");
+      auto mark=[&](QString step) {QFile signal(home+"/"+step);require(signal.open(QIODevice::WriteOnly),"log signal");};
+      auto wait=[&](auto predicate,const char *message) {
+        QElapsedTimer timer;
+        timer.start();
+        while (!predicate() && timer.elapsed()<11000) {
+          QApplication::processEvents();
+          QThread::msleep(8);
+        }
+        require(predicate(),message);
+      };
+      const QString path=shell?"/home/test/stream":"/stream";
+      liveLog::Viewer log(&window,engine::activeSessionId(),path);
+      log.show();
+      auto text=[&]{return log.output->toPlainText();};
+      wait([&]{return text().contains("initial-end") || !log.pause->isEnabled();},"initial tail");
+      qInfo()<<"tail"<<log.status->text()<<log.buffer.data.size()<<log.buffer.next;
+      require(text().contains("initial-end") && !text().contains("initial-start") && log.buffer.data.size()==65536,"bounded tail");
+      log.pause->click();
+      mark("pause");
+      wait([&]{return QFileInfo::exists(home+"/resume");},"paused probe");
+      require(!text().contains("line-1"),"pause");
+      log.pause->click();
+      require(log.status->text().contains("missing"),"resume warning");
+      wait([&]{return text().contains("line-1");},"append");
+      mark("split");
+      wait([&]{return text().contains("line-2");},"UTF-8 completion");
+      require(text().count("line-1")==1 && text().endsWith("line-1 €\nline-2\n"),"ordered UTF-8 exactly once");
+      log.filter->setText("line-");
+      require(text()=="line-1 €\nline-2","filter");
+      log.search->setText("line-");
+      for (QString label:{"Next","Next","Previous"})
+        for (auto *b:log.findChildren<QPushButton*>()) if (b->text()==label) b->click();
+      require(log.output->textCursor().selectedText()=="line-" && log.output->textCursor().selectionStart()==0,"find both ways");
+      log.filter->clear();
+      mark("rotate");
+      wait([&]{return text().contains("rotated-end");},"rotation");
+      require(log.status->text().contains("rotated") && !text().contains("line-2"),"rotation marked");
+      mark("shorten");
+      wait([&]{return text()=="short\n";},"truncate");
+      require(log.status->text().contains("truncated"),"truncate marked");
+      log.reject();
+      mark("closed");
+      wait([&]{return QFileInfo::exists(home+"/done");},"closed");
+      liveLog::Viewer denied(&window,engine::activeSessionId(),path+"-missing");
+      denied.show();
+      wait([&]{return !denied.pause->isEnabled();},"no access");
+      denied.reject();
+      qInfo()<<"PASS live log bounded tail pause split Unicode filter find rotation truncate missing close"<<shell;
+      return;
+    }
     serverResources::Page page(engine::activeSessionId(),"fixture");
     int calls=0;
     const auto probe=page.factory;

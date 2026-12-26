@@ -1297,12 +1297,44 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Nach unten</translation>
     </message>
     <message>
+        <source>Log truncated</source>
+        <translation>Protokoll gekürzt</translation>
+    </message>
+    <message>
+        <source>Log rotated or rewritten</source>
+        <translation>Protokoll rotiert oder neu geschrieben</translation>
+    </message>
+    <message>
+        <source>Read denied or partial access unavailable.</source>
+        <translation>Lesen verweigert oder Teilzugriff nicht verfügbar.</translation>
+    </message>
+    <message>
         <source>Pause</source>
         <translation>Pausieren</translation>
     </message>
     <message>
+        <source>Follow remote log</source>
+        <translation>Entferntes Protokoll verfolgen</translation>
+    </message>
+    <message>
+        <source>Last 64 KiB · Up to 512 KiB in memory</source>
+        <translation>Letzte 64 KiB · Bis zu 512 KiB im Speicher</translation>
+    </message>
+    <message>
+        <source>Filter loaded lines</source>
+        <translation>Geladene Zeilen filtern</translation>
+    </message>
+    <message>
+        <source>Find in loaded text</source>
+        <translation>Im geladenen Text suchen</translation>
+    </message>
+    <message>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
+    </message>
+    <message>
+        <source>Resumed · Some lines may be missing</source>
+        <translation>Fortgesetzt · Möglicherweise fehlen Zeilen</translation>
     </message>
     <message>
         <source>Pause all</source>
@@ -2671,6 +2703,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>&amp;Link…	Ctrl+Alt+F6</source>
         <translation>&amp;Verknüpfung…	Ctrl+Alt+F6</translation>
+    </message>
+    <message>
+        <source>Follow remote log…</source>
+        <translation>Entferntes Protokoll verfolgen…</translation>
     </message>
     <message>
         <source>&amp;Open	F3</source>

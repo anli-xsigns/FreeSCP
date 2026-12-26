@@ -2847,6 +2847,89 @@ bool replaceRemoteLink(const std::string & path, const std::string & temporary,
   return false;
 }
 
+// Owned and destroyed by the single reader thread of a log viewer.
+LogProbe logProbe(int sessionId,const std::string &path)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") || path.empty() || path.front()!='/' ||
+      path.find_first_of("\r\n")!=std::string::npos || path.find('\0')!=std::string::npos) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    const auto params=session->params;
+    if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+        (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+    return [params,path,connection=std::shared_ptr<ParConn>()](std::int64_t next) mutable -> LogChunk {
+      constexpr std::int64_t limit=65536;
+      if (credentialsLocked) return {};
+      try {
+        if (!connection) connection=openPrivateTerminal(params,true);
+        auto *term=connection->term.get();
+        if (!term->Active) return {};
+        LogChunk out;
+        auto length=[&] {
+          out.offset=(next<0 || next>out.total)?std::max<std::int64_t>(0,out.total-limit):next;
+          return std::min(limit,out.total-out.offset);
+        };
+        g_lastTransferError.clear();
+        if (term->FSProtocol==cfsSFTP) {
+          const auto full=FromU8(path);
+          const auto dir=UnixExcludeTrailingBackslash(UnixExtractFilePath(full));
+          std::unique_ptr<TRemoteFileList> listing(term->CustomReadDirectoryListing(dir,false));
+          auto *file=listing?listing->FindFile(UnixExtractFileName(full)):nullptr;
+          if (!file || file->IsDirectory || file->IsSymLink || file->Size<0) return {};
+          out.total=file->Size;
+          const auto bytes=length();
+          if (!bytes) return out;
+          TStringList files;
+          files.AddObject(full,file);
+          TCopyParamType cp;
+          FillPlainCopyParam(cp);
+          cp.TransferMode=tmBinary;
+          cp.PartOffset=out.offset;
+          cp.PartSize=bytes;
+          cp.OnTransferOut=[&](TObject *,const unsigned char *data,std::size_t size) {
+            if (size && size<=std::size_t(limit)-out.bytes.size())
+              out.bytes.append(reinterpret_cast<const char*>(data),size);
+          };
+          if (!term->CopyToLocal(&files,L"/",&cp,cpNoConfirmation,nullptr) ||
+              !g_lastTransferError.empty() || out.bytes.size()!=std::size_t(bytes)) return {};
+          return out;
+        }
+        if (term->FSProtocol!=cfsSCP || !term->IsCapable[fcAnyCommand]) return {};
+        std::string name="'";
+        for (char ch:path) {if (ch=='\'') name+="'\\''";else name+=ch;}
+        name+="'";
+        std::string stat;
+        term->AnyCommand(FromU8("test -f "+name+" && test ! -L "+name+" && stat -c '%s %d:%i' -- "+name),
+          [&](const UnicodeString &v,TCaptureOutputType kind){if (kind==cotOutput) stat=ToU8(v);});
+        const auto split=stat.find(' ');
+        if (split==std::string::npos) return {};
+        out.total=std::stoll(stat.substr(0,split));
+        if (out.total<0) return {};
+        out.identity=stat.substr(split+1);
+        const auto bytes=length();
+        if (!bytes) return out;
+        bool bad=false;
+        int high=-1;
+        const auto cmd="od -An -v -tx1 -j "+std::to_string(out.offset)+" -N "+std::to_string(bytes)+" -- "+name;
+        term->AnyCommand(FromU8(cmd),[&](const UnicodeString &v,TCaptureOutputType kind) {
+          if (kind!=cotOutput) return;
+          for (char ch:ToU8(v)) {
+            if (ch==' ' || ch=='\t') continue;
+            int n=(ch>='0' && ch<='9')?ch-'0':(ch>='a' && ch<='f')?ch-'a'+10:-1;
+            if (n<0 || out.bytes.size()>=std::size_t(limit)) {bad=true;break;}
+            if (high<0) high=n;
+            else {out.bytes.push_back(char((high<<4)|n));high=-1;}
+          }
+        });
+        if (bad || high>=0 || out.bytes.size()!=std::size_t(bytes) || !g_lastTransferError.empty()) return {};
+        return out;
+      } catch (...) {return {};}
+    };
+  }
+  return {};
+}
+
 // Compare a partial transfer without creating or modifying any local destination.
 bool readSftpPrefix(const std::string & path, std::int64_t bytes, const directorySync::VerificationSink & sink)
 {

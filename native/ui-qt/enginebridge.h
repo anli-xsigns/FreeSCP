@@ -409,6 +409,12 @@ CommandResult runCommand(int session,const std::string &directory,const std::vec
 bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line);
 struct SpaceInfo { std::int64_t total = 0, unused = 0, totalForUser = 0, unusedForUser = 0; };
 // Create on the UI thread, execute on a worker. No foreground terminal access from the worker.
+struct LogChunk {
+  std::int64_t offset=0,total=-1;
+  std::string bytes,identity;
+};
+using LogProbe=std::function<LogChunk(std::int64_t)>;
+LogProbe logProbe(int sessionId,const std::string &path);
 using ResourceProbe = std::function<std::vector<std::string>()>;
 ResourceProbe resourceProbe(int sessionId);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;

@@ -150,6 +150,7 @@
 #include "storagemap.h"
 #include "storageexport.h"
 #include "serverresources.h"
+#include "logviewer.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -4097,6 +4098,16 @@ int main(int argc, char ** argv)
         QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return QString();
     return QFileDialog::getOpenFileName(&window,FscText::tr("Choose application"));
   };
+  auto followLog=[&] {
+    if (busy() || !active->isRemote() || engine::credentialsLocked) return;
+    const auto files=active->selectedFiles();
+    if (files.size()!=1) {window.statusBar()->showMessage(FscText::tr("Select one file to preview"));return;}
+    const auto *entry=active->entryNamed(files.first());
+    if (!entry || entry->isLink || entry->isDir) return;
+    liveLog::Viewer viewer(&window,active->spaceSession?active->spaceSession:visibleSession(),
+                           QDir(active->path()).filePath(files.first()));
+    viewer.exec();
+  };
   auto doPreview = [&] {
     if (busy()) return;
     auto *pane = active;
@@ -5685,6 +5696,7 @@ int main(int argc, char ** argv)
     mNew->addAction(appIcon("newdir"), FscText::tr("&Directory\xE2\x80\xA6\tF7"), doMkdir);
     mNew->addAction(appIcon("link"), FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
     mFiles->addSeparator();
+    mFiles->addAction(FscText::tr("Follow remote log…"),followLog);
     mFiles->addAction(FscText::tr("Preview"), doPreview);
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);
     auto * once=mFiles->addMenu(FscText::tr("Open with…"));
