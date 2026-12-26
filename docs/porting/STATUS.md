@@ -1855,3 +1855,16 @@ cache, sorts indices, batches selection ranges and caches directory totals.
 Selection follows surviving names within the same listing. A superseded
 listing cannot overwrite a newer navigation. Completed queue rows are
 cleared in contiguous groups. See the [load benchmark](LARGE-LISTS.md).
+
+### FSC-198 — Embedded user guide
+
+Help → User guide opens the versioned English or German guide embedded in
+the executable. Login, copy/move, queue, synchronization and automated tasks
+link directly into it. F1 keeps the configurable About command. The viewer
+uses plain chapter data with local anchors and never opens external links.
+
+Run tests/handbook.py with the installed binary. It verifies both languages,
+search, links, back navigation, missing-topic fallback and the command examples
+against the packaged CLI. On macOS point QT_QPA_PLATFORM_PLUGIN_PATH at the
+matching Qt SDK platforms folder when the bundle contains only Cocoa. The
+Linux package check runs in an offline container without the source tree.

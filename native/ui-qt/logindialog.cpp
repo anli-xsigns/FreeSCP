@@ -6,6 +6,7 @@
 // dialog for what WinSCP keeps under Advanced Site Settings: Connection (FTP passive mode),
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
+#include "handbook.h"
 #include "portable.h"
 #include <QScreen>
 #include <QSplitter>
@@ -2720,6 +2721,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateLogin();
   auto * closeBtn = new QPushButton(FscText::tr("Close"));
   closeBtn->setObjectName("closeLogin");
+  btnRow->addWidget(handbook::button(&dlg,"login"));
   btnRow->addWidget(loginBtn);
   btnRow->addWidget(closeBtn);
   outer->addLayout(btnRow);

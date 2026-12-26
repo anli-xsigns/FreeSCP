@@ -3391,8 +3391,16 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Aktualisieren (alternativ)</translation>
     </message>
     <message>
+        <source>User guide</source>
+        <translation>Benutzerhandbuch</translation>
+    </message>
+    <message>
         <source>Back</source>
         <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Search the guide</source>
+        <translation>Handbuch durchsuchen</translation>
     </message>
     <message>
         <source>Forward</source>

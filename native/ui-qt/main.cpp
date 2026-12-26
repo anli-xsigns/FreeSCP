@@ -6,6 +6,7 @@
 // Rights/Owner columns, and the classic bottom function-key bar (F5 Copy / F6 Move / F7 Create
 // Directory / F8 Delete / ...). Both panels talk to the ported engine through enginebridge.
 //---------------------------------------------------------------------------
+#include "handbook.h"
 #include "translations.h"
 #include "transfernotifications.h"
 #include <QTemporaryDir>
@@ -924,6 +925,7 @@ int main(int argc, char ** argv)
   auto * summary = new QLabel;
   summary->setObjectName("queueSummary");
   queueBtns->insertWidget(2, copyPaths);
+  queueBtns->addWidget(handbook::button(queueWidget,"queue"));
   queueBtns->addWidget(summary);
   auto * queueView = new transfer::QueueView;
   queueView->setAccessibleName(FscText::tr("Transfer queue"));
@@ -3597,6 +3599,7 @@ int main(int argc, char ** argv)
     lay->addWidget(edit);
     choice.addControls(&d, lay);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    bb->addButton(handbook::button(&d,"transfer"),QDialogButtonBox::HelpRole);
     bb->button(QDialogButtonBox::Ok)->setText(op);
     lay->addWidget(bb);
     QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
@@ -6225,6 +6228,7 @@ int main(int argc, char ** argv)
     sideMenu(FscText::tr("&Remote"), right);
 
     auto * mHelp = mb->addMenu(FscText::tr("&Help"));
+    mHelp->addAction(FscText::tr("User guide"),[&]{handbook::show(&window);});
     mHelp->addAction(FscText::tr("&Support FreeSCP (free, open source, no telemetry)\xE2\x80\xA6"), [&]{ showWelcome(false); });
     mHelp->addAction(FscText::tr("Check for &Updates\xE2\x80\xA6"), [&]{ updates::check(&window, true); });
     mHelp->addAction(FscText::tr("Crash reports"),[&]{crashes::show(&window,crashCapture);});
@@ -6796,6 +6800,7 @@ int main(int argc, char ** argv)
 #ifdef Q_OS_LINUX
 #include "tests/desktopdriver.h"
 #endif
+#include "tests/guidecheck.h"
   uiCmd["about-test"]=[&](const QStringList &) {
     if (QApplication::platformName()!="offscreen") return;
     QTimer::singleShot(0,&window,[&]{
