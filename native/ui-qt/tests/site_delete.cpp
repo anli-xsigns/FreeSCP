@@ -1,6 +1,11 @@
 // Test the real login dialog with a temporary profile and no system keychain backend.
 #include "keychain.h"
+#include <functional>
+#include "folderdefaults.h"
+#include "sitebackup.h"
+#include "sitemerge.h"
 #include "logindialog.h"
+#include "recentsites.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
@@ -16,9 +21,19 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QDialogButtonBox>
 #include <QTimer>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QCheckBox>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QTreeWidget>
 #include <QUuid>
+
+int importOpenSshConfigFile(QWidget *,const QString &,std::function<void()>);
+int importWebSshJsonFile(QWidget *,const QString &,std::function<void()>);
 
 #define CHECK(expr) do { if (!(expr)) qFatal("line %d: %s", __LINE__, #expr); } while (0)
 
@@ -33,10 +48,20 @@ bool biometricAvailable() { return false; }
 bool biometricWanted() { return false; }
 void lockSession() {}
 QString describe() { return "test"; }
-Result read(const Item &, QByteArray &, QString *) { ++accesses; return Result::NotFound; }
-bool write(const Item &, const QByteArray &, QString *) { qFatal("Unexpected password write"); }
+static bool restoring=false;
+static int staged=0;
+Result read(const Item &, QByteArray &, QString *) {
+  if (restoring) return staged?Result::Found:Result::NotFound;
+  ++accesses;
+  return Result::NotFound;
+}
+bool write(const Item &, const QByteArray &, QString *) {
+  if (restoring) { ++staged; return true; }
+  qFatal("Unexpected password write");
+}
 bool remove(const Item & item, QString *)
 {
+  if (restoring) { --staged; return true; }
   ++accesses;
   QSettings().remove("mock/" + item.account + "/" + item.service);
   return true;
@@ -110,6 +135,39 @@ static void exercise(bool reopen)
         if (a->isVisible() && a->text() == command) { a->trigger(); return; }
       qFatal("favorite command");
     };
+    auto smart=[&](int step) {
+      QTimer::singleShot(0,[step] {
+        auto *box=QApplication::activeModalWidget();
+        auto *list=box->findChild<QListWidget*>();
+        auto *buttons=box->findChild<QDialogButtonBox*>();
+        CHECK(list && buttons);
+        if (step) box->findChild<QComboBox*>()->setCurrentIndex(1);
+        auto *name=box->findChild<QLineEdit*>("viewName");
+        if (step==2) {
+          QTimer::singleShot(0,[] {
+            auto *confirm=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            CHECK(confirm);
+            confirm->button(QMessageBox::Yes)->click();
+          });
+          for (auto *b:buttons->buttons()) if (buttons->buttonRole(b)==QDialogButtonBox::DestructiveRole) {
+            b->click();
+            return;
+          }
+          qFatal("missing remove");
+        }
+        name->setText(step?"Servers":"First");
+        box->findChild<QLineEdit*>("viewTag")->setText("shared");
+        box->findChild<QLineEdit*>("viewHost")->setText("TEST.invalid");
+        box->findChild<QComboBox*>("viewProtocol")->setCurrentIndex(1);
+        CHECK(list->count()==(step?3:2));
+        auto *mode=box->findChild<QComboBox*>("matchMode");
+        mode->setCurrentIndex(1);
+        CHECK(list->count()>2);
+        mode->setCurrentIndex(0);
+        buttons->button(QDialogButtonBox::Save)->click();
+      });
+      favorite("Smart folders");
+    };
     auto colors = [&](QString title = "Tab Color") {
       tree->scrollToItem(tree->currentItem());
       tree->customContextMenuRequested(tree->visualItemRect(tree->currentItem()).center());
@@ -147,7 +205,337 @@ static void exercise(bool reopen)
           if (b->text().startsWith("&Save")) { b->click(); return; }
         qFatal("save button");
       };
+    auto templates=[&](bool remove) {
+      select("A/Kunde/Visible");
+      QTimer::singleShot(0,[remove] {
+        auto *box=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *list=box->findChild<QComboBox*>("templates");
+        auto *table=box->findChild<QTableWidget*>();
+        CHECK(list && table);
+        auto press=[&](QString action) {
+          auto *b=box->findChild<QPushButton*>("template_"+action);
+          CHECK(b && b->isEnabled());
+          b->click();
+        };
+        auto name=[](QString title) {
+          QTimer::singleShot(0,[title] {
+            auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            CHECK(prompt);
+            prompt->setTextValue(title);
+            prompt->accept();
+          });
+        };
+        if (remove) {
+          CHECK(list->count()==2);
+          while (list->count()) {
+            QTimer::singleShot(0,[] {
+              auto *q=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+              CHECK(q);
+              q->button(QMessageBox::Yes)->click();
+            });
+            press("delete");
+          }
+          box->reject();
+          return;
+        }
+        QTimer::singleShot(0,[name] {
+          auto *edit=QApplication::activeModalWidget();
+          CHECK(edit->findChild<QCheckBox*>("change_port")->isChecked());
+          name("Base");
+          edit->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        press("from");
+        CHECK(list->count()==1 && table->rowCount()==6);
+        name(" base ");
+        press("copy");
+        CHECK(list->count()==1);
+        name("Draft");
+        press("copy");
+        name("Example");
+        press("rename");
+        CHECK(list->count()==2 && list->currentText()=="Example");
+        box->accept();
+      });
+      favorite("Connection templates");
+    };
+    const auto org=QCoreApplication::organizationName();
     if (!reopen) {
+      QCoreApplication::setOrganizationName("ExchangeSource");
+      QSettings src;
+      src.setValue("siteFolders",QStringList{"A/Sub","A/Empty","Alt"});
+      src.setValue("folderStyles",QVariantMap{{"A",QVariantMap{{"color","#123456"},{"symbol","star"},{"defaults","marker"}}}});
+      src.setValue("sites/Hidden/host","marker");
+      src.beginGroup("sites/Demo");
+      src.setValue("folder","A/Sub");
+      src.setValue("host","demo.invalid");
+      src.setValue("user","test");
+      src.setValue("protocol",2);
+      src.setValue("port",990);
+      src.setValue("tls",true);
+      src.setValue("ftpExplicitTls",false);
+      src.setValue("symbol","star");
+      src.setValue("tabColor","#123456");
+      src.setValue("tags",QStringList{"Blue","Work"});
+      for (QString k:{"pass","keyFile","token","proxyProgram","proxyPass","tunnelPass","note","siteId","trust"})
+        src.setValue(k,"marker");
+      src.endGroup();
+      src.sync();
+      const auto doc=siteExchange::collect({"Demo","Demo"},"A");
+      CHECK(siteExchange::valid(doc));
+      QTimer::singleShot(0,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        CHECK(d->findChild<QTableWidget*>()->rowCount()==4);
+        d->accept();
+      });
+      CHECK(siteExchange::preview(dlg,doc,false));
+      QTemporaryDir tmp;
+      QFile f(tmp.filePath("sites.json"));
+      CHECK(siteExchange::write(f.fileName(),QJsonDocument(doc).toJson()));
+      CHECK(f.open(QIODevice::ReadOnly));
+      const auto bytes=f.readAll();
+      CHECK(!bytes.contains("marker") && !bytes.contains("Alt"));
+      const auto incoming=QJsonDocument::fromJson(bytes).object();
+      QCoreApplication::setOrganizationName("ExchangeTarget");
+      QSettings().setValue("sites/Demo/host","original.invalid");
+      auto bad=incoming;
+      bad["version"]=2;
+      CHECK(!siteExchange::preview(dlg,bad,true));
+      auto injected=incoming["profiles"].toArray().first().toObject();
+      injected["proxyProgram"]="forbidden";
+      bad=incoming;
+      bad["profiles"]=QJsonArray{injected};
+      CHECK(!siteExchange::preview(dlg,bad,true));
+      for (bool commit:{false,true}) {
+        CHECK(savedSiteNames()==QStringList{"Demo"});
+        QTimer::singleShot(0,[commit] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(!ok->isEnabled());
+          d->findChild<QTableWidget*>()->item(0,0)->setText("Imported");
+          CHECK(ok->isEnabled());
+          if (commit) ok->click(); else d->reject();
+        });
+        CHECK(siteExchange::preview(dlg,incoming,true)==commit);
+      }
+    }
+    QCoreApplication::setOrganizationName("ExchangeTarget");
+    {
+      QSettings dst;
+      CHECK(dst.value("sites/Demo/host")=="original.invalid");
+      CHECK(dst.value("siteFolders").toStringList().contains("A/Empty"));
+      CHECK(dst.value("folderStyles").toMap()["A"].toMap()["symbol"]=="star");
+      dst.beginGroup("sites/Imported");
+      CHECK(dst.value("host")=="demo.invalid" && dst.value("user")=="test" && dst.value("port").toInt()==990);
+      CHECK(dst.value("protocol").toInt()==2 && dst.value("tls").toBool() && !dst.value("ftpExplicitTls").toBool());
+      CHECK(dst.value("folder")=="A/Sub" && dst.value("symbol")=="star" && dst.value("tabColor")=="#123456");
+      CHECK(dst.value("tags").toStringList()==QStringList({"Blue","Work"}));
+      CHECK(!dst.contains("pass") && !QUuid(dst.value("siteId").toString()).isNull());
+      qInfo("PASS site exchange, separate stores, conflicts, exclusions, restart=%d",int(reopen));
+    }
+    QCoreApplication::setOrganizationName("MergeTest");
+    {
+      QSettings db;
+      const QString keep="sites/Primary/",drop="sites/Copy/";
+      if (!reopen) {
+        const auto one=QUuid::createUuid().toString(),two=QUuid::createUuid().toString();
+        db.setValue(keep+"siteId",one);
+        db.setValue(drop+"siteId",two);
+        db.setValue(keep+"host","EXAMPLE.invalid.");
+        db.setValue(drop+"host","example.invalid");
+        db.setValue(drop+"port",22);
+        db.setValue(keep+"pass","keep-marker");
+        db.setValue(keep+"tags",QStringList{"A"});
+        db.setValue(drop+"tags",QStringList{"A","B"});
+        db.setValue(drop+"favorite",true);
+        db.setValue(drop+"tunnel",true);
+        db.setValue(drop+"remoteDir","/copy");
+        db.setValue(drop+"keyFile","hidden-marker");
+        db.setValue("menu/recentIds",QStringList{two,one});
+        db.setValue("menu/recentTime/"+two,123);
+        const auto bytes=workspace::encode({{two,"title","","/a","/b",false,true,true}});
+        db.setValue("workspaces/Test",bytes);
+        db.setValue("lastSession/layout",bytes);
+        auto plan=[&] {return siteMerge::prepare(db,"Primary","Copy",{});};
+        for (QString k:{"port","protocol","user"}) {
+          db.setValue(drop+k,1);
+          CHECK(!plan().reason.isEmpty());
+          db.remove(drop+k);
+        }
+        CHECK(!siteMerge::prepare(db,"Primary","Copy",{{two,"Connected"}}).reason.isEmpty());
+        for (QString k:{drop+"pass","sync/sites/"+two+"/history","trustedProxyPrograms/"+two}) {
+          db.setValue(k,"private-marker");
+          CHECK(!plan().reason.isEmpty());
+          db.remove(k);
+        }
+        db.setValue("syncProfiles/Test/refs",QStringList{"local",two+"@endpoint"});
+        CHECK(!plan().reason.isEmpty());
+        db.remove("syncProfiles");
+        CHECK(plan().reason.isEmpty());
+        QTemporaryDir tmp;
+        QSettings failed(tmp.path(),QSettings::IniFormat);
+        CHECK(!siteMerge::apply(failed,plan()));
+        for (bool commit:{false,true}) {
+          CHECK(savedSiteNames().size()==2 && db.value("workspaces/Test").toByteArray()==bytes);
+          QTimer::singleShot(0,[commit] {
+            auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            const auto boxes=d->findChildren<QComboBox*>();
+            CHECK(boxes.size()==2);
+            boxes.last()->setCurrentIndex(1);
+            auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            CHECK(ok->isEnabled() && boxes.last()->currentText()=="Primary");
+            const auto info=d->findChild<QLabel*>(QString(),Qt::FindDirectChildrenOnly);
+            CHECK(info);
+            QString details;
+            for (auto *label:d->findChildren<QLabel*>()) details+=label->text();
+            CHECK(details.contains("Tunnel") && details.contains("Authentication") && details.contains("Start directories"));
+            CHECK(details.contains("workspaces/Test") && !details.contains("marker"));
+            if (commit) ok->click(); else d->reject();
+          });
+          CHECK(siteMerge::preview(dlg,"Copy",{})==commit);
+        }
+      }
+      const auto id=db.value(keep+"siteId").toString();
+      CHECK(savedSiteNames()==QStringList{"Primary"} && db.value(keep+"favorite").toBool());
+      CHECK(db.value(keep+"pass")=="keep-marker" && !db.contains(keep+"keyFile"));
+      CHECK(siteTags::read("Primary")==QStringList({"A","B"}));
+      CHECK(recentSites::ids()==QStringList{id} && db.value("menu/recentTime/"+id).toInt()==123);
+      for (QString k:{"workspaces/Test","lastSession/layout"}) {
+        const auto tabs=workspace::decode(db.value(k).toByteArray());
+        CHECK(tabs.size()==1 && tabs.first().profile==id && tabs.first().pinned);
+      }
+      qInfo("PASS site merge, endpoints, references, credentials, cancellation, write failure, restart=%d",int(reopen));
+    }
+    const QString master="mock-storage-key";
+    const auto secret=QStringLiteral("fixture-secret-786");
+    if (!reopen) {
+      QCoreApplication::setOrganizationName("ArchiveSource");
+      QSettings source;
+      QString error;
+      CHECK(secrets::setMaster({},master,&error));
+      const auto tid=QUuid::createUuid().toString();
+      siteTemplates::save(tid,{"Default",{{"port",2222}}});
+      source.setValue("siteFolders",QStringList{"Client","Empty"});
+      source.setValue("folderStyles",QVariantMap{{"Client",QVariantMap{{"defaults",QVariantMap{{"template",tid}}}}}});
+      const auto rule="smartFolders/"+QUuid::createUuid().toString()+"/";
+      source.setValue(rule+"name","Work");
+      source.setValue(rule+"tag","Work");
+      source.setValue("sites/Alpha/host","test.invalid");
+      source.setValue("sites/Alpha/folder","Client");
+      source.setValue("sites/Alpha/tags",QStringList{"Work"});
+      source.setValue("sites/Alpha/note","note-marker");
+      source.setValue("sites/Alpha/keyFile","excluded");
+      source.setValue("sites/Alpha/trust","excluded");
+      source.setValue("sites/Other/host","excluded");
+      for (QString key:{"pass","proxyPass"}) {
+        bool ok=false;
+        const auto stored=secrets::toStored("Alpha",key,secret,{},dlg,&ok);
+        CHECK(ok && secrets::isProtected(stored));
+        source.setValue("sites/Alpha/"+key,stored);
+      }
+      source.sync();
+      siteBackup::Selection selected;
+      selected.sites=QStringList{"Alpha"};
+      CHECK(!QJsonDocument(siteBackup::collect(dlg,selected)).toJson().contains(secret.toUtf8()));
+      selected.credentials=true;
+      const auto doc=siteBackup::collect(dlg,selected);
+      CHECK(!doc.isEmpty() && !QJsonDocument(doc).toJson().contains("excluded"));
+      secrets::lock();
+      QTemporaryDir dir;
+      const QByteArray password="test-archive-password";
+      QFile file(dir.filePath("test.fscbackup"));
+      const auto bytes=siteArchive::seal(doc,password);
+      CHECK(!bytes.isEmpty() && !bytes.contains(secret.toUtf8()) && !bytes.contains("note-marker"));
+      CHECK(siteExchange::write(file.fileName(),bytes) && file.open(QIODevice::ReadOnly));
+      CHECK(QDir(dir.path()).entryList(QDir::Files|QDir::Hidden).size()==1);
+      QCoreApplication::setOrganizationName("ArchiveTarget");
+      QSettings target;
+      CHECK(siteArchive::open(bytes,"wrong").isEmpty());
+      auto broken=bytes;
+      broken[siteArchive::headerSize+2]^=1;
+      CHECK(siteArchive::open(broken,password).isEmpty());
+      CHECK(siteArchive::open(bytes.chopped(1),password).isEmpty());
+      const auto incoming=siteArchive::open(file.readAll(),password);
+      CHECK(!incoming.isEmpty() && target.allKeys().isEmpty());
+      auto incomplete=incoming;
+      incomplete["templates"]=QJsonObject();
+      CHECK(siteBackup::prepare(incomplete).missing.contains(tid));
+      target.setValue("sites/alpha/host","other.invalid");
+      CHECK(!siteBackup::prepare(incoming).conflicts.isEmpty());
+      target.remove("sites/alpha");
+      QTimer::singleShot(0,[]{qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject();});
+      CHECK(!siteBackup::preview(dlg,incoming) && target.allKeys().isEmpty());
+      keychain::restoring=true;
+      CHECK(!siteBackup::restore(dlg,siteBackup::prepare(incoming)));
+      keychain::restoring=false;
+      CHECK(keychain::staged==0 && target.allKeys().isEmpty());
+      CHECK(secrets::setMaster({},master,&error));
+      QTimer::singleShot(0,[]{qobject_cast<QDialog*>(QApplication::activeModalWidget())->accept();});
+      CHECK(siteBackup::preview(dlg,incoming));
+      secrets::lock();
+    }
+    QCoreApplication::setOrganizationName("ArchiveTarget");
+    {
+      QSettings target;
+      CHECK(savedSiteNames()==QStringList{"Alpha"});
+      CHECK(target.value("sites/Alpha/note")=="note-marker");
+      CHECK(target.value("siteFolders").toStringList().contains("Empty"));
+      CHECK(folderDefaults::resolve("Client").values["port"].toInt()==2222);
+      CHECK(smartFolders::rules().size()==1 && smartFolders::rules().first().matches("Alpha"));
+      CHECK(!target.contains("sites/Alpha/keyFile") && !target.contains("sites/Alpha/trust"));
+      qputenv("WINSCP_MASTER_PASSWORD",master.toUtf8());
+      CHECK(secrets::unlock(dlg));
+      qunsetenv("WINSCP_MASTER_PASSWORD");
+      for (QString key:{"pass","proxyPass"}) {
+        const auto stored=target.value("sites/Alpha/"+key).toString();
+        CHECK(secrets::isProtected(stored) && !stored.contains(secret));
+        bool ok=false;
+        CHECK(secrets::fromStored("Alpha",key,stored,dlg,&ok)==secret && ok);
+      }
+      secrets::lock();
+      qInfo("PASS encrypted backup, authentication, opt-in, references, cancellation, rollback, protected restore, restart=%d",int(reopen));
+    }
+    QCoreApplication::setOrganizationName(org);
+    if (!reopen) {
+      QTemporaryDir legacy;
+      CHECK(legacy.isValid());
+      QFile config(legacy.filePath("ssh_config"));
+      CHECK(config.open(QIODevice::WriteOnly));
+      config.write("Host LegacySSH\n HostName legacy.invalid\n User user\n Port 2231\n");
+      config.close();
+      CHECK(importOpenSshConfigFile(dlg,config.fileName(),{})==1);
+      QFile web(legacy.filePath("web.json"));
+      CHECK(web.open(QIODevice::WriteOnly));
+      web.write(R"({"connections":[{"name":"LegacyWeb","host":"web.invalid","user":"test","group":"Web"}]})");
+      web.close();
+      CHECK(importWebSshJsonFile(dlg,web.fileName(),{})==1);
+      CHECK(QSettings().value("sites/LegacySSH/port")==2231 && QSettings().value("sites/LegacyWeb/host")=="web.invalid");
+      qInfo("PASS existing OpenSSH and WebSSH imports");
+      using siteImport::parse;
+      auto rows=parse(R"(<FileZilla3><Servers><Folder expanded="1">Clients<Server><Host>ftp.invalid</Host><Port>990</Port><Protocol>3</Protocol><Name>Visible</Name><User>bob</User><Pass>marker</Pass></Server></Folder></Servers></FileZilla3>)");
+      CHECK(rows.size()==1 && rows.first().folder=="Clients");
+      rows+=parse("[Sessions\\Lab/Remote%20Site]\nHostName=remote.invalid\nUserName=alice\nPortNumber=2233\nPassword=marker\nProxyLocalCommand=never\nFSProtocol=2\n");
+      rows+=parse(R"(<plist version="1.0"><dict><key>Hostname</key><string>cloud.invalid</string><key>Nickname</key><string>Cloud</string><key>Protocol</key><string>davs</string><key>Port</key><integer>443</integer><key>Private Key File</key><string>marker</string></dict></plist>)");
+      rows+=parse("[Sessions\\Skipped]\nHostName=skip.invalid\nFSProtocol=2\n[Sessions\\Unsupported]\nHostName=other.invalid\nFSProtocol=42\n");
+      CHECK(rows.size()==5);
+      CHECK(parse("[Sessions\\Valid]\nHostName=ignored.invalid\n[Sessions\\Bad]\nPortNumber=no").isEmpty());
+      CHECK(parse("<FileZilla3><Servers><Server><Host>a</Host></Server>").isEmpty());
+      CHECK(parse("<!DOCTYPE plist [<!ENTITY x SYSTEM 'file:///not-read'>]><plist/>").isEmpty());
+      auto beforeImport=savedSiteNames();
+      for (bool commit:{false,true}) {
+        QTimer::singleShot(0,[commit] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(!ok->isEnabled() && !table->item(4,0)->flags().testFlag(Qt::ItemIsUserCheckable));
+          for (int row=0;row<3;++row) table->item(row,0)->setCheckState(Qt::Checked);
+          CHECK(!ok->isEnabled());
+          table->item(0,0)->setText("ImportedFTP");
+          CHECK(ok->isEnabled());
+          if (commit) ok->click(); else d->reject();
+        });
+        CHECK(siteImport::preview(dlg,rows)==commit);
+        if (!commit) CHECK(savedSiteNames()==beforeImport);
+      }
       select("B/Kunde/Other");
       QSettings().setValue("sites/Other/unknown", "protected");
       const auto original = QSettings().value("sites/Other/pass");
@@ -195,6 +583,156 @@ static void exercise(bool reopen)
       find("B/Kunde/Other")->setSelected(true);
       favorite("Add to Favorites");
       CHECK(find("Favorites/Visible") && find("Favorites/Other"));
+      auto tags=[&](int step) {
+        QTimer::singleShot(0,dlg,[&,step] {
+          auto *box=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          CHECK(box);
+          auto *list=box->findChild<QListWidget*>();
+          auto *input=box->findChild<QLineEdit*>();
+          auto *add=box->findChild<QPushButton*>("addTag");
+          CHECK(list && input && add);
+          input->setText("  ");
+          CHECK(!add->isEnabled());
+          if (!step) {
+            input->setText(" Test  Group ");
+            add->click();
+            input->setText("test GROUP");
+            CHECK(!add->isEnabled());
+            input->setText("Keep");
+            add->click();
+          } else if (step==1) {
+            CHECK(list->count()==2 && list->item(0)->checkState()==Qt::PartiallyChecked);
+            list->item(1)->setCheckState(Qt::Checked);
+            input->setText("Shared");
+            box->findChild<QPushButton*>("renameTag")->click();
+          } else {
+            list->setCurrentRow(0);
+            if (step==2) { list->item(0)->setCheckState(Qt::Unchecked); box->reject(); return; }
+            QTimer::singleShot(0,dlg,[] {
+              auto *msg=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+              CHECK(msg);
+              msg->button(QMessageBox::Yes)->click();
+            });
+            box->findChild<QPushButton*>("deleteTag")->click();
+          }
+          box->accept();
+        });
+        favorite("Edit tags…");
+      };
+      select("Favorites/Visible");
+      tags(0);
+      select("A/Kunde/Visible");
+      find("Favorites/Other")->setSelected(true);
+      tags(1);
+      select("Favorites/Visible");
+      tags(2);
+      CHECK(find("A/Kunde/Visible")->toolTip(0).contains("Keep"));
+      tags(3);
+      CHECK(!find("A/Kunde/Visible")->toolTip(0).contains("Keep"));
+      CHECK(find("Favorites/Other")->toolTip(0).contains("Shared"));
+      QSettings history;
+      const auto otherId=history.value("sites/Other/siteId").toString();
+      const auto visibleId=history.value("sites/Visible/siteId").toString();
+      for (int i=0;i<11;++i) recentSites::remember(QUuid::createUuid().toString());
+      CHECK(recentSites::ids().size()==10);
+      recentSites::store({});
+      recentSites::remember(otherId);
+      recentSites::remember(visibleId);
+      recentSites::remember(otherId);
+      CHECK((recentSites::ids()==QStringList{otherId,visibleId}));
+      CHECK(history.value("menu/recentTime/"+otherId).toLongLong()>0);
+      for (QString folder:{"/A/Kunde Alt","/B/Kunde"}) {
+        select("Favorites/Other");
+        QTimer::singleShot(0,[folder] {
+          auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+          CHECK(prompt);
+          prompt->setTextValue(folder);
+          prompt->accept();
+        });
+        favorite("&Move to…");
+        CHECK(find(folder.mid(1)+"/Other")->toolTip(0).contains("Shared"));
+      }
+      smart(0);
+      CHECK(find("First/Other"));
+      QSettings().setValue("sites/NewProfile/host","test.invalid");
+      QSettings().setValue("sites/NewProfile/tags",QStringList{"Shared"});
+      select("First/Other");
+      smart(1);
+      CHECK(!find("First") && find("Servers/Other") && find("Servers")->childCount()==3);
+      CHECK(find("Servers/NewProfile"));
+      deleteSite("NewProfile");
+      auto bulk=[&](int step) {
+        select("Favorites/Visible");
+        find("A/Kunde/Visible")->setSelected(true);
+        find("Servers/Other")->setSelected(true);
+        QTimer::singleShot(0,[step] {
+          auto *box=QApplication::activeModalWidget();
+          auto *table=box->findChild<QTableWidget*>();
+          auto *ok=box->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(table && ok && !ok->isEnabled());
+          auto *port=box->findChild<QCheckBox*>("change_port");
+          CHECK(port->text().contains("mixed"));
+          port->click();
+          auto *field=box->findChild<QLineEdit*>("new_port");
+          field->setText("99999");
+          CHECK(!ok->isEnabled());
+          field->setText("9922");
+          CHECK(ok->isEnabled()==(step>0));
+          CHECK(table->rowCount()==2 && table->item(0,3)->text()=="9922");
+          if (!step) port->click();
+          box->findChild<QCheckBox*>("change_localDir")->click();
+          auto *dir=box->findChild<QLineEdit*>("new_localDir");
+          dir->setText("relative");
+          CHECK(!ok->isEnabled());
+          dir->setText("/private/tmp");
+          CHECK(ok->isEnabled());
+          if (step==2) ok->click(); else qobject_cast<QDialog*>(box)->reject();
+        });
+        favorite("Edit connections");
+      };
+      history.setValue("sites/Other/port",2222);
+      history.setValue("sites/Other/protocol",2);
+      bulk(0);
+      CHECK(!history.contains("sites/Visible/localDir"));
+      history.setValue("sites/Other/protocol",0);
+      bulk(1);
+      CHECK(history.value("sites/Other/port")==2222);
+      history.setValue("sites/Visible/keyFile","untouched");
+      history.setValue("sites/Visible/trustMarker","private");
+      bulk(2);
+      CHECK(history.value("sites/Visible/pass")=="keychain:");
+      CHECK(history.value("sites/Visible/trustMarker")=="private");
+      history.setValue("sites/Visible/s3Token","token-marker");
+      templates(false);
+      CHECK(!history.contains("sites/FromTemplate/host"));
+      CHECK(dlg->findChild<QLineEdit*>("loginPassword")->text().isEmpty());
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==9922);
+      dlg->findChild<QLineEdit*>("loginHost")->setText("copy.invalid");
+      save("FromTemplate",true);
+      CHECK(!history.contains("sites/FromTemplate/host"));
+      save("FromTemplate",false);
+      const auto templateId=siteTemplates::load().firstKey();
+      folderDefaults::save("A",{{"template",templateId},{"port",2222},{"remoteDir","/parent"}});
+      folderDefaults::save("A/Kunde",{{"port",2223},{"localDir","/child"}});
+      select("A/Kunde");
+      const auto child=folderDefaults::resolve("A/Kunde/Sub");
+      CHECK(child.values.value("port")==2223 && child.values.value("remoteDir")=="/parent");
+      CHECK(child.values.value("localDir")=="/child" && child.values.value("tags").toStringList().contains("Shared"));
+      CHECK(child.origins.value("localDir")=="A/Kunde" && child.origins.value("remoteDir")=="A");
+      auto *spin=dlg->findChild<QSpinBox*>("loginPort");
+      CHECK(spin->value()==2223);
+      spin->setValue(3333);
+      select("A");
+      CHECK(spin->value()==3333);
+      QTimer::singleShot(0,[] {
+        auto *manager=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        manager->accept();
+      });
+      favorite("Connection templates");
+      CHECK(spin->value()==9922);
+      spin->setValue(4444);
+      select("A/Kunde");
+      CHECK(spin->value()==4444);
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -223,6 +761,86 @@ static void exercise(bool reopen)
       search->clear();
       select("Favorites/Renamed");
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
+      CHECK(find("Favorites/Renamed")->toolTip(0).contains("Shared"));
+      CHECK(find("B/Kunde/Renamed")->toolTip(0).contains("Shared"));
+      for (QString site:{"Visible","Renamed"}) {
+        CHECK(QSettings().value("sites/"+site+"/port").toInt()==9922);
+        CHECK(QSettings().value("sites/"+site+"/localDir")=="/private/tmp");
+      }
+      CHECK(QSettings().value("sites/Visible/keyFile")=="untouched");
+      QSettings snapshot;
+      CHECK(snapshot.value("sites/ImportedFTP/folder")=="Clients" && snapshot.value("sites/ImportedFTP/tls").toBool());
+      CHECK(snapshot.value("sites/Remote Site/port")==2233 && snapshot.value("sites/Remote Site/user")=="alice");
+      CHECK(snapshot.value("sites/Cloud/protocol")==3 && snapshot.value("sites/Cloud/tls").toBool());
+      CHECK(!snapshot.contains("sites/Skipped/host") && !snapshot.contains("sites/Unsupported/host"));
+      for (const auto &key:snapshot.allKeys()) CHECK(snapshot.value(key).toString()!="marker" && snapshot.value(key).toString()!="never");
+      qInfo("PASS FileZilla, WinSCP, Cyberduck, malformed inputs, no secrets, conflict, skip, cancel, restart");
+      for (const auto &key:snapshot.allKeys()) {
+        if (!key.startsWith("siteTemplates/") && !key.startsWith("sites/FromTemplate/")) continue;
+        const auto value=snapshot.value(key).toString();
+        CHECK(value!="keychain:" && value!="untouched" && value!="private" && value!="token-marker");
+      }
+      select("A/Kunde");
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==2223);
+      QTimer::singleShot(0,[] {
+        auto *manager=QApplication::activeModalWidget();
+        auto *table=manager->findChild<QTableWidget*>();
+        CHECK(table && table->item(1,1)->text()=="2223" && table->item(1,2)->text()=="A/Kunde");
+        auto *buttons=manager->findChild<QDialogButtonBox*>();
+        buttons->button(QDialogButtonBox::Reset)->click();
+        CHECK(table->item(1,1)->text()=="2222" && table->item(1,2)->text()=="A");
+        buttons->button(QDialogButtonBox::Ok)->click();
+      });
+      favorite("Folder defaults");
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==2222);
+      templates(true);
+      select("A/Kunde");
+      CHECK(folderDefaults::resolve("A/Kunde").missing);
+      bool warned=false;
+      for (auto *label:dlg->findChildren<QLabel*>())
+        if (label->isVisible() && label->text()==folderDefaults::warning()) warned=true;
+      CHECK(warned && snapshot.value("sites/Visible/port")==9922);
+      qInfo("PASS folder inheritance, origins, manual overrides, reset, missing template and restart");
+      CHECK(snapshot.value("sites/FromTemplate/port")==9922);
+      CHECK(snapshot.value("sites/FromTemplate/host")=="copy.invalid");
+      CHECK(snapshot.value("sites/FromTemplate/tags").toStringList().contains("Shared"));
+      qInfo("PASS templates, collision, copy, rename, no secrets, draft, cancel, restart and deletion");
+      qInfo("PASS explicit site edits, repeated selection, mixed protocol rejection, cancel, restart");
+      auto *feedback=dlg->findChild<QLabel*>("searchFeedback");
+      auto *parent=find("B/Kunde");
+      parent->setExpanded(false);
+      const int beforeSearch=accesses;
+      search->setText("TEST.inValId port:9922 protocol:sftp note:Grüße tag:Shared");
+      CHECK(tree->currentItem() && tree->currentItem()->text(0)=="Renamed" && !feedback->isVisible());
+      CHECK(!find("Servers/Renamed")->isHidden() && find("Servers/Visible")->isHidden());
+      QTest::keyClick(search,Qt::Key_Down);
+      CHECK(tree->currentItem()->text(0)=="Renamed");
+      search->setText("port:22 tag:Shared");
+      CHECK(feedback->text()=="No matching connections" && feedback->isVisible());
+      search->setText("port:99220");
+      CHECK(feedback->text()=="Invalid search filter" && feedback->isVisible());
+      search->setText("token-marker");
+      CHECK(feedback->isVisible() && !tree->currentItem());
+      search->setText("user:unassigned");
+      CHECK(feedback->isVisible());
+      QTest::keyClick(search,Qt::Key_Escape);
+      CHECK(!parent->isExpanded() && search->text().isEmpty() && beforeSearch==accesses);
+      qInfo("PASS intersection, exact port, no secret reads, keyboard and folder state");
+      CHECK(find("Servers/Renamed") && !find("Servers/Other") && !find("Servers/NewProfile"));
+      select("Servers/Renamed");
+      smart(2);
+      CHECK(!find("Servers") && find("B/Kunde/Renamed"));
+      qInfo("PASS smart folder rules, live preview, rename, restart and non-destructive delete");
+      CHECK(find("Recent connections")->child(0)==find("Recent connections/Renamed"));
+      select("Recent connections/Renamed");
+      favorite("Remove from recent connections");
+      CHECK(!find("Recent connections/Renamed") && find("Favorites/Renamed"));
+      select("Recent connections/Visible");
+      favorite("Clear recent connections");
+      CHECK(!find("Recent connections") && find("Favorites/Visible") && recentSites::ids().isEmpty());
+      select("Favorites/Renamed");
+      qInfo("PASS recent sites limit, deduplication, time, move, rename, removal and restart");
+      qInfo("PASS mixed tag assignments, cancel, delete, favorite and restart");
       CHECK(notes->toPlainText() == sample);
       notes->clear();
       save("Renamed", false);

@@ -39,15 +39,17 @@ struct File {
   }
 };
 
-inline void run(QWidget *parent, QList<File> files) {
+enum class Result { Cancelled,Incomplete,Complete };
+inline Result verify(QWidget *parent, QList<File> &files) {
   QStringList reads;
   const auto incomplete=FscText::tr("Incomplete verification. Read failed, file changed or operation cancelled.");
   for (auto &file : files) {
     std::string error;
+    const auto expected=file.meta.size;
     file.meta=transfer::inspectPath(file.path,file.remote,error);
-    if (!error.empty() || !file.meta.exists || file.meta.folder || file.meta.link) {
+    if (!error.empty() || !file.meta.exists || file.meta.folder || file.meta.link || (expected>=0 && file.meta.size!=expected)) {
       QMessageBox::warning(parent,"SHA-256",incomplete+"\n"+file.path);
-      return;
+      return Result::Cancelled;
     }
     file.native=file.remote && engine::serverSha256Supported();
     if (!file.native) {
@@ -60,7 +62,7 @@ inline void run(QWidget *parent, QList<File> files) {
                         QMessageBox::Yes|QMessageBox::Cancel,parent);
     consent.setTextFormat(Qt::PlainText);
     consent.setDefaultButton(QMessageBox::Cancel);
-    if (consent.exec()!=QMessageBox::Yes) return;
+    if (consent.exec()!=QMessageBox::Yes) return Result::Cancelled;
   }
   bool complete=true;
   for (auto &file : files) {
@@ -95,6 +97,14 @@ inline void run(QWidget *parent, QList<File> files) {
     if (cancel || !complete) { complete=false; break; }
   }
   for (const auto &file : files) if (complete && !file.current()) complete=false;
+  return complete?Result::Complete:Result::Incomplete;
+}
+
+inline void run(QWidget *parent, QList<File> files) {
+  const auto state=verify(parent,files);
+  if (state==Result::Cancelled) return;
+  const bool complete=state==Result::Complete;
+  const auto incomplete=FscText::tr("Incomplete verification. Read failed, file changed or operation cancelled.");
   QDialog dialog(parent);
   dialog.setWindowTitle("SHA-256");
   dialog.setObjectName("checksumResult");

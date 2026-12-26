@@ -118,8 +118,11 @@ FILE * OpenPrivateLog(const std::string & Path)
 std::string DiagnosticsLogPath() { return LogDir() + "/freescp.log"; }
 std::string SessionLogPath() { return LogDir() + "/freescp-session.log"; }
 
+// Worker logins never invoke a GUI callback directly.
+thread_local engine::LoginCallbacks * workerLogin = nullptr;
 void LogLine(const std::string & s)
 {
+  if (workerLogin && workerLogin->diagnosticOnly) return;
   std::lock_guard<std::mutex> lk(g_logMtx);
   if (applicationLog) { applicationLog(s); return; }
   if (g_logFp == nullptr) g_logFp = OpenPrivateLog(DiagnosticsLogPath());
@@ -232,8 +235,6 @@ struct UiInside
   UiInside() : Prev(g_uiInside) { g_uiInside = true; }
   ~UiInside() { g_uiInside = Prev; }
 };
-// Worker logins never invoke a GUI callback directly.
-thread_local engine::LoginCallbacks * workerLogin = nullptr;
 thread_local TTerminal * openingTerminal = nullptr;
 thread_local bool g_connecting = false;
 std::function<bool(const engine::PromptRequest &, std::vector<std::string> &)> g_promptCb;
@@ -1182,6 +1183,17 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
+        if (workerLogin && workerLogin->diagnosticOnly) {
+          // Tests cannot grant trust, accept changed keys or retry a rejected login.
+          ServerQuery q;
+          q.identity=IsIdentityQuery(Params);
+          workerLogin->query(q);
+          if (Answers & qaCancel) Answer=qaCancel;
+          else if (Answers & qaAbort) Answer=qaAbort;
+          else if (Answers & qaNo) Answer=qaNo;
+          else throw Exception(L"Connection test requires confirmation");
+          return;
+        }
         if (exclusiveNaming || scheduledSync || (credentialsLocked && (Answers & qaRetry))) {
           g_userDeclined=true;
           g_lastTransferError=ToU8(Query);
@@ -1318,6 +1330,14 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
   auto batch=o;
   batch.forwardAgent=false;
   result = prepareSession(batch, *pending);
+  if (callbacks.diagnosticOnly && pending->session) {
+    auto &term=pending->session->term;
+    if (term) {
+      try { if (term->Active) term->Close(); } catch (...) {}
+      term.reset();
+    }
+    return nullptr;
+  }
   return result.ok ? pending : nullptr;
 }
 
@@ -1728,6 +1748,79 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     try { c->term->Open(); } catch (...) { RemoveTempKeys(c->tempKeys); throw; }
     RemoveTempKeys(c->tempKeys);
     return c;
+}
+
+ArchiveCommand archiveCommand(int sessionId)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    auto params=session->params;
+    if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+        (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+    params.o.protocol=Protocol::Scp;
+    return [params](const std::string &script,const std::string &args,const std::function<bool()> &cancel) -> std::string {
+      const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+      if (script.find_first_not_of(alphabet)!=std::string::npos ||
+          args.find_first_not_of(alphabet)!=std::string::npos || script.size()+args.size()>60000) return {};
+      try {
+        auto connection=openPrivateTerminal(params,true);
+        if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        if (cancel()) return {};
+        const auto cmd="python3 -I -c 'import zlib,base64;exec(zlib.decompress(base64.b64decode(\""+
+          script+"\")))' '"+args+"' 2>/dev/null; :";
+        std::string result;
+        connection->term->AnyCommand(FromU8(cmd),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (cancel()) throw Exception(UnicodeString(L"Cancelled"));
+          if (type==cotOutput && value.Length()<=2048 && result.size()<2000000) {
+            auto line=ToU8(value);
+            if (line.compare(0,4,"FSC:")==0) result+=line.substr(4);
+          }
+        });
+        return result;
+      } catch (...) {return {};}
+    };
+  }
+  return {};
+}
+
+ResourceProbe resourceProbe(int sessionId,bool load)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    auto params=session->params;
+    if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+        (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+    params.o.protocol=Protocol::Scp;
+    return [params,load]() -> std::vector<std::string> {
+      // Fixed, read-only queries. Each source can fail independently.
+      const std::string query=load?
+        "LC_ALL=C; export LC_ALL; { "
+        "awk '/^cpu / {printf \"TICKS %.0f %.0f\\n\",$2+$3+$4+$5+$6+$7+$8+$9,$5+$6; exit}' /proc/stat; "
+        "awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0 && a!=\"\") print \"MEM\",t,a}' /proc/meminfo; "
+        "awk 'NR==1 {print \"LOAD\",$1}' /proc/loadavg; } 2>/dev/null; :" :
+        "LC_ALL=C; export LC_ALL; { "
+        "printf 'OS '; uname -sr || echo; "
+        "printf 'UP '; cut -d' ' -f1 /proc/uptime || echo; "
+        "printf 'CPU '; getconf _NPROCESSORS_ONLN || nproc || echo; "
+        "awk '/^MemTotal:/ {print \"RAM\", $2}' /proc/meminfo; "
+        "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
+        "} 2>/dev/null; :";
+      try {
+        auto connection=openPrivateTerminal(params,true);
+        if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        std::vector<std::string> result;
+        connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (type==cotOutput && result.size()<512 && value.Length()<4096) result.push_back(ToU8(value));
+        });
+        return result;
+      } catch (...) {return {};}
+    };
+  }
+  return {};
 }
 
 SpaceProbe spaceProbe(int sessionId, const std::string & path)
@@ -2513,7 +2606,7 @@ bool storageBlocks(const std::string & root, const std::function<void(const std:
   // stat never dereferences symlinks here. NUL records are hex encoded so even
   // newlines and shell output markers in child names cannot split a response.
   const auto cmd = "LC_ALL=C; export LC_ALL; (find " + quoted +
-      " -exec stat --printf='%b %s %h %f %d:%i %n\\0' -- {} + && printf 'DONE\\0') | od -An -v -tx1";
+      " -exec stat --printf='%b %s %h %f %d:%i %Y %n\\0' -- {} + && printf 'DONE\\0') | od -An -v -tx1";
   try {
     g_lastTransferError.clear();
     bool ok=true;
@@ -2791,6 +2884,89 @@ bool replaceRemoteLink(const std::string & path, const std::string & temporary,
     }
   } catch (...) {}
   return false;
+}
+
+// Owned and destroyed by the single reader thread of a log viewer.
+LogProbe logProbe(int sessionId,const std::string &path)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") || path.empty() || path.front()!='/' ||
+      path.find_first_of("\r\n")!=std::string::npos || path.find('\0')!=std::string::npos) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    const auto params=session->params;
+    if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+        (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+    return [params,path,connection=std::shared_ptr<ParConn>()](std::int64_t next) mutable -> LogChunk {
+      constexpr std::int64_t limit=65536;
+      if (credentialsLocked) return {};
+      try {
+        if (!connection) connection=openPrivateTerminal(params,true);
+        auto *term=connection->term.get();
+        if (!term->Active) return {};
+        LogChunk out;
+        auto length=[&] {
+          out.offset=(next<0 || next>out.total)?std::max<std::int64_t>(0,out.total-limit):next;
+          return std::min(limit,out.total-out.offset);
+        };
+        g_lastTransferError.clear();
+        if (term->FSProtocol==cfsSFTP) {
+          const auto full=FromU8(path);
+          const auto dir=UnixExcludeTrailingBackslash(UnixExtractFilePath(full));
+          std::unique_ptr<TRemoteFileList> listing(term->CustomReadDirectoryListing(dir,false));
+          auto *file=listing?listing->FindFile(UnixExtractFileName(full)):nullptr;
+          if (!file || file->IsDirectory || file->IsSymLink || file->Size<0) return {};
+          out.total=file->Size;
+          const auto bytes=length();
+          if (!bytes) return out;
+          TStringList files;
+          files.AddObject(full,file);
+          TCopyParamType cp;
+          FillPlainCopyParam(cp);
+          cp.TransferMode=tmBinary;
+          cp.PartOffset=out.offset;
+          cp.PartSize=bytes;
+          cp.OnTransferOut=[&](TObject *,const unsigned char *data,std::size_t size) {
+            if (size && size<=std::size_t(limit)-out.bytes.size())
+              out.bytes.append(reinterpret_cast<const char*>(data),size);
+          };
+          if (!term->CopyToLocal(&files,L"/",&cp,cpNoConfirmation,nullptr) ||
+              !g_lastTransferError.empty() || out.bytes.size()!=std::size_t(bytes)) return {};
+          return out;
+        }
+        if (term->FSProtocol!=cfsSCP || !term->IsCapable[fcAnyCommand]) return {};
+        std::string name="'";
+        for (char ch:path) {if (ch=='\'') name+="'\\''";else name+=ch;}
+        name+="'";
+        std::string stat;
+        term->AnyCommand(FromU8("test -f "+name+" && test ! -L "+name+" && stat -c '%s %d:%i' -- "+name),
+          [&](const UnicodeString &v,TCaptureOutputType kind){if (kind==cotOutput) stat=ToU8(v);});
+        const auto split=stat.find(' ');
+        if (split==std::string::npos) return {};
+        out.total=std::stoll(stat.substr(0,split));
+        if (out.total<0) return {};
+        out.identity=stat.substr(split+1);
+        const auto bytes=length();
+        if (!bytes) return out;
+        bool bad=false;
+        int high=-1;
+        const auto cmd="od -An -v -tx1 -j "+std::to_string(out.offset)+" -N "+std::to_string(bytes)+" -- "+name;
+        term->AnyCommand(FromU8(cmd),[&](const UnicodeString &v,TCaptureOutputType kind) {
+          if (kind!=cotOutput) return;
+          for (char ch:ToU8(v)) {
+            if (ch==' ' || ch=='\t') continue;
+            int n=(ch>='0' && ch<='9')?ch-'0':(ch>='a' && ch<='f')?ch-'a'+10:-1;
+            if (n<0 || out.bytes.size()>=std::size_t(limit)) {bad=true;break;}
+            if (high<0) high=n;
+            else {out.bytes.push_back(char((high<<4)|n));high=-1;}
+          }
+        });
+        if (bad || high>=0 || out.bytes.size()!=std::size_t(bytes) || !g_lastTransferError.empty()) return {};
+        return out;
+      } catch (...) {return {};}
+    };
+  }
+  return {};
 }
 
 // Compare a partial transfer without creating or modifying any local destination.

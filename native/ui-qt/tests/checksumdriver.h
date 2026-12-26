@@ -12,6 +12,38 @@
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     left->navigate(root+"/local");
     right->navigate(shell ? "/home/test" : "/");
+    for (bool remote:{false,true}) {
+      storage::Progress state;
+      const QString path=remote?right->path():left->path();
+      const auto sample=storage::measure(path,remote,shell && remote,state);
+      const auto candidates=storage::candidates(sample,remote);
+      require(candidates.size()==4,"exclude hardlink and singleton sizes");
+      for (const auto &file:candidates) require(file.meta.size==3,"logical size buckets");
+      for (bool consent:{false,true}) {
+        if (!consent && remote && shell) continue;
+        bool asked=false,shown=false;
+        QTimer responses;
+        QObject::connect(&responses,&QTimer::timeout,&window,[&] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          if (!d || qobject_cast<QProgressDialog*>(d)) return;
+          if (auto *box=qobject_cast<QMessageBox*>(d)) {
+            require(box->text().contains("3 bytes") && !box->text().contains("/large"),"only candidates");
+            asked=true;
+            box->button(consent?QMessageBox::Yes:QMessageBox::Cancel)->click();
+            return;
+          }
+          auto *list=d->findChild<QListWidget*>();
+          require(list && list->count()==(remote?3:2),"matching SHA-256 only");
+          for (int i=0;i<list->count();++i) require(!list->item(i)->text().contains("different"),"one differing byte");
+          shown=true;
+          d->accept();
+        });
+        responses.start(3);
+        auto result=storage::duplicates(&window,sample,remote);
+        require(asked==(!remote || !shell) && shown==consent && result.path.isEmpty()!=consent,"duplicate consent and selection");
+      }
+      qInfo()<<"PASS duplicate candidates, hardlinks, one-byte difference and consent"<<remote<<shell;
+    }
     auto test = [&](QString name, QString expected, bool both, int action=0) {
       right->onActivated();
       left->selectNames({name});

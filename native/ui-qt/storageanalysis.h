@@ -1,5 +1,6 @@
 #pragma once
 #include "enginebridge.h"
+#include "transfermetadata.h"
 #include "translations.h"
 #include <QDateTime>
 #include <QDir>
@@ -14,7 +15,9 @@ namespace storage {
 struct Node {
   qint64 size=0, own=0, total=0;
   bool folder=false, complete=true, stale=false, changed=false;
-  QString inode;
+  bool file=false;
+  QDateTime modified;
+  QString inode,identity;
   QDateTime measured;
 };
 inline QString child(const QString & root, const QString & name) { return QDir(root).filePath(name); }
@@ -28,6 +31,52 @@ struct Scan {
   QDateTime measured;
   QMap<QString,Node> entries;
   int listings=0;
+  QSet<QString> pending;
+  // Coalesce repeated completion events by absolute path. Only confirmed
+  // removals erase the source. Uncertain values remain visibly stale.
+  void change(const QString &path,bool removed,bool certain,qint64 bytes=-1) {
+    if (!under(root,path)) return;
+    if (removed && certain) {
+      pending.remove(path);
+      erase(path);
+      aggregate();
+      return;
+    }
+    if (path==root) {invalidate(root);return;}
+    if (!entries.contains(parent(path))) {
+      auto up=parent(path);
+      while (up!=root && !entries.contains(parent(up))) up=parent(up);
+      if (up!=root) {
+        entries[up].complete=false;
+        pending.insert(up);
+      }
+      invalidate(up);
+      return;
+    }
+    const auto prior=entries.value(path);
+    if (!blocks && certain && bytes>=0 && !prior.folder && prior.identity.isEmpty()) {
+      Node n;
+      n.file=true;
+      n.own=n.size=bytes;
+      n.measured=QDateTime::currentDateTime();
+      n.total=bytes;
+      entries[path]=n;
+      const auto delta=bytes-prior.total;
+      for (auto up=parent(path);under(root,up);up=parent(up)) {
+        auto node=entries.find(up);
+        if (node==entries.end() || (delta>0 && node->total>std::numeric_limits<qint64>::max()-delta)) {
+          invalidate(path);
+          break;
+        }
+        node->total+=delta;
+        if (up==root) break;
+      }
+    } else {
+      if (!entries.contains(path)) entries[path].complete=false;
+      invalidate(path);
+    }
+    pending.insert(path);
+  }
   void invalidate(QString path) {
     if (entries.contains(path)) entries[path].changed=true;
     else if (entries.contains(parent(path))) entries[parent(path)].changed=true;
@@ -110,12 +159,12 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         buffer.remove(0,end+1);
         if (record=="DONE") { done=true; continue; }
         auto fields=record.split(' ');
-        if (fields.size()<6) { invalid=true; return; }
+        if (fields.size()<7) { invalid=true; return; }
         bool a,b,c,d;
         const auto used=fields[0].toLongLong(&a), bytes=fields[1].toLongLong(&b);
         const auto links=fields[2].toLongLong(&c);
         const auto mode=fields[3].toUInt(&d,16);
-        const auto name=fields.mid(5).join(' ');
+        const auto name=fields.mid(6).join(' ');
         const auto path=QString::fromUtf8(name);
         if (!a || !b || !c || !d || used<0 || used>std::numeric_limits<qint64>::max()/512 ||
             name!=path.toUtf8() || !under(root,path) || QDir::cleanPath(path)!=path || nodes.contains(path)) {
@@ -124,9 +173,13 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         }
         Node n;
         n.folder=S_ISDIR(mode);
+        n.file=S_ISREG(mode);
+        bool validTime=false;
+        const auto seconds=fields[5].toLongLong(&validTime);
+        if (validTime) n.modified=QDateTime::fromSecsSinceEpoch(seconds);
         n.own=used*512;
         n.size=bytes;
-        if (!n.folder && links>1) n.inode=QString::fromLatin1(fields[4]);
+        if (!n.folder && links>1) n.identity=n.inode=QString::fromLatin1(fields[4]);
         nodes.insert(path,n);
         ++progress.count;
       }
@@ -162,6 +215,23 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         const auto key=child(path,name);
         auto & n=nodes[key];
         n.folder=e.isDir && !e.isLink;
+        n.file=!e.isDir && !e.isLink;
+        if (!remote && n.file) {
+          const QFileInfo info(key);
+          n.file=info.isFile();
+          n.modified=info.lastModified();
+          struct stat attr;
+          if (::lstat(QFile::encodeName(key).constData(),&attr)==0 && attr.st_nlink>1)
+            n.identity=QString::number(attr.st_dev)+":"+QString::number(attr.st_ino);
+        } else if (n.file && e.mtimeHasSeconds && e.mtimeSecs) {
+          transfer::Metadata stamp;
+          stamp.exists=stamp.precise=true;
+          stamp.wall=panellogic::wallSecondsSince1970(e.mtimeSecs);
+          if (stamp.comparable()) {
+            const auto parts=QDateTime::fromSecsSinceEpoch(stamp.wall,QTimeZone::utc());
+            n.modified=QDateTime(parts.date(),parts.time());
+          }
+        }
         if (n.folder) todo << key;
         else {
           n.own=n.size=e.size;
@@ -181,6 +251,59 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
   for (auto & node : nodes) node.measured=scan.measured;
   scan.aggregate();
   return scan;
+}
+
+// Reuse the directory metadata lookup across siblings; never walk the entire root.
+inline void reconcile(Scan &scan,bool remote) {
+  if (scan.root.isEmpty() || scan.pending.isEmpty()) return;
+  const auto paths=scan.pending;
+  scan.pending.clear();
+  QMap<QString,QMap<QString,engine::DirEntry>> listings;
+  QSet<QString> failed;
+  for (const auto &path:paths) {
+    if (!under(scan.root,path) || path==scan.root) continue;
+    const auto dir=parent(path);
+    if (!listings.contains(dir)) {
+      std::string error;
+      const auto rows=remote?engine::listRemoteDir(dir.toStdString(),&error,true):engine::listLocalDir(dir.toStdString());
+      auto &byName=listings[dir];
+      if (!error.empty() || (!remote && !QFileInfo(dir).isReadable())) failed.insert(dir);
+      for (const auto &row:rows) byName.insert(QString::fromStdString(row.name),row);
+      ++scan.listings;
+    }
+    const auto name=QFileInfo(path).fileName();
+    if (failed.contains(dir) || !listings[dir].contains(name)) {scan.invalidate(path);continue;}
+    const auto e=listings[dir].value(name);
+    if (e.isLink) {scan.invalidate(path);continue;}
+    if (scan.blocks || e.isDir) {
+      Progress progress;
+      const auto result=measure(path,remote,scan.blocks,progress);
+      if (result.entries.value(path).complete) scan.merge(result);
+      else scan.invalidate(path);
+    } else if (e.size>=0) {
+      Node n;
+      n.file=true;
+      n.size=n.own=e.size;
+      n.measured=QDateTime::currentDateTime();
+      if (!remote) {
+        struct stat attr;
+        if (::lstat(QFile::encodeName(path).constData(),&attr)!=0 || !S_ISREG(attr.st_mode)) {scan.invalidate(path);continue;}
+        n.modified=QFileInfo(path).lastModified();
+        if (attr.st_nlink>1) n.identity=QString::number(attr.st_dev)+":"+QString::number(attr.st_ino);
+      } else if (e.mtimeHasSeconds && e.mtimeSecs) {
+        transfer::Metadata stamp;
+        stamp.exists=stamp.precise=true;
+        stamp.wall=panellogic::wallSecondsSince1970(e.mtimeSecs);
+        if (stamp.comparable()) {
+          const auto parts=QDateTime::fromSecsSinceEpoch(stamp.wall,QTimeZone::utc());
+          n.modified=QDateTime(parts.date(),parts.time());
+        }
+      }
+      scan.erase(path);
+      scan.entries[path]=n;
+    } else scan.invalidate(path);
+  }
+  scan.aggregate();
 }
 
 class Bar final : public QStyledItemDelegate {

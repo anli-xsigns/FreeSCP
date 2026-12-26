@@ -160,6 +160,14 @@ leaf certificate and bundle ID before atomically switching the application link.
 The private key stays in Keychain. No staging, release, notarization or upload
 occurs. Code may be ahead of the installed app after a build failure.
 
+The macOS Share extension accepts up to 32 regular files with distinct names.
+Enable FreeSCP in the macOS sharing settings. The extension stages the files
+in its sandbox and opens the containing app for confirmation. No upload
+starts in the extension. Pin `native/ui-qt/share/share.entitlements` together
+with the reviewed local signer before processing a bundle containing
+`FreeSCPShare.appex`. The signer checks both architectures and signs the
+extension separately before signing the app.
+
 ### Setup
 
 Install only from a reviewed checkout with the existing PR service configured.

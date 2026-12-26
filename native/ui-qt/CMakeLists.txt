@@ -38,6 +38,7 @@ target_compile_definitions(winscp-qt PRIVATE FREESCP_VERSION="${FREESCP_VERSION}
 if(APPLE)
   set_source_files_properties(${WINSCP_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
   set_target_properties(winscp-qt PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/FreeSCP.plist.in"
     MACOSX_BUNDLE_ICON_FILE winscp.icns
     MACOSX_BUNDLE_BUNDLE_NAME "FreeSCP"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.freescp.app"
@@ -52,6 +53,11 @@ foreach(lib winscpcore winscp_harness puttycore puttyplatform)
     target_link_options(winscp-qt PRIVATE "SHELL:-Wl,--whole-archive $<TARGET_FILE:${lib}> -Wl,--no-whole-archive")
   endif()
 endforeach()
+add_library(terminalpty STATIC terminalpty.cpp)
+target_link_libraries(winscp-qt PRIVATE terminalpty)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_libraries(terminalpty PUBLIC util)
+endif()
 target_link_libraries(winscp-qt PRIVATE
   Qt6::Widgets Qt6::Network Qt6::Xml enginebridge
   winscpcore winscp_harness puttycore puttyplatform rtlcompat
@@ -68,6 +74,39 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 if(APPLE)
   enable_language(OBJCXX)
+  set(intent_archs ${CMAKE_OSX_ARCHITECTURES})
+  if(NOT intent_archs)
+    set(intent_archs ${CMAKE_SYSTEM_PROCESSOR})
+  endif()
+  set(intent_object "${CMAKE_CURRENT_BINARY_DIR}/Actions.o")
+  add_custom_command(OUTPUT "${intent_object}"
+    COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/compile.sh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/Actions.swift" "${intent_object}" ${intent_archs}
+    DEPENDS shortcuts/Actions.swift shortcuts/compile.sh VERBATIM)
+  # One producer even when parallel Make builds the app and UI tests together.
+  add_custom_target(FreeSCPIntents DEPENDS "${intent_object}")
+  add_dependencies(winscp-qt FreeSCPIntents)
+  target_sources(winscp-qt PRIVATE "${intent_object}")
+  execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE swiftc OUTPUT_STRIP_TRAILING_WHITESPACE)
+  get_filename_component(swift_bin "${swiftc}" DIRECTORY)
+  target_link_options(winscp-qt PRIVATE "-L${swift_bin}/../lib/swift/macosx"
+    "-L${CMAKE_OSX_SYSROOT}/usr/lib/swift" "-Wl,-rpath,/usr/lib/swift")
+  set(metadata "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/Metadata.appintents")
+  set_property(TARGET winscp-qt APPEND PROPERTY LINK_DEPENDS
+    "${metadata}/version.json" "${metadata}/extract.actionsdata")
+  add_custom_command(TARGET winscp-qt POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${metadata}"
+      "$<TARGET_BUNDLE_DIR:winscp-qt>/Contents/Resources/Metadata.appintents" VERBATIM)
+  add_subdirectory(share)
+  add_dependencies(winscp-qt FreeSCPShare)
+  set_property(TARGET winscp-qt APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:FreeSCPShare>")
+  add_custom_command(TARGET winscp-qt POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<TARGET_BUNDLE_DIR:FreeSCPShare>"
+      "$<TARGET_BUNDLE_DIR:winscp-qt>/Contents/PlugIns/FreeSCPShare.appex" VERBATIM)
+  target_sources(winscp-qt PRIVATE macservices.mm)
+  set_source_files_properties(macservices.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(winscp-qt PRIVATE dockprogress.mm)
+  set_source_files_properties(dockprogress.mm tests/dockcapture.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm)
   set_source_files_properties(sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(winscp-qt PROPERTIES OBJCXX_STANDARD 17)
@@ -81,7 +120,10 @@ if(APPLE)
     # development builds. Without this, CMake's linker-generated ad-hoc signature identifies the
     # executable as `winscp-qt` and macOS asks for the login-keychain password again after rebuilds.
     add_custom_command(TARGET winscp-qt POST_BUILD
-      COMMAND /usr/bin/codesign --force --deep
+      COMMAND /usr/bin/codesign --force --sign "${FREESCP_SIGN_IDENTITY}"
+              --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/share/share.entitlements"
+              "$<TARGET_BUNDLE_DIR:winscp-qt>/Contents/PlugIns/FreeSCPShare.appex"
+      COMMAND /usr/bin/codesign --force
               --sign "${FREESCP_SIGN_IDENTITY}"
               --identifier org.freescp.app
               --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/freescp.entitlements"
@@ -205,8 +247,9 @@ if(FREESCP_SYNC_TESTS)
   target_link_libraries(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
   target_link_options(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
   if(APPLE)
+    add_dependencies(test_sync_ui FreeSCPIntents)
     target_link_libraries(test_sync_ui PRIVATE "-framework ScreenCaptureKit")
-    target_sources(test_sync_ui PRIVATE tests/quicklookcapture.mm)
+    target_sources(test_sync_ui PRIVATE tests/quicklookcapture.mm tests/dockcapture.mm)
     set_source_files_properties(tests/quicklookcapture.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
@@ -258,6 +301,10 @@ option(FREESCP_PANEL_TESTS "Build the Qt path navigation test" OFF)
 if(FREESCP_PANEL_TESTS)
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(test_paths tests/path_test.cpp icons.cpp)
+  if(APPLE)
+    target_sources(test_paths PRIVATE systemtype.mm)
+    set_target_properties(test_paths PROPERTIES OBJCXX_STANDARD 17)
+  endif()
   target_link_options(test_paths PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
   target_link_libraries(test_paths PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
 endif()

@@ -116,9 +116,22 @@ inline int panelTimeWidth()
 
 #include "pathcaption.h"
 
+#ifdef Q_OS_MACOS
+#include "localartwork.h"
+#endif
 class FileNameDelegate final : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
+#ifdef Q_OS_MACOS
+  localArtwork::Loader *artwork=nullptr;
+  void initStyleOption(QStyleOptionViewItem *option,const QModelIndex &index) const override {
+    QStyledItemDelegate::initStyleOption(option,index);
+    if (artwork) {
+      const auto icon=artwork->icon(index);
+      if (!icon.isNull()) option->icon=icon;
+    }
+  }
+#endif
   static constexpr int Hidden = Qt::UserRole + 81;
   void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
     const bool dim = index.data(Hidden).toBool() &&
@@ -150,6 +163,7 @@ public:
     }
   }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
+  std::function<void(const QString &,qint64)> spaceMeasured;
   int spaceSession = 0; // paired panel, otherwise use the active session at navigation
   static QThreadPool & spaceWorkers() {
     static QThreadPool pool;
@@ -158,6 +172,7 @@ public:
   std::vector<engine::DirEntry> listRemote(const QString & path, std::string * error = nullptr) {
     return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
   }
+  std::function<void(const QString &)> onDirectoryChange;
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -398,7 +413,12 @@ public:
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
-    FView->setItemDelegateForColumn(0,new FileNameDelegate(FView));
+    auto *names=new FileNameDelegate(FView);
+    FView->setItemDelegateForColumn(0,names);
+#ifdef Q_OS_MACOS
+    artwork.attach(FView);
+    names->artwork=&artwork;
+#endif
     FModel = new QStandardItemModel(this);
     FView->setModel(FModel);
     FView->setFont(denseFont(FView->font()));
@@ -554,6 +574,9 @@ public:
     auto *rows=FView->verticalHeader();
     rows->setDefaultSectionSize(qMax(lists.height()+2,FView->fontMetrics().height()+4));
   }
+#ifdef Q_OS_MACOS
+  localArtwork::Loader artwork;
+#endif
   QTableView * view() const { return FView; }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.
@@ -616,6 +639,9 @@ public:
   void setRemote(const QString & label)
   {
     const bool changed = !FRemote || FLabel != label;
+#ifdef Q_OS_MACOS
+    artwork.reset({});
+#endif
     FRemote = true; FLabel = label;
     FCaption->invalidate();
     requestSpace(false);
@@ -682,6 +708,7 @@ public:
       while (history->paths.size() > history->index + 1) history->paths.removeLast();
       if (history->paths.isEmpty() || history->paths.last() != path) { history->paths.append(path); history->index = history->paths.size() - 1; }
     }
+    const bool changedPath=FPath!=path;
     FPath = path;
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
@@ -698,6 +725,7 @@ public:
     updateNavButtons();
     updateStatus();
     if (onStatusChanged) onStatusChanged();
+    if (changedPath && listError.empty() && onDirectoryChange) onDirectoryChange(FPath);
     return listError.empty();
   }
 
@@ -758,6 +786,9 @@ public:
 
   void renderEntries()
   {
+#ifdef Q_OS_MACOS
+    artwork.reset(FRemote?QString():FPath);
+#endif
     // Remove only the rows (NOT clear()) so the columns, header sections and the user's column
     // widths survive a navigation. Sort arrow goes on the header text via setHeaderData.
     if (FModel->rowCount() > 0) FModel->removeRows(0, FModel->rowCount());
@@ -780,6 +811,10 @@ public:
         {
           case ColName:
             it = new QStandardItem(u8(e.name)); it->setIcon(iconFor(e));
+#ifdef Q_OS_MACOS
+            if (!FRemote && !e.isLink && !e.isParent && !e.isDir)
+              it->setData(u8(e.name),localArtwork::Loader::PathRole);
+#endif
             if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
             if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
             break;
@@ -1305,8 +1340,9 @@ private:
     QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
       if (generation!=spaceGeneration) return;
       auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();
-      if (id && !probe) return;
-      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable] {
+      if (id && !probe) { if (spaceMeasured) spaceMeasured(path,-1); return; }
+      auto available=std::make_shared<qint64>(-1);
+      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable,available] {
         qint64 free = -1, total = 0;
         if (probe) {
           engine::SpaceInfo info;
@@ -1320,6 +1356,7 @@ private:
           total = disk.bytesTotal();
         }
         if (free < 0) return unavailable;
+        *available=free;
         const auto amount = u8(engine::formatSize(free));
         return total > 0 ? FscText::tr("%1 free of %2").arg(amount,u8(engine::formatSize(total))) :
                            FscText::tr("%1 free").arg(amount);
@@ -1327,10 +1364,13 @@ private:
       auto result = task->get_future().share();
       if (!spaceWorkers().tryStart([task] { (*task)(); })) return;
       auto * poll = new QTimer(this);
-      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,attempts=0]() mutable {
+      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,available,path,attempts=0]() mutable {
         if (generation==spaceGeneration && ++attempts<100) {
           if (result.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
           try { FSpace->setText(result.get()); } catch (...) {}
+          if (spaceMeasured) spaceMeasured(path,*available);
+        } else if (generation==spaceGeneration && spaceMeasured) {
+          spaceMeasured(path,-1);
         }
         poll->stop();
         poll->deleteLater();

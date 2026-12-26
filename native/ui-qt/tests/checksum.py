@@ -16,7 +16,10 @@ async def run(root, protocol):
     binary=bytes(range(256))*8192
     for name,data in {"empty":b"", "abc":b"abc","large":binary,"changed":b"abc","blocked":b"no"}.items():
         (tree/name).write_bytes(data)
+    (tree/"copy").write_bytes(b"abc")
+    (tree/"different").write_bytes(b"abd")
     shutil.copytree(tree,root/"local")
+    os.link(root/"local/abc",root/"local/hardlink")
     (root/"local/changed").write_bytes(b"abb")
     shutil.copystat(tree/"changed",root/"local/changed")
     async with backend(protocol, root) as server:

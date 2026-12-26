@@ -112,8 +112,32 @@
         <translation>Sekunden &amp;zwischen den Signalen:</translation>
     </message>
     <message>
+        <source>Upload from Finder</source>
+        <translation>Aus dem Finder hochladen</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>Remote directory</source>
+        <translation>Entferntes Verzeichnis</translation>
+    </message>
+    <message>
+        <source>Skipped (unreadable or unsafe): %1</source>
+        <translation>Übersprungen (nicht lesbar oder unsicher): %1</translation>
+    </message>
+    <message>
+        <source>Choose one source per name. Existing files and folders are skipped.</source>
+        <translation>Je Name eine Quelle auswählen. Vorhandene Dateien und Ordner werden übersprungen.</translation>
+    </message>
+    <message>
+        <source>Enter an absolute remote directory.</source>
+        <translation>Absoluten Pfad zum entfernten Verzeichnis eingeben.</translation>
+    </message>
+    <message>
+        <source>Select only one file or folder with each name.</source>
+        <translation>Für jeden Namen nur eine Datei oder einen Ordner auswählen.</translation>
     </message>
     <message>
         <source>Detect the time difference automatically</source>
@@ -512,6 +536,14 @@ Nicht gespeichert: %1</translation>
         <translation>Neue Verbindung</translation>
     </message>
     <message>
+        <source>Combine name or host with user:alex port:22 protocol:SFTP note:&quot;test server&quot; tag:work</source>
+        <translation>Name oder Host kombinieren mit user:alex port:22 protocol:SFTP note:&quot;Testserver&quot; tag:Arbeit</translation>
+    </message>
+    <message>
+        <source>Smart folder</source>
+        <translation>Intelligenter Ordner</translation>
+    </message>
+    <message>
         <source>Session</source>
         <translation>Sitzung</translation>
     </message>
@@ -584,6 +616,14 @@ Nicht gespeichert: %1</translation>
         <translation>Direkte Verbindung</translation>
     </message>
     <message>
+        <source>No matching connections</source>
+        <translation>Keine passenden Verbindungen</translation>
+    </message>
+    <message>
+        <source>Invalid search filter</source>
+        <translation>Ungültiger Suchfilter</translation>
+    </message>
+    <message>
         <source>No encryption</source>
         <translation>Keine Verschlüsselung</translation>
     </message>
@@ -616,6 +656,22 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Verwalten</translation>
     </message>
     <message>
+        <source>Import FileZilla, WinSCP or Cyberduck…</source>
+        <translation>FileZilla, WinSCP oder Cyberduck importieren…</translation>
+    </message>
+    <message>
+        <source>Import connections</source>
+        <translation>Verbindungen importieren</translation>
+    </message>
+    <message>
+        <source>Could not read the file.</source>
+        <translation>Die Datei konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>No valid connections found. Choose a FileZilla XML, WinSCP INI or Cyberduck XML bookmark up to 8 MB.</source>
+        <translation>Keine gültigen Verbindungen gefunden. Wählen Sie eine FileZilla-XML-Datei, eine WinSCP-INI-Datei oder ein Cyberduck-Lesezeichen im XML-Format mit höchstens 8 MB.</translation>
+    </message>
+    <message>
         <source>Import &amp;WebSSH JSON…</source>
         <translation>&amp;WebSSH-JSON importieren…</translation>
     </message>
@@ -642,6 +698,30 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>&amp;Rename…</source>
         <translation>&amp;Umbenennen…</translation>
+    </message>
+    <message>
+        <source>Remove from recent connections</source>
+        <translation>Aus zuletzt verwendeten Verbindungen entfernen</translation>
+    </message>
+    <message>
+        <source>Clear recent connections</source>
+        <translation>Verlauf der Verbindungen leeren</translation>
+    </message>
+    <message>
+        <source>Smart folders</source>
+        <translation>Intelligente Ordner</translation>
+    </message>
+    <message>
+        <source>Connection templates</source>
+        <translation>Verbindungsvorlagen</translation>
+    </message>
+    <message>
+        <source>Edit connections</source>
+        <translation>Verbindungen bearbeiten</translation>
+    </message>
+    <message>
+        <source>Edit tags…</source>
+        <translation>Tags bearbeiten…</translation>
     </message>
     <message>
         <source>Add to Favorites</source>
@@ -678,6 +758,46 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>&amp;Delete</source>
         <translation>&amp;Löschen</translation>
+    </message>
+    <message>
+        <source>Encrypted site backup…</source>
+        <translation>Verschlüsselte Verbindungssicherung…</translation>
+    </message>
+    <message>
+        <source>Restore encrypted site backup…</source>
+        <translation>Verschlüsselte Verbindungssicherung wiederherstellen…</translation>
+    </message>
+    <message>
+        <source>Find duplicate sites…</source>
+        <translation>Doppelte Verbindungen suchen…</translation>
+    </message>
+    <message>
+        <source>Export selected FreeSCP sites…</source>
+        <translation>Ausgewählte FreeSCP-Verbindungen exportieren…</translation>
+    </message>
+    <message>
+        <source>Export FreeSCP sites</source>
+        <translation>FreeSCP-Verbindungen exportieren</translation>
+    </message>
+    <message>
+        <source>Invalid or oversized site selection.</source>
+        <translation>Ungültige oder zu große Auswahl.</translation>
+    </message>
+    <message>
+        <source>Could not write the file.</source>
+        <translation>Die Datei konnte nicht geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Import FreeSCP sites…</source>
+        <translation>FreeSCP-Verbindungen importieren…</translation>
+    </message>
+    <message>
+        <source>Import FreeSCP sites</source>
+        <translation>FreeSCP-Verbindungen importieren</translation>
+    </message>
+    <message>
+        <source>Invalid or unsupported FreeSCP site file (maximum 8 MB).</source>
+        <translation>Ungültige oder nicht unterstützte FreeSCP-Verbindungsdatei (maximal 8 MB).</translation>
     </message>
     <message>
         <source>all folder pairs of “%1”</source>
@@ -824,6 +944,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Folder “%1” already exists. Nothing was moved.</source>
         <translation>Ordner „%1“ ist bereits vorhanden. Nichts wurde verschoben.</translation>
+    </message>
+    <message>
+        <source>Enter the password again to test the changed destination.</source>
+        <translation>Geben Sie das Passwort erneut ein, um das geänderte Ziel zu testen.</translation>
     </message>
     <message numerus="yes">
         <source>Login (%n)</source>
@@ -995,6 +1119,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Pinned</source>
         <translation>Angeheftet</translation>
+    </message>
+    <message>
+        <source>In queue</source>
+        <translation>In Warteschlange</translation>
     </message>
     <message>
         <source>New session (Ctrl+N)</source>
@@ -1169,12 +1297,44 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Nach unten</translation>
     </message>
     <message>
+        <source>Log truncated</source>
+        <translation>Protokoll gekürzt</translation>
+    </message>
+    <message>
+        <source>Log rotated or rewritten</source>
+        <translation>Protokoll rotiert oder neu geschrieben</translation>
+    </message>
+    <message>
+        <source>Read denied or partial access unavailable.</source>
+        <translation>Lesen verweigert oder Teilzugriff nicht verfügbar.</translation>
+    </message>
+    <message>
         <source>Pause</source>
         <translation>Pausieren</translation>
     </message>
     <message>
+        <source>Follow remote log</source>
+        <translation>Entferntes Protokoll verfolgen</translation>
+    </message>
+    <message>
+        <source>Last 64 KiB · Up to 512 KiB in memory</source>
+        <translation>Letzte 64 KiB · Bis zu 512 KiB im Speicher</translation>
+    </message>
+    <message>
+        <source>Filter loaded lines</source>
+        <translation>Geladene Zeilen filtern</translation>
+    </message>
+    <message>
+        <source>Find in loaded text</source>
+        <translation>Im geladenen Text suchen</translation>
+    </message>
+    <message>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
+    </message>
+    <message>
+        <source>Resumed · Some lines may be missing</source>
+        <translation>Fortgesetzt · Möglicherweise fehlen Zeilen</translation>
     </message>
     <message>
         <source>Pause all</source>
@@ -1389,6 +1549,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Lokaler Tab</translation>
     </message>
     <message>
+        <source>This proxy configuration is not supported by the integrated terminal.</source>
+        <translation>Das integrierte Terminal unterstützt diese Proxy-Konfiguration nicht.</translation>
+    </message>
+    <message>
         <source>Open Terminal needs an active SFTP/SCP session</source>
         <translation>Das Terminal benötigt eine aktive SFTP- oder SCP-Sitzung</translation>
     </message>
@@ -1403,6 +1567,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>The selected agent key is unavailable.</source>
         <translation>Der ausgewählte Agentenschlüssel ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>SSH terminal</source>
+        <translation>SSH-Terminal</translation>
+    </message>
+    <message>
+        <source>Could not start SSH.</source>
+        <translation>SSH konnte nicht gestartet werden.</translation>
     </message>
     <message>
         <source>Cannot create the terminal script.</source>
@@ -1545,6 +1717,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Umbenennen fehlgeschlagen – %1</translation>
     </message>
     <message>
+        <source>Storage thresholds</source>
+        <translation>Speicherwarnungen</translation>
+    </message>
+    <message>
         <source>Analyze storage usage</source>
         <translation>Speicherbelegung analysieren</translation>
     </message>
@@ -1563,6 +1739,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Block measurement unavailable. Analyze the whole tree again to change units.</source>
         <translation>Blockmessung nicht verfügbar. Analysieren Sie zum Wechsel der Einheit den gesamten Baum erneut.</translation>
+    </message>
+    <message>
+        <source>Could not update storage history.</source>
+        <translation>Der Speicherverlauf konnte nicht aktualisiert werden.</translation>
     </message>
     <message>
         <source>Measured</source>
@@ -2145,6 +2325,22 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Fragt höchstens einmal täglich die neueste Versionsnummer bei GitHub ab. Es werden weder persönliche Daten noch Rechnerdaten übermittelt oder Dateien heruntergeladen.</translation>
     </message>
     <message>
+        <source>Show FreeSCP in the menu bar</source>
+        <translation>FreeSCP in der Menüleiste anzeigen</translation>
+    </message>
+    <message>
+        <source>Show transfer progress in the Dock</source>
+        <translation>Übertragungsfortschritt im Dock anzeigen</translation>
+    </message>
+    <message>
+        <source>Show individual Finder icons for local files</source>
+        <translation>Individuelle Finder-Symbole für lokale Dateien anzeigen</translation>
+    </message>
+    <message>
+        <source>Show local PNG and JPEG thumbnails</source>
+        <translation>Miniaturen lokaler PNG- und JPEG-Bilder anzeigen</translation>
+    </message>
+    <message>
         <source>Environment</source>
         <translation>Umgebung</translation>
     </message>
@@ -2509,6 +2705,22 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>&amp;Verknüpfung…	Ctrl+Alt+F6</translation>
     </message>
     <message>
+        <source>Create server archive…</source>
+        <translation>Serverarchiv erstellen…</translation>
+    </message>
+    <message>
+        <source>Extract server archive…</source>
+        <translation>Serverarchiv entpacken…</translation>
+    </message>
+    <message>
+        <source>Browse server archive…</source>
+        <translation>Serverarchiv durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Follow remote log…</source>
+        <translation>Entferntes Protokoll verfolgen…</translation>
+    </message>
+    <message>
         <source>&amp;Open	F3</source>
         <translation>&amp;Öffnen	F3</translation>
     </message>
@@ -2569,6 +2781,42 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Date&amp;ien vergleichen	Ctrl+Shift+D</translation>
     </message>
     <message>
+        <source>Storage thresholds…</source>
+        <translation>Speicherwarnungen…</translation>
+    </message>
+    <message>
+        <source>Storage history…</source>
+        <translation>Speicherverlauf…</translation>
+    </message>
+    <message>
+        <source>Export storage analysis…</source>
+        <translation>Speicheranalyse exportieren…</translation>
+    </message>
+    <message>
+        <source>Storage map…</source>
+        <translation>Speicherkarte…</translation>
+    </message>
+    <message>
+        <source>Largest folders…</source>
+        <translation>Größte Ordner…</translation>
+    </message>
+    <message>
+        <source>Usage by file type…</source>
+        <translation>Belegung nach Dateityp…</translation>
+    </message>
+    <message>
+        <source>Old files…</source>
+        <translation>Alte Dateien…</translation>
+    </message>
+    <message>
+        <source>Find duplicate files…</source>
+        <translation>Doppelte Dateien suchen…</translation>
+    </message>
+    <message>
+        <source>Largest files…</source>
+        <translation>Größte Dateien…</translation>
+    </message>
+    <message>
         <source>Analyze again…</source>
         <translation>Erneut analysieren…</translation>
     </message>
@@ -2617,6 +2865,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Dateien &amp;suchen…	Ctrl+Alt+F</translation>
     </message>
     <message>
+        <source>Open terminal here</source>
+        <translation>Terminal hier öffnen</translation>
+    </message>
+    <message>
+        <source>Integrated SSH terminal</source>
+        <translation>Integriertes SSH-Terminal</translation>
+    </message>
+    <message>
         <source>Open &amp;Terminal	Ctrl+T</source>
         <translation>&amp;Terminal öffnen	Ctrl+T</translation>
     </message>
@@ -2637,8 +2893,28 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Zwei entfernte Ordner…</translation>
     </message>
     <message>
+        <source>New connection…</source>
+        <translation>Neue Verbindung…</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Recent connections</source>
+        <translation>Zuletzt verwendete Verbindungen</translation>
+    </message>
+    <message>
         <source>Workspaces</source>
         <translation>Arbeitsbereiche</translation>
+    </message>
+    <message>
+        <source>Preferences…</source>
+        <translation>Einstellungen…</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Pausiert</translation>
     </message>
     <message>
         <source>Save Workspace…</source>
@@ -2835,6 +3111,32 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>F10 Quit</source>
         <translation>F10 Beenden</translation>
+    </message>
+    <message>
+        <source>Unsupported or unsafe connection link.</source>
+        <translation>Nicht unterstützter oder unsicherer Verbindungslink.</translation>
+    </message>
+    <message>
+        <source>Select exactly one folder in Finder.</source>
+        <translation>Im Finder genau einen Ordner auswählen.</translation>
+    </message>
+    <message>
+        <source>Cannot open this Finder folder. Check access permissions.</source>
+        <translation>Finder-Ordner kann nicht geöffnet werden. Bitte die Zugriffsrechte prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot list the target directory.</source>
+        <translation>Zielverzeichnis kann nicht aufgelistet werden.</translation>
+    </message>
+    <message>
+        <source>Select the original file tab before reconnecting.</source>
+        <translation>Wählen Sie vor dem erneuten Verbinden den ursprünglichen Dateitab aus.</translation>
+    </message>
+    <message>
+        <source>Skipped because the target exists or the source is unavailable:
+%1</source>
+        <translation>Übersprungen, weil das Ziel existiert oder die Quelle nicht verfügbar ist:
+%1</translation>
     </message>
     <message>
         <source>Refresh</source>
@@ -4465,8 +4767,32 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Element</translation>
     </message>
     <message>
+        <source>A folder template is missing. Review the inherited settings.</source>
+        <translation>Eine Ordnervorlage fehlt. Prüfen Sie die geerbten Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Folder defaults</source>
+        <translation>Ordnervorgaben</translation>
+    </message>
+    <message>
+        <source>Inherit</source>
+        <translation>Erben</translation>
+    </message>
+    <message>
+        <source>Missing template</source>
+        <translation>Fehlende Vorlage</translation>
+    </message>
+    <message>
+        <source>Override individual fields…</source>
+        <translation>Einzelne Felder überschreiben…</translation>
+    </message>
+    <message>
         <source>Value</source>
         <translation>Wert</translation>
+    </message>
+    <message>
+        <source>Application default</source>
+        <translation>Programmvorgabe</translation>
     </message>
     <message>
         <source>Additional information:</source>
@@ -4487,6 +4813,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Space available</source>
         <translation>Verfügbarer Speicherplatz</translation>
+    </message>
+    <message>
+        <source>Resources</source>
+        <translation>Ressourcen</translation>
+    </message>
+    <message>
+        <source>Server load</source>
+        <translation>Serverauslastung</translation>
     </message>
     <message>
         <source>Copy to Clip&amp;board</source>
@@ -5248,12 +5582,64 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Übertragungsvorgaben für diese Verbindung</translation>
     </message>
     <message>
+        <source>Local start folder</source>
+        <translation>Lokaler Startordner</translation>
+    </message>
+    <message>
+        <source>Remote start folder</source>
+        <translation>Entfernter Startordner</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tags</translation>
+    </message>
+    <message>
         <source>Global settings</source>
         <translation>Globale Einstellungen</translation>
     </message>
     <message>
         <source>Custom settings</source>
         <translation>Eigene Einstellungen</translation>
+    </message>
+    <message>
+        <source>Template fields</source>
+        <translation>Vorlagenfelder</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Vorlage</translation>
+    </message>
+    <message>
+        <source> (mixed)</source>
+        <translation> (gemischt)</translation>
+    </message>
+    <message>
+        <source>Comma-separated tags</source>
+        <translation>Tags durch Kommas trennen</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Einstellung</translation>
+    </message>
+    <message>
+        <source>Choose a value for each selected setting.</source>
+        <translation>Wählen Sie für jede aktivierte Einstellung einen Wert.</translation>
+    </message>
+    <message>
+        <source>Enter a port from 1 to 65535.</source>
+        <translation>Geben Sie einen Port zwischen 1 und 65535 ein.</translation>
+    </message>
+    <message>
+        <source>Change ports separately for incompatible protocols.</source>
+        <translation>Ändern Sie die Ports für inkompatible Protokolle getrennt.</translation>
+    </message>
+    <message>
+        <source>Use absolute start folders or leave them empty.</source>
+        <translation>Geben Sie absolute Pfade für die Startordner ein oder lassen Sie die Felder leer.</translation>
+    </message>
+    <message>
+        <source>Use distinct, nonempty tags.</source>
+        <translation>Verwenden Sie unterschiedliche, nicht leere Tags.</translation>
     </message>
     <message>
         <source>Edit custom settings…</source>
@@ -5332,8 +5718,88 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Beendet</translation>
     </message>
     <message>
+        <source>Removed</source>
+        <translation>Entfallen</translation>
+    </message>
+    <message>
+        <source>Measurement</source>
+        <translation>Messart</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Zeitpunkt</translation>
+    </message>
+    <message>
+        <source>Second time</source>
+        <translation>Zweiter Zeitpunkt</translation>
+    </message>
+    <message>
+        <source>Second size (B)</source>
+        <translation>Zweite Größe (B)</translation>
+    </message>
+    <message>
+        <source>Export storage analysis</source>
+        <translation>Speicheranalyse exportieren</translation>
+    </message>
+    <message>
+        <source>Current analysis</source>
+        <translation>Aktuelle Analyse</translation>
+    </message>
+    <message>
+        <source>Compare measurements</source>
+        <translation>Messstände vergleichen</translation>
+    </message>
+    <message>
+        <source>Filter exported paths</source>
+        <translation>Exportierte Pfade filtern</translation>
+    </message>
+    <message>
+        <source>Largest decrease first</source>
+        <translation>Größter Rückgang zuerst</translation>
+    </message>
+    <message>
+        <source>Change (B)</source>
+        <translation>Änderung (B)</translation>
+    </message>
+    <message>
+        <source>Storage history</source>
+        <translation>Speicherverlauf</translation>
+    </message>
+    <message>
+        <source>Store future measurements locally with target reference, full paths, sizes, measurement type, time and completeness. Oldest snapshots are removed per series on save.</source>
+        <translation>Künftige Messungen lokal mit Zielreferenz, vollständigen Pfaden, Größen, Messart, Zeitpunkt und Vollständigkeit speichern. Beim Speichern werden die ältesten Messstände je Reihe entfernt.</translation>
+    </message>
+    <message>
+        <source>Save storage history</source>
+        <translation>Speicherverlauf speichern</translation>
+    </message>
+    <message>
+        <source>Snapshots per series: </source>
+        <translation>Messstände je Reihe: </translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Save current analysis</source>
+        <translation>Aktuelle Analyse speichern</translation>
+    </message>
+    <message>
+        <source>Delete snapshot</source>
+        <translation>Messstand löschen</translation>
+    </message>
+    <message>
+        <source>Clear series</source>
+        <translation>Reihe leeren</translation>
+    </message>
+    <message>
+        <source>Clear this series?</source>
+        <translation>Diese Reihe leeren?</translation>
+    </message>
+    <message>
+        <source>Delete this snapshot?</source>
+        <translation>Diesen Messstand löschen?</translation>
     </message>
     <message>
         <source>Result</source>
@@ -6026,6 +6492,606 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>%1 file</source>
         <translation>%1-Datei</translation>
+    </message>
+    <message>
+        <source>Open connection link</source>
+        <translation>Verbindungslink öffnen</translation>
+    </message>
+    <message>
+        <source>FTP transmits your password and files without encryption.</source>
+        <translation>FTP überträgt Passwort und Dateien unverschlüsselt.</translation>
+    </message>
+    <message>
+        <source>User name</source>
+        <translation>Benutzername</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>Connection tags</source>
+        <translation>Verbindungs-Tags</translation>
+    </message>
+    <message>
+        <source>Checked tags apply to the selection. A dash keeps mixed assignments. Renaming and deleting affect all connections.</source>
+        <translation>Markierte Tags gelten für die Auswahl. Ein Strich behält gemischte Zuordnungen bei. Umbenennen und Löschen gelten für alle Verbindungen.</translation>
+    </message>
+    <message>
+        <source>Tag name</source>
+        <translation>Tag-Name</translation>
+    </message>
+    <message>
+        <source>Remove this tag from all connections?</source>
+        <translation>Dieses Tag von allen Verbindungen entfernen?</translation>
+    </message>
+    <message>
+        <source>Login succeeded. The test connection is closed.</source>
+        <translation>Anmeldung erfolgreich. Die Testverbindung ist geschlossen.</translation>
+    </message>
+    <message>
+        <source>Connection test cancelled.</source>
+        <translation>Verbindungstest abgebrochen.</translation>
+    </message>
+    <message>
+        <source>The host name could not be resolved.</source>
+        <translation>Der Hostname konnte nicht aufgelöst werden.</translation>
+    </message>
+    <message>
+        <source>The host key or certificate could not be verified. Check the server identity before logging in.</source>
+        <translation>Der Hostschlüssel oder das Zertifikat konnte nicht überprüft werden. Prüfen Sie vor der Anmeldung die Serveridentität.</translation>
+    </message>
+    <message>
+        <source>Login failed or requires additional authentication.</source>
+        <translation>Die Anmeldung ist fehlgeschlagen oder erfordert eine zusätzliche Authentifizierung.</translation>
+    </message>
+    <message>
+        <source>The connection test timed out.</source>
+        <translation>Zeitüberschreitung beim Verbindungstest.</translation>
+    </message>
+    <message>
+        <source>Unlock saved passwords before connecting.</source>
+        <translation>Entsperren Sie vor dem Verbinden die gespeicherten Passwörter.</translation>
+    </message>
+    <message>
+        <source>Could not establish a connection. Check the server and connection settings.</source>
+        <translation>Verbindung fehlgeschlagen. Prüfen Sie den Server und die Verbindungseinstellungen.</translation>
+    </message>
+    <message>
+        <source>Test connection</source>
+        <translation>Verbindung testen</translation>
+    </message>
+    <message>
+        <source>Testing connection…</source>
+        <translation>Verbindung wird getestet…</translation>
+    </message>
+    <message>
+        <source>New smart folder</source>
+        <translation>Neuer intelligenter Ordner</translation>
+    </message>
+    <message>
+        <source>All conditions</source>
+        <translation>Alle Bedingungen</translation>
+    </message>
+    <message>
+        <source>At least one condition</source>
+        <translation>Mindestens eine Bedingung</translation>
+    </message>
+    <message>
+        <source>Any protocol</source>
+        <translation>Beliebiges Protokoll</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Tag</translation>
+    </message>
+    <message>
+        <source>Host contains</source>
+        <translation>Host enthält</translation>
+    </message>
+    <message>
+        <source>Matching connections</source>
+        <translation>Passende Verbindungen</translation>
+    </message>
+    <message>
+        <source>Delete view</source>
+        <translation>Ansicht löschen</translation>
+    </message>
+    <message>
+        <source>Delete only this view and keep all connections?</source>
+        <translation>Nur diese Ansicht löschen und alle Verbindungen behalten?</translation>
+    </message>
+    <message>
+        <source>From connection…</source>
+        <translation>Aus Verbindung…</translation>
+    </message>
+    <message>
+        <source>Use for new connection</source>
+        <translation>Für neue Verbindung verwenden</translation>
+    </message>
+    <message>
+        <source>The transfer preset is missing. Edit the template first.</source>
+        <translation>Die Übertragungsvorlage fehlt. Bearbeiten Sie zuerst die Verbindungsvorlage.</translation>
+    </message>
+    <message>
+        <source>Template name</source>
+        <translation>Vorlagenname</translation>
+    </message>
+    <message>
+        <source>A template with this name already exists.</source>
+        <translation>Eine Vorlage mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Delete this template?</source>
+        <translation>Diese Vorlage löschen?</translation>
+    </message>
+    <message>
+        <source>Select connections to import. Edit names to resolve conflicts. Passwords, commands and trust decisions are excluded.</source>
+        <translation>Wählen Sie die zu importierenden Verbindungen aus. Lösen Sie Konflikte durch Umbenennen. Passwörter, Befehle und Vertrauensentscheidungen werden ausgelassen.</translation>
+    </message>
+    <message>
+        <source>Host and user names are readable. Credentials, keys, commands, notes and trust decisions are excluded. Existing folder styles are kept.</source>
+        <translation>Host- und Benutzernamen sind lesbar. Zugangsdaten, Schlüssel, Befehle, Notizen und Vertrauensentscheidungen sind ausgeschlossen. Vorhandene Ordnerstile bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Rename highlighted sites before importing.</source>
+        <translation>Benennen Sie die markierten Verbindungen vor dem Import um.</translation>
+    </message>
+    <message>
+        <source>Unsupported protocol</source>
+        <translation>Nicht unterstütztes Protokoll</translation>
+    </message>
+    <message>
+        <source>Rename to import</source>
+        <translation>Zum Importieren umbenennen</translation>
+    </message>
+    <message>
+        <source>Other fields skipped</source>
+        <translation>Weitere Felder übersprungen</translation>
+    </message>
+    <message>
+        <source>Cannot verify both site identities or write settings.</source>
+        <translation>Die beiden Verbindungen konnten nicht verifiziert oder die Einstellungen nicht geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Close active sessions and resolve dependent references first.</source>
+        <translation>Schließen Sie aktive Sitzungen und klären Sie zuerst abhängige Verweise.</translation>
+    </message>
+    <message>
+        <source>Tunnel or proxy</source>
+        <translation>Tunnel oder Proxy</translation>
+    </message>
+    <message>
+        <source>Start directories</source>
+        <translation>Startverzeichnisse</translation>
+    </message>
+    <message>
+        <source>Encryption</source>
+        <translation>Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>Remove stored credentials from the site to be deleted first.</source>
+        <translation>Entfernen Sie zuerst die gespeicherten Zugangsdaten der zu löschenden Verbindung.</translation>
+    </message>
+    <message>
+        <source>Favorites and tags</source>
+        <translation>Favoriten und Tags</translation>
+    </message>
+    <message>
+        <source>Recent sites</source>
+        <translation>Zuletzt verwendete Verbindungen</translation>
+    </message>
+    <message>
+        <source>Duplicate sites</source>
+        <translation>Doppelte Verbindungen</translation>
+    </message>
+    <message>
+        <source>No other site matches this endpoint and user.</source>
+        <translation>Keine weitere Verbindung mit diesem Endpunkt und Benutzer gefunden.</translation>
+    </message>
+    <message>
+        <source>Compare with</source>
+        <translation>Vergleichen mit</translation>
+    </message>
+    <message>
+        <source>Keep this site and its settings</source>
+        <translation>Diese Verbindung mit ihren Einstellungen behalten</translation>
+    </message>
+    <message>
+        <source>Merge and delete duplicate</source>
+        <translation>Zusammenführen und Duplikat löschen</translation>
+    </message>
+    <message>
+        <source>Keep separate</source>
+        <translation>Getrennt behalten</translation>
+    </message>
+    <message>
+        <source>Delete %1. Credentials and trust are never transferred.
+Differences: %2
+Affected: %3
+%4</source>
+        <translation>%1 löschen. Zugangsdaten und Vertrauensentscheidungen werden nie übertragen.
+Unterschiede: %2
+Betroffen: %3
+%4</translation>
+    </message>
+    <message>
+        <source>Could not safely save the merge. Check settings and references.</source>
+        <translation>Die Zusammenführung konnte nicht sicher gespeichert werden. Prüfen Sie Einstellungen und Verweise.</translation>
+    </message>
+    <message>
+        <source>Restore sites</source>
+        <translation>Verbindungen wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Check the password store for an incomplete cleanup.</source>
+        <translation>Prüfen Sie den Passwortspeicher auf verbliebene Einträge.</translation>
+    </message>
+    <message>
+        <source>Invalid backup or settings unavailable.</source>
+        <translation>Ungültige Sicherung oder Einstellungen nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Conflicts: %1
+Missing references: %2
+Sites with saved passwords: %3
+
+%4</source>
+        <translation>Konflikte: %1
+Fehlende Verweise: %2
+Verbindungen mit gespeicherten Passwörtern: %3
+
+%4</translation>
+    </message>
+    <message>
+        <source>Restore failed. Check the protected password store and settings.</source>
+        <translation>Wiederherstellung fehlgeschlagen. Prüfen Sie den geschützten Passwortspeicher und die Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Encrypted site backup</source>
+        <translation>Verschlüsselte Verbindungssicherung</translation>
+    </message>
+    <message>
+        <source>All folders and defaults</source>
+        <translation>Alle Ordner und Vorgaben</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notizen</translation>
+    </message>
+    <message>
+        <source>Unlock and include saved passwords</source>
+        <translation>Gespeicherte Passwörter entsperren und einschließen</translation>
+    </message>
+    <message>
+        <source>Private keys, commands and trust decisions are excluded.</source>
+        <translation>Private Schlüssel, Befehle und Vertrauensentscheidungen sind ausgeschlossen.</translation>
+    </message>
+    <message>
+        <source>Backup password (12+ characters)</source>
+        <translation>Sicherungspasswort (mind. 12 Zeichen)</translation>
+    </message>
+    <message>
+        <source>Repeat password</source>
+        <translation>Passwort wiederholen</translation>
+    </message>
+    <message>
+        <source>Backup failed. Check the selection, password store and destination.</source>
+        <translation>Sicherung fehlgeschlagen. Prüfen Sie Auswahl, Passwortspeicher und Ziel.</translation>
+    </message>
+    <message>
+        <source>Backup password</source>
+        <translation>Sicherungspasswort</translation>
+    </message>
+    <message>
+        <source>Wrong password or invalid backup.</source>
+        <translation>Falsches Passwort oder ungültige Sicherung.</translation>
+    </message>
+    <message>
+        <source>Largest files</source>
+        <translation>Größte Dateien</translation>
+    </message>
+    <message>
+        <source>Maximum results: </source>
+        <translation>Maximale Trefferzahl: </translation>
+    </message>
+    <message>
+        <source>Recheck incomplete branch</source>
+        <translation>Unvollständigen Zweig neu prüfen</translation>
+    </message>
+    <message>
+        <source>Missing or stale values: %1 · %2</source>
+        <translation>Fehlende oder veraltete Werte: %1 · %2</translation>
+    </message>
+    <message>
+        <source>Minimum free space</source>
+        <translation>Minimaler freier Speicher</translation>
+    </message>
+    <message>
+        <source>Maximum folder size</source>
+        <translation>Maximale Ordnergröße</translation>
+    </message>
+    <message>
+        <source> · %1 B (limit %2 B)</source>
+        <translation> · %1 B (Grenze %2 B)</translation>
+    </message>
+    <message>
+        <source>Largest folders</source>
+        <translation>Größte Ordner</translation>
+    </message>
+    <message>
+        <source>Direct subfolders only</source>
+        <translation>Nur direkte Unterordner</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Usage by file type</source>
+        <translation>Belegung nach Dateityp</translation>
+    </message>
+    <message>
+        <source>Files: %1 B · Missing values: %2 · Unassigned: %3</source>
+        <translation>Dateien: %1 B · Fehlende Werte: %2 · Nicht zugeordnet: %3</translation>
+    </message>
+    <message>
+        <source>No extension</source>
+        <translation>Ohne Endung</translation>
+    </message>
+    <message>
+        <source>Old files</source>
+        <translation>Alte Dateien</translation>
+    </message>
+    <message>
+        <source>Days ago: </source>
+        <translation>Tage zurück: </translation>
+    </message>
+    <message>
+        <source>Minimum size in bytes</source>
+        <translation>Mindestgröße in Bytes</translation>
+    </message>
+    <message>
+        <source>Sort by size instead of age</source>
+        <translation>Nach Größe statt nach Alter sortieren</translation>
+    </message>
+    <message>
+        <source>Recheck missing metadata…</source>
+        <translation>Fehlende Metadaten neu prüfen…</translation>
+    </message>
+    <message>
+        <source>Before %1 · %2 files · %3 B · Unknown: %4</source>
+        <translation>Vor %1 · %2 Dateien · %3 B · Unbekannt: %4</translation>
+    </message>
+    <message>
+        <source>Duplicate files</source>
+        <translation>Doppelte Dateien</translation>
+    </message>
+    <message>
+        <source>SHA-256 · %1 groups · Estimated savings: %2 B</source>
+        <translation>SHA-256 · %1 Gruppen · Geschätzte Ersparnis: %2 B</translation>
+    </message>
+    <message>
+        <source>Storage map</source>
+        <translation>Speicherkarte</translation>
+    </message>
+    <message>
+        <source>Stale or incomplete</source>
+        <translation>Veraltet oder unvollständig</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Leer</translation>
+    </message>
+    <message>
+        <source>Follow file tab</source>
+        <translation>Dateitab folgen</translation>
+    </message>
+    <message>
+        <source>Open terminal directory in file tab</source>
+        <translation>Terminalordner im Dateitab öffnen</translation>
+    </message>
+    <message>
+        <source>Input interrupted</source>
+        <translation>Eingabe unterbrochen</translation>
+    </message>
+    <message>
+        <source>Shell closed</source>
+        <translation>Shell geschlossen</translation>
+    </message>
+    <message>
+        <source>Connection lost, cancelled or shell unavailable</source>
+        <translation>Verbindung verloren, abgebrochen oder Shell nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>File tab closed</source>
+        <translation>Dateitab geschlossen</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Erneut verbinden</translation>
+    </message>
+    <message>
+        <source>SSH terminals</source>
+        <translation>SSH-Terminals</translation>
+    </message>
+    <message>
+        <source>Terminal profiles…</source>
+        <translation>Terminalprofile…</translation>
+    </message>
+    <message>
+        <source>Terminal profiles</source>
+        <translation>Terminalprofile</translation>
+    </message>
+    <message>
+        <source>Green on black</source>
+        <translation>Grün auf Schwarz</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>Strich</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Block</translation>
+    </message>
+    <message>
+        <source>Profile for this connection</source>
+        <translation>Profil für diese Verbindung</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Farben</translation>
+    </message>
+    <message>
+        <source>Cursor</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Scrollback lines</source>
+        <translation>Gespeicherte Zeilen</translation>
+    </message>
+    <message>
+        <source>New profile</source>
+        <translation>Neues Profil</translation>
+    </message>
+    <message>
+        <source>%1 KiB total · %2 KiB free</source>
+        <translation>%1 KiB gesamt · %2 KiB frei</translation>
+    </message>
+    <message>
+        <source>Operating system: %1
+Uptime: %2
+CPUs: %3
+RAM: %4
+File systems:
+%5</source>
+        <translation>Betriebssystem: %1
+Laufzeit: %2
+CPUs: %3
+RAM: %4
+Dateisysteme:
+%5</translation>
+    </message>
+    <message>
+        <source>Last 120 samples · CPU and RAM in percent · 1-minute load average</source>
+        <translation>Letzte 120 Messungen · CPU und RAM in Prozent · Systemlast im 1-Minuten-Mittel</translation>
+    </message>
+    <message>
+        <source>Read server resources</source>
+        <translation>Serverressourcen abrufen</translation>
+    </message>
+    <message>
+        <source>Request read-only system information using a separate SSH shell.</source>
+        <translation>Systeminformationen über eine separate SSH-Shell mit rein lesenden Abfragen abrufen.</translation>
+    </message>
+    <message>
+        <source>Checking server archive…</source>
+        <translation>Serverarchiv wird geprüft…</translation>
+    </message>
+    <message>
+        <source>Writing server archive data…</source>
+        <translation>Archivdaten werden auf dem Server geschrieben…</translation>
+    </message>
+    <message>
+        <source>Server archive</source>
+        <translation>Serverarchiv</translation>
+    </message>
+    <message>
+        <source>Select files or folders first.</source>
+        <translation>Wähle zuerst Dateien oder Ordner aus.</translation>
+    </message>
+    <message>
+        <source>New archive name (.tar.gz)</source>
+        <translation>Neuer Archivname (.tar.gz)</translation>
+    </message>
+    <message>
+        <source>Target exists. Choose another name?</source>
+        <translation>Ziel vorhanden. Anderen Namen wählen?</translation>
+    </message>
+    <message>
+        <source>Server archive unavailable. Check SSH, Python 3 and read permissions.</source>
+        <translation>Serverarchiv nicht verfügbar. Prüfe SSH, Python 3 und Leserechte.</translation>
+    </message>
+    <message>
+        <source>Server supports tar.gz via Python 3.
+Target: %1
+Selection:
+%2</source>
+        <translation>Server unterstützt tar.gz über Python 3.
+Ziel: %1
+Auswahl:
+%2</translation>
+    </message>
+    <message>
+        <source>Archive creation failed. Check free space, permissions and target name.</source>
+        <translation>Archiv konnte nicht erstellt werden. Prüfe freien Speicherplatz, Rechte und Zielnamen.</translation>
+    </message>
+    <message>
+        <source>Select one tar.gz archive.</source>
+        <translation>Wähle ein tar.gz-Archiv aus.</translation>
+    </message>
+    <message>
+        <source>Destination folder name</source>
+        <translation>Name des Zielordners</translation>
+    </message>
+    <message>
+        <source>Cannot safely read archive or destination. Requires SSH and Python 3. No links, up to 4096 entries and 64 MiB of file data.</source>
+        <translation>Archiv oder Ziel kann nicht sicher gelesen werden. SSH und Python 3 erforderlich. Keine Links, höchstens 4096 Einträge und 64 MiB Dateidaten.</translation>
+    </message>
+    <message>
+        <source>Skip existing: </source>
+        <translation>Vorhandene Datei überspringen: </translation>
+    </message>
+    <message>
+        <source>%1 → %2
+%3 entries, %4 bytes. Skip %5 existing files.</source>
+        <translation>%1 → %2
+%3 Einträge, %4 Byte. %5 vorhandene Dateien werden übersprungen.</translation>
+    </message>
+    <message>
+        <source>Extraction stopped after %1 entries. Created folders may remain.</source>
+        <translation>Entpacken nach %1 Einträgen gestoppt. Angelegte Ordner können erhalten bleiben.</translation>
+    </message>
+    <message>
+        <source>Extraction failed or the archive changed. Refresh to check for partial results.</source>
+        <translation>Entpacken fehlgeschlagen oder Archiv geändert. Aktualisiere die Ansicht, um Teilergebnisse zu prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot read archive. Check format, permissions and archive limits.</source>
+        <translation>Archiv kann nicht gelesen werden. Prüfe Format, Zugriffsrechte und Archivgrenzen.</translation>
+    </message>
+    <message>
+        <source>Archive (read-only) — %1</source>
+        <translation>Archiv (schreibgeschützt) — %1</translation>
+    </message>
+    <message>
+        <source>Check for changes</source>
+        <translation>Auf Änderungen prüfen</translation>
+    </message>
+    <message>
+        <source>Search all archive paths</source>
+        <translation>Alle Archivpfade durchsuchen</translation>
+    </message>
+    <message>
+        <source>Archive path</source>
+        <translation>Archivpfad</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Verknüpfung</translation>
+    </message>
+    <message>
+        <source>Archive changed or unavailable. Reopen to reload.</source>
+        <translation>Archiv geändert oder nicht verfügbar. Öffne es erneut, um die Liste zu aktualisieren.</translation>
     </message>
 </context>
 </TS>

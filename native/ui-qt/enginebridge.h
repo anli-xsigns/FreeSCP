@@ -257,6 +257,7 @@ struct ServerQuery
 // thread publishes a successful result, in the order the connections finish.
 struct LoginCallbacks
 {
+  bool diagnosticOnly = false;
   std::function<int(const ServerQuery &)> query;
   std::function<bool(const PromptRequest &, std::vector<std::string> &)> prompt;
   std::function<bool()> cancelled;
@@ -408,6 +409,16 @@ CommandResult runCommand(int session,const std::string &directory,const std::vec
 bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line);
 struct SpaceInfo { std::int64_t total = 0, unused = 0, totalForUser = 0, unusedForUser = 0; };
 // Create on the UI thread, execute on a worker. No foreground terminal access from the worker.
+struct LogChunk {
+  std::int64_t offset=0,total=-1;
+  std::string bytes,identity;
+};
+using LogProbe=std::function<LogChunk(std::int64_t)>;
+LogProbe logProbe(int sessionId,const std::string &path);
+using ArchiveCommand = std::function<std::string(const std::string &, const std::string &, const std::function<bool()> &)>;
+ArchiveCommand archiveCommand(int sessionId);
+using ResourceProbe = std::function<std::vector<std::string>()>;
+ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;
 SpaceProbe spaceProbe(int sessionId, const std::string & path);
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error = nullptr);

@@ -1,5 +1,80 @@
   uiCmd["storage-test"] = [&](const QStringList & args) {
     using syncTest::require;
+    const storage::History history{qEnvironmentVariable("SYNC_ROOT")+"/history"};
+    if (args.first()=="history") {
+      const auto now=QDateTime::currentDateTime();
+      require(!storage::evaluate("first","/data",storage::Metric::Free,99,now,true).isEmpty(),"rule after restart");
+      require(history.series().size()==4,"separate persisted keys");
+      auto id=storage::seriesId("first","/data",false);
+      auto list=history.read(id);
+      require(list.size()==2 && list.first().toObject()["complete"].toBool(),"retained newest");
+      require(list.first().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==102 &&
+        list.last().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==101,"immutable values");
+      storage::Scan a;
+      a.root="/";
+      a.entries["/"].folder=true;
+      a.entries["/"].total=100;
+      a.entries["/a"].total=80;
+      a.entries["/gone"].total=20;
+      a.entries["/zero"].total=0;
+      auto b=a;
+      b.entries["/"].total=125;
+      b.entries["/a"].total=60;
+      b.entries.remove("/gone");
+      b.entries["/new"].total=55;
+      b.entries["/zero"].total=10;
+      const auto before=storage::snapshot("first",a);
+      auto after=storage::snapshot("first",b);
+      require(storage::changes(before,storage::snapshot("other",b),true).isEmpty(),"target guard");
+      const auto rows=storage::changes(before,after,true);
+      require(rows.size()==5 && rows[0].state=="New" && rows[1].delta==25 && rows[1].percent=="+25 %" &&
+        rows[2].percent=="—" && rows[3].percent=="-25 %" && rows[4].state=="Removed","growth sorting and percentages");
+      require(storage::changes(before,after,false).first().delta==-20,"decrease sorting");
+      after["complete"]=false;
+      require(!storage::changes(before,after,true).last().known,"missing in partial scan");
+      QTimer::singleShot(0,&window,[]{
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto combos=d->findChildren<QComboBox*>();
+        require(combos.size()==2 && combos[0]->currentText()!=combos[1]->currentText(),"two times");
+        d->findChild<QCheckBox*>()->click();
+        require(d->findChild<QTableWidget*>()->rowCount()>0,"offline comparison");
+        d->reject();
+      });
+      storage::compareHistory(&window,list,0);
+      const auto out=qEnvironmentVariable("SYNC_ROOT")+"/report";
+      a.entries["=SUM(2,3)"].total=123;
+      a.entries["/Ä,\"<script>\n"].complete=false;
+      a.entries["/"].complete=false;
+      const auto input=storage::snapshot("private-marker",a);
+      auto data=storage::report(input,{},{});
+      require(storage::report(before,after,"gone").rows.first().last().isEmpty(),"unknown not zero");
+      require(storage::saveReport(data,false,out+".csv") && storage::saveReport(data,true,out+".html"),"report writes");
+      require(!storage::saveReport(data,true,qEnvironmentVariable("SYNC_ROOT")),"report write failure");
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *scope=d->findChildren<QComboBox*>().first();
+        require(scope->count()==2,"select comparison");
+        scope->setCurrentIndex(1);
+        d->findChild<QLineEdit*>()->setText("/large");
+        require(d->findChild<QTableWidget*>()->rowCount()==1,"filtered export");
+        d->reject();
+      });
+      storage::exportDialog(&window,"first",a,history);
+      qInfo()<<"PASS export preview, partial data, comparison, cancel and write failure";
+      qInfo()<<"PASS offline growth, shrinkage, unknown, zero and root difference";
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d && d->findChildren<QComboBox*>().first()->count()==4 &&
+          d->findChild<QTableWidget*>()->rowCount()>0,"offline timeline populated");
+        d->reject();
+      });
+      storage::timeline(&window,{},storage::Scan{},history);
+      list.removeAt(0);
+      require(history.write(id,list) && history.read(id).size()==1,"single delete");
+      require(history.write(id,{}) && history.series().size()==3,"clear one series");
+      qInfo()<<"PASS offline history after restart, identity, root, units, retention, deletion";
+      return;
+    }
     const bool shell=args.first()=="scp";
     engine::ConnectOptions o;
     o.host="127.0.0.1";
@@ -8,13 +83,70 @@
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
     require(connectWith(o),"test connection");
+    if (args.first()=="update") {
+      const QString root="/updates";
+      const auto local=qEnvironmentVariable("SYNC_ROOT")+"/change";
+      right->navigate(root);
+      auto &scan=right->history->analysis;
+      storage::Progress state;
+      scan=storage::measure(root,true,false,state);
+      require(scan.entries.value(root).total==30,"initial data");
+      const auto saved=storage::snapshot("server",scan);
+      const auto before=scan.listings;
+      gConfirmOverwrite=false;
+      submit({local},root+"/a",false,true,false);
+      uiCmd.at("waitidle")({});
+      require(scan.entries.value(root).total==50 && scan.entries.value(root+"/a").total==50 &&
+        !scan.entries.value(root).stale && scan.listings==before+1,"queued overwrite and targeted listing");
+      const auto path=root+"/a/change";
+      scan.change(path,false,true,50);
+      scan.change(path,false,true,50);
+      require(scan.entries.value(root).total==50,"idempotent");
+      storage::reconcile(scan,true);
+      require(storage::rank(scan).rows.first().value==50 && saved["entries"].toArray().first().toObject()["total"].toInteger()==30,
+        "live ranking and immutable history");
+      transfer::Job job;
+      job.relay.from=engine::activeSessionId();
+      job.relay.to=job.relay.from+100;
+      job.relay.move=true;
+      job.relay.source=path;
+      storageJob(job,"partial: Copied, source not removed");
+      require(scan.entries.contains(path),"partial source retained");
+      storageJob(job,"done");
+      require(!scan.entries.contains(path) && scan.entries[root].total==0,"confirmed source removal");
+      const auto base=qEnvironmentVariable("SYNC_ROOT")+"/move-fixture";
+      left->navigate(base);
+      auto &disk=left->history->analysis;
+      disk=storage::measure(base,false,false,state);
+      require(copyOrMoveWithin(left,true,{"middle"},base+"/nested","middle") && disk.entries[base].total==100 &&
+        disk.entries[base+"/nested"].total==90 && !disk.entries[base].stale,"within-tree move");
+      require(copyOrMoveWithin(left,false,{".small"},base+"/nested","copy") && disk.entries[base].total==110,"copy");
+      disk.change(base+"/nested/copy",false,false);
+      require(disk.entries[base].stale,"uncertain event");
+      storage::reconcile(disk,false);
+      require(!disk.entries[base].stale && disk.entries[base].total==110,"recheck one branch");
+      storage::Scan empty;
+      empty.change(path,false,true,1);
+      storage::reconcile(empty,true);
+      require(empty.listings==0 && empty.pending.isEmpty(),"no implicit scan");
+      qInfo()<<"PASS queued upload, overwrite, repeated completion, confirmed move, copy, stale repair, inactive";
+      return;
+    }
     if (shell) {
       storage::Progress state;
       auto test=storage::measure("/home/test",true,true,state);
       qInfo() << "block records" << state.count.load() << test.entries.keys() << test.entries.value(test.root).complete;
       require(test.entries.value(test.root).complete && test.entries.value(test.root).total>0,"shell blocks");
       require(!test.entries.value("/home/test/data/middle").inode.isEmpty(),"hardlink detected");
-      auto prior=test.entries.value(test.root).total;
+      auto ranked=storage::rank(test);
+      require(!ranked.rows.isEmpty() && ranked.missing.isEmpty(),"SSH ranking");
+      for (const auto &entry:ranked.rows)
+        require(entry.value==test.entries.value(entry.path).own && !entry.path.endsWith("/link"),"SSH disk units and link");
+      const auto prior=test.entries.value(test.root).total;
+      test.change("/home/test/data/middle",false,true,30);
+      require(test.entries[test.root].stale,"hardlink pending block recheck");
+      storage::reconcile(test,true);
+      require(!test.entries[test.root].stale && test.entries[test.root].total==prior,"rechecked single hardlink");
       test.erase("/home/test/data/middle");
       test.aggregate();
       require(test.entries.value(test.root).total==prior,"hardlink remains");
@@ -68,7 +200,163 @@
       qInfo() << "measured" << root << scan.entries.value(root).total << scan.listings;
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
+      if (pane==left) {
+        auto typed=scan;
+        typed.entries[root+"/one.JPG"]=typed.entries.take(root+"/middle");
+        typed.entries[root+"/two.jpg"]=typed.entries.take(root+"/.small");
+        typed.entries[root+"/two.jpg"].own=20;
+        typed.entries[root+"/nested/.env"]=typed.entries.take(root+"/nested/large");
+        typed.entries[root+"/nested/.env"].own=50;
+        typed.aggregate();
+        const auto groups=storage::types(typed);
+        require(groups.total==100 && groups.groups.size()==2 && groups.groups.value("jpg").total==50 &&
+          groups.groups.value("").paths==QStringList{root+"/nested/.env"},"type totals");
+        QTimer::singleShot(0,&window,[] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          table->selectRow(1);
+          require(d->findChild<QListWidget*>()->count()==2 && table->item(1,3)->text()=="50.00","group paths");
+          d->accept();
+        });
+        require(storage::typeReport(&window,typed).path==root+"/one.JPG","typed navigation");
+        typed.entries[root+"/one.JPG"].complete=false;
+        require(storage::types(typed).missing==1 && storage::types(typed).total==70,"missing metadata");
+        qInfo()<<"PASS file types, casing, hidden files, percentages, paths and incomplete metadata";
+        auto sample=scan;
+        sample.entries[root+"/middle"].own=20;
+        sample.entries[root+"/.small"].own=0;
+        sample.entries[root+"/nested/large"].own=80;
+        sample.entries[root+"/nested/sub"].folder=true;
+        sample.aggregate();
+        auto all=storage::folders(sample,root,false);
+        require(all.size()==3 && all.first().value==80 && sample.entries[root].total==100,"nested totals");
+        require(storage::folders(sample,root,true).size()==2,"direct only");
+        sample.entries[root+"/empty"].complete=false;
+        require(storage::folders(sample,root,true).last().value==-1,"incomplete not zero");
+        QTimer::singleShot(0,&window,[] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          auto *direct=d->findChild<QCheckBox*>();
+          direct->click();
+          table->selectRow(1);
+          auto click=[&](QString label) {
+            for (auto *b:d->findChildren<QPushButton*>()) if (b->text()==label) {b->click(); return;}
+            require(false,"folder action");
+          };
+          click("Open folder");
+          require(table->rowCount()==0,"empty folder drill down");
+          direct->click();
+          click("Back");
+          require(table->currentRow()==1 && direct->isChecked() && table->rowCount()==2,"folder back");
+          d->reject();
+        });
+        storage::folderReport(&window,sample);
+        qInfo()<<"PASS folder ranking, recursive totals, incomplete branches, back selection";
+      }
+      const auto cutoff=QDateTime::fromSecsSinceEpoch(1700000000);
+      const auto older=storage::older(scan,cutoff,0,false);
+      for (auto it=scan.entries.begin();it!=scan.entries.end();++it)
+        if (it->file) qInfo()<<"fixture timestamp"<<it.key()<<it->modified.toSecsSinceEpoch();
+      require(older.paths==QStringList{root+"/nested/large"} && older.total==60 && older.unknown.isEmpty(),"strict age boundary");
+      require(storage::older(scan,cutoff,61,true).total==0,"minimum");
+      auto uncertain=scan;
+      uncertain.entries[root+"/middle"].modified=QDateTime();
+      require(storage::older(uncertain,cutoff,0,true).unknown==QStringList{root+"/middle"},"unknown date");
+      qInfo()<<"PASS age boundary, minimum and imprecise timestamps"<<root;
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *view=static_cast<storage::MapView*>(d->findChild<QWidget*>("storageMap"));
+        auto *list=d->findChild<QListWidget*>();
+        auto *trail=d->findChild<QComboBox*>();
+        auto key=[&](int k) {
+          QKeyEvent event(QEvent::KeyPress,k,Qt::NoModifier);
+          QApplication::sendEvent(view,&event);
+        };
+        require(view && view->tiles.size()==4 && list->count()==4,"map items");
+        for (int width:{850,1040}) {
+          d->resize(width,540);
+          QApplication::processEvents();
+          const auto image=view->grab().toImage();
+          const int expected[]={60,30,10,0};
+          for (int i=0;i<4;++i) {
+            const auto &area=view->tiles[i].area;
+            require(qAbs(100.*area.width()*area.height()/(view->width()*view->height())-expected[i])<=2,"map geometry");
+            if (i<3) {
+              const auto point=QPointF(area.right()-9,area.top()+9)*image.devicePixelRatio();
+              require(image.pixelColor(point.toPoint())!=view->palette().base().color(),"painted area");
+            }
+          }
+        }
+        const auto before=view->grab().toImage();
+        key(Qt::Key_Right);
+        require(list->currentRow()==1 && view->grab().toImage()!=before,"map keyboard and highlight");
+        key(Qt::Key_Left);
+        key(Qt::Key_Return);
+        require(trail->count()==2 && list->count()==1 && view->tiles.first().path.endsWith("/large"),"map folder");
+        key(Qt::Key_Backspace);
+        require(trail->count()==1 && list->count()==4 && list->currentRow()==0,"map back");
+        d->reject();
+      });
+      storage::treeMap(&window,scan);
+      qInfo()<<"PASS treemap geometry, pixels, keyboard and navigation";
       const int visits=scan.listings;
+      if (pane==right) {
+        require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
+        for (auto m:{storage::Metric::Free,storage::Metric::Logical,storage::Metric::Blocks}) {
+          const bool free=m==storage::Metric::Free;
+          auto check=[&](int n,bool ok=true) {
+            return storage::evaluate("first",root,m,n,scan.measured,ok);
+          };
+          storage::configure("first",root,m,100,true);
+          require(check(free?110:90).isEmpty(),"below threshold");
+          const auto warning=check(100);
+          require(warning.contains(root) && warning.contains("100") && warning.contains(scan.measured.toString(Qt::ISODate)),"boundary warning");
+          require(!check(90,false).isEmpty() && check(free?90:110).isEmpty(),"unknown does not reset");
+          require(check(free?105:95).isEmpty() && !check(free?99:101).isEmpty(),"re-arm");
+          require(storage::evaluate("second",root,m,100,scan.measured,true).isEmpty(),"isolated target");
+          storage::configure("first",root,m,100,false);
+          require(check(100).isEmpty(),"disabled");
+        }
+        storage::configure("first",root,storage::Metric::Free,100,true);
+        qInfo()<<"PASS threshold equality, rearm, incomplete data, isolation and disable";
+        require(history.save("first",scan) && history.series().isEmpty(),"history disabled");
+        QSettings settings;
+        settings.setValue("storage/history",true);
+        settings.setValue("storage/limit",2);
+        for (int n=0;n<3;++n) {
+          auto sample=scan;
+          sample.measured=scan.measured.addSecs(n);
+          sample.entries[root].total+=n;
+          require(history.save("first",sample),"history save");
+        }
+        require(history.save("second",scan),"connection separation");
+        auto other=scan;
+        other.blocks=true;
+        require(history.save("first",other),"unit separation");
+        other.root="/data/nested";
+        require(history.save("first",other) && history.series().size()==4,"root separation");
+        settings.setValue("storage/history",false);
+        require(scan.listings==visits && scan.entries.value(root).total==100,"no rescan or mutation");
+      }
+      QTimer::singleShot(0,&window,[] {
+        auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *table=dialog->findChild<QTableWidget*>();
+        dialog->findChild<QSpinBox*>()->setValue(2);
+        require(table->rowCount()==2 && table->item(0,0)->text()=="nested/large" &&
+          table->item(0,1)->text()=="60" && table->item(1,1)->text()=="30","top two");
+        dialog->accept();
+      });
+      fileReport(pane,storage::ranking);
+      require(pane->path()==root+"/nested" && pane->selectedItems()==QStringList{"large"},"reveal ranked file");
+      pane->goBack();
+      auto copy=scan;
+      copy.entries[root+"/large"]=copy.entries.value(root+"/nested/large");
+      copy.entries[root+"-outside/file"]=copy.entries.value(root+"/large");
+      copy.entries[root+"/middle"].complete=false;
+      auto ranked=storage::rank(copy);
+      require(ranked.rows.size()==3 && ranked.rows.first().path==root+"/large" &&
+              ranked.missing.contains(root+"/middle") && scan.listings==visits,"ties, names, scope and missing");
+      qInfo()<<"PASS ranked files, missing values, cached navigation"<<root;
       pane->setFilter("middle");
       ratio("middle",30);
       pane->setFilter({});

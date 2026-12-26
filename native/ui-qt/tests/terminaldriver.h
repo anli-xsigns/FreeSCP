@@ -1,0 +1,192 @@
+  uiCmd["terminal-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    auto profileEdit=[&](const QString &ref,const QString &action,const QString &name,int lines,bool commit) {
+      QTimer::singleShot(0,&window,[=] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!action.isEmpty()) d->findChild<QPushButton*>(action)->click();
+        if (!name.isEmpty()) {
+          d->findChild<QLineEdit*>("profileName")->setText(name);
+          d->findChild<QSpinBox*>("lines")->setValue(lines);
+          require(d->findChild<QPlainTextEdit*>()->maximumBlockCount()==lines,"preview");
+        }
+        if (commit) d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        else d->reject();
+      });
+      require(terminalProfiles::edit(&window,ref)==commit,"profile edit");
+    };
+    if (args.contains("profiles")) {
+      const auto first=terminalProfiles::assigned("First"),second=terminalProfiles::assigned("Second");
+      require(first.lines==40 && second.lines==60 && second.name=="Night","restored profiles");
+      sshTerminal::Screen screen;
+      auto fallback=first;
+      fallback.font="FreeSCP-Test-Font-Missing";
+      fallback.apply(&screen);
+      require(screen.font().family()!=fallback.font,"font fallback");
+      screen.display(QByteArray("demo\n").repeated(120));
+      require(screen.document()->blockCount()<=40,"scrollback bound");
+      profileEdit("First","remove",{},0,true);
+      require(terminalProfiles::assigned("First").lines==2000 && terminalProfiles::assigned("Second").lines==60,"delete fallback");
+      qInfo()<<"PASS persistent terminal profiles, missing font, scrollback and deletion";
+      return;
+    }
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.user="test";
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    const bool here=args.contains("here");
+    o.protocol=here?engine::Protocol::Scp:engine::Protocol::Sftp;
+    o.useAgent=false;
+    require(connectWith(o),"terminal SFTP");
+    auto wait=[&](auto predicate,const char *message) {
+      QElapsedTimer timer;
+      timer.start();
+      while (!predicate() && timer.elapsed()<6000) {
+        QApplication::processEvents();
+        QThread::msleep(5);
+      }
+      if (!predicate() && embedded) {
+        auto text=embedded->screen->toPlainText().replace(u8(o.password),"[redacted]");
+        qInfo()<<embedded->status->text()<<text.right(250);
+      }
+      require(predicate(),message);
+    };
+    if (here) {
+      const auto path=qEnvironmentVariable("SPECIAL");
+      const QString normal="/home/test/safe";
+      require(right->navigate(path),"special path selection");
+      terminalHere();
+      require(embedded && embedded->running(),"open terminal here");
+      auto *page=embedded.data();
+      wait([&]{return page->screen->toPlainText().contains("password:",Qt::CaseInsensitive);},"auth");
+      page->screen->send(QByteArray::fromStdString(o.password)+"\r");
+      wait([&]{return page->prompt && page->workingDirectory==path;},"exact shell path");
+      page->follow->setChecked(true);
+      require(!page->followPath(page->source+1,normal),"reject another session");
+      require(right->navigate(normal),"file navigation");
+      wait([&]{return page->prompt && page->workingDirectory==normal;},"follow directory");
+      require(right->navigate(path),"file navigation special");
+      wait([&]{return page->prompt && page->workingDirectory==path;},"literal special path");
+      page->screen->send("echo partial");
+      require(right->navigate(normal) && !page->prompt,"started typing");
+      page->screen->send("\r");
+      wait([&]{return page->prompt;},"command complete");
+      require(page->workingDirectory==path,"partial input untouched");
+      page->screen->send("sleep 1\r");
+      require(!page->followPath(page->source,normal),"busy program");
+      wait([&]{return page->prompt;},"sleep complete");
+      page->reveal->click();
+      require(right->path()==path && page->prompt,"reveal without feedback");
+      page->follow->setChecked(false);
+      require(right->navigate(normal) && page->workingDirectory==path && page->prompt,"detach");
+      delete terminals.data();
+      qInfo()<<"PASS exact shell cwd, safe follow, no busy or partial input, reverse, detach";
+      return;
+    }
+    auto login=[&](int prompts) {
+      integratedTerminal();
+      require(embedded && embedded->running(),"ssh running");
+      for (int i=0;i<prompts;++i) {
+        wait([&]{return embedded->screen->toPlainText().count("password:",Qt::CaseInsensitive)>i;},"SSH password prompt");
+        embedded->screen->send(QByteArray::fromStdString(o.password)+"\r");
+      }
+    };
+    auto ready=[&] {
+      wait([&]{return embedded->screen->toPlainText().contains("READY>");},"interactive ready");
+      require(!embedded->screen->toPlainText().contains(u8(o.password)),"no echo");
+    };
+    engine::credentialsLocked=true;
+    integratedTerminal();
+    require(!embedded,"locked");
+    engine::credentialsLocked=false;
+    login(0);
+    embedded->stop();
+    require(!embedded->running(),"cancel terminal");
+    login(1);
+    ready();
+    auto *screen=embedded->screen;
+    require(screen->toPlainText().contains("Grüße 界") && screen->toPlainText().contains("1X3"),"cursor and unicode");
+    terminals->resize(1010,610);
+    wait([&]{return screen->toPlainText().contains("RESIZED");},"PTY resize");
+    screen->send("x");
+    wait([&]{return screen->toPlainText().contains("ACTIVE");},"program running");
+    screen->send(QByteArray(1,3));
+    wait([&]{return screen->toPlainText().contains("INTERRUPTED");},"interrupt");
+    screen->send("!");
+    wait([&]{return !embedded->running();},"transport loss");
+    require(terminals->pages->tabText(terminals->pages->currentIndex()).contains("Disconnected"),"lost tab");
+    terminals->reconnect->click();
+    wait([&]{return embedded->screen->toPlainText().contains("password:",Qt::CaseInsensitive);},"reconnect");
+    embedded->screen->send(QByteArray::fromStdString(o.password)+"\r");
+    ready();
+    require(!embedded->screen->toPlainText().contains("ACTIVE"),"no replay");
+    auto *one=embedded.data();
+    one->screen->send("a");
+    wait([&]{return one->screen->toPlainText().contains("LOCATION: first");},"first cwd");
+    login(1);
+    ready();
+    auto *two=embedded.data();
+    profileEdit("First","create","Day",40,true);
+    profileEdit("First","copy","Copy",50,true);
+    const auto id=QSettings().value("terminal/assignments").toMap()["First"];
+    auto assignments=QSettings().value("terminal/assignments").toMap();
+    assignments["Second"]=id;
+    const auto profiles=QSettings().value("terminal/profiles").toMap();
+    for (auto it=profiles.begin();it!=profiles.end();++it) {
+      require(it.value().toMap().size()==6,"appearance fields only");
+      if (it.key()!=id.toString()) assignments["First"]=it.key();
+    }
+    QSettings().setValue("terminal/assignments",assignments);
+    profileEdit("Second",{},"Night",60,true);
+    profileEdit("Second",{},"Cancelled",100,false);
+    terminalProfiles::assigned("First").apply(one->screen);
+    terminalProfiles::assigned("Second").apply(two->screen);
+    require(one->screen->maximumBlockCount()==40 && two->screen->maximumBlockCount()==60,"different live profiles");
+    qInfo()<<"PASS profile create duplicate rename preview cancel independent limits";
+
+    two->screen->send("p");
+    wait([&]{return two->screen->toPlainText().contains("PWD: home");},"independent cwd");
+    terminals->pages->setCurrentWidget(one);
+    one->screen->send("b");
+    terminals->pages->setCurrentWidget(two);
+    one->screen->send("p");
+    wait([&]{return one->screen->toPlainText().contains("BACKGROUND");},"background");
+    require(!one->screen->toPlainText().contains("PWD:") && terminals->current()==two &&
+      !two->screen->toPlainText().contains("BACKGROUND"),"active only");
+    connPort=qEnvironmentVariableIntValue("SECOND_PORT");
+    login(1);
+    ready();
+    require(embedded->label.contains(QString::number(connPort)) && embedded->label.contains("test@127.0.0.1"),"second server");
+    terminals->remove(terminals->pages->currentIndex());
+    require(one->running() && two->running(),"close one");
+    terminals->detach(one->source);
+    require(one->detached && two->detached && one->running(),"file tab is gone");
+    while (terminals && terminals->pages->count()) terminals->remove(0);
+    delete terminals.data();
+    connPort=o.port;
+    qInfo()<<"PASS independent tabs, two servers, active input, background output, detached state, reconnect and close";
+    connOpts.tunnel=true;
+    connOpts.tunnelUser="test";
+    connOpts.tunnelHost="127.0.0.1";
+    connOpts.tunnelPort=qEnvironmentVariableIntValue("JUMP_PORT");
+    login(2);
+    ready();
+    embedded->stop();
+    require(!embedded->running() && engine::remoteConnected(),"SFTP independent");
+    std::string error;
+    const auto files=engine::listRemoteDir("/",&error,true);
+    require(error.empty() && !files.empty(),"SFTP after shell closure");
+    connOpts.tunnel=false;
+    connPort=qEnvironmentVariableIntValue("NO_SHELL");
+    login(1);
+    wait([&]{return !embedded->running();},"SFTP-only shell denied");
+    require(!embedded->screen->toPlainText().contains("READY>"),"no local fallback");
+    connPort=o.port;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    require(QFile::rename(root+"/known_hosts",root+"/good") && QFile::rename(root+"/wrong",root+"/known_hosts"),"change test key");
+    login(0);
+    wait([&]{return !embedded->running();},"changed key denied");
+    require(embedded->screen->toPlainText().contains("HOST IDENTIFICATION HAS CHANGED"),"known host rejection");
+    delete terminals.data();
+    qInfo()<<"PASS terminal interactive Unicode cursor resize interrupt lock disconnect SFTP-only changed key";
+  };

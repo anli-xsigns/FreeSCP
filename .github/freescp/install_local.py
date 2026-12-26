@@ -14,7 +14,7 @@ from install import FILES
 
 LABEL = "de.xsigns.freescp.local-build"
 EXTRA = [".github/freescp/local_build.py", ".github/freescp/restart.js",
-         "native/ui-qt/freescp.entitlements"]
+         "native/ui-qt/freescp.entitlements", "native/ui-qt/share/share.entitlements"]
 
 
 def install(sha, code, vm, baseline):
