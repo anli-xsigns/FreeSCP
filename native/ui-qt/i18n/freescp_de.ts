@@ -4403,6 +4403,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Allgemeine Ansicht für diesen Ordner verwenden</translation>
     </message>
     <message>
+        <source>Color label</source>
+        <translation>Farbmarkierung</translation>
+    </message>
+    <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
         <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
     </message>
@@ -6520,6 +6524,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Orange</source>
         <translation>Orange</translation>
+    </message>
+    <message>
+        <source>Remove color</source>
+        <translation>Farbmarkierung entfernen</translation>
     </message>
     <message>
         <source>Yellow</source>

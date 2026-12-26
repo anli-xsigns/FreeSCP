@@ -14,6 +14,7 @@
 #define WINSCP_UIQT_FILEPANEL_H
 
 #include "translations.h"
+#include "filemarks.h"
 #include <QCryptographicHash>
 #include "shortcuts.h"
 #include "toolbars.h"
@@ -135,6 +136,7 @@ public:
     }
   }
 #endif
+  static constexpr int Mark=Qt::UserRole+145;
   static constexpr int Hidden = Qt::UserRole + 81;
   void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
     const bool dim = index.data(Hidden).toBool() &&
@@ -145,6 +147,16 @@ public:
     }
     QStyledItemDelegate::paint(painter,option,index);
     if (dim) painter->restore();
+    const int id=index.data(Mark).toInt();
+    if (id) {
+      painter->save();
+      painter->setRenderHint(QPainter::Antialiasing);
+      painter->setPen(QPen(option.palette.color(option.state & QStyle::State_Selected ?
+                         QPalette::HighlightedText:QPalette::Text),1));
+      painter->setBrush(fileMarks::color(id));
+      painter->drawEllipse(QPoint(option.rect.left()+6,option.rect.bottom()-6),4,4);
+      painter->restore();
+    }
   }
 };
 
@@ -637,6 +649,21 @@ public:
   }
 
   QString path() const { return FPath; }
+  QString markScope() const { return viewScope; }
+  void setMark(int id) {
+    fileMarks::set(viewScope,FPath,selectedItems(),id);
+    marks=fileMarks::read(viewScope);
+    FModel->repaintNames();
+  }
+  void markMenu(QMenu *parent) {
+    auto *colors=parent->addMenu(FscText::tr("Color label"));
+    colors->setEnabled(!viewScope.isEmpty() && !selectedItems().isEmpty());
+    for (int i:{1,2,3,4,5,0}) {
+      QPixmap swatch(14,14);
+      swatch.fill(i?fileMarks::color(i):QColor(Qt::transparent));
+      colors->addAction(QIcon(swatch),fileMarks::label(i),this,[this,i]{setMark(i);});
+    }
+  }
   void updateIconSizes(QSize tools,QSize lists) {
     FView->setIconSize(lists);
     FTree->setIconSize(lists);
@@ -860,6 +887,7 @@ public:
     if (!sameListing) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
     FListedSession = spaceOwner;
     FListedPath = FPath;
+    marks=fileMarks::read(viewScope);
     const auto prefix=folderPrefix();
     const auto wanted=QSettings().value(prefix+"saved",false).toBool()?prefix:QString();
     if (customLayout!=wanted) {
@@ -969,6 +997,10 @@ public:
       cells.clear();
       endResetModel();
     }
+    void repaintNames() {
+      cells.clear();
+      if (rows) emit dataChanged(index(0,0),index(rows-1,0));
+    }
     void replace(int count) {
       cells.clear();
       if (rows) {
@@ -1007,6 +1039,7 @@ public:
     }
   };
 
+  QVariantMap marks;
   QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
     QStandardItem * it = nullptr;
     switch (c)
@@ -1018,7 +1051,16 @@ public:
           it->setData(u8(e.name),localArtwork::Loader::PathRole);
 #endif
         if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
-        if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
+        if (!e.isParent && !marks.isEmpty()) {
+          const auto name=u8(e.name);
+          const int id=marks.value(QDir(FPath).filePath(name)).toInt();
+          if (id>=1 && id<=5) {
+            it->setData(id,FileNameDelegate::Mark);
+            it->setData(name+" · "+fileMarks::label(id),Qt::AccessibleTextRole);
+            it->setToolTip(fileMarks::label(id));
+          }
+        }
+        if (e.isLink && !e.linkTarget.empty()) it->setToolTip((it->toolTip().isEmpty()?QString():it->toolTip()+" · ")+u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
         break;
       case ColSize:
         it = new QStandardItem(e.isDir ? (FDirSizes.contains(u8(e.name)) ? u8(engine::formatSize(FDirSizes.value(u8(e.name)))) : QString())

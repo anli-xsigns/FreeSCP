@@ -14,6 +14,79 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first().startsWith("marks")) {
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      const bool first=args.first()=="marks";
+      for (auto *pane:{left,right}) {
+        const auto base=pane==left?root+"/marks":QString("/marks");
+        require(pane->navigate(base),"mark directory");
+        pane->onActivated();
+        auto index=[&](QString name){
+          auto *model=pane->view()->model();
+          for (int i=0;i<model->rowCount();i++) if (model->index(i,0).data()==name) return model->index(i,0);
+          return QModelIndex();
+        };
+        int id=pane==left?1:4;
+        if (first) {
+          pane->selectNames({"sub","item"});
+          QMenu menu;
+          pane->markMenu(&menu);
+          auto actions=menu.actions().first()->menu()->actions();
+          actions[1]->trigger();
+          require(index("item").data(FileNameDelegate::Mark)==2,"multi mark");
+          actions.last()->trigger();
+          require(!index("sub").data(FileNameDelegate::Mark).isValid(),"unmark");
+          actions[id-1]->trigger();
+        }
+        pane->sortByColumn(1);
+        pane->setPartialName("item");
+        pane->refresh();
+        pane->setPartialName({});
+        require(index("item").data(FileNameDelegate::Mark)==id && index("sub").data(FileNameDelegate::Mark)==id &&
+                index("item").data(Qt::AccessibleTextRole).toString().contains(fileMarks::label(id)),"mark identity");
+        for (bool dark:{false,true}) for (bool selected:{false,true}) {
+          QImage image(230,28,QImage::Format_ARGB32_Premultiplied);
+          image.fill(dark?Qt::black:Qt::white);
+          QStyleOptionViewItem opt;
+          opt.initFrom(pane->view());
+          opt.rect=image.rect();
+          opt.palette.setColor(QPalette::Base,dark?Qt::black:Qt::white);
+          opt.state.setFlag(QStyle::State_Selected,selected);
+          QPainter painter(&image);
+          pane->view()->itemDelegateForColumn(0)->paint(&painter,opt,index("item"));
+          painter.end();
+          require(image.pixelColor(6,21)==fileMarks::color(id),"color visible");
+        }
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate(base) && !index("item").data(FileNameDelegate::Mark).isValid(),"other server");
+          tabBar->setCurrentIndex(tabs[0]);
+          right->onActivated();
+        }
+        if (first) continue;
+        pane->selectNames({"item"});
+        scriptedRename="renamed";
+        doRename();
+        require(index("renamed").data(FileNameDelegate::Mark)==id,"rename mark");
+        require(copyOrMoveWithin(pane,true,{"renamed"},base+"/sub",{}),"move marked");
+        require(pane->navigate(base+"/sub") && index("renamed").data(FileNameDelegate::Mark)==id,"moved mark");
+        if (pane==left) {
+          require(copyOrMoveWithin(pane,false,{"renamed"},base+"/sub","copy") &&
+                  !index("copy").data(FileNameDelegate::Mark).isValid(),"unmarked duplicate");
+        }
+        pane->selectNames({"renamed"});
+        gConfirmDelete=false;
+        doDelete();
+        gConfirmDelete=true;
+        QFile replacement((pane==left?base:root+"/a/right/marks")+"/sub/renamed");
+        require(replacement.open(QIODevice::WriteOnly|QIODevice::NewOnly),"recreate");
+        replacement.close();
+        pane->refresh();
+        require(index("renamed").isValid() && !index("renamed").data(FileNameDelegate::Mark).isValid(),"deleted mark");
+      }
+      qInfo()<<"PASS color labels"<<first;
+      return;
+    }
     if (args.first()=="scroll") {
       const auto local=qEnvironmentVariable("SYNC_ROOT")+"/a/right/long";
       for (auto *pane:{left,right}) {

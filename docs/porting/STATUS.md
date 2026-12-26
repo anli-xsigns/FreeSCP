@@ -1916,3 +1916,6 @@ Use the header menu to save a view for this folder. Subsequent column changes st
 
 ### FSC-209 — Scroll anchors
 Restore the first visible name per listing or use its former position when missing. Restore synchronously after automatic selection so later user movement wins. tests/panels.py exercises 250-row local and SFTP directories with tab changes, insertion, deletion, masks and explicit targets.
+
+### FSC-219 — File color labels
+The context menu adds five named colors and removal. The name column exposes accessible text and a bordered marker, independent of links and storage bars. Only successful operations relocate or remove mappings. tests/panels.py checks local and independent SFTP endpoints, light and dark selected rows, restart, sort, filtering, rename, copy, move and recreation after deletion.
