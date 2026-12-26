@@ -169,6 +169,7 @@
 #include "serverpair.h"
 #include "serversync.h"
 #include "syncschedule.h"
+#include "automationdialog.h"
 #include "syncalerts.h"
 #include "eventsounds.h"
 #include "customcommands.h"
@@ -5915,6 +5916,21 @@ int main(int argc, char ** argv)
     });
     mCommands->addAction(FscText::tr("Event sounds"),[&] {sounds.settings(&window);});
     mCommands->addAction(FscText::tr("Synchronization notifications"),[&] { syncAlerts::configure(&window); });
+    mCommands->addAction(FscText::tr("Automated tasks"),[&] {
+      automation::show(&window,[&](QString id) {
+        if (busy() || attempt) return;
+        const auto ctx=workflowContext();
+        for (const auto &flow:workflows::read()) if (flow.id==id && flow.connection==ctx.connection && ctx.current()) {
+          QStringList results;
+          for (const auto &title:flow.titles) results<<title;
+          gTransferRunning=true;
+          const auto guard=qScopeGuard([&]{gTransferRunning=false; dispatch();});
+          workflows::run(&window,ctx,flow,results);
+          return;
+        }
+        appMessage(&window,FscText::tr("Project workflows"),workflows::missing());
+      });
+    });
     mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
       if (!busy() && !attempt) scheduled::configure(&window,scheduler);

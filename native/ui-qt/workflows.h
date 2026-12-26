@@ -120,7 +120,9 @@ inline bool run(QWidget *parent,const Context &ctx,const Flow &f,QStringList &re
   auto local=ctx.left->path(),remote=ctx.right->path();
   const auto text=preview(ctx,f,ready);
   if (!ready || !commands::confirm(parent,text,true)) return false;
+  automation::Run activity("app","workflow",f.name,f.id);
   for (int i=0;i<f.keys.size();++i) {
+    if (activity.cancelled()) { activity.finish("cancelled"); return false; }
     const auto s=lookup(ctx,f.keys[i]);
     QString detail;
     bool ok=false;
@@ -151,6 +153,7 @@ inline bool run(QWidget *parent,const Context &ctx,const Flow &f,QStringList &re
     results[i]=f.titles[i]+"  "+(ok?FscText::tr("Completed"):FscText::tr("Stopped"))+"  "+detail;
     if (!ok) return false;
   }
+  activity.finish("completed");
   return true;
 }
 

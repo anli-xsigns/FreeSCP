@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.run([exe,"--schedule-tick","--json"],env=dict(env,TEST_SLOT=str(slot),
                               TEST_AGENT=action),capture_output=True,timeout=15)
         assert proc.returncode==code, (proc.returncode,proc.stderr[:200],proc.stdout[:200])
+        if action=="runs":
+            return json.loads(proc.stdout)["events"]
         return json.loads(proc.stdout).get("slots",0)
 
     now=1798300000
@@ -59,6 +61,10 @@ with tempfile.TemporaryDirectory() as tmp:
     (right/"first").write_text("other")
     assert run(now+1)==1 and run(now+61)==0 and not (right/"third").exists()
     run(now,"enable")
+    events=run(now,"runs")
+    assert len(events)==5 and len({r["id"] for r in events})==5
+    assert sum(r["status"]=="completed" for r in events)==2
+    assert any(r["source"]=="service" and r["logs"] for r in events if r["status"]=="completed")
     run(now,"remove")
     assert run(now+1)==0 and list(services.iterdir())==[marker]
     assert marker.read_text()=="keep" and b"syncProfiles" in prefs.read_bytes() and b"syncRuns" in prefs.read_bytes()

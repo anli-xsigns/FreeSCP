@@ -52,6 +52,8 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
   QJsonObject info{{"profile",p.name},{"id",p.id},{"left",p.left},{"right",p.right},
                    {"direction",QStringList{"upload","download","both"}.at(direction)},
                    {"exclusions",QJsonArray::fromStringList(options.exclusions)}};
+  std::unique_ptr<automation::Run> activity;
+  if (execute) activity=std::make_unique<automation::Run>("cli","sync",p.name,p.id);
   syncLog::Run log(syncLog::Manual,p.left,p.right,direction,p.name);
   auto finish=[&](Exit code,QString state) {
     if (execute) {
@@ -59,6 +61,7 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
         (code==Conflict || code==Stale)?syncLog::Conflict:syncLog::Failed);
       log.data.insert("cli",state);
       info["run"]=log.save();
+      activity->finish(state);
     }
     return Result{code,state,info};
   };
@@ -71,9 +74,9 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
     const bool mirror=options.mirrorDeletes() || options.useHistory();
     serverSync::Comparison audit(sides[0],sides[1]);
     audit.readOnly=true;
-    audit.cancelled=[] {return stop!=0;};
+    audit.cancelled=[] {return stop!=0 || automation::cancelled();};
     if (!audit.compare(direction,mirror,p))
-      return stop?finish(Cancelled,"cancelled"):finish(Failed,"unreadable");
+      return (stop || automation::cancelled())?finish(Cancelled,"cancelled"):finish(Failed,"unreadable");
     before=audit.snapshot();
     QJsonArray changes;
     bool conflict=false,deleting=false;
@@ -95,8 +98,8 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
       if (!sides[1].local) backend=engineBackend(key);
       store=settingsStore(key);
       session=std::make_unique<Session>(p.left,p.right,backend.get(),store.get(),
-        [](const QString &,Session::Task task){if (stop) throw std::runtime_error("cancelled"); task();});
-      session->cancelled=[] {return stop!=0;};
+        [](const QString &,Session::Task task){if (stop || automation::cancelled()) throw std::runtime_error("cancelled"); task();});
+      session->cancelled=[] {return stop!=0 || automation::cancelled();};
       try { preview=session->compare(options); }
       catch (const std::exception &e) {
         const auto msg=QString::fromUtf8(e.what());
@@ -115,7 +118,7 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
     info["deletes"]=deleting;
     const auto seal=serverSync::hash(binding+before+QJsonDocument(info).toJson(QJsonDocument::Compact));
     info["plan"]=QString::fromLatin1(seal);
-    if (stop) return finish(Cancelled,"cancelled");
+    if (stop || automation::cancelled()) return finish(Cancelled,"cancelled");
     if (conflict) return finish(Conflict,"conflict");
     if (!execute) return finish(Ok,"preview");
     if (approval.toLatin1()!=seal) return finish(Stale,"stale");
@@ -136,10 +139,10 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
         changed=true;
       }
     }
-    if (stop) return finish(Cancelled,"cancelled");
+    if (stop || automation::cancelled()) return finish(Cancelled,"cancelled");
     return finish(Ok,changed?"changed":"unchanged");
   } catch (...) {
-    if (stop) return finish(Cancelled,"cancelled");
+    if (stop || automation::cancelled()) return finish(Cancelled,"cancelled");
     if (applying) {
       serverSync::Comparison after(sides[0],sides[1]);
       after.readOnly=true;
@@ -162,6 +165,11 @@ Result tickSchedules()
   if (!fixture.isEmpty()) {
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     if (root!=QDir::homePath()) return {Failed,"fixture",{}};
+    if (fixture=="runs") {
+      QJsonArray events;
+      for (const auto &event:automation::runs()) events.append(event);
+      return {Ok,"runs",{{"events",events}}};
+    }
     if (fixture=="remove")
       return scheduleAgent::configure(false)?Result{Ok,"removed",{}}:Result{Failed,"failed",{}};
     if (fixture=="app") scheduler.background=false;
@@ -223,7 +231,7 @@ Result syncProfile(const QStringList &args)
   engine::setEndurance({0,0,1000});
   engine::setPromptCallback([](const auto &,auto &){return false;});
   engine::setQueryCallback([](const engine::ServerQuery &q){return q.cancelIndex;});
-  engine::setProgressSink([](const auto &){return stop!=0;});
+  engine::setProgressSink([](const auto &){return stop!=0 || automation::cancelled();});
   Result result{Failed,"failed",{}};
   try { result=comparePair(p,args.value(3),args.size()==5); }
   catch (...) { result={Failed,"failed",{}}; }

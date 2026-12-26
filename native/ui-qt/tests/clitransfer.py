@@ -134,6 +134,16 @@ async def exercise(root, server):
     server.disconnect_fixture=False
     await call("--download","Site","/drop","cancelled","--execute",code=10,cancel=True)
     assert not (root/"cancelled").exists()
+    inspect = await asyncio.create_subprocess_exec(exe,"--schedule-tick","--json",cwd=root,
+                                                   env=dict(env, TEST_AGENT="runs"),stdout=-1,stderr=-1)
+    report,errors=await asyncio.wait_for(inspect.communicate(),12)
+    assert inspect.returncode==0 and server.password.encode() not in report+errors
+    rows=json.loads(report)["events"]
+    assert len({r["id"] for r in rows})==len(rows)
+    assert all(r["source"]=="cli" and r["end"]>=r["start"] for r in rows)
+    assert any(r["kind"]=="upload" and r["bytes"]==7 and r["status"]=="completed" for r in rows)
+    assert any(r["kind"]=="sync" and r["logs"] and r["status"]=="partial" for r in rows)
+    assert any(r["status"]=="cancelled" for r in rows)
     for path in root.rglob("*.log"):
         assert server.password.encode() not in path.read_bytes()
     print("PASS CLI preview, trust, locks, recursive SFTP, conflicts, byte totals, partial errors, loss and cancellation")
