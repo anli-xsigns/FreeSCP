@@ -193,10 +193,24 @@ Verify every existing option and action before closing FSC-188.
 | FSC-185 | Linux desktop launch and file manager actions |
 | FSC-186 | Portable configuration directory |
 
-## Ideas beyond phase 16
+## Phase 17 — Product readiness and release checks (drafts awaiting approval)
 
-Release readiness remains a proposal. A .NET assembly and a dedicated Nautilus
-extension are outside the current drafts.
+| ID | Scope |
+|---|---|
+| FSC-190 | Opt-in updates from verified fork packages |
+| FSC-191 | Stable, Beta and Dev release channels |
+| FSC-192 | Version history and release notes |
+| FSC-193 | Reviewable redacted diagnostic bundle |
+| FSC-194 | Consent-based crash reports |
+| FSC-195 | Keyboard and accessibility support for core workflows |
+| FSC-196 | Responsiveness with large directories and queues |
+| FSC-197 | Long-running reliability and recovery tests |
+| FSC-198 | Offline user guide and contextual help |
+| FSC-199 | Release checks for installation, updates and removal |
+
+Only releases from anli-xsigns/FreeSCP are eligible for updates. Automated
+release checks do not authorize publication. A .NET assembly and a dedicated
+Nautilus extension remain outside the current drafts.
 
 ## Current differences from WinSCP
 - Updates: a notice that a newer version exists (0.3.1), with a link to the releases page. No
