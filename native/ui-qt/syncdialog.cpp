@@ -1,3 +1,4 @@
+#include "handbook.h"
 #include "synclog.h"
 #include "translations.h"
 #include "syncpreviewmodel.h"
@@ -157,6 +158,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
   bReset->setEnabled(Profile::hasHistory(key));
   bReset->setAutoDefault(false);
   auto * bApply = bb->addButton(FscText::tr("Synchronize"), QDialogButtonBox::AcceptRole); bApply->setEnabled(false);
+  bb->addButton(handbook::button(&dlg,"sync"),QDialogButtonBox::HelpRole);
   bb->addButton(QDialogButtonBox::Close);
   v->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);

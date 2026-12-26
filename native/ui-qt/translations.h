@@ -8,12 +8,14 @@
 class FscText {
   Q_DECLARE_TR_FUNCTIONS(FscText)
 public:
+  inline static bool german=false;
   static constexpr auto languageKey = "prefs/language";
   static QString preference() {
     const auto code=QSettings().value(languageKey).toString();
     return code=="de" || code=="en" ? code : QString();
   }
   static bool install(QTranslator & catalog) {
+    german=false;
     QString code=qEnvironmentVariable("FREESCP_LANGUAGE");
     if (code.isEmpty()) code=preference();
     if (code.isEmpty()) {
@@ -29,7 +31,9 @@ public:
 #ifdef FREESCP_SYNC_TEST
     if (qEnvironmentVariableIsSet("TEST_CATALOG_MISSING")) resource=":/missing/de.qm";
 #endif
-    return catalog.load(resource) && QCoreApplication::installTranslator(&catalog);
+    const bool loaded=catalog.load(resource) && QCoreApplication::installTranslator(&catalog);
+    german=loaded && QLocale(code).language()==QLocale::German;
+    return loaded;
   }
 };
 
