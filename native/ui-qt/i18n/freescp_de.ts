@@ -2149,6 +2149,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>FreeSCP in der Menüleiste anzeigen</translation>
     </message>
     <message>
+        <source>Show transfer progress in the Dock</source>
+        <translation>Übertragungsfortschritt im Dock anzeigen</translation>
+    </message>
+    <message>
         <source>Environment</source>
         <translation>Umgebung</translation>
     </message>

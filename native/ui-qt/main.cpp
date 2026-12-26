@@ -126,6 +126,7 @@
 #include "queuetotals.h"
 #ifdef Q_OS_MACOS
 #include "macmenu.h"
+#include "dockprogress.h"
 #endif
 #include "queueview.h"
 #include <QTextDocument>
@@ -868,15 +869,25 @@ int main(int argc, char ** argv)
     if (secs <= 0) return QString();
     return QString::asprintf("%lld:%02lld", (long long)(secs / 60), (long long)(secs % 60));
   };
+  transfer::Totals totals;
+  QSet<quint64> running;
+  QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
+  bool queuePaused = false;
 #ifdef Q_OS_MACOS
+  bool showDock=QSettings().value("menu/dockProgress",true).toBool();
+  auto refreshDock=[&] {
+    int active=0;
+    for (auto id:std::as_const(running)) if (!parked.contains(id)) ++active;
+    dockProgress::display(showDock && !totals.empty(),active,totals.percent(),
+                          queuePaused || (!active && !parked.isEmpty()));
+  };
   macMenu::Status menuBarStatus;
   bool menuFailed=false;
 #endif
-  bool queuePaused = false;
-  transfer::Totals totals;
   auto showTotals = [&] {
 #ifdef Q_OS_MACOS
     menuBarStatus.update(totals,queuePaused,menuFailed);
+    refreshDock();
 #endif
     QString remaining = u8(engine::formatSize(totals.remaining));
     if (totals.percent()>=0) remaining+=QString(" (%1%)").arg(totals.percent());
@@ -931,8 +942,6 @@ int main(int argc, char ** argv)
   QMultiMap<int, int> availableHandles; // immutable session id -> idle worker handle
   bool poolOpen = false;
   transfer::QueueStore store;
-  QSet<quint64> running;
-  QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
   auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
   QSet<quint64> suspending;
   bool savingExit = false;
@@ -2048,6 +2057,7 @@ int main(int argc, char ** argv)
       if (state.startsWith("failed") || state.startsWith("partial")) { menuFailed=true; break; }
     }
     menuBarStatus.update(totals,queuePaused,menuFailed);
+    refreshDock();
 #endif
     pauseAll->setEnabled(!queuePaused);
     resumeAll->setEnabled(queuePaused);
@@ -5032,6 +5042,10 @@ int main(int argc, char ** argv)
     showMenu->setObjectName("macMenu");
     showMenu->setChecked(macMenu::Status::enabled());
     envLay->addWidget(showMenu);
+    auto *dockOption=new QCheckBox(FscText::tr("Show transfer progress in the Dock"));
+    dockOption->setObjectName("macDockProgress");
+    dockOption->setChecked(showDock);
+    envLay->addWidget(dockOption);
 #endif
     envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(cbOvr);
     envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(updHint); envLay->addStretch(1);
@@ -5293,6 +5307,9 @@ int main(int argc, char ** argv)
     fontSettings->save();
 #ifdef Q_OS_MACOS
     menuBarStatus.enable(showMenu->isChecked());
+    showDock=dockOption->isChecked();
+    QSettings().setValue("menu/dockProgress",showDock);
+    refreshDock();
 #endif
     iconSizes->save();
     QSettings().setValue("openByExtension",openMap);
@@ -6381,6 +6398,7 @@ int main(int argc, char ** argv)
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #include "tests/macmenudriver.h"
+#include "tests/dockdriver.h"
 #endif
 #include "tests/agentdriver.h"
 #include "tests/inactivedriver.h"

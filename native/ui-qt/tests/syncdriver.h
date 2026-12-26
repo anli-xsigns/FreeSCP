@@ -29,7 +29,8 @@ inline void isolateSettings()
   require(QFileInfo(root + "/.sync-test").isFile() && QDir(root).isAbsolute() &&
           (QApplication::platformName() == "offscreen" ||
            (QApplication::platformName() == "cocoa" && (qgetenv("WINSCP_UITEST") == "finder-test" ||
-            qgetenv("WINSCP_UITEST") == "quicklook-test" || qgetenv("WINSCP_UITEST") == "menu-test|init" || qgetenv("WINSCP_UITEST") == "menu-test|run") &&
+            qgetenv("WINSCP_UITEST") == "quicklook-test" || qgetenv("WINSCP_UITEST") == "menu-test|init" || qgetenv("WINSCP_UITEST") == "menu-test|run" ||
+            qgetenv("WINSCP_UITEST") == "dock-test|show" || qgetenv("WINSCP_UITEST") == "dock-test|restart") &&
             qEnvironmentVariable("HOME") == root && qEnvironmentVariable("CFFIXED_USER_HOME") == root)) &&
           qgetenv("FREESCP_KEYCHAIN") == "off",
           "run via sync_e2e.py");
