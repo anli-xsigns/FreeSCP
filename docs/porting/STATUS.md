@@ -1913,3 +1913,6 @@ Per-tab navigation keeps marked names and the focused row in memory, scoped by l
 
 ### FSC-213 — Saved folder views
 Use the header menu to save a view for this folder. Subsequent column changes stay scoped to that path and connection until the general view is restored. The persisted settings contain column identifiers, widths, order, visibility and sort only. tests/panels.py checks local and SFTP folders, second server, restart, usage column without a scan and restoring general defaults. The group also passed 42 macOS CTests and four Linux smoke tests.
+
+### FSC-209 — Scroll anchors
+Restore the first visible name per listing or use its former position when missing. Restore synchronously after automatic selection so later user movement wins. tests/panels.py exercises 250-row local and SFTP directories with tab changes, insertion, deletion, masks and explicit targets.

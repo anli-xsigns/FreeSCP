@@ -756,7 +756,8 @@ public:
     QString quick,quickPath;
     struct Selection {
       QStringList names;
-      QString focus;
+      QString focus,anchor;
+      int top=-1;
     };
     QHash<QString,Selection> selections;
     int index = -1;
@@ -772,7 +773,9 @@ public:
     if (!owner || owner!=history || FListedPath.isEmpty()) return;
     const int row=FView->currentIndex().row();
     const QString focus=row>=0 && row<int(FEntries.size())?u8(FEntries[row].name):QString();
-    owner->selections.insert(selectionKey(),{selectedItems(),focus});
+    const int top=FView->rowAt(0);
+    const QString anchor=top>=0 && top<int(FEntries.size())?u8(FEntries[top].name):QString();
+    owner->selections.insert(selectionKey(),{selectedItems(),focus,anchor,top});
   }
   void restoreSelection() {
     const auto saved=history->selections.constFind(selectionKey());
@@ -781,14 +784,17 @@ public:
     auto *sm=FView->selectionModel();
     sm->clear();
     if (!state.names.isEmpty()) selectNames(state.names);
-    if (state.focus.isEmpty()) return;
-    const auto name=s8(state.focus);
-    for (int i=0;i<int(FEntries.size());++i) if (FEntries[i].name==name) {
-      const auto index=FModel->index(i,0);
-      sm->setCurrentIndex(index,QItemSelectionModel::NoUpdate);
-      FView->scrollTo(index);
-      break;
+    const auto name=s8(state.focus),anchor=s8(state.anchor);
+    int top=-1,focus=-1;
+    for (int i=0;i<int(FEntries.size());++i) {
+      if (FEntries[i].name==name) focus=i;
+      if (FEntries[i].name==anchor) top=i;
+      if (top>=0 && (focus>=0 || name.empty())) break;
     }
+    if (focus>=0) sm->setCurrentIndex(FModel->index(focus,0),QItemSelectionModel::NoUpdate);
+    if (top<0) top=qMin(state.top,int(FEntries.size())-1);
+    // Restore once, synchronously. A subsequent user scroll or explicit target wins.
+    if (top>=0) FView->scrollTo(FModel->index(top,0),QAbstractItemView::PositionAtTop);
   }
   void useHistory(History next) {
     saveSelection();

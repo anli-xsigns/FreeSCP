@@ -14,6 +14,57 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first()=="scroll") {
+      const auto local=qEnvironmentVariable("SYNC_ROOT")+"/a/right/long";
+      for (auto *pane:{left,right}) {
+        auto base=pane==left?local:QString("/long");
+        auto *view=pane->view();
+        auto scroll=[&](int row){
+          view->scrollTo(view->model()->index(row,0),QAbstractItemView::PositionAtTop);
+          QApplication::processEvents();
+        };
+        auto anchor=[&]{return u8(pane->entries().at(view->rowAt(0)).name);};
+        require(pane->navigate(base),"long list");
+        pane->changeSort(0,true);
+        pane->selectNames({"file001.txt","file233.txt"});
+        scroll(80);
+        const auto saved=anchor();
+        require(pane->navigate(base+"/sub"),"long child");
+        scroll(136);
+        pane->goBack();
+        require(anchor()==saved && qAbs(view->rowAt(0)-80)<=1 && pane->selectedItems().size()==2,"anchor back");
+        pane->goForward();
+        require(qAbs(view->rowAt(0)-136)<=1,"anchor forward");
+        QFile before(local+(pane==left?"/aaa1":"/aaa2"));
+        require(before.open(QIODevice::WriteOnly),"insert");
+        before.close();
+        pane->upOne();
+        require(anchor()==saved,"insert before");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/long"),"other endpoint");
+          scroll(42);
+          tabBar->setCurrentIndex(tabs[0]);
+          require(anchor()==saved,"tab anchor");
+        }
+        pane->navigate(base+"/sub");
+        require(QFile::remove(local+"/"+saved),"remove anchor");
+        pane->upOne();
+        require(view->rowAt(0)>=79 && view->rowAt(0)<=83,"missing anchor");
+        pane->navigate(base+"/sub");
+        pane->setFilter("file1*.txt");
+        pane->upOne();
+        require(view->rowAt(0)>0 && view->rowAt(0)<int(pane->entries().size()),"filtered anchor");
+        pane->setFilter({});
+        pane->selectNames({"file001.txt"});
+        require(view->rowAt(0)<10,"explicit target");
+        scroll(61);
+        QApplication::processEvents();
+        require(view->rowAt(0)==61,"manual scroll");
+      }
+      qInfo("PASS scroll anchors");
+      return;
+    }
     if (args.first()=="views" || args.first()=="restoreViews") {
       const bool save=args.first()=="views";
       for (auto *pane:{left,right}) {
