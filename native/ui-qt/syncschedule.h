@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "serversync.h"
 #include "scheduleagent.h"
 #include <QProgressDialog>
@@ -166,7 +167,7 @@ inline QString execute(const NamedPair &p,Remote (&sides)[2],const std::function
 }
 
 inline QString lockName() {
-  const auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+  const auto dir=portable::state(QStandardPaths::AppConfigLocation);
   QDir().mkpath(dir);
   return dir+"/schedule.lock";
 }
@@ -271,6 +272,7 @@ inline void configure(QWidget *parent,Scheduler &scheduler) {
   layout.addWidget(&last);
   layout.addWidget(&next);
   QCheckBox background(FscText::tr("Also run when FreeSCP is closed"));
+  background.setVisible(!portable::active());
   background.setObjectName("backgroundSchedule");
   QCheckBox enabled(FscText::tr("Enable while FreeSCP is open"));
   enabled.setObjectName("scheduleEnabled");

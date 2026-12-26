@@ -6,6 +6,7 @@
 // dialog for what WinSCP keeps under Advanced Site Settings: Connection (FTP passive mode),
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
+#include "portable.h"
 #include <QScreen>
 #include <QSplitter>
 #include <QScrollArea>
@@ -847,7 +848,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
     o.s3Region=s8(s.value("s3Region","us-east-1").toString());
     o.s3Virtual=s.value("s3Virtual",false).toBool();
   }
-  o.keyFile = s8(s.value("keyFile").toString());
+  o.keyFile = s8(portable::resolve(s.value("keyFile").toString()));
   o.kerberos = s.value("kerberos",false).toBool() && isSsh(o.protocol);
   o.forwardAgent = s.value("forwardAgent",false).toBool();
   o.agentIdentity = s8(s.value("agentIdentity").toString());
@@ -881,7 +882,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   o.tunnelPort = s.value("tunnelPort", 22).toInt();
   o.tunnelUser = s8(s.value("tunnelUser").toString());
   if (withPasswords) o.tunnelPassword = s8(secrets::fromStored(name, "tunnelPass", tunnelPassStored, top, &tunnelPassOk));
-  o.tunnelKeyFile = s8(s.value("tunnelKeyFile").toString());
+  o.tunnelKeyFile = s8(portable::resolve(s.value("tunnelKeyFile").toString()));
   // A cancelled protected-secret prompt is not a valid empty password. Keep the previous form
   // untouched instead of feeding a half-empty site into the connector.
   if ((secrets::isProtected(passStored) && !passOk)
@@ -889,7 +890,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
       || (secrets::isProtected(tunnelPassStored) && !tunnelPassOk))
   { s.endGroup(); return false; }
   o.remoteDir = s8(s.value("remoteDir").toString());
-  o.localDir = s8(s.value("localDir").toString());
+  o.localDir = s8(portable::resolve(s.value("localDir").toString()));
   o.timeout = qBound(5, s.value("timeout", 15).toInt(), 6000);
   o.pingType = qBound(0, s.value("pingType", 0).toInt(), 2);
   o.pingInterval = qBound(1, s.value("pingInterval", 30).toInt(), 3600);
@@ -981,7 +982,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("port", o.port);
   s.setValue("user", u8(o.user));
   if (!pass.isEmpty()) s.setValue("pass", pass);                  // as typed, encrypted, or "keychain:" (secrets.h)
-  s.setValue("keyFile", u8(o.keyFile));
+  s.setValue("keyFile", portable::store(u8(o.keyFile)));
   s.setValue("kerberos",o.kerberos);
   s.setValue("forwardAgent",o.forwardAgent);
   s.setValue("agentIdentity",u8(o.agentIdentity));
@@ -1008,9 +1009,9 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("tunnelPort", o.tunnelPort);
   s.setValue("tunnelUser", u8(o.tunnelUser));
   s.setValue("tunnelPass", tunnelPass);
-  s.setValue("tunnelKeyFile", u8(o.tunnelKeyFile));
+  s.setValue("tunnelKeyFile", portable::store(u8(o.tunnelKeyFile)));
   if (!o.remoteDir.empty()) s.setValue("remoteDir", u8(o.remoteDir));
-  if (!o.localDir.empty()) s.setValue("localDir", u8(o.localDir));
+  if (!o.localDir.empty()) s.setValue("localDir", portable::store(u8(o.localDir)));
   // only what differs from WinSCP's defaults
   const engine::ConnectOptions defaults;
   if (o.timeout != defaults.timeout) s.setValue("timeout", o.timeout);
@@ -1044,7 +1045,7 @@ bool rememberSiteLocalDir(const QString & identity, const QString & path, const 
     const QString candidate = user.isEmpty() ? host : host.isEmpty() ? user : user + "@" + host;
     if (siteId.isEmpty() ? candidate == wanted : s.value("siteId").toString() == siteId)
     {
-      s.setValue("localDir", QDir::cleanPath(path));
+      s.setValue("localDir", portable::store(QDir::cleanPath(path)));
       s.endGroup();
       s.endGroup();
       s.sync();

@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "buildinfo.h"
 #include "webhooks.h"
 #include <QCoreApplication>
@@ -17,6 +18,7 @@ inline void settingsScope()
     ? qEnvironmentVariable("WINSCP_SETTINGS_ORG")
     : qgetenv("QT_QPA_PLATFORM")=="offscreen" ? QString("WinSCP-native-port-test") : QString("WinSCP-native-port"));
   QCoreApplication::setApplicationName("WinSCP");
+  portable::scope();
 }
 
 inline bool requested(int argc,char **argv)
@@ -92,6 +94,7 @@ inline int run(int argc,char **argv)
       || qgetenv("FREESCP_KEYCHAIN")!="off") return Usage;
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,root);
+  portable::scope();
 #endif
   webhooks::initialize(true);
   const bool json=args.contains("--json") || args.value(0)=="--sync";
@@ -119,6 +122,7 @@ inline int run(int argc,char **argv)
     return report(match.code,match.status);
   }
   if (args==QStringList{"--schedule-tick"}) {
+    if (portable::active()) return Usage;
     const auto result=tickSchedules();
     return report(result.code,result.status,{},result.info);
   }

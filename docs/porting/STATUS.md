@@ -1771,3 +1771,7 @@ the session bus receives subsequent selections. Remove only the three entries fr
 the install manifest for this target. User settings and MIME defaults are separate.
 The AppImage uses the same entry. The offline test in tests/desktop-linux.sh
 uses GNOME GMenu, KDE KService, a temporary bus and separate offscreen profiles.
+
+## Portable profiles (FSC-186)
+[Explicit portable startup](CLI.md#portable-profiles) isolates settings and local state.
+The offscreen portable test covers two stores, relocation and return to the default store.

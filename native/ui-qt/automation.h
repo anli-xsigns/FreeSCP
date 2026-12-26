@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include <algorithm>
 #include <functional>
 #include <QDateTime>
@@ -20,7 +21,7 @@ inline QString safe(QString value) {
   return value.contains(secret)?QStringLiteral("[…]"):value;
 }
 inline QString lockPath(const QString &id) {
-  const auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)+"/automation";
+  const auto dir=portable::state(QStandardPaths::AppConfigLocation)+"/automation";
   QDir().mkpath(dir);
   return dir+"/"+id+".lock";
 }

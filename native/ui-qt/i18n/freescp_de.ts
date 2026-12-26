@@ -1085,6 +1085,14 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>FreeSCP</translation>
     </message>
     <message>
+        <source>Portable profile: %1</source>
+        <translation>Portables Profil: %1</translation>
+    </message>
+    <message>
+        <source>Passwords are saved only with a master password.</source>
+        <translation>Passwörter werden nur mit einem Masterpasswort gespeichert.</translation>
+    </message>
+    <message>
         <source>New Tab</source>
         <translation>Neuer Tab</translation>
     </message>
@@ -5133,6 +5141,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>The saved password could not be read from </source>
         <translation>Gespeichertes Passwort konnte nicht gelesen werden aus </translation>
+    </message>
+    <message>
+        <source>Portable profiles require encrypted passwords.</source>
+        <translation>Portable Profile erfordern verschlüsselte Passwörter.</translation>
     </message>
     <message>
         <source>Cannot update profile references. Check storage and retry.</source>

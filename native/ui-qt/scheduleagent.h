@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "translations.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -11,6 +12,7 @@
 namespace scheduleAgent {
 inline QString key(QString id) { return "backgroundSchedules/"+id; }
 inline bool allowed(QString id,QByteArray binding) {
+  if (portable::active()) return false;
   return binding.size()==64 && QSettings().value(key(id)).toByteArray()==binding;
 }
 inline QStringList paths() {
@@ -42,6 +44,7 @@ inline QList<QByteArray> definitions() {
 #endif
 }
 inline bool installed() {
+  if (portable::active()) return false;
   for (const auto &path:paths()) if (!QFileInfo(path).isFile()) return false;
   return true;
 }
@@ -61,6 +64,7 @@ inline bool control(bool enable) {
 #endif
 }
 inline bool configure(bool enable) {
+  if (portable::active()) return false;
   const auto files=paths();
   const auto contents=definitions();
   if (contents.size()!=files.size()) return false;

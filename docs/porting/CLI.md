@@ -193,3 +193,23 @@ settings. After the first save only explicitly selected rules can send it.
 Changing the destination requires selecting it again. Existing local sync
 alerts remain the fallback for unmatched runs. Desktop delivery and sound
 depend on the user session. Check Automated tasks for the actual job result.
+
+## Portable profiles
+
+Pass `--portable "/path/to/profile"` first, either alone for the desktop or
+before a command such as `--check-profile Example`. Use an existing, trusted,
+private writable directory. The app probes access before opening it. Invalid
+profiles exit with code 2 and a diagnostic on stderr. The status bar shows
+the active directory. Starting without the option selects the normal store.
+
+Settings live in Portable/WinSCP.ini. The state directory holds the queue,
+history, recovery data and logs. Saved local start folders and SSH key paths
+under the profile become relative to its root. External files stay external.
+Check the profile indicator tooltip for missing references. FreeSCP never
+copies the key file. Keep private keys outside the portable directory.
+
+Without a master password, entered passwords are session-only. Portable mode
+rejects plaintext saved site passwords and disables system keychain access.
+Set up machine-specific credentials again on the target. Do not move a profile
+while in use. The directory itself is not encrypted. Protect the medium.
+Login registration, schedule service management and background ticks are disabled.

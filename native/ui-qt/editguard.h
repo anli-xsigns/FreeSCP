@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "checksums.h"
 #include "uicommon.h"
 #include <QDir>
@@ -23,7 +24,7 @@ inline QByteArray version(QString path,bool remote) {
 }
 
 inline QString preserve(QWidget *parent,QString source,const QByteArray *bytes=nullptr) {
-  const auto dir=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+
+  const auto dir=portable::state(QStandardPaths::AppLocalDataLocation)+
       "/recovery/"+QUuid::createUuid().toString(QUuid::WithoutBraces);
   const auto path=QDir(dir).filePath(QFileInfo(source).fileName());
   bool ok=QDir().mkpath(dir) && QFile::setPermissions(dir,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);

@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "storageranking.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -32,7 +33,7 @@ inline QJsonObject snapshot(const QString &target,const Scan &s) {
 }
 
 struct History {
-  QString dir=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/storage-history-v1";
+  QString dir=portable::state(QStandardPaths::AppLocalDataLocation)+"/storage-history-v1";
   QStringList series() const {
     QStringList ids;
     for (const auto &file:QDir(dir).entryList({"*.json"},QDir::Files|QDir::NoSymLinks))

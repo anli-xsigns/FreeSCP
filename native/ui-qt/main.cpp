@@ -378,6 +378,10 @@ static bool gCompareBySize = false;
 
 int main(int argc, char ** argv)
 {
+  if (!portable::prepare(argc,argv)) {
+    std::fprintf(stderr,"FreeSCP: --portable requires a readable, writable profile directory without plaintext credentials.\n");
+    return 2;
+  }
 #if defined(FREESCP_SYNC_TEST) && defined(Q_OS_MACOS)
   // LaunchServices sets HOME independently. Keep app-launched fixtures in
   // the same disposable profile as directly launched integration tests.
@@ -416,8 +420,9 @@ int main(int argc, char ** argv)
   commandLine::settingsScope();
 #ifdef Q_OS_LINUX
   DesktopInbox inbox;
-  const auto forwarded=inbox.start(desktopPaths);
+  const auto forwarded=portable::active()?-1:inbox.start(desktopPaths);
   if (forwarded>=0) return forwarded;
+  if (portable::active() && !desktopPaths.isEmpty() && !inbox.Open(desktopPaths)) return 2;
   bool externalLaunch=!desktopPaths.isEmpty();
 #endif
   webhooks::initialize(false);
@@ -479,6 +484,18 @@ int main(int argc, char ** argv)
   // Scripted-UI commands (WINSCP_UITEST); each feature registers the ones that exercise it.
   std::map<QString, std::function<void(const QStringList &)>> uiCmd;
   window.setWindowTitle(FscText::tr("FreeSCP"));
+  if (portable::active()) {
+    auto *profile=new QLabel(FscText::tr("Portable profile: %1").arg(portable::root),&window);
+    profile->setTextFormat(Qt::PlainText);
+    profile->setObjectName("portableProfile");
+    auto help=FscText::tr("Passwords are saved only with a master password.");
+    if (!portable::missing.isEmpty()) {
+      profile->setText(profile->text()+" · "+FscText::tr("Missing or changed reference"));
+      help+="\n"+portable::missing.join('\n').toHtmlEscaped();
+    }
+    profile->setToolTip(help);
+    window.statusBar()->addPermanentWidget(profile);
+  }
   // Wide enough for the six columns of a remote panel (Name ... Owner, Group) without a horizontal
   // scroll bar; never larger than the screen it opens on. A saved geometry wins.
   { QSize sz(1280, 760);
@@ -968,7 +985,7 @@ int main(int argc, char ** argv)
     w->raise();
     w->activateWindow();
   };
-  notices::install(revealQueue,openSyncRun);
+  if (!portable::active()) notices::install(revealQueue,openSyncRun);
   bool notifySuccess = QSettings().value("notifications/success", false).toBool();
   bool notifyError = QSettings().value("notifications/error", false).toBool();
 #endif
@@ -6013,7 +6030,7 @@ int main(int argc, char ** argv)
     mOptions->addAction(FscText::tr("Transfer history…"), [&]{ history.show(&window); });
     auto * queueAction = mOptions->addAction(appIcon("queue"), FscText::tr("Transfer &Queue"), [&]{ queueDock->setVisible(!queueDock->isVisible()); });
 #ifdef Q_OS_MACOS
-    mOptions->addAction(FscText::tr("Start at login…"),[&] {macServices::loginDialog(&window);});
+    if (!portable::active()) mOptions->addAction(FscText::tr("Start at login…"),[&] {macServices::loginDialog(&window);});
     auto * notificationSettings = mOptions->addAction(notices::text::menu(), [&] {
       QDialog dialog(&window);
       dialog.setWindowTitle(notices::text::title());
@@ -6144,7 +6161,7 @@ int main(int argc, char ** argv)
     serviceTimer.start(250);
   };
   if (externalLaunch) serviceTimer.start(250);
-  macServices::install(&window,[&](macServices::Action action,QStringList paths) {
+  if (!portable::active()) macServices::install(&window,[&](macServices::Action action,QStringList paths) {
     externalLaunch=true;
     incomingSelections.append(FinderSelection{action,paths,{}});
     serviceTimer.start(250);
@@ -6523,6 +6540,7 @@ int main(int argc, char ** argv)
   queueDirectory = qEnvironmentVariable("SYNC_ROOT") + "/state";
 #endif
   QList<transfer::Job> recovered;
+  if (portable::active()) queueDirectory=portable::root+"/state";
   const auto queueError = store.load(queueDirectory, recovered);
   history.open(queueDirectory);
   moves.open(queueDirectory);
