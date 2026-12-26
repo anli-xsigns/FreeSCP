@@ -1,6 +1,7 @@
 // Test the real login dialog with a temporary profile and no system keychain backend.
 #include "keychain.h"
 #include "logindialog.h"
+#include "recentsites.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
@@ -245,6 +246,17 @@ static void exercise(bool reopen)
       tags(3);
       CHECK(!find("A/Kunde/Visible")->toolTip(0).contains("Keep"));
       CHECK(find("Favorites/Other")->toolTip(0).contains("Shared"));
+      QSettings history;
+      const auto otherId=history.value("sites/Other/siteId").toString();
+      const auto visibleId=history.value("sites/Visible/siteId").toString();
+      for (int i=0;i<11;++i) recentSites::remember(QUuid::createUuid().toString());
+      CHECK(recentSites::ids().size()==10);
+      recentSites::store({});
+      recentSites::remember(otherId);
+      recentSites::remember(visibleId);
+      recentSites::remember(otherId);
+      CHECK((recentSites::ids()==QStringList{otherId,visibleId}));
+      CHECK(history.value("menu/recentTime/"+otherId).toLongLong()>0);
       for (QString folder:{"/A/Kunde Alt","/B/Kunde"}) {
         select("Favorites/Other");
         QTimer::singleShot(0,[folder] {
@@ -286,6 +298,15 @@ static void exercise(bool reopen)
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
       CHECK(find("Favorites/Renamed")->toolTip(0).contains("Shared"));
       CHECK(find("B/Kunde/Renamed")->toolTip(0).contains("Shared"));
+      CHECK(find("Recent connections")->child(0)==find("Recent connections/Renamed"));
+      select("Recent connections/Renamed");
+      favorite("Remove from recent connections");
+      CHECK(!find("Recent connections/Renamed") && find("Favorites/Renamed"));
+      select("Recent connections/Visible");
+      favorite("Clear recent connections");
+      CHECK(!find("Recent connections") && find("Favorites/Visible") && recentSites::ids().isEmpty());
+      select("Favorites/Renamed");
+      qInfo("PASS recent sites limit, deduplication, time, move, rename, removal and restart");
       qInfo("PASS mixed tag assignments, cancel, delete, favorite and restart");
       CHECK(notes->toPlainText() == sample);
       notes->clear();

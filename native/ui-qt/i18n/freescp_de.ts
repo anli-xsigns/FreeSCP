@@ -668,6 +668,14 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Umbenennen…</translation>
     </message>
     <message>
+        <source>Remove from recent connections</source>
+        <translation>Aus zuletzt verwendeten Verbindungen entfernen</translation>
+    </message>
+    <message>
+        <source>Clear recent connections</source>
+        <translation>Verlauf der Verbindungen leeren</translation>
+    </message>
+    <message>
         <source>Edit tags…</source>
         <translation>Tags bearbeiten…</translation>
     </message>

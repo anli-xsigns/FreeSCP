@@ -815,6 +815,9 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     require(tabs->tabText(index) == (response >= 1 && response <= 3 ? previous : title), "rename response");
   };
   if (mode == "status") {
+    const auto recent=recentSites::ids();
+    require(recent.size()==2 && workspace::profileName(recent.first())=="Slow" &&
+            workspace::profileName(recent.last())=="Fast","recent excludes failed and cancelled");
     engine::ConnectOptions o;
     require(loadSite("Fast", o) && saveSite("Twin", o), "same endpoint");
     auto inspect = [&](QString expected) {
@@ -833,6 +836,8 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     rename(3, "Different");
     drag(3, 2);
     inspect("2 of 2 connected");
+    const auto beforeReconnect=recentSites::ids();
+    const auto beforeTime=QSettings().value("menu/recentTime/"+beforeReconnect.first());
     engine::debugDropConnection();
     tabs->setCurrentIndex(0);
     QMetaObject::invokeMethod(idleTimer, "timeout");
@@ -842,6 +847,8 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     QApplication::processEvents();
     qunsetenv("WINSCP_QUERY_ANSWER");
     inspect("2 of 2 connected");
+    require(recentSites::ids()==beforeReconnect && beforeTime==QSettings().value("menu/recentTime/"+beforeReconnect.first()),"reconnect preserves history");
+    qInfo("PASS recent successful connections only and no automatic reorder");
     close(2);
     inspect("Connected");
     close(1);

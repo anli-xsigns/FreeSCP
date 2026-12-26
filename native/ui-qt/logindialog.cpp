@@ -11,6 +11,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "sitetags.h"
+#include "recentsites.h"
 #include "syncdialog.h"
 #include "transferdialog.h"
 #include "uicommon.h"
@@ -1251,6 +1252,7 @@ void deleteSite(const QString & name)
   secrets::forgetSite(name);                 // its keychain items
   QSettings s;
   const QString id = s.value("sites/" + name + "/siteId").toString();
+  recentSites::forget(id);
   if (!QUuid(id).isNull()) {
     s.remove("sync/sites/" + id);
     s.remove("transferProfiles/" + id);
@@ -1342,6 +1344,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     while (sites->topLevelItemCount() > 1) delete sites->takeTopLevelItem(1);
     folders.clear();
     QTreeWidgetItem * favorites = nullptr;
+    QMap<QString,QTreeWidgetItem*> byId;
     for (const QString & path : savedFolderPaths()) ensureFolder(path);
     for (const QString & name : savedSiteNames())
     {
@@ -1349,7 +1352,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       auto * it = parent ? new QTreeWidgetItem(parent, QStringList(name))
                          : new QTreeWidgetItem(sites, QStringList(name));
       it->setIcon(0, tabColor::profileIcon(name));
-      const auto state = status.value(settings.value("sites/" + name + "/siteId").toString());
+      const auto id=settings.value("sites/"+name+"/siteId").toString();
+      if (!id.isEmpty()) byId.insert(id,it);
+      const auto state=status.value(id);
       if (!state.isEmpty()) {
         it->setText(1, state);
         it->setToolTip(0, name + " — " + state);
@@ -1372,6 +1377,20 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         link->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         favorites->addChild(link);
       }
+    }
+    QTreeWidgetItem *recent=nullptr;
+    for (const auto &id:recentSites::ids()) {
+      if (!byId.contains(id)) continue;
+      if (!recent) {
+        recent=new QTreeWidgetItem(QStringList{FscText::tr("Recent connections")});
+        recent->setData(0,kSiteTypeRole,kFavorites);
+        recent->setFlags(Qt::ItemIsEnabled);
+        sites->insertTopLevelItem(favorites?2:1,recent);
+        recent->setExpanded(true);
+      }
+      auto *link=byId.value(id)->clone();
+      link->setFlags(Qt::ItemIsEnabled|Qt::ItemIsSelectable);
+      recent->addChild(link);
     }
   };
   reloadSites();
@@ -1684,6 +1703,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actTransfers = manageMenu->addAction(FscText::tr("Transfer defaults…"));
   auto * actResetHistory = manageMenu->addAction(FscText::tr("Reset sync history…"));
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
+  auto *forgetRecent=manageMenu->addAction(FscText::tr("Remove from recent connections"));
+  auto *clearRecent=manageMenu->addAction(FscText::tr("Clear recent connections"));
   auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
   auto * removeFavorite = manageMenu->addAction(FscText::tr("Remove from Favorites"));
@@ -1771,6 +1792,17 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateActions();
   QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateActions);
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
+  QObject::connect(forgetRecent,&QAction::triggered,&dlg,[&] {
+    for (const auto &name:sites->selectedSites())
+      recentSites::forget(QSettings().value("sites/"+name+"/siteId").toString());
+    reloadSites();
+    sites->setCurrentItem(newSite);
+  });
+  QObject::connect(clearRecent,&QAction::triggered,&dlg,[&] {
+    recentSites::store({});
+    reloadSites();
+    sites->setCurrentItem(newSite);
+  });
   QObject::connect(editTags,&QAction::triggered,&dlg,[&] {
     const auto selected=sites->selectedSites();
     if (siteTags::edit(&dlg,selected)) {
@@ -1803,6 +1835,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const auto names = sites->selectedSites();
     int favorites = 0;
     for (const auto & name : names) if (QSettings().value("sites/" + name + "/favorite").toBool()) ++favorites;
+    const auto recent=recentSites::ids();
+    clearRecent->setVisible(!recent.isEmpty());
+    forgetRecent->setVisible(std::any_of(names.begin(),names.end(),[&](const auto &name) {
+      return recent.contains(QSettings().value("sites/"+name+"/siteId").toString());
+    }));
     editTags->setVisible(!names.isEmpty());
     addFavorite->setVisible(favorites < names.size());
     removeFavorite->setVisible(favorites > 0);

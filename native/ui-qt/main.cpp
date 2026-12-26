@@ -106,6 +106,8 @@
 #include "uicommon.h"
 #include "logindialog.h"
 #include "workspace.h"
+#include "recentsites.h"
+#include <QScopedValueRollback>
 #include "transferjob.h"
 #include "transferlimits.h"
 #include "bandwidth.h"
@@ -2797,15 +2799,14 @@ int main(int argc, char ** argv)
   };
   //--- operations ---------------------------------------------------------
   // After a successful connect (interactive or scripted): show the session in the remote panel.
+  bool restoringSession=false;
   auto sessionOpened = [&](const engine::ConnectOptions & o, const engine::ConnectResult & r) {
     left->useHistory(std::make_shared<FilePanel::Navigation>());
     right->useHistory(std::make_shared<FilePanel::Navigation>());
     if (o.localDir.empty()) { left->history->paths << left->path(); left->history->index=0; }
     right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)));
     remoteHome = u8(r.currentDir);
-#ifdef Q_OS_MACOS
-    macMenu::remember(u8(o.siteId));
-#endif
+    if (!restoringSession) recentSites::remember(u8(o.siteId));
     connOpts = o;
     connHost = u8(o.host); connUser = u8(o.user); connPort = o.port;
     connSsh = (o.protocol == engine::Protocol::Sftp || o.protocol == engine::Protocol::Scp);
@@ -3021,6 +3022,7 @@ int main(int argc, char ** argv)
       tabSessions[it.key()].siteId = settings.value("sites/" + it.value() + "/siteId").toString();
   };
   auto restoreLayout = [&](const workspace::Layout & layout, QProgressDialog * progress = nullptr) {
+    QScopedValueRollback<bool> restoring(restoringSession,progress!=nullptr);
     QStringList issues;
     int activeIndex = -1;
     secrets::askAgain();
