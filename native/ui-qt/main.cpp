@@ -1472,9 +1472,24 @@ int main(int argc, char ** argv)
     const int index = tabBar->currentIndex();
     return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
   };
+  auto endpointKey=[](const Endpoint &e,const QString &site){
+    const auto server=transfer::serverKey(e);
+    if (server.isEmpty()) return QString();
+    const auto hash=QCryptographicHash::hash(server.toUtf8()+'\0'+QByteArray::fromStdString(e.user),
+                                             QCryptographicHash::Sha256);
+    return QString::fromLatin1(site.toUtf8().toHex()+"/"+hash.toHex());
+  };
   auto storageJob=[&](const transfer::Job &job,const QString &status) {
     if (status=="skipped") return;
     const bool done=status=="done";
+    if (done && (job.move || job.relay.move)) {
+      const int origin=job.relay.move?job.relay.from:(job.download?job.session:0);
+      if (!origin) fileMarks::relocate("local",job.source,job.upload?QString():job.destination);
+      else for (const auto &tab:tabSessions) if (tab.sessionId==origin) {
+        fileMarks::relocate(endpointKey(tab.endpoint,tab.siteId),job.relay.move?job.relay.source:job.source);
+        break;
+      }
+    }
     const auto bytes=done && job.settings.mode==0 && job.appendExpected.isEmpty() && !job.folder?job.size:qint64(-1);
     auto change=[&](int session,const QString &path,bool removal) {
       if (path.isEmpty()) return;
@@ -2499,13 +2514,6 @@ int main(int argc, char ** argv)
     const auto id = transferSite();
     if (workspace::profileName(id).isEmpty()) return {};
     return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
-  };
-  auto endpointKey=[](const Endpoint &e,const QString &site){
-    const auto server=transfer::serverKey(e);
-    if (server.isEmpty()) return QString();
-    const auto hash=QCryptographicHash::hash(server.toUtf8()+'\0'+QByteArray::fromStdString(e.user),
-                                             QCryptographicHash::Sha256);
-    return QString::fromLatin1(site.toUtf8().toHex()+"/"+hash.toHex());
   };
   auto recentScope=[&](FilePanel *pane) -> QString {
     if (!pane->isRemote()) return "local";
@@ -3797,6 +3805,7 @@ int main(int argc, char ** argv)
     std::string err;
     bool ok = active->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
                                  : engine::localRename(s8(active->path()), s8(sel.first()), s8(nn), &err);
+    if (ok) fileMarks::relocate(active->markScope(),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
   };
@@ -3963,6 +3972,7 @@ int main(int argc, char ** argv)
       for (const auto &name : sel) {
         const auto path = QDir(active->path()).filePath(name);
         auto result = trash.put(path);
+        if (result.isEmpty()) fileMarks::relocate(active->markScope(),path);
         if (!result.isEmpty()) errors << name + " — " + result;
       }
       active->history->analysis = {};
@@ -3980,6 +3990,7 @@ int main(int argc, char ** argv)
     for (const QString & f : sel) {
       bool r = active->isRemote() ? engine::remoteDelete(s8(f), &err) : engine::localDelete(s8(active->path()), s8(f), &err);
       const auto target=storage::child(active->path(),f);
+      if (r) fileMarks::relocate(active->markScope(),target);
       if (storage::under(scan.root,target)) {
         if (r) scan.erase(target);
         else if (scan.entries.value(target).folder) { scan.invalidate(target); recheck << target; }
@@ -4212,6 +4223,7 @@ int main(int argc, char ** argv)
       auto &scan=panel->history->analysis;
       const auto from=storage::child(panel->path(),n);
       const auto target=storage::child(tdir,nn);
+      if (move && ok>before) fileMarks::relocate(panel->markScope(),from,target);
       if (move && from!=target) scan.change(from,true,ok>before);
       scan.change(target,false,ok>before);
     }
@@ -5380,6 +5392,7 @@ int main(int argc, char ** argv)
       menu.addSeparator();
       add("properties", shortcuts::contextLabel(FscText::tr("&Properties\tF9"),"main-properties"), doProps, any);
       favoriteAction(&menu,panel);
+      panel->markMenu(&menu);
       menu.exec(view->viewport()->mapToGlobal(pos));
       if (view->isVisible() && !QApplication::activeModalWidget()) view->setFocus(Qt::OtherFocusReason);
     });
