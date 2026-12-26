@@ -41,6 +41,10 @@ struct Package: Equatable {
     let url: URL
     let release: Release
     let evidence: Data
+    // Launch Services returns a directory URL. The managed symlink can omit its trailing slash.
+    static func == (lhs: Package, rhs: Package) -> Bool {
+        lhs.url.path == rhs.url.path && lhs.release == rhs.release && lhs.evidence == rhs.evidence
+    }
     init(_ input: URL) throws {
         let resolved = input.resolvingSymlinksInPath()
         let parent = resolved.deletingLastPathComponent()
@@ -69,7 +73,7 @@ struct Package: Equatable {
     static func current() throws -> Self {
         _ = try fm.destinationOfSymbolicLink(atPath:link.path)
         let result = try Package(link)
-        guard result.url == link.resolvingSymlinksInPath() else { throw Failure.invalid }
+        guard result.url.path == link.resolvingSymlinksInPath().path else { throw Failure.invalid }
         return result
     }
 }
