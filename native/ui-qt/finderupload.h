@@ -10,6 +10,10 @@
 #include <QPushButton>
 #include <filesystem>
 #include <unistd.h>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <sys/stat.h>
+#include <pwd.h>
 
 namespace finderUpload {
 inline bool readable(const QString &path) {
@@ -28,6 +32,31 @@ inline bool readable(const QString &path) {
   for (;!ec && it!=fs::recursive_directory_iterator();it.increment(ec))
     if (!check(it->path())) return false;
   return !ec;
+}
+
+inline QStringList importShare(const QString &path,QTemporaryDir &stage) {
+  const auto *user=getpwuid(getuid());
+  if (!user) return {};
+  const auto base=QString::fromUtf8(user->pw_dir)+"/Library/Containers/org.freescp.app.share/Data/tmp";
+  const QFileInfo source(path);
+  const auto ticket=source.completeBaseName();
+  if (!stage.isValid() || QUuid(ticket).isNull() || !source.isAbsolute() ||
+      source.isSymLink() || !source.isDir() || source.ownerId()!=getuid() ||
+      source.canonicalPath()!=base || source.absolutePath()!=base || source.suffix()!="freescpshare") return {};
+  QDir directory(path);
+  const auto entries=directory.entryInfoList(QDir::AllEntries|QDir::Hidden|QDir::System|QDir::NoDotAndDotDot);
+  if (entries.isEmpty() || entries.size()>32) return {};
+  QStringList files;
+  for (const auto &entry:entries) {
+    const auto target=stage.filePath(entry.fileName());
+    if (!entry.isFile() || entry.isSymLink() || entry.ownerId()!=getuid() ||
+        !QFile::copy(entry.absoluteFilePath(),target)) return {};
+    files.append(target);
+  }
+  // Only consume regular files from the authenticated extension container.
+  for (const auto &entry:entries) QFile::remove(entry.absoluteFilePath());
+  QDir().rmdir(path);
+  return files;
 }
 
 inline QStringList confirm(QWidget *parent,const QStringList &paths,const QString &connection,

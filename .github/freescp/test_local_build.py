@@ -14,6 +14,24 @@ class LocalBuildTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
 
+    def test_sign_share(self):
+        plugin = self.root / "Contents/PlugIns/FreeSCPShare.appex"
+        binary = plugin / "Contents/MacOS/FreeSCPShare"
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        plist = plugin / "Contents/Info.plist"
+        plist.write_bytes(lb.plistlib.dumps(dict(CFBundleIdentifier="org.freescp.app.share",
+                                                 CFBundleExecutable=binary.name)))
+        with patch.object(lb, "command", return_value="arm64 x86_64") as run, patch.object(lb, "validate"):
+            lb.sign(self.root, "test")
+            self.assertEqual(run.call_args_list[-2].args[-2:],
+                             (lb.ROOT / "native/ui-qt/share/share.entitlements", plugin))
+            self.assertEqual(run.call_args.args[-1], self.root)
+            binary.rename(plugin / "other")
+            binary.symlink_to(plugin / "other")
+            with self.assertRaisesRegex(ValueError, "extension path"):
+                lb.sign(self.root, "test")
+
     def test_checkout(self):
         code = self.root
         def git(*args):

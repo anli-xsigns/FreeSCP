@@ -203,6 +203,17 @@ def sign(app, identity):
     archs = command("/usr/bin/lipo", "-archs", app / "Contents/MacOS/winscp-qt")
     require(set(archs.split()) == {"arm64", "x86_64"}, "Expected universal binary")
     options = ["/usr/bin/codesign", "--force", "--sign", identity, "--timestamp=none"]
+    plugin = app / "Contents/PlugIns/FreeSCPShare.appex"
+    if os.path.lexists(plugin):
+        binary = plugin / "Contents/MacOS/FreeSCPShare"
+        require(binary.resolve(strict=True) == binary.absolute() and binary.is_file(),
+                "Unexpected share extension path")
+        info = plistlib.loads((plugin / "Contents/Info.plist").read_bytes())
+        require(info["CFBundleIdentifier"] == "org.freescp.app.share" and
+                info["CFBundleExecutable"] == binary.name and
+                set(command("/usr/bin/lipo", "-archs", binary).split()) == set(archs.split()),
+                "Unexpected share extension")
+        command(*options, "--entitlements", ROOT / "native/ui-qt/share/share.entitlements", plugin)
     for library in sorted((app / "Contents/PlugIns").rglob("*.dylib")):
         command(*options, library)
     for framework in sorted((app / "Contents/Frameworks").glob("*.framework")):

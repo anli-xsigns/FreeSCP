@@ -43,12 +43,20 @@ inline std::optional<engine::ConnectOptions> parse(const QUrl &url) {
 class Receiver final: public QObject {
 public:
   std::function<void()> notify;
+  QStringList shares;
   QList<std::optional<engine::ConnectOptions>> requests;
   Receiver() { qApp->installEventFilter(this); }
   bool eventFilter(QObject *,QEvent *event) override {
     if (event->type()!=QEvent::FileOpen) return false;
     auto *open=static_cast<QFileOpenEvent*>(event);
-    if (open->url().isLocalFile()) return false;
+    if (open->url().isLocalFile()) {
+      const auto path=QDir::cleanPath(open->url().toLocalFile());
+      if (!path.endsWith(".freescpshare") || shares.size()>=8) return false;
+      shares.append(path);
+      if (notify) notify();
+      event->accept();
+      return true;
+    }
     if (requests.size()<16) requests.append(parse(open->url()));
     if (notify) notify();
     event->accept();

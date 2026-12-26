@@ -69,6 +69,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 if(APPLE)
   enable_language(OBJCXX)
+  add_subdirectory(share)
+  add_dependencies(winscp-qt FreeSCPShare)
+  set_property(TARGET winscp-qt APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:FreeSCPShare>")
+  add_custom_command(TARGET winscp-qt POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<TARGET_BUNDLE_DIR:FreeSCPShare>"
+      "$<TARGET_BUNDLE_DIR:winscp-qt>/Contents/PlugIns/FreeSCPShare.appex" VERBATIM)
   target_sources(winscp-qt PRIVATE macservices.mm)
   set_source_files_properties(macservices.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_sources(winscp-qt PRIVATE dockprogress.mm)
@@ -83,7 +89,10 @@ if(APPLE)
     # development builds. Without this, CMake's linker-generated ad-hoc signature identifies the
     # executable as `winscp-qt` and macOS asks for the login-keychain password again after rebuilds.
     add_custom_command(TARGET winscp-qt POST_BUILD
-      COMMAND /usr/bin/codesign --force --deep
+      COMMAND /usr/bin/codesign --force --sign "${FREESCP_SIGN_IDENTITY}"
+              --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/share/share.entitlements"
+              "$<TARGET_BUNDLE_DIR:winscp-qt>/Contents/PlugIns/FreeSCPShare.appex"
+      COMMAND /usr/bin/codesign --force
               --sign "${FREESCP_SIGN_IDENTITY}"
               --identifier org.freescp.app
               --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/freescp.entitlements"
