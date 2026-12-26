@@ -52,9 +52,9 @@ inline QString summary() {
   return QStringLiteral("FreeSCP " FREESCP_VERSION "\nBuild: " FSC_BUILD " (" FSC_CHANNEL ")\n")
     +QOperatingSystemVersion::current().name()+" "+QSysInfo::kernelVersion()+" "+QSysInfo::buildCpuArchitecture();
 }
-inline QString save(const QString &folder,const QString &preview) {
+inline QString save(const QString &folder,const QString &preview,bool crash=false) {
   if (folder.isEmpty() || !QDir::isAbsolutePath(folder) || !QFileInfo(folder).isDir()) return {};
-  const auto path=QDir(folder).filePath("FreeSCP-diagnostics-"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".txt");
+  const auto path=QDir(folder).filePath((crash?"FreeSCP-crash-":"FreeSCP-diagnostics-")+QUuid::createUuid().toString(QUuid::WithoutBraces)+".txt");
   QSaveFile file(path);
   file.setDirectWriteFallback(false);
   // Buffered Qt writes can report full success on a short final flush.

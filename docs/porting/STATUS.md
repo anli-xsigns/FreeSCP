@@ -1799,3 +1799,23 @@ complete, recognized event categories from the last 16 KiB of the current
 session log are included. Timestamps, free text, file paths and site settings
 are omitted. The package uses a generated neutral name and an atomic save
 without a direct write fallback. There is no upload step.
+
+### FSC-194 — Optional crash reports
+
+Help → Crash reports controls local capture per profile. It is disabled by default.
+When enabled, the application prepares a private file with the release and build in
+its name. A fatal SIGABRT, SIGBUS, SIGILL or SIGSEGV can leave a one-byte marker.
+There is no stack dump. Empty files after a forced exit are ignored. System crash
+reporting is independent. The next interactive launch previews the newest valid
+report with the current OS family, architecture and Qt version. Closing keeps it.
+Saving a copy or discarding the original works without a destination. Disabling
+capture stops new records. Existing reports remain available in Help.
+
+The optional recipient must be an HTTPS URL without credentials, query or fragment.
+Confirmation shows the encoded recipient and exact plain-text body. Only a 2xx
+response removes the marker. No redirect following or scheduled retries. A timeout
+can occur after delivery, so a manual retry could duplicate a report.
+
+Run CTest crashreports and diagnostic offscreen. Run tests/crashreports.py with
+the test_sync_ui executable for the additional temporary loopback TLS receiver
+(OpenSSL required). The test build accepts only loopback for this operation.
