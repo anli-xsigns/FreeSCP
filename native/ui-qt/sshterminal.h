@@ -19,6 +19,10 @@
 #include <QVBoxLayout>
 #include <QTextBlock>
 #include <QPointer>
+#include <QTabWidget>
+#include <QPushButton>
+#include <QCloseEvent>
+#include <QTabBar>
 #include <fcntl.h>
 #include <signal.h>
 #include <thread>
@@ -171,6 +175,9 @@ class Session final: public QWidget {
     cleanup.clear();
   }
 public:
+  int source=0;
+  QString label;
+  bool detached=false;
   Screen *screen=new Screen;
   QLabel *status=new QLabel;
   bool running() const {return child>0;}
@@ -200,7 +207,7 @@ public:
       }
     });
   }
-  ~Session() override {stop();}
+  ~Session() override {ended={};stop();}
   void stop() {
     const auto pid=child;
     child=-1;
@@ -221,6 +228,7 @@ public:
       }).detach();
     }
     status->setText(FscText::tr("Shell closed"));
+    if (ended && pid>0) ended(true);
   }
   bool start(const terminallogic::SshTarget &t,const QStringList &temps,bool agent) {
     cleanup=temps;
@@ -271,6 +279,75 @@ public:
     status->setText(FscText::tr("SSH terminal")+" · "+QString::fromStdString(t.user+"@"+t.host)+":"+QString::number(t.port));
     poll.start(100);
     return true;
+  }
+};
+
+class Tabs final: public QWidget {
+  QMap<Session*,QString> states;
+  void mark(Session *page,const QString &state) {
+    const int i=pages->indexOf(page);
+    if (i<0) return;
+    states[page]=state;
+    auto text=page->label+(page->detached?" · "+FscText::tr("File tab closed"):QString())+
+        (state.isEmpty()?QString():" · "+state);
+    pages->setTabText(i,text.replace("&","&&"));
+    pages->setTabToolTip(i,text);
+    reconnect->setEnabled(current() && !current()->running() && !current()->detached);
+  }
+public:
+  QTabWidget *pages=new QTabWidget;
+  QPushButton *reconnect=new QPushButton(FscText::tr("Reconnect"));
+  std::function<void(Session*)> restart;
+  Session *current() const {return static_cast<Session*>(pages->currentWidget());}
+  explicit Tabs(QWidget *parent):QWidget(parent,Qt::Window) {
+    setWindowTitle(FscText::tr("SSH terminals"));
+    setAttribute(Qt::WA_DeleteOnClose);
+    resize(900,560);
+    auto *layout=new QVBoxLayout(this);
+    pages->setMovable(true);
+    pages->setTabsClosable(true);
+    layout->addWidget(pages);
+    layout->addWidget(reconnect);
+    QObject::connect(pages,&QTabWidget::tabCloseRequested,this,[this](int index){remove(index);});
+    QObject::connect(pages,&QTabWidget::currentChanged,this,[this]{
+      auto *page=current();
+      if (page) page->screen->setFocus();
+      reconnect->setEnabled(page && !page->running() && !page->detached);
+    });
+    QObject::connect(reconnect,&QPushButton::clicked,this,[this]{
+      auto *page=current();
+      if (page && !page->running() && !page->detached && restart) restart(page);
+    });
+  }
+  void add(Session *page,int source,const terminallogic::SshTarget &target) {
+    page->source=source;
+    page->label="SSH · "+QString::fromStdString(target.user+"@"+target.host)+":"+QString::number(target.port);
+    pages->addTab(page,page->label);
+    pages->setCurrentWidget(page);
+    page->ended=[this,page](bool clean){mark(page,clean?FscText::tr("Shell closed"):FscText::tr("Disconnected"));};
+    mark(page,{});
+    show();
+    page->screen->setFocus();
+  }
+  void remove(int index) {
+    auto *page=static_cast<Session*>(pages->widget(index));
+    if (!page) return;
+    page->ended={};
+    states.remove(page);
+    pages->removeTab(index);
+    delete page;
+    if (!pages->count()) close();
+  }
+  void detach(int source) {
+    for (int i=0;i<pages->count();++i) {
+      auto *page=static_cast<Session*>(pages->widget(i));
+      if (page->source==source) {page->detached=true;mark(page,states.value(page));}
+    }
+  }
+protected:
+  void closeEvent(QCloseEvent *event) override {
+    for (int i=0;i<pages->count();++i) static_cast<Session*>(pages->widget(i))->stop();
+    QWidget::closeEvent(event);
   }
 };
 }

@@ -31,6 +31,7 @@ async def run(root):
         assert proc.get_extra_info("username")=="test"
         assert proc.term_type=="xterm"
         events.append("shell")
+        location="home"
         proc.stdout.write("Grüße 界\r\n123\x1b[2DX\r\nREADY> ")
         try:
             while True:
@@ -44,7 +45,15 @@ async def run(root):
                     raw="\x03"
                 if not raw:
                     return
-                if raw=="x":
+                if raw=="a":
+                    location="first"
+                    proc.stdout.write("LOCATION: first\r\n")
+                elif raw=="p":
+                    proc.stdout.write("PWD: "+location+"\r\n")
+                elif raw=="b":
+                    await asyncio.sleep(.15)
+                    proc.stdout.write("BACKGROUND\r\n")
+                elif raw=="x":
                     proc.stdout.write("ACTIVE\r\n")
                 elif raw=="\x03":
                     events.append("interrupt")
@@ -61,16 +70,18 @@ async def run(root):
         return asyncssh.SFTPServer(ch,chroot=str(root/"files"))
     async with await asyncssh.listen("127.0.0.1",0,server_factory=Auth,server_host_keys=[key],
             line_editor=False,process_factory=session,sftp_factory=sftp) as target, \
+        await asyncssh.listen("127.0.0.1",0,server_factory=Auth,server_host_keys=[key],
+            line_editor=False,process_factory=session,sftp_factory=sftp) as second, \
         await asyncssh.listen("127.0.0.1",0,server_factory=Jump,server_host_keys=[jumpkey]) as jump, \
         await asyncssh.listen("127.0.0.1",0,server_factory=Auth,server_host_keys=[key],sftp_factory=sftp) as restricted:
         hosts=root/"known_hosts"
         hosts.write_bytes(b"".join(f"[127.0.0.1]:{srv.get_port()} ".encode()+k.export_public_key()
-                          for srv,k in [(target,key),(jump,jumpkey),(restricted,key)]))
+                          for srv,k in [(target,key),(second,key),(jump,jumpkey),(restricted,key)]))
         (root/"wrong").write_bytes(f"[127.0.0.1]:{target.get_port()} ".encode()+jumpkey.export_public_key())
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),FREESCP_KEYCHAIN="off",
           QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),WINSCP_QUERY_ANSWER="Connect Once",
           WINSCP_UITEST="terminal-test",SYNC_PASSWORD=password,SYNC_PORT=str(target.get_port()),
-          JUMP_PORT=str(jump.get_port()),NO_SHELL=str(restricted.get_port()))
+          SECOND_PORT=str(second.get_port()),JUMP_PORT=str(jump.get_port()),NO_SHELL=str(restricted.get_port()))
         app=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
         async def drain():
             async for line in app.stdout:

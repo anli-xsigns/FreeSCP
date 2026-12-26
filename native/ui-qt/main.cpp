@@ -1289,6 +1289,7 @@ int main(int argc, char ** argv)
   };
   QHash<quint64,EditorUpload> editUploads;
   QHash<quint64,std::shared_ptr<versions::Backup>> backups;
+  QPointer<sshTerminal::Tabs> terminals;
   auto visibleSession = [&] {
     const int index = tabBar->currentIndex();
     return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
@@ -2780,6 +2781,7 @@ int main(int argc, char ** argv)
       closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
       reopen->setEnabled(true);
       if (!localTab) rememberTab(i, oldLocal);
+      if (terminals) terminals->detach(tabSessions[i].sessionId);
       tabBar->removeTab(i);
       tabSessions.erase(tabSessions.begin() + i);
       if (curTab == i) { curTab = -1; pendingActivation = true; }
@@ -3230,7 +3232,8 @@ int main(int argc, char ** argv)
   // Open a system terminal with an ssh command to the current server (the "open in PuTTY" of Windows),
   // logging in the way the session did: same host, port, user, private key and jump host.
   QPointer<sshTerminal::Session> embedded;
-  auto openTerminal = [&](bool internal) {
+  std::function<void(bool)> openTerminal;
+  openTerminal = [&](bool internal) {
     if (engine::credentialsLocked) return;
     if (internal && connOpts.proxyMethod!=0) {
       appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("This proxy configuration is not supported by the integrated terminal."));
@@ -3294,19 +3297,25 @@ int main(int argc, char ** argv)
       return;
     }
     if (internal) {
-      if (embedded) { embedded->close(); delete embedded.data(); }
       embedded=new sshTerminal::Session;
-      embedded->setParent(&window,Qt::Window);
-      embedded->setAttribute(Qt::WA_DeleteOnClose);
-      embedded->setWindowTitle(FscText::tr("SSH terminal"));
-      embedded->resize(840,520);
       if (!embedded->start(tg,temps,connOpts.useAgent)) {
         delete embedded.data();
         appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("Could not start SSH."));
         return;
       }
-      embedded->show();
-      embedded->screen->setFocus();
+      if (!terminals || !terminals->pages->count()) {
+        terminals=new sshTerminal::Tabs(&window);
+        terminals->restart=[&](sshTerminal::Session *page) {
+          if (page->source!=visibleSession() || engine::credentialsLocked) {
+            appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("Select the original file tab before reconnecting."));
+            return;
+          }
+          const auto index=terminals->pages->indexOf(page);
+          openTerminal(true);
+          if (terminals && terminals->current()!=page && index>=0) terminals->remove(index);
+        };
+      }
+      terminals->add(embedded,visibleSession(),tg);
       return;
     }
     // A throwaway script: it removes itself and, once ssh ends (or the window closes), any converted key.
