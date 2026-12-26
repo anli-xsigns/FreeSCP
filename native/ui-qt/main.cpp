@@ -5709,6 +5709,12 @@ int main(int argc, char ** argv)
       const auto id=pane->spaceSession?pane->spaceSession:visibleSession();
       if (serverArchive::extract(&window,id,pane->path(),pane->selectedItems())) pane->refresh();
     });
+    mFiles->addAction(FscText::tr("Browse server archive…"),[&] {
+      auto *pane=active;
+      if (busy() || !pane->isRemote() || engine::credentialsLocked) return;
+      const auto id=pane->spaceSession?pane->spaceSession:visibleSession();
+      serverArchive::browse(&window,id,pane->path(),pane->selectedItems());
+    });
     mFiles->addAction(FscText::tr("Follow remote log…"),followLog);
     mFiles->addAction(FscText::tr("Preview"), doPreview);
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);

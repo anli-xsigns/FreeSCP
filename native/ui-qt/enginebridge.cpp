@@ -1760,17 +1760,19 @@ ArchiveCommand archiveCommand(int sessionId)
     if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
         (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
     params.o.protocol=Protocol::Scp;
-    return [params](const std::string &script,const std::string &args) -> std::string {
+    return [params](const std::string &script,const std::string &args,const std::function<bool()> &cancel) -> std::string {
       const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
       if (script.find_first_not_of(alphabet)!=std::string::npos ||
           args.find_first_not_of(alphabet)!=std::string::npos || script.size()+args.size()>60000) return {};
       try {
         auto connection=openPrivateTerminal(params,true);
         if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        if (cancel()) return {};
         const auto cmd="python3 -I -c 'import zlib,base64;exec(zlib.decompress(base64.b64decode(\""+
           script+"\")))' '"+args+"' 2>/dev/null; :";
         std::string result;
         connection->term->AnyCommand(FromU8(cmd),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (cancel()) throw Exception(UnicodeString(L"Cancelled"));
           if (type==cotOutput && value.Length()<=2048 && result.size()<2000000) {
             auto line=ToU8(value);
             if (line.compare(0,4,"FSC:")==0) result+=line.substr(4);

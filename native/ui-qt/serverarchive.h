@@ -9,6 +9,11 @@
 #include <QProgressDialog>
 #include <QTimer>
 #include <future>
+#include <atomic>
+#include <QTreeWidget>
+#include <QHeaderView>
+#include <QPushButton>
+#include <QLineEdit>
 
 #include <QDialogButtonBox>
 #include <QPlainTextEdit>
@@ -45,10 +50,11 @@ def append(t,fd,n,path):
 import gzip,io,hashlib
 LIMIT=64*1024*1024
 DIR=os.O_RDONLY|os.O_NOFOLLOW|os.O_DIRECTORY
-def catalog(n):
+def catalog(n,browse=False):
  if not valid(n): raise ValueError()
  with os.fdopen(os.open(n,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
   st=os.fstat(f.fileno())
+  if browse: print('reading',flush=True)
   if not stat.S_ISREG(st.st_mode) or st.st_size>LIMIT+2097152: raise ValueError()
   with gzip.GzipFile(fileobj=f) as gz: data=gz.read(LIMIT+1048577)
  if len(data)>LIMIT+1048576 or len(data)%512: raise ValueError()
@@ -57,16 +63,17 @@ def catalog(n):
  kinds={}
  total=0
  for h in t:
+  if browse and len(items)%128==0: print("reading",flush=True)
   parts=h.name.split('/')
   if (len(items)>=4096 or len(parts)>64 or len(h.name)>1024 or
       any(not valid(p) or '\\' in p or ':' in p or not p.isprintable() for p in parts)
       or h.name in kinds or h.sparse is not None or h.size<0 or
-      h.type not in (tarfile.DIRTYPE,tarfile.REGTYPE,tarfile.AREGTYPE) or
+      (h.type not in (tarfile.DIRTYPE,tarfile.REGTYPE,tarfile.AREGTYPE) and not (browse and h.issym())) or
       (h.isdir() and h.size)): raise ValueError()
   total+=h.size
   if total>LIMIT: raise ValueError()
   kinds[h.name]=h.isdir()
-  items.append([h.name,h.isdir(),h.size])
+  items.append([h.name,h.isdir(),h.size,h.issym()])
  if len(data)<t.offset+1024 or any(data[t.offset:]): raise ValueError()
  for name in kinds:
   while '/' in name:
@@ -100,7 +107,7 @@ def unpack(q):
  n=q['target']
  t,items,key=catalog(q['archive'])
  skips=[]
- for name,directory,size in items:
+ for name,directory,size,link in items:
   if conflict([n]+name.split('/'),directory): skips.append(name)
  key=hashlib.sha256((key+json.dumps(skips)).encode()).hexdigest()
  if q['op']=='preview':
@@ -134,6 +141,12 @@ def unpack(q):
  return dict(state='ok',count=count,skipped=len(skips))
 def run(q):
  os.chdir(q['root'])
+ if q['op'] in ('browse','check'):
+  t,items,key=catalog(q['archive'],True)
+  if q['op']=='check': return dict(state='ok',key=key)
+  out=dict(state='ok',key=key,items=items)
+  if len(json.dumps(out))>1200000: raise ValueError()
+  return out
  n=q['target']
  if not valid(n): return {'state':'invalid'}
  if q['op'] in ('preview','extract'): return unpack(q)
@@ -159,18 +172,29 @@ for i in range(0,len(data),1024): print('FSC:'+data[i:i+1024])
 )PY";
 
 inline QJsonObject call(QWidget *parent,int id,QJsonObject input,bool writable=false) {
+#ifdef FREESCP_SYNC_TEST
+  qInfo()<<"archive request"<<input["op"].toString();
+#endif
   auto run=engine::archiveCommand(id);
   if (!run) return {};
   const auto args=QJsonDocument(input).toJson(QJsonDocument::Compact).toBase64();
-  auto task=std::async(std::launch::async,[run,args] {
-    return run(qCompress(QByteArray(helper),9).mid(4).toBase64().toStdString(),args.toStdString());
+  const bool browsing=input["op"]=="browse" || input["op"]=="check";
+  std::atomic_bool cancel=false;
+  auto task=std::async(std::launch::async,[run,args,&cancel] {
+    return run(qCompress(QByteArray(helper),9).mid(4).toBase64().toStdString(),args.toStdString(),[&]{return cancel.load();});
   });
   QProgressDialog progress(FscText::tr("Checking server archive…"),QString(),0,0,parent);
-  progress.setWindowModality(Qt::WindowModal);
+  if (browsing) {
+    progress.setCancelButtonText(FscText::tr("Cancel"));
+    QObject::connect(&progress,&QProgressDialog::canceled,[&]{cancel=true;});
+    progress.setWindowModality(Qt::ApplicationModal);
+  } else progress.setWindowModality(Qt::WindowModal);
   progress.setMinimumDuration(0);
   if (writable) progress.setLabelText(FscText::tr("Writing server archive data…"));
+  if (browsing) progress.show();
   while (task.wait_for(std::chrono::milliseconds(15))!=std::future_status::ready)
-    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents,10);
+    QCoreApplication::processEvents(browsing?QEventLoop::AllEvents:QEventLoop::ExcludeUserInputEvents,10);
+  if (cancel) return {{"state","cancelled"}};
   return QJsonDocument::fromJson(QByteArray::fromBase64(QByteArray::fromStdString(task.get()))).object();
 }
 
@@ -258,5 +282,108 @@ inline bool extract(QWidget *parent,int id,QString root,QStringList files) {
       FscText::tr("Extraction stopped after %1 entries. Created folders may remain.").arg(out["count"].toInt()):
       FscText::tr("Extraction failed or the archive changed. Refresh to check for partial results."));
   return true;
+}
+inline void browse(QWidget *parent,int id,QString root,QStringList files) {
+  const auto title=FscText::tr("Browse server archive…");
+  if (files.size()!=1) {QMessageBox::information(parent,title,FscText::tr("Select one tar.gz archive."));return;}
+  QJsonObject q{{"root",root},{"archive",files.front()},{"op","browse"}};
+  auto result=call(parent,id,q);
+  if (result["state"]=="cancelled") return;
+  if (result["state"]!="ok" || !result["items"].isArray()) {
+    QMessageBox::warning(parent,title,FscText::tr("Cannot read archive. Check format, permissions and archive limits."));
+    return;
+  }
+  struct Entry {bool dir,link; qint64 size;};
+  QMap<QString,Entry> entries;
+  for (auto row:result["items"].toArray()) {
+    auto item=row.toArray();
+    auto name=item.at(0).toString();
+    entries.insert(name,{item.at(1).toBool(),item.at(3).toBool(),item.at(2).toInteger()});
+    while (name.contains('/')) {
+      name.truncate(name.lastIndexOf('/'));
+      if (entries.contains(name)) break;
+      entries.insert(name,{true,false,0});
+    }
+  }
+  QDialog dlg(parent);
+  dlg.setWindowTitle(FscText::tr("Archive (read-only) — %1").arg(files.front()));
+  auto *box=new QVBoxLayout(&dlg);
+  auto *bar=new QHBoxLayout;
+  auto *back=new QPushButton(FscText::tr("Back"),&dlg);
+  auto *path=new QLineEdit(&dlg);
+  auto *verify=new QPushButton(FscText::tr("Check for changes"),&dlg);
+  back->setAutoDefault(false);
+  verify->setAutoDefault(false);
+  bar->addWidget(back);
+  bar->addWidget(path);
+  bar->addWidget(verify);
+  box->addLayout(bar);
+  auto *search=new QLineEdit(&dlg);
+  search->setPlaceholderText(FscText::tr("Search all archive paths"));
+  box->addWidget(search);
+  auto *tree=new QTreeWidget(&dlg);
+  tree->setRootIsDecorated(false);
+  tree->setHeaderLabels({FscText::tr("Archive path"),FscText::tr("Type"),FscText::tr("Bytes")});
+  tree->header()->setSectionResizeMode(0,QHeaderView::Stretch);
+  box->addWidget(tree);
+  auto *close=new QDialogButtonBox(QDialogButtonBox::Close,&dlg);
+  close->button(QDialogButtonBox::Close)->setAutoDefault(false);
+  box->addWidget(close);
+  QObject::connect(close,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
+  QString here;
+  QStringList history;
+  auto show=[&]{
+    path->setText("/"+here);
+    back->setEnabled(!history.isEmpty());
+    tree->clear();
+    for (auto it=entries.cbegin();it!=entries.cend();++it) {
+      auto name=it.key();
+      if (!search->text().isEmpty()) {
+        if (!name.contains(search->text(),Qt::CaseInsensitive)) continue;
+      } else if ((name.contains('/')?name.left(name.lastIndexOf('/')):QString())!=here) continue;
+      auto type=it->dir?FscText::tr("Folder"):it->link?FscText::tr("Link"):FscText::tr("File");
+      new QTreeWidgetItem(tree,{name,type,it->dir?QString():QString::number(it->size)});
+    }
+  };
+  auto enter=[&](QString next){
+    if (!next.isEmpty() && (!entries.contains(next) || !entries.value(next).dir)) {
+      path->setText("/"+here);
+      return;
+    }
+    if (next!=here) history.append(here);
+    here=next;
+    search->clear();
+    show();
+  };
+  QObject::connect(search,&QLineEdit::textChanged,&dlg,show);
+  QObject::connect(tree,&QTreeWidget::itemActivated,&dlg,[&](QTreeWidgetItem *item){
+    QString name=item->text(0);
+    if (entries.value(name).dir) enter(name);
+  });
+  QObject::connect(back,&QPushButton::clicked,&dlg,[&]{
+    if (history.isEmpty()) return;
+    here=history.takeLast();
+    search->clear();
+    show();
+  });
+  QObject::connect(path,&QLineEdit::returnPressed,&dlg,[&]{
+    auto name=path->text();
+    if (name.startsWith('/')) name.remove(0,1);
+    if (name.endsWith('/')) name.chop(1);
+    enter(name);
+  });
+  QObject::connect(verify,&QPushButton::clicked,&dlg,[&]{
+    q["op"]="check";
+    auto checked=call(&dlg,id,q);
+    if (checked["state"]=="cancelled") return;
+    if (checked["state"]!="ok" || checked["key"]!=result["key"]) {
+      tree->clear();
+      QMessageBox::warning(&dlg,title,FscText::tr("Archive changed or unavailable. Reopen to reload."));
+      dlg.reject();
+    }
+  });
+  show();
+  dlg.resize(700,480);
+  dlg.exec();
 }
 }
