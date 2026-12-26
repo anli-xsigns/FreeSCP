@@ -296,6 +296,8 @@ if(FREESCP_SYNC_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/accessibility.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME handbook COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/handbook.py" "$<TARGET_FILE:winscp-qt>")
+  add_test(NAME quicksearch COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME diagnostic COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostic.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME versionhistory COMMAND "${Python3_EXECUTABLE}"

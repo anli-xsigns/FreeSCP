@@ -216,6 +216,7 @@
 #endif
 #include "appearance.h"
 #include "preferencesearch.h"
+#include "quicksearch.h"
 #include "preferencefile.h"
 #include "secrets.h"
 #include "credentiallock.h"
@@ -5432,7 +5433,7 @@ int main(int argc, char ** argv)
       dispatch();
     }
   });
-  auto showPreferences = [&]{
+  auto preferencesAt = [&](const QString &field){
     QDialog d(&window); d.setWindowTitle(FscText::tr("Preferences")); d.resize(920, 560);
     auto * outer = new QVBoxLayout(&d);
     auto * tabs = new QTabWidget(&d);
@@ -5456,13 +5457,17 @@ int main(int argc, char ** argv)
     languageNotice->setWordWrap(true);
     envLay->addWidget(languageNotice);
     auto * cbHidden = new QCheckBox(FscText::tr("Show hidden files")); cbHidden->setChecked(gShowHidden);
+    cbHidden->setObjectName("showHidden");
     auto * cbDel = new QCheckBox(FscText::tr("Confirm file deletion")); cbDel->setChecked(gConfirmDelete);
+    cbDel->setObjectName("confirmDelete");
     auto * cbOvr = new QCheckBox(FscText::tr("Confirm overwrites")); cbOvr->setChecked(gConfirmOverwrite);
+    cbOvr->setObjectName("confirmOverwrite");
     auto * cbSession = new QCheckBox(FscText::tr("Restore open tabs at startup (local tabs and saved connections)"));
     cbSession->setObjectName("restoreSession");
     cbSession->setChecked(workspace::restoreEnabled());
     envLay->addWidget(cbSession);
     auto * cbUpd = new QCheckBox(FscText::tr("Check for new &versions at startup")); cbUpd->setChecked(updates::enabled());
+    cbUpd->setObjectName("updateCheck");
     auto *channel=new QComboBox;
     channel->setObjectName("updateChannel");
     channel->addItems(releases::channels);
@@ -5482,6 +5487,7 @@ int main(int argc, char ** argv)
     envLay->addWidget(channel);
     envLay->addWidget(effect);
     auto *autoInstall=new QCheckBox(FscText::tr("Install verified fork updates on safe exit"));
+    autoInstall->setObjectName("installUpdates");
     autoInstall->setChecked(updates::automatic());
     autoInstall->setEnabled(updates::supported());
     auto * updHint = new QLabel(FscText::tr("Check anli-xsigns/FreeSCP daily. Automatic installation requires a signed package and a user-managed copy."));
@@ -5500,7 +5506,9 @@ int main(int argc, char ** argv)
     dockOption->setChecked(showDock);
     envLay->addWidget(dockOption);
     auto *finderIcons=new QCheckBox(FscText::tr("Show individual Finder icons for local files"));
+    finderIcons->setObjectName("finderIcons");
     auto *thumbnails=new QCheckBox(FscText::tr("Show local PNG and JPEG thumbnails"));
+    thumbnails->setObjectName("thumbnails");
     finderIcons->setChecked(QSettings().value("panel/finderIcons").toBool());
     thumbnails->setChecked(QSettings().value("panel/thumbnails").toBool());
     envLay->addWidget(finderIcons);
@@ -5515,6 +5523,7 @@ int main(int argc, char ** argv)
     auto applyLimits = limitFields(trForm);
     auto * xferSummary = new QLabel(transferSummary(engine::transferSettings())); xferSummary->setWordWrap(true);
     auto * xferEdit = new QPushButton(FscText::tr("Transfer settings\xE2\x80\xA6"));
+    xferEdit->setObjectName("transferDefaults");
     trForm->addRow(FscText::tr("Transfer settings:"), xferSummary);
     trForm->addRow("", xferEdit);
     trForm->addRow(new QLabel(FscText::tr("Transfer settings saved in this subdialog take effect immediately.")));
@@ -5576,10 +5585,13 @@ int main(int argc, char ** argv)
     auto *iconSizes=new iconsizes::Settings;
     pnLay->addWidget(iconSizes);
     auto * cbAlt = new QCheckBox(FscText::tr("Alternating row colors")); cbAlt->setChecked(gAltColors);
+    cbAlt->setObjectName("alternateRows");
     auto * cmpBox = new QGroupBox(FscText::tr("Compare directories"));
     auto * cmpLay = new QVBoxLayout(cmpBox);
     auto * cbCmpTime = new QCheckBox(FscText::tr("Compare by &time (mark the newer file)")); cbCmpTime->setChecked(gCompareByTime);
+    cbCmpTime->setObjectName("compareTime");
     auto * cbCmpSize = new QCheckBox(FscText::tr("Compare by &size (mark files whose sizes differ)")); cbCmpSize->setChecked(gCompareBySize);
+    cbCmpSize->setObjectName("compareSize");
     auto * cmpHint = new QLabel(FscText::tr("Files that exist in one panel only are always marked."));
     cmpHint->setStyleSheet("color: gray;");
     cmpLay->addWidget(cbCmpTime); cmpLay->addWidget(cbCmpSize); cmpLay->addWidget(cmpHint);
@@ -5757,6 +5769,16 @@ int main(int argc, char ** argv)
       else navigation->invalid(openSettings);
     });
     QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    if (!field.isEmpty()) {
+      auto *target=d.findChild<QWidget*>(field);
+      if (!target) return;
+      for (int i=0;i<tabs->count();++i) if (tabs->widget(i)->isAncestorOf(target)) {
+        tabs->setCurrentIndex(i);
+        navigation->invalid(tabs->widget(i));
+        target->setFocus(Qt::ShortcutFocusReason);
+        break;
+      }
+    }
     if (execDialog(d, "preferences") != QDialog::Accepted || !openSettings->validate(openMap)) return;
     if (!keySettings->validate() || !fontSettings->validate() || !comparisonSettings->validate(comparisonMap)) return;
     if (language->currentIndex()==0) QSettings().remove(FscText::languageKey);
@@ -5843,6 +5865,9 @@ int main(int argc, char ** argv)
   QObject::connect(tbXfer, &QAction::hovered, &window, showXferCaption);
   QObject::connect(tabBar, &QTabBar::currentChanged, &window, showXferCaption);
 
+  auto showPreferences=[&]{preferencesAt({});};
+  auto *searchAction=new QAction(FscText::tr("Search connections, commands and settings"),&window);
+  searchAction->setObjectName("quickSearchAction");
   QAction * actPrefs = nullptr;
   // Menu bar in WinSCP's Commander order: Local, Mark, Files, Commands, Tabs, Options, Remote, Help.
   // "Local" acts on the left panel and "Remote" on the right one, as in WinSCP.
@@ -6051,6 +6076,8 @@ int main(int argc, char ** argv)
     mFiles->addAction(FscText::tr("Calculate Directory Si&zes\tShift+Alt+Enter"), doCalcSizes);
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
+    mCommands->addAction(searchAction);
+    mCommands->addSeparator();
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
     mCommands->addAction(FscText::tr("Project workflows"),[&] {
       if (busy() || attempt) return;
@@ -6514,6 +6541,40 @@ int main(int argc, char ** argv)
   shortcut("main-directory-tree",FscText::tr("Directory tree"),Qt::CTRL | Qt::ALT | Qt::Key_T, [&]{ actTree->toggle(); });       // directory tree
 
   shortcuts::bind("hidden",FscText::tr("Show hidden files"),actHidden);
+  quicksearch::bind(searchAction);
+  window.addAction(searchAction);
+  QObject::connect(searchAction,&QAction::triggered,&window,[&]{
+    auto locked=[] {return engine::credentialsLocked || QSettings().value("security/locked").toBool();};
+    if (locked() || busy() || QApplication::activeModalWidget()) return;
+    const QPointer<QWidget> focus=window.focusWidget();
+    const auto pane=active;
+    const auto session=visibleSession();
+    const auto path=pane->path();
+    const auto selection=pane->selectedItems();
+    QList<quicksearch::Hit> sites;
+    if (secrets::unlocked()) {
+      QSettings db;
+      for (const auto &name:savedSiteNames()) {
+        const auto folder=db.value("sites/"+name+"/folder").toString();
+        sites.append({quicksearch::Site,name,folder.isEmpty()?name:folder+" / "+name,{}});
+      }
+    }
+    quicksearch::Dialog dialog(&window,sites);
+    const auto result=dialog.exec();
+    if (focus && focus->isVisible() && focus->isEnabled()) focus->setFocus(Qt::OtherFocusReason);
+    const auto hit=dialog.chosen;
+    if (result!=QDialog::Accepted || locked() || busy() || !quicksearch::available(hit)) return;
+    if (hit.kind==quicksearch::Setting) return preferencesAt(hit.id);
+    if (hit.kind==quicksearch::Site) {
+      if (!secrets::unlocked() || !savedSiteNames().contains(hit.id)) return;
+      engine::ConnectOptions options;
+      secrets::askAgain();
+      if (loadSite(hit.id,options) && !locked()) connectWith(options);
+      return;
+    }
+    if (active==pane && session==visibleSession() && path==pane->path() && selection==pane->selectedItems())
+      hit.action->trigger();
+  });
   new shortcuts::Guard(&window);
   tbQueue->setProperty("keyCommand","queue");
   shortcuts::hints(&window);
@@ -7221,6 +7282,7 @@ int main(int argc, char ** argv)
 #include "tests/appearancedriver.h"
 #include "tests/toolbardriver.h"
 #include "tests/shortcutdriver.h"
+#include "tests/quicksearchdriver.h"
 #include "tests/accessdriver.h"
 #include "tests/loadpaneldriver.h"
 #include "tests/connectiontestdriver.h"

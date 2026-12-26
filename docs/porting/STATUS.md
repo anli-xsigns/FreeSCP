@@ -1868,3 +1868,19 @@ search, links, back navigation, missing-topic fallback and the command examples
 against the packaged CLI. On macOS point QT_QPA_PLATFORM_PLUGIN_PATH at the
 matching Qt SDK platforms folder when the bundle contains only Cocoa. The
 Linux package check runs in an offline container without the source tree.
+
+### FSC-203 — Search connections, commands and settings
+
+The Commands menu opens a grouped keyboard search. The default is Command+K
+on macOS and Ctrl+K on Linux when available. A prior assignment wins.
+Search indexes only site and folder names, registered main-window command
+labels and a static list of preference fields. It never opens a connection
+or reads a profile password to filter results. Enter checks lock state and
+availability again. Commands reuse the registered action and its existing
+confirmation flow. A changed selection cancels dispatch. Settings jump to
+the actual control. Escape restores focus without executing the result.
+
+The quicksearch CTest runs in English and German. The optional SFTP path
+in tests/quicksearch.py --sftp uses a temporary server. Tests include
+colliding labels, hidden private data, a lock while the search is open,
+disabled commands, conflicting shortcuts and cancellation of a rename.

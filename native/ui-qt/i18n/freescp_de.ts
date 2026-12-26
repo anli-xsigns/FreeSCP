@@ -2733,6 +2733,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Übertragung: Angepasst</translation>
     </message>
     <message>
+        <source>Search connections, commands and settings</source>
+        <translation>Verbindungen, Befehle und Einstellungen durchsuchen</translation>
+    </message>
+    <message>
         <source>&amp;Go To</source>
         <translation>&amp;Gehe zu</translation>
     </message>
@@ -7732,6 +7736,22 @@ Auswahl:
     <message>
         <source>Could not save the diagnostic package.</source>
         <translation>Das Diagnosepaket konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Verbindungen</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Befehle</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Search results</source>
+        <translation>Suchergebnisse</translation>
     </message>
 </context>
 </TS>
