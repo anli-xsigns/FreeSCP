@@ -2893,6 +2893,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Nicht unterstützter oder unsicherer Verbindungslink.</translation>
     </message>
     <message>
+        <source>Select exactly one folder in Finder.</source>
+        <translation>Im Finder genau einen Ordner auswählen.</translation>
+    </message>
+    <message>
+        <source>Cannot open this Finder folder. Check access permissions.</source>
+        <translation>Finder-Ordner kann nicht geöffnet werden. Bitte die Zugriffsrechte prüfen.</translation>
+    </message>
+    <message>
         <source>Cannot list the target directory.</source>
         <translation>Zielverzeichnis kann nicht aufgelistet werden.</translation>
     </message>
