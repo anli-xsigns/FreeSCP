@@ -1,3 +1,55 @@
+  uiCmd["soak-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    using namespace directorySync;
+    using scheduled::Plan;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    const auto from=root+"/source",to=root+"/mirror";
+    require(QApplication::platformName()=="offscreen" && QFileInfo(root+"/.sync-test").isFile(),"private fixture");
+    if (args.first()=="start") {
+      NamedPair pair{from,to,{"local","local"}};
+      require(savePair(pair,"Soak"),"save soak pair");
+      serverSync::Remote sides[2]{};
+      Plan plan;
+      plan.minutes=1;
+      plan.enabled=true;
+      plan.binding=scheduled::bindPair(pair,scheduler.resolve,sides);
+      plan.due=scheduler.clock();
+      require(plan.save(pair.id),"save schedule");
+    }
+    const auto pairs=namedPairs();
+    require(pairs.size()==1 && pairs.first().name=="Soak","schedule reload");
+    const auto id=pairs.first().id;
+    require(Plan::load(id).enabled,"schedule armed");
+    const auto original=scheduler.run;
+    scheduler.run=[&](const NamedPair &pair,serverSync::Remote (&sides)[2]) {
+      const auto next=QString::number(Plan::load(id).due);
+      QFile f(from+"/"+next);
+      require(f.open(QIODevice::WriteOnly|QIODevice::NewOnly) &&
+              f.write(next.toUtf8())==next.size(),"duplicate schedule");
+      f.close();
+      const auto error=original(pair,sides);
+      QFile result(to+"/"+next);
+      require(error.isEmpty() && result.open(QIODevice::ReadOnly) &&
+              result.readAll()==next.toUtf8(),"scheduled sync");
+      qInfo("SLOT %s",qPrintable(next));
+      return error;
+    };
+    QEventLoop service;
+    QTimer heartbeat;
+    QObject::connect(&heartbeat,&QTimer::timeout,&service,[&]{
+      if (QFileInfo::exists(root+"/stop") && !gTransferRunning.load()) service.quit();
+      if (!QFileInfo::exists(root+"/.sync-test")) service.quit();
+      if (!gTransferRunning.load()) require(Plan::load(id).enabled,"unplanned pause");
+    });
+    heartbeat.start(1000);
+    QTimer::singleShot(9*3600000,&service,&QEventLoop::quit);
+    qInfo("RESIDENT ready");
+    scheduler.tick();
+    service.exec();
+    scheduler.run=original;
+    require(!gTransferRunning.load() && running.empty() && pendingTransfers.empty(),"shutdown idle");
+    qInfo("RESIDENT stopped");
+  };
   uiCmd["portable-test"] = [&](const QStringList &args) {
     using syncTest::require;
     QSettings db;
