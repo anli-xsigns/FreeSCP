@@ -60,6 +60,20 @@ async def run(root, protocol):
             app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
             assert await asyncio.wait_for(app.wait(), 20) == 0
             assert server.operations == before
+            import csv
+            from html.parser import HTMLParser
+            with (root/"report.csv").open(encoding="utf-8", newline="") as stream:
+                rows={r[0]:r for r in list(csv.reader(stream))[1:]}
+            assert rows["'=SUM(2,3)"][3]=="123" and rows['/Ä,"<script>\n'][3]==""
+            assert "private-marker" not in str(rows)
+            class Offline(HTMLParser):
+                def handle_starttag(self,tag,attrs):
+                    assert tag in ("table","tr","th","td","pre","meta")
+                    assert not any(k in ("src","href") or k.startswith("on") for k,_ in attrs)
+            html=(root/"report.html").read_text()
+            Offline().feed(html)
+            assert "private-marker" not in html and "&lt;script&gt;" in html
+            print("PASS CSV roundtrip, formulas, Unicode and offline HTML")
             visits=[name for op,name in server.operations if op=="list"]
             print("listings",visits)
             assert any(b"denied" in name for name in visits)

@@ -2729,6 +2729,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Speicherverlauf…</translation>
     </message>
     <message>
+        <source>Export storage analysis…</source>
+        <translation>Speicheranalyse exportieren…</translation>
+    </message>
+    <message>
         <source>Storage map…</source>
         <translation>Speicherkarte…</translation>
     </message>
@@ -5638,8 +5642,36 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Entfallen</translation>
     </message>
     <message>
+        <source>Measurement</source>
+        <translation>Messart</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Zeitpunkt</translation>
+    </message>
+    <message>
+        <source>Second time</source>
+        <translation>Zweiter Zeitpunkt</translation>
+    </message>
+    <message>
+        <source>Second size (B)</source>
+        <translation>Zweite Größe (B)</translation>
+    </message>
+    <message>
+        <source>Export storage analysis</source>
+        <translation>Speicheranalyse exportieren</translation>
+    </message>
+    <message>
+        <source>Current analysis</source>
+        <translation>Aktuelle Analyse</translation>
+    </message>
+    <message>
         <source>Compare measurements</source>
         <translation>Messstände vergleichen</translation>
+    </message>
+    <message>
+        <source>Filter exported paths</source>
+        <translation>Exportierte Pfade filtern</translation>
     </message>
     <message>
         <source>Largest decrease first</source>

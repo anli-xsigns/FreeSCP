@@ -41,6 +41,26 @@
         d->reject();
       });
       storage::compareHistory(&window,list,0);
+      const auto out=qEnvironmentVariable("SYNC_ROOT")+"/report";
+      a.entries["=SUM(2,3)"].total=123;
+      a.entries["/Ä,\"<script>\n"].complete=false;
+      a.entries["/"].complete=false;
+      const auto input=storage::snapshot("private-marker",a);
+      auto data=storage::report(input,{},{});
+      require(storage::report(before,after,"gone").rows.first().last().isEmpty(),"unknown not zero");
+      require(storage::saveReport(data,false,out+".csv") && storage::saveReport(data,true,out+".html"),"report writes");
+      require(!storage::saveReport(data,true,qEnvironmentVariable("SYNC_ROOT")),"report write failure");
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *scope=d->findChildren<QComboBox*>().first();
+        require(scope->count()==2,"select comparison");
+        scope->setCurrentIndex(1);
+        d->findChild<QLineEdit*>()->setText("/large");
+        require(d->findChild<QTableWidget*>()->rowCount()==1,"filtered export");
+        d->reject();
+      });
+      storage::exportDialog(&window,"first",a,history);
+      qInfo()<<"PASS export preview, partial data, comparison, cancel and write failure";
       qInfo()<<"PASS offline growth, shrinkage, unknown, zero and root difference";
       QTimer::singleShot(0,&window,[] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
