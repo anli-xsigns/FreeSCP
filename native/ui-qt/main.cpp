@@ -925,6 +925,7 @@ int main(int argc, char ** argv)
 #endif
   eventSounds::Player sounds;
   syncLog::finished=[&](QString id) {
+    if (webhooks::routed(id)) return;
     const auto run=syncLog::read(id);
     const auto a=syncAlerts::summarize(run);
     if (a.key=="error") sounds.signal(eventSounds::Failure);
@@ -5917,6 +5918,7 @@ int main(int argc, char ** argv)
     });
     mCommands->addAction(FscText::tr("Event sounds"),[&] {sounds.settings(&window);});
     mCommands->addAction(FscText::tr("Synchronization notifications"),[&] { syncAlerts::configure(&window); });
+    mCommands->addAction(FscText::tr("Notification rules"),[&]{webhooks::configureRules(&window);});
     mCommands->addAction(FscText::tr("Webhook settings"),[&]{webhooks::configure(&window);});
     mCommands->addAction(FscText::tr("Automated tasks"),[&] {
       automation::show(&window,[&](QString id) {

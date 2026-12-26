@@ -178,3 +178,18 @@ change its result. Background delivery requires the process to remain alive.
 
 Run tests/webhooks.py with test_sync_ui and OpenSSL available. The fixture
 uses loopback, a disposable certificate and an isolated profile.
+
+## Notification rules
+
+Use Commands → Notification rules to add or update a rule, review the list and save.
+Cancel discards edits. Select a saved connection, sync pair, project workflow or all
+profiles and one event (success, failure, conflict or unlock required). A lock
+that prevents identifying the connection can only match all profiles.
+
+Matching rules combine desktop messages, the first selected sound and the
+configured HTTPS destination once per run. Delivery retries reuse one event ID.
+A webhook requires an enabled destination and the event selected in Webhook
+settings. After the first save only explicitly selected rules can send it.
+Changing the destination requires selecting it again. Existing local sync
+alerts remain the fallback for unmatched runs. Desktop delivery and sound
+depend on the user session. Check Automated tasks for the actual job result.

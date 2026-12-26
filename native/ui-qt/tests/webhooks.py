@@ -1,4 +1,5 @@
 """HTTPS requests to one local ephemeral receiver. No user profile or external endpoints."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -58,12 +59,18 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not result.returncode and b"secret-marker" not in result.stderr+result.stdout, result.stderr[:180]
         return json.loads(result.stdout)
 
-    def exercise(path,count,enabled=True,auth=False,events="success"):
+    def exercise(path,count,enabled=True,auth=False,events="success",rules=False):
         requests.clear()
         store.write_text(f"[webhook]\nurl={base}{path}\nenabled={str(enabled).lower()}\n"
                          f"auth={str(auth).lower()}\nevents={events}\n[syncProfiles]\n"
                          f"{uid}\\name=Pair\n{uid}\\refs=local, local\n"
                          f"{uid}\\left={root}/left\n{uid}\\right={root}/right\n")
+        if rules:
+            target=hashlib.sha256((base+path).encode()).hexdigest()
+            entries=[dict(profile=profile,event="success",enabled=True,notice=True,tone=1,target=target)
+                     for profile in ("*", "syncProfiles/"+uid)]
+            with store.open("a") as out:
+                out.write("[automation]\nnotificationRules="+json.dumps(json.dumps(entries))+"\n")
         plan=call()
         assert not requests
         result=call("--execute",plan["plan"])
@@ -76,6 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert path==target and set(event)=={"eventId","runId","time","status"}
                 assert event["status"]==result["status"]
                 assert "private-file" not in str(event) and "secret-marker" not in str(event)
+        if rules:
+            assert b"notice=1" in store.read_bytes() and b"tone=1" in store.read_bytes()
         if enabled and events=="success":
             outcome={"/ok":"sent","/redirect":"redirect","/locked":"locked","/untrusted":"certificate"}.get(path,"failed")
             assert ("last="+outcome).encode() in store.read_bytes(),path
@@ -85,7 +94,8 @@ with tempfile.TemporaryDirectory() as tmp:
     exercise("/locked",0,auth=True)
     exercise("/ok",1)
     exercise("/redirect",1)
-    exercise("/fail",3)
+    exercise("/ok",1,rules=True)
+    exercise("/fail",3,rules=True)
     exercise("/slow",3)
     cert.rename(root/"untrusted.pem")
     exercise("/untrusted",0)

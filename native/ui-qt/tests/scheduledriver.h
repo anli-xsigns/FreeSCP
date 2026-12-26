@@ -1,3 +1,51 @@
+  uiCmd["rules-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    scheduleTimer.stop();
+    QSettings db;
+    const QString key="automation/notificationRules";
+    auto emitRun=[](QString id,QString state) {
+      automation::Run run("cli","sync","Pair",id);
+      run.finish(state);
+    };
+    auto check=[&](int notices,int tones) {
+      require(db.value("test/notice").toInt()==notices && db.value("test/tone").toInt()==tones,"channels");
+    };
+    if (args.first()=="restart") {
+      emitRun("1","changed");
+      check(2,3);
+      require(automation::runs().size()==7,"run history");
+      qInfo("PASS disabled after restart");
+      return;
+    }
+    QTimer::singleShot(0,[]{
+      auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      syncTest::require(dialog!=nullptr,"rule editor");
+      dialog->reject();
+    });
+    webhooks::configureRules(&window);
+    require(!db.contains(key),"cancel");
+    check(0,0);
+    QJsonArray rules;
+    auto add=[&](QString profile,QString event,bool notice,int tone,bool enabled=true) {
+      rules.append(QJsonObject{{"profile",profile},{"event",event},{"notice",notice},{"tone",tone},{"enabled",enabled}});
+    };
+    add("*","success",true,0);
+    add("syncProfiles/1","success",true,0);
+    add("syncProfiles/1","failure",false,1);
+    add("syncProfiles/1","conflict",true,2);
+    add("syncProfiles/1","locked",false,1);
+    db.setValue(key,QJsonDocument(rules).toJson());
+    emitRun("1","completed"); check(1,0);
+    emitRun("2","failed"); check(1,0);
+    emitRun("1","failed"); check(1,1);
+    emitRun("1","stale"); check(2,2);
+    emitRun("1","locked"); check(2,3);
+    emitRun("2","conflict"); check(2,3);
+    rules=QJsonArray();
+    add("*","success",true,1,false);
+    db.setValue(key,QJsonDocument(rules).toJson());
+    qInfo("PASS cancel, events and overlap");
+  };
   uiCmd["automation-test"] = [&](const QStringList &args) {
     using syncTest::require;
     scheduleTimer.stop();
