@@ -2,6 +2,8 @@
 #include "translations.h"
 #include "syncitem.h"
 #include <QDateEdit>
+#include <QCoreApplication>
+#include <functional>
 #include <vector>
 #include <algorithm>
 #include <QComboBox>
@@ -63,7 +65,9 @@ inline QJsonObject read(QString id) {
   return QJsonDocument::fromJson(QSettings().value(key(id)).toByteArray()).object();
 }
 // Store only typed actions, results and display paths. No engine errors or connection objects.
+inline std::function<void(QString)> finished;
 struct Run {
+  QString saved;
   QJsonObject data;
   QJsonArray rows;
   Result result=Done;
@@ -84,7 +88,8 @@ struct Run {
     for (const auto &item:items) add(prefix+QString::fromStdString(item.name),int(item.action),success?Done:Unverified);
     if (!success) result=Failed;
   }
-  QString save() {
+  QString save(bool retrying=false) {
+    if (!saved.isEmpty()) return saved;
     const auto end=QDateTime::currentMSecsSinceEpoch();
     data["end"]=double(end);
     data["result"]=int(result);
@@ -93,6 +98,9 @@ struct Run {
     QSettings s;
     s.setValue(key(id),QJsonDocument(data).toJson(QJsonDocument::Compact));
     trim(limit());
+    saved=id;
+    if (!retrying && QCoreApplication::instance())
+      QMetaObject::invokeMethod(QCoreApplication::instance(),[id]{ if (finished) finished(id); },Qt::QueuedConnection);
     return id;
   }
 };
@@ -105,7 +113,7 @@ inline bool matches(const QJsonObject &run,QDate from,QDate to,QString profile,i
     if (entry.toArray().at(0).toString().contains(query,Qt::CaseInsensitive)) return true;
   return false;
 }
-inline void show(QWidget *parent) {
+inline void show(QWidget *parent,QString selected={}) {
   QDialog d(parent);
   d.setWindowTitle(FscText::tr("Synchronization log"));
   d.resize(920,590);
@@ -161,16 +169,23 @@ inline void show(QWidget *parent) {
         r["left"].toString()+arrows.value(r["direction"].toInt())+r["right"].toString(),outcome(r["result"].toInt())});
       runs.item(runs.rowCount()-1,0)->setData(Qt::UserRole,id);
     }
-    if (runs.rowCount()) runs.setCurrentCell(0,0);
+    if (!selected.isEmpty()) {
+      for (int row=0;row<runs.rowCount();++row)
+        if (runs.item(row,0)->data(Qt::UserRole)==selected) runs.setCurrentCell(row,0);
+      selected.clear();
+    } else if (runs.rowCount()) runs.setCurrentCell(0,0);
   };
   QObject::connect(&runs,&QTableWidget::currentCellChanged,&d,[&](int row) {
     details.setRowCount(0);
     if (row<0 || !runs.item(row,0)) return;
     const auto run=read(runs.item(row,0)->data(Qt::UserRole).toString());
+    int decision=-1;
     for (const auto &value:run["rows"].toArray()) {
       const auto entry=value.toArray();
+      if (decision<0 && entry.at(2).toInt()==Conflict) decision=details.rowCount();
       append(details,{entry.at(0).toString(),actions.value(entry.at(1).toInt()),outcome(entry.at(2).toInt())});
     }
+    if (decision>=0) details.setCurrentCell(decision,0);
   });
   for (auto *date:{&from,&to}) QObject::connect(date,&QDateEdit::dateChanged,&d,refresh);
   for (auto *list:{&profile,&result}) QObject::connect(list,&QComboBox::currentIndexChanged,&d,refresh);

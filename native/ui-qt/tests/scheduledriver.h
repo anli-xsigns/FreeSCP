@@ -120,6 +120,48 @@
       secret.save();
       require(!QJsonDocument(secret.data).toJson().contains("secret"),"redaction");
       QSettings s;
+      {
+        QCoreApplication::processEvents();
+        const auto restore=syncLog::finished;
+        QStringList delivered;
+        syncLog::finished=[&](QString id){delivered<<id;};
+        syncLog::Run pending(syncLog::Schedule,"private-root","private-host");
+        pending.add("private",1,syncLog::Done);
+        pending.add("conflict",2,syncLog::Conflict);
+        auto target=pending.save();
+        require(pending.save()==target,"one id");
+        syncLog::Run retry(syncLog::Watch,"a","b");
+        retry.add("private",1,syncLog::Failed);
+        retry.save(true);
+        QCoreApplication::processEvents();
+        syncLog::finished=restore;
+        require(delivered==QStringList{target},"one event, no retry");
+        auto review=syncAlerts::summarize(pending.data);
+        require(!review.enabled() && review.key=="decision" && !review.body.contains("private") &&
+                !review.title.contains("private") && review.body.contains("Decisions: 1"),"safe counts");
+        s.setValue("syncAlerts/decision",true);
+        require(review.enabled() && !syncAlerts::summarize(retry.data).enabled(),"separate choices");
+        require(syncAlerts::summarize({{"result",int(syncLog::Done)},{"rows",QJsonArray{QJsonArray{"x",1,int(syncLog::Done)}}}}).key=="success","success");
+#ifdef Q_OS_MACOS
+        require(notices::checkSyncRequest(target,review.title,review.body),"native sync request");
+        notices::postSync(target,review.title,review.body);
+        require(syncLog::read(target)==pending.data,"unavailable service keeps status");
+        qInfo()<<"PASS native synchronization request, no notification service";
+#endif
+        s.remove("syncAlerts");
+        require(syncAlerts::summarize(retry.data).key=="error" && syncAlerts::summarize(secret.data).key.isEmpty(),"error and quiet");
+        QTimer::singleShot(0,&window,[&] {
+          auto *dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *runs=dlg->findChild<QTableWidget*>("syncRuns");
+          auto *details=dlg->findChild<QTableWidget*>("syncDetails");
+          require(runs->item(runs->currentRow(),0)->data(Qt::UserRole)==target && details->currentRow()==1,"exact pending decision");
+          dlg->reject();
+        });
+        openSyncRun(target);
+        s.remove(syncLog::key(target));
+        s.remove(syncLog::key(retry.saved));
+        qInfo()<<"PASS synchronization notification choices, delivery, retry, privacy, decision click";
+      }
       auto snapshot=[&] {
         QVariantMap values;
         for (const auto &k:s.allKeys()) if (!k.startsWith("syncRuns/")) values.insert(k,s.value(k));

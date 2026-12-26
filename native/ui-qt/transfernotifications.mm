@@ -3,6 +3,7 @@
 
 @interface FSCTransferDelegate : NSObject <UNUserNotificationCenterDelegate>
 @property(copy) void (^openQueue)(void);
+@property(copy) void (^openSync)(NSString *);
 @end
 
 @implementation FSCTransferDelegate
@@ -12,6 +13,10 @@
   if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier] &&
       [response.notification.request.identifier hasPrefix:@"freescp.queue."])
     dispatch_async(dispatch_get_main_queue(), self.openQueue);
+  NSString *key=response.notification.request.identifier;
+  if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier] &&
+      [key hasPrefix:@"freescp.sync."])
+    dispatch_async(dispatch_get_main_queue(), ^{ self.openSync([key substringFromIndex:[@"freescp.sync." length]]); });
   completion();
 }
 @end
@@ -23,11 +28,12 @@ static UNUserNotificationCenter * center() {
   return UNUserNotificationCenter.currentNotificationCenter;
 }
 
-void install(std::function<void()> open) {
+void install(std::function<void()> open,std::function<void(QString)> sync) {
   static FSCTransferDelegate * delegate; // macOS keeps a weak reference
   if (!center()) return;
   delegate = [FSCTransferDelegate new];
   delegate.openQueue = ^{ open(); };
+  delegate.openSync = ^(NSString *key){ sync(QString::fromNSString(key)); };
   center().delegate = delegate;
 }
 
@@ -66,6 +72,26 @@ void post(const Summary & result) {
   [center() addNotificationRequest:makeRequest(result) withCompletionHandler:^(NSError * error) {
     if (error) NSLog(@"FreeSCP notification failed (%ld)", (long)error.code);
   }];
+}
+
+static UNNotificationRequest * syncRequest(QString id,QString title,QString body) {
+  auto *content=[UNMutableNotificationContent new];
+  content.title=title.toNSString();
+  content.body=body.toNSString();
+  NSString *key=[@"freescp.sync." stringByAppendingString:id.toNSString()];
+  return [UNNotificationRequest requestWithIdentifier:key content:content trigger:nil];
+}
+
+void postSync(QString id,QString title,QString body) {
+  auto *request=syncRequest(id,title,body);
+  [center() addNotificationRequest:request withCompletionHandler:nil];
+}
+
+bool checkSyncRequest(QString id,QString title,QString body) {
+  auto *request=syncRequest(id,title,body);
+  return [request.identifier isEqualToString:[@"freescp.sync." stringByAppendingString:id.toNSString()]] &&
+         [request.content.title isEqualToString:title.toNSString()] && [request.content.body isEqualToString:body.toNSString()] &&
+         !request.content.userInfo.count && !request.content.attachments.count;
 }
 
 bool checkRequest() {

@@ -46,9 +46,11 @@ public:
 
 #ifdef Q_OS_MACOS
 enum class Permission { Unavailable, Undecided, Denied, Quiet, Allowed };
-void install(std::function<void()> open);
+void install(std::function<void()> open,std::function<void(QString)> sync);
+void postSync(QString id,QString title,QString body);
 void permission(bool request, std::function<void(Permission)> reply);
 void post(const Summary & result);
 bool checkRequest();
+bool checkSyncRequest(QString id,QString title,QString body);
 #endif
 }

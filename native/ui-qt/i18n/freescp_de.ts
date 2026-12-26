@@ -2841,6 +2841,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Projektabläufe</translation>
     </message>
     <message>
+        <source>Synchronization notifications</source>
+        <translation>Benachrichtigungen zur Synchronisierung</translation>
+    </message>
+    <message>
         <source>Synchronization log</source>
         <translation>Synchronisationsprotokoll</translation>
     </message>
@@ -7092,6 +7096,38 @@ Auswahl:
     <message>
         <source>Archive changed or unavailable. Reopen to reload.</source>
         <translation>Archiv geändert oder nicht verfügbar. Öffne es erneut, um die Liste zu aktualisieren.</translation>
+    </message>
+    <message>
+        <source>Completed: %1 · Errors: %2 · Decisions: %3 · Skipped: %4</source>
+        <translation>Abgeschlossen: %1 · Fehler: %2 · Entscheidungen: %3 · Übersprungen: %4</translation>
+    </message>
+    <message>
+        <source>Synchronization needs a decision</source>
+        <translation>Synchronisierung erfordert eine Entscheidung</translation>
+    </message>
+    <message>
+        <source>Synchronization failed</source>
+        <translation>Synchronisierung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Synchronization completed</source>
+        <translation>Synchronisierung abgeschlossen</translation>
+    </message>
+    <message>
+        <source>Successful runs</source>
+        <translation>Erfolgreiche Läufe</translation>
+    </message>
+    <message>
+        <source>Final errors</source>
+        <translation>Endgültige Fehler</translation>
+    </message>
+    <message>
+        <source>Pending decisions</source>
+        <translation>Ausstehende Entscheidungen</translation>
+    </message>
+    <message>
+        <source>Mute runs without changes</source>
+        <translation>Läufe ohne Änderungen stummschalten</translation>
     </message>
 </context>
 </TS>

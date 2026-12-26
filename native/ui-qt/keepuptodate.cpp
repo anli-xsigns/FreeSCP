@@ -435,7 +435,7 @@ private:
         }
         engine::synchronizeRelease();
       }
-      record.save();
+      record.save(!result->failed.empty());
       QMetaObject::invokeMethod(this, [this, result] {
         if (FCtx.release) FCtx.release();
         for (const QString & l : result->lines) line(l);
