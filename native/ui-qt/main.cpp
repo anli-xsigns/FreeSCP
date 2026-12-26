@@ -165,6 +165,7 @@
 #include "serverpair.h"
 #include "serversync.h"
 #include "syncschedule.h"
+#include "syncalerts.h"
 #include "customcommands.h"
 #include "workflows.h"
 #include "sessionlogs.h"
@@ -905,6 +906,30 @@ int main(int argc, char ** argv)
   queueDock->setWidget(queueWidget);
   window.addDockWidget(Qt::BottomDockWidgetArea, queueDock);
   queueDock->hide();
+  auto openSyncRun=[w=QPointer<QMainWindow>(&window)](QString id) {
+    if (!w || !syncLog::ids().contains(id)) return;
+    if (w->isMinimized()) w->showNormal();
+    w->show();
+    w->raise();
+    w->activateWindow();
+    syncLog::show(QApplication::activeModalWidget()?QApplication::activeModalWidget():w.data(),id);
+  };
+#ifdef Q_OS_LINUX
+  syncAlerts::Desktop desktop;
+  desktop.open=openSyncRun;
+#endif
+  syncLog::finished=[&](QString id) {
+    const auto a=syncAlerts::summarize(syncLog::read(id));
+    if (!a.enabled()) return;
+    window.statusBar()->showMessage(a.title+" — "+a.body,15000);
+    if (app.applicationState()==Qt::ApplicationActive) return;
+#ifdef Q_OS_MACOS
+    notices::postSync(id,a.title,a.body);
+#elif defined(Q_OS_LINUX)
+    desktop.post(id,a);
+#endif
+  };
+  auto resetAlerts=qScopeGuard([]{syncLog::finished={};});
   notices::Batches noticesByJob;
 #ifdef Q_OS_MACOS
   auto revealQueue = [w = QPointer<QMainWindow>(&window), queueDock] {
@@ -916,7 +941,7 @@ int main(int argc, char ** argv)
     w->raise();
     w->activateWindow();
   };
-  notices::install(revealQueue);
+  notices::install(revealQueue,openSyncRun);
   bool notifySuccess = QSettings().value("notifications/success", false).toBool();
   bool notifyError = QSettings().value("notifications/error", false).toBool();
 #endif
@@ -5839,6 +5864,7 @@ int main(int argc, char ** argv)
       const auto release=qScopeGuard([&]{gTransferRunning=false; dispatch();});
       commands::manage(&window,target);
     });
+    mCommands->addAction(FscText::tr("Synchronization notifications"),[&] { syncAlerts::configure(&window); });
     mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
       if (!busy() && !attempt) scheduled::configure(&window,scheduler);

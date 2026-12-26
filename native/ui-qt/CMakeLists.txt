@@ -66,7 +66,7 @@ target_link_libraries(winscp-qt PRIVATE
   OpenSSL::SSL OpenSSL::Crypto)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(Qt6 REQUIRED COMPONENTS DBus)
-  target_sources(winscp-qt PRIVATE screenlock.h)
+  target_sources(winscp-qt PRIVATE screenlock.h syncalerts.h)
   target_link_libraries(winscp-qt PRIVATE Qt6::DBus)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
