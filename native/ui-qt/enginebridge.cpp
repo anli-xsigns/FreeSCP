@@ -1750,7 +1750,7 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     return c;
 }
 
-ResourceProbe resourceProbe(int sessionId)
+ResourceProbe resourceProbe(int sessionId,bool load)
 {
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
   if (!lock || credentialsLocked) return {};
@@ -1760,9 +1760,13 @@ ResourceProbe resourceProbe(int sessionId)
     if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
         (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
     params.o.protocol=Protocol::Scp;
-    return [params]() -> std::vector<std::string> {
+    return [params,load]() -> std::vector<std::string> {
       // Fixed, read-only queries. Each source can fail independently.
-      const std::string query=
+      const std::string query=load?
+        "LC_ALL=C; export LC_ALL; { "
+        "awk '/^cpu / {printf \"TICKS %.0f %.0f\\n\",$2+$3+$4+$5+$6+$7+$8+$9,$5+$6; exit}' /proc/stat; "
+        "awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0 && a!=\"\") print \"MEM\",t,a}' /proc/meminfo; "
+        "awk 'NR==1 {print \"LOAD\",$1}' /proc/loadavg; } 2>/dev/null; :" :
         "LC_ALL=C; export LC_ALL; { "
         "printf 'OS '; uname -sr || echo; "
         "printf 'UP '; cut -d' ' -f1 /proc/uptime || echo; "
