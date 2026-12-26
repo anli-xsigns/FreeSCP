@@ -147,6 +147,7 @@
 #include "customcommands.h"
 #include "workflows.h"
 #include "sessionlogs.h"
+#include "destinationnames.h"
 #include "appendfile.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
@@ -1319,7 +1320,7 @@ int main(int argc, char ** argv)
     if (job.restored && (job.download || job.upload) &&
         (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected()))
       return QString("failed: original session unavailable");
-    if (job.restored || job.retries || job.pasted) {
+    if (job.restored || job.retries || job.pasted || (job.settings.namePolicy && !job.move && !job.folder && !job.editor && !job.relay.to && !job.promised)) {
       bool unchanged = false;
       const QFileInfo source(job.source);
       if (job.download) {
@@ -2257,8 +2258,30 @@ int main(int argc, char ** argv)
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
     if ((download || upload) && !editor) session = boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
+    QStringList sources=paths;
+    QMap<QString,destinationNames::Item> mapped;
+    if (settings.namePolicy && !editor && !relay && !deliver && !move) {
+      if (busy() || ((download || upload) && engine::activeSessionId()!=session)) return;
+      destinationNames::Plan plan{settings,download,upload};
+      plan.reserve(paths,directory);
+      QList<destinationNames::Item> items;
+      const auto failure=[&] {
+        appMessage(&window,FscText::tr("Review destination names"),
+          FscText::tr("Cannot safely map the selected paths. Check folders, links and name lengths."));
+      };
+      for (const auto &path:paths)
+        if (!plan.scan(path,directory)) { failure(); return; }
+      if (!plan.review(&window,items)) return;
+      if (busy() || ((download || upload) && engine::activeSessionId()!=session) ||
+          !plan.createFolders(items)) { failure(); return; }
+      sources.clear();
+      for (const auto &entry:items) if (!entry.folder) {
+        sources<<entry.source;
+        mapped.insert(entry.source,entry);
+      }
+    }
     Jobs jobs;
-    for (const auto & path : paths) {
+    for (const auto & path : sources) {
       const QFileInfo file(path);
       auto name = file.fileName();
       if (name.isEmpty() || name == "." || name == "..") continue;
@@ -2266,7 +2289,7 @@ int main(int argc, char ** argv)
         if (settings.fileNameCase == 1) name = name.toUpper();
         if (settings.fileNameCase == 2) name = name.toLower();
       }
-      const auto dest = u8(engine::joinPath(s8(directory), s8(name)));
+      const auto dest = mapped.contains(path)?mapped.value(path).target:u8(engine::joinPath(s8(directory), s8(name)));
       const QString op = editor ? "Edit-upload" : move ? "Move" : download ? "Download" : upload ? "Upload" : "Copy";
       const quint64 id = ++nextJob;
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, gConfirmOverwrite, settings});
@@ -2291,6 +2314,16 @@ int main(int argc, char ** argv)
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
         if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
+      }
+      if (mapped.contains(path)) {
+        auto &job=jobs.back();
+        const auto entry=mapped.value(path);
+        const auto leaf=QFileInfo(dest).fileName();
+        job.settings.fileNameCase=0;
+        job.confirm=true;
+        if (leaf!=file.fileName()) job.settings.targetName=leaf.toStdString();
+        size=entry.size;
+        if (download) job.modified=entry.modified?entry.modified+25569LL*86400LL:0;
       }
       if (relay) {
         auto & job = jobs.back();
@@ -6264,6 +6297,7 @@ int main(int argc, char ** argv)
 #include "tests/ftprestartdriver.h"
 #include "tests/externaloptionsdriver.h"
 #include "tests/sessionlogdriver.h"
+#include "tests/namesdriver.h"
 #include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
