@@ -193,7 +193,7 @@ Verify every existing option and action before closing FSC-188.
 | FSC-185 | Linux desktop launch and file manager actions |
 | FSC-186 | Portable configuration directory |
 
-## Phase 17 — Product readiness and release checks (drafts awaiting approval)
+## Phase 17 — Product readiness and release checks (approved)
 
 | ID | Scope |
 |---|---|
