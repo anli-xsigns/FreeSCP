@@ -15,6 +15,9 @@ async def run(root, protocol):
     (tree / "data/nested/large").write_bytes(b"x"*60)
     (tree / "data/middle").write_bytes(b"x"*30)
     (tree / "data/.small").write_bytes(b"x"*10)
+    for delta, name in enumerate(("nested/large", "middle", ".small"), -1):
+        timestamp=1700000000+delta
+        os.utime(tree / "data" / name, (timestamp,timestamp))
     special = tree / "- test ' $() &"
     special.mkdir()
     (special / "three").write_bytes(b"x"*3)

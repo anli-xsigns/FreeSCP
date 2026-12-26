@@ -2729,6 +2729,22 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Speicherverlauf…</translation>
     </message>
     <message>
+        <source>Largest folders…</source>
+        <translation>Größte Ordner…</translation>
+    </message>
+    <message>
+        <source>Usage by file type…</source>
+        <translation>Belegung nach Dateityp…</translation>
+    </message>
+    <message>
+        <source>Old files…</source>
+        <translation>Alte Dateien…</translation>
+    </message>
+    <message>
+        <source>Find duplicate files…</source>
+        <translation>Doppelte Dateien suchen…</translation>
+    </message>
+    <message>
         <source>Largest files…</source>
         <translation>Größte Dateien…</translation>
     </message>
@@ -5614,6 +5630,22 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Beendet</translation>
     </message>
     <message>
+        <source>Removed</source>
+        <translation>Entfallen</translation>
+    </message>
+    <message>
+        <source>Compare measurements</source>
+        <translation>Messstände vergleichen</translation>
+    </message>
+    <message>
+        <source>Largest decrease first</source>
+        <translation>Größter Rückgang zuerst</translation>
+    </message>
+    <message>
+        <source>Change (B)</source>
+        <translation>Änderung (B)</translation>
+    </message>
+    <message>
         <source>Storage history</source>
         <translation>Speicherverlauf</translation>
     </message>
@@ -6674,6 +6706,62 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source> · %1 B (limit %2 B)</source>
         <translation> · %1 B (Grenze %2 B)</translation>
+    </message>
+    <message>
+        <source>Largest folders</source>
+        <translation>Größte Ordner</translation>
+    </message>
+    <message>
+        <source>Direct subfolders only</source>
+        <translation>Nur direkte Unterordner</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Usage by file type</source>
+        <translation>Belegung nach Dateityp</translation>
+    </message>
+    <message>
+        <source>Files: %1 B · Missing values: %2 · Unassigned: %3</source>
+        <translation>Dateien: %1 B · Fehlende Werte: %2 · Nicht zugeordnet: %3</translation>
+    </message>
+    <message>
+        <source>No extension</source>
+        <translation>Ohne Endung</translation>
+    </message>
+    <message>
+        <source>Old files</source>
+        <translation>Alte Dateien</translation>
+    </message>
+    <message>
+        <source>Days ago: </source>
+        <translation>Tage zurück: </translation>
+    </message>
+    <message>
+        <source>Minimum size in bytes</source>
+        <translation>Mindestgröße in Bytes</translation>
+    </message>
+    <message>
+        <source>Sort by size instead of age</source>
+        <translation>Nach Größe statt nach Alter sortieren</translation>
+    </message>
+    <message>
+        <source>Recheck missing metadata…</source>
+        <translation>Fehlende Metadaten neu prüfen…</translation>
+    </message>
+    <message>
+        <source>Before %1 · %2 files · %3 B · Unknown: %4</source>
+        <translation>Vor %1 · %2 Dateien · %3 B · Unbekannt: %4</translation>
+    </message>
+    <message>
+        <source>Duplicate files</source>
+        <translation>Doppelte Dateien</translation>
+    </message>
+    <message>
+        <source>SHA-256 · %1 groups · Estimated savings: %2 B</source>
+        <translation>SHA-256 · %1 Gruppen · Geschätzte Ersparnis: %2 B</translation>
     </message>
 </context>
 </TS>

@@ -145,6 +145,7 @@
 #include "panelcompare.h"
 #include "filepanel.h"
 #include "storagelimits.h"
+#include "storagereports.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -3584,13 +3585,20 @@ int main(int argc, char ** argv)
       (blocks ? FscText::tr("Disk usage") : FscText::tr("File size"))+" · "+current.measured.toString(Qt::ISODate));
     if (!automatic) dispatch();
   };
-  auto largestFiles = [&](FilePanel *pane) {
+  auto storageReport = [&](FilePanel *pane,auto report) {
+    if (busy()) return;
+    const auto owner=pane->history;
+    const auto &scan=owner->analysis;
+    if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
+    if (owner==pane->history && !scan.root.isEmpty()) report(&window,scan);
+  };
+  auto fileReport = [&](FilePanel *pane,auto report) {
     if (busy()) return;
     const auto owner=pane->history;
     const auto &scan=owner->analysis;
     if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
     if (owner!=pane->history || scan.root.isEmpty()) return;
-    const auto choice=storage::ranking(&window,scan);
+    const auto choice=report(&window,scan);
     if (owner!=pane->history || choice.path.isEmpty()) return;
     if (choice.refresh) { analyzeStorage(pane,choice.path); return; }
     const auto name=QFileInfo(choice.path).fileName();
@@ -5638,7 +5646,16 @@ int main(int argc, char ** argv)
     mFiles->addAction(FscText::tr("Storage history…"),[&] {
       if (!busy()) storage::timeline(&window,storageTarget(active),active->history->analysis);
     });
-    mFiles->addAction(FscText::tr("Largest files…"),[&] { largestFiles(active); });
+    mFiles->addAction(FscText::tr("Largest folders…"),[&] { storageReport(active,storage::folderReport); });
+    mFiles->addAction(FscText::tr("Usage by file type…"),[&] { fileReport(active,storage::typeReport); });
+    mFiles->addAction(FscText::tr("Old files…"),[&] { fileReport(active,storage::ageReport); });
+    mFiles->addAction(FscText::tr("Find duplicate files…"),[&] {
+      auto *pane=active;
+      fileReport(pane,[&](QWidget *parent,const storage::Scan &scan) {
+        return storage::duplicates(parent,scan,pane->isRemote());
+      });
+    });
+    mFiles->addAction(FscText::tr("Largest files…"),[&] { fileReport(active,storage::ranking); });
     mFiles->addAction(FscText::tr("Analyze again…"),[&] {
       const auto root=active->history->analysis.root;
       analyzeStorage(active,root.isEmpty()?active->path():root);

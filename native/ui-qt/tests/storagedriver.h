@@ -10,6 +10,38 @@
       require(list.size()==2 && list.first().toObject()["complete"].toBool(),"retained newest");
       require(list.first().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==102 &&
         list.last().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==101,"immutable values");
+      storage::Scan a;
+      a.root="/";
+      a.entries["/"].folder=true;
+      a.entries["/"].total=100;
+      a.entries["/a"].total=80;
+      a.entries["/gone"].total=20;
+      a.entries["/zero"].total=0;
+      auto b=a;
+      b.entries["/"].total=125;
+      b.entries["/a"].total=60;
+      b.entries.remove("/gone");
+      b.entries["/new"].total=55;
+      b.entries["/zero"].total=10;
+      const auto before=storage::snapshot("first",a);
+      auto after=storage::snapshot("first",b);
+      require(storage::changes(before,storage::snapshot("other",b),true).isEmpty(),"target guard");
+      const auto rows=storage::changes(before,after,true);
+      require(rows.size()==5 && rows[0].state=="New" && rows[1].delta==25 && rows[1].percent=="+25 %" &&
+        rows[2].percent=="—" && rows[3].percent=="-25 %" && rows[4].state=="Removed","growth sorting and percentages");
+      require(storage::changes(before,after,false).first().delta==-20,"decrease sorting");
+      after["complete"]=false;
+      require(!storage::changes(before,after,true).last().known,"missing in partial scan");
+      QTimer::singleShot(0,&window,[]{
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto combos=d->findChildren<QComboBox*>();
+        require(combos.size()==2 && combos[0]->currentText()!=combos[1]->currentText(),"two times");
+        d->findChild<QCheckBox*>()->click();
+        require(d->findChild<QTableWidget*>()->rowCount()>0,"offline comparison");
+        d->reject();
+      });
+      storage::compareHistory(&window,list,0);
+      qInfo()<<"PASS offline growth, shrinkage, unknown, zero and root difference";
       QTimer::singleShot(0,&window,[] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
         require(d && d->findChildren<QComboBox*>().first()->count()==4 &&
@@ -95,6 +127,69 @@
       qInfo() << "measured" << root << scan.entries.value(root).total << scan.listings;
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
+      if (pane==left) {
+        auto typed=scan;
+        typed.entries[root+"/one.JPG"]=typed.entries.take(root+"/middle");
+        typed.entries[root+"/two.jpg"]=typed.entries.take(root+"/.small");
+        typed.entries[root+"/two.jpg"].own=20;
+        typed.entries[root+"/nested/.env"]=typed.entries.take(root+"/nested/large");
+        typed.entries[root+"/nested/.env"].own=50;
+        typed.aggregate();
+        const auto groups=storage::types(typed);
+        require(groups.total==100 && groups.groups.size()==2 && groups.groups.value("jpg").total==50 &&
+          groups.groups.value("").paths==QStringList{root+"/nested/.env"},"type totals");
+        QTimer::singleShot(0,&window,[] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          table->selectRow(1);
+          require(d->findChild<QListWidget*>()->count()==2 && table->item(1,3)->text()=="50.00","group paths");
+          d->accept();
+        });
+        require(storage::typeReport(&window,typed).path==root+"/one.JPG","typed navigation");
+        typed.entries[root+"/one.JPG"].complete=false;
+        require(storage::types(typed).missing==1 && storage::types(typed).total==70,"missing metadata");
+        qInfo()<<"PASS file types, casing, hidden files, percentages, paths and incomplete metadata";
+        auto sample=scan;
+        sample.entries[root+"/middle"].own=20;
+        sample.entries[root+"/.small"].own=0;
+        sample.entries[root+"/nested/large"].own=80;
+        sample.entries[root+"/nested/sub"].folder=true;
+        sample.aggregate();
+        auto all=storage::folders(sample,root,false);
+        require(all.size()==3 && all.first().value==80 && sample.entries[root].total==100,"nested totals");
+        require(storage::folders(sample,root,true).size()==2,"direct only");
+        sample.entries[root+"/empty"].complete=false;
+        require(storage::folders(sample,root,true).last().value==-1,"incomplete not zero");
+        QTimer::singleShot(0,&window,[] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          auto *direct=d->findChild<QCheckBox*>();
+          direct->click();
+          table->selectRow(1);
+          auto click=[&](QString label) {
+            for (auto *b:d->findChildren<QPushButton*>()) if (b->text()==label) {b->click(); return;}
+            require(false,"folder action");
+          };
+          click("Open folder");
+          require(table->rowCount()==0,"empty folder drill down");
+          direct->click();
+          click("Back");
+          require(table->currentRow()==1 && direct->isChecked() && table->rowCount()==2,"folder back");
+          d->reject();
+        });
+        storage::folderReport(&window,sample);
+        qInfo()<<"PASS folder ranking, recursive totals, incomplete branches, back selection";
+      }
+      const auto cutoff=QDateTime::fromSecsSinceEpoch(1700000000);
+      const auto older=storage::older(scan,cutoff,0,false);
+      for (auto it=scan.entries.begin();it!=scan.entries.end();++it)
+        if (it->file) qInfo()<<"fixture timestamp"<<it.key()<<it->modified.toSecsSinceEpoch();
+      require(older.paths==QStringList{root+"/nested/large"} && older.total==60 && older.unknown.isEmpty(),"strict age boundary");
+      require(storage::older(scan,cutoff,61,true).total==0,"minimum");
+      auto uncertain=scan;
+      uncertain.entries[root+"/middle"].modified=QDateTime();
+      require(storage::older(uncertain,cutoff,0,true).unknown==QStringList{root+"/middle"},"unknown date");
+      qInfo()<<"PASS age boundary, minimum and imprecise timestamps"<<root;
       const int visits=scan.listings;
       if (pane==right) {
         require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
@@ -142,7 +237,7 @@
           table->item(0,1)->text()=="60" && table->item(1,1)->text()=="30","top two");
         dialog->accept();
       });
-      largestFiles(pane);
+      fileReport(pane,storage::ranking);
       require(pane->path()==root+"/nested" && pane->selectedItems()==QStringList{"large"},"reveal ranked file");
       pane->goBack();
       auto copy=scan;

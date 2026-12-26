@@ -81,6 +81,102 @@ struct History {
 inline QString describe(const QJsonObject &item) {
   return item["target"].toString()+" · "+item["root"].toString()+" · "+unit(item["blocks"].toBool());
 }
+struct Change {
+  QString path,state,percent;
+  qint64 delta=0;
+  bool known=false;
+};
+inline QString signedValue(qint64 value) {
+  return (value>0?QString("+"):QString())+QString::number(value);
+}
+inline QList<Change> changes(const QJsonObject &before,const QJsonObject &after,bool growth) {
+  for (QString key:{"target","root","blocks"})
+    if (!before.contains(key) || before[key]!=after[key]) return {};
+  QMap<QString,QJsonObject> old,current;
+  QSet<QString> paths;
+  auto index=[&](const QJsonObject &snapshot,QMap<QString,QJsonObject> &out) {
+    for (const auto &v:snapshot["entries"].toArray()) {
+      const auto path=v.toObject()["path"].toString();
+      paths.insert(path);
+      out[path]=v.toObject();
+    }
+  };
+  index(before,old);
+  index(after,current);
+  QList<Change> result;
+  for (const auto &path:paths) {
+    const auto a=old.value(path),b=current.value(path);
+    Change row{path,FscText::tr("Unknown"),"—"};
+    const bool validA=a.isEmpty()?before["complete"].toBool():a["complete"].toBool();
+    const bool validB=b.isEmpty()?after["complete"].toBool():b["complete"].toBool();
+    if (validA && validB) {
+      row.known=true;
+      const auto start=a["total"].toInteger();
+      row.delta=b["total"].toInteger()-start;
+      row.state=a.isEmpty()?FscText::tr("New"):b.isEmpty()?FscText::tr("Removed"):FscText::tr("Measured");
+      if (start>0) row.percent=(row.delta>0?QString("+"):QString())+
+          QString::number(100.0*row.delta/start,'g',6)+" %";
+    }
+    result.append(row);
+  }
+  std::sort(result.begin(),result.end(),[&](const Change &a,const Change &b) {
+    if (a.known!=b.known) return a.known;
+    if (a.delta==b.delta) return a.path<b.path;
+    return growth?a.delta>b.delta:a.delta<b.delta;
+  });
+  return result;
+}
+
+inline void compareHistory(QWidget *parent,const QJsonArray &list,int selected) {
+  if (list.size()<2) return;
+  QDialog dialog(parent);
+  dialog.setWindowTitle(FscText::tr("Compare measurements"));
+  QVBoxLayout layout(&dialog);
+  QComboBox from,to;
+  for (const auto &v:list) {
+    const auto time=v.toObject()["time"].toString();
+    from.addItem(time);
+    to.addItem(time);
+  }
+  from.setCurrentIndex(selected>0?selected:1);
+  to.setCurrentIndex(selected>0?selected-1:0);
+  layout.addWidget(&from);
+  layout.addWidget(&to);
+  QCheckBox shrink(FscText::tr("Largest decrease first"));
+  layout.addWidget(&shrink);
+  QLabel summary;
+  summary.setTextFormat(Qt::PlainText);
+  layout.addWidget(&summary);
+  QTableWidget table(0,4);
+  table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+  table.setHorizontalHeaderLabels({FscText::tr("Path"),FscText::tr("Change (B)"),"%",FscText::tr("Status")});
+  table.horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
+  layout.addWidget(&table);
+  auto render=[&] {
+    const auto a=list.at(from.currentIndex()).toObject(),b=list.at(to.currentIndex()).toObject();
+    auto rows=changes(a,b,!shrink.isChecked());
+    table.setRowCount(rows.size());
+    summary.setText(FscText::tr("Unknown"));
+    for (int i=0;i<rows.size();++i) {
+      const auto &row=rows[i];
+      const auto delta=row.known?signedValue(row.delta):QString("—");
+      if (row.path==a["root"].toString())
+        summary.setText(row.path+" · "+unit(a["blocks"].toBool())+" · "+delta+" B · "+row.percent);
+      table.setItem(i,0,new QTableWidgetItem(row.path));
+      table.setItem(i,1,new QTableWidgetItem(delta));
+      table.setItem(i,2,new QTableWidgetItem(row.percent));
+      table.setItem(i,3,new QTableWidgetItem(row.state));
+    }
+  };
+  for (auto *choice:{&from,&to}) QObject::connect(choice,&QComboBox::currentIndexChanged,&dialog,render);
+  QObject::connect(&shrink,&QCheckBox::toggled,&dialog,render);
+  QDialogButtonBox buttons(QDialogButtonBox::Close);
+  layout.addWidget(&buttons);
+  QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  render();
+  dialog.resize(800,520);
+  dialog.exec();
+}
 inline void timeline(QWidget *parent,const QString &target,const Scan &current,const History &history={})
 {
   QSettings prefs;
@@ -107,6 +203,7 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
   entries.horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
   layout.addWidget(&entries);
   QDialogButtonBox buttons(QDialogButtonBox::Close);
+  auto *compare=buttons.addButton(FscText::tr("Compare measurements"),QDialogButtonBox::ActionRole);
   auto *save=buttons.addButton(FscText::tr("Save current analysis"),QDialogButtonBox::ActionRole);
   auto *remove=buttons.addButton(FscText::tr("Delete snapshot"),QDialogButtonBox::ActionRole);
   auto *clear=buttons.addButton(FscText::tr("Clear series"),QDialogButtonBox::ActionRole);
@@ -130,6 +227,7 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
       entries.setItem(i,1,new QTableWidgetItem(QString::number(item["total"].toInteger())));
       entries.setItem(i,2,new QTableWidgetItem(item["complete"].toBool()?FscText::tr("Measured"):FscText::tr("Incomplete")));
     }
+    compare->setEnabled(list.size()>1);
     clear->setEnabled(index>=0);
     remove->setEnabled(index>=0);
   };
@@ -167,6 +265,7 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
   QObject::connect(&times,&QComboBox::currentIndexChanged,&dialog,render);
   QObject::connect(remove,&QPushButton::clicked,&dialog,[&]{erase(false);});
   QObject::connect(clear,&QPushButton::clicked,&dialog,[&]{erase(true);});
+  QObject::connect(compare,&QPushButton::clicked,&dialog,[&]{compareHistory(&dialog,list,times.currentIndex());});
   QObject::connect(save,&QPushButton::clicked,&dialog,[&] {
     if (!history.save(target,current)) failed();
     refresh(seriesId(target,current.root,current.blocks));

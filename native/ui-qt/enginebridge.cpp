@@ -2533,7 +2533,7 @@ bool storageBlocks(const std::string & root, const std::function<void(const std:
   // stat never dereferences symlinks here. NUL records are hex encoded so even
   // newlines and shell output markers in child names cannot split a response.
   const auto cmd = "LC_ALL=C; export LC_ALL; (find " + quoted +
-      " -exec stat --printf='%b %s %h %f %d:%i %n\\0' -- {} + && printf 'DONE\\0') | od -An -v -tx1";
+      " -exec stat --printf='%b %s %h %f %d:%i %Y %n\\0' -- {} + && printf 'DONE\\0') | od -An -v -tx1";
   try {
     g_lastTransferError.clear();
     bool ok=true;
