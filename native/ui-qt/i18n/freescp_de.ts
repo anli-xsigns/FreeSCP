@@ -2817,6 +2817,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Dateien &amp;suchen…	Ctrl+Alt+F</translation>
     </message>
     <message>
+        <source>Open terminal here</source>
+        <translation>Terminal hier öffnen</translation>
+    </message>
+    <message>
         <source>Integrated SSH terminal</source>
         <translation>Integriertes SSH-Terminal</translation>
     </message>
@@ -6832,6 +6836,14 @@ Verbindungen mit gespeicherten Passwörtern: %3
         <translation>Leer</translation>
     </message>
     <message>
+        <source>Follow file tab</source>
+        <translation>Dateitab folgen</translation>
+    </message>
+    <message>
+        <source>Open terminal directory in file tab</source>
+        <translation>Terminalordner im Dateitab öffnen</translation>
+    </message>
+    <message>
         <source>Input interrupted</source>
         <translation>Eingabe unterbrochen</translation>
     </message>
@@ -6854,6 +6866,46 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>SSH terminals</source>
         <translation>SSH-Terminals</translation>
+    </message>
+    <message>
+        <source>Terminal profiles…</source>
+        <translation>Terminalprofile…</translation>
+    </message>
+    <message>
+        <source>Terminal profiles</source>
+        <translation>Terminalprofile</translation>
+    </message>
+    <message>
+        <source>Green on black</source>
+        <translation>Grün auf Schwarz</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>Strich</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Block</translation>
+    </message>
+    <message>
+        <source>Profile for this connection</source>
+        <translation>Profil für diese Verbindung</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Farben</translation>
+    </message>
+    <message>
+        <source>Cursor</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Scrollback lines</source>
+        <translation>Gespeicherte Zeilen</translation>
+    </message>
+    <message>
+        <source>New profile</source>
+        <translation>Neues Profil</translation>
     </message>
 </context>
 </TS>
