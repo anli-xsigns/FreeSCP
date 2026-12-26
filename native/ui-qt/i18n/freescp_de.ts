@@ -760,6 +760,34 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Löschen</translation>
     </message>
     <message>
+        <source>Export selected FreeSCP sites…</source>
+        <translation>Ausgewählte FreeSCP-Verbindungen exportieren…</translation>
+    </message>
+    <message>
+        <source>Export FreeSCP sites</source>
+        <translation>FreeSCP-Verbindungen exportieren</translation>
+    </message>
+    <message>
+        <source>Invalid or oversized site selection.</source>
+        <translation>Ungültige oder zu große Auswahl.</translation>
+    </message>
+    <message>
+        <source>Could not write the file.</source>
+        <translation>Die Datei konnte nicht geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Import FreeSCP sites…</source>
+        <translation>FreeSCP-Verbindungen importieren…</translation>
+    </message>
+    <message>
+        <source>Import FreeSCP sites</source>
+        <translation>FreeSCP-Verbindungen importieren</translation>
+    </message>
+    <message>
+        <source>Invalid or unsupported FreeSCP site file (maximum 8 MB).</source>
+        <translation>Ungültige oder nicht unterstützte FreeSCP-Verbindungsdatei (maximal 8 MB).</translation>
+    </message>
+    <message>
         <source>all folder pairs of “%1”</source>
         <translation>alle Ordnerpaare von „%1“</translation>
     </message>
@@ -6386,8 +6414,16 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Wählen Sie die zu importierenden Verbindungen aus. Lösen Sie Konflikte durch Umbenennen. Passwörter, Befehle und Vertrauensentscheidungen werden ausgelassen.</translation>
     </message>
     <message>
+        <source>Host and user names are readable. Credentials, keys, commands, notes and trust decisions are excluded. Existing folder styles are kept.</source>
+        <translation>Host- und Benutzernamen sind lesbar. Zugangsdaten, Schlüssel, Befehle, Notizen und Vertrauensentscheidungen sind ausgeschlossen. Vorhandene Ordnerstile bleiben erhalten.</translation>
+    </message>
+    <message>
         <source>User</source>
         <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Rename highlighted sites before importing.</source>
+        <translation>Benennen Sie die markierten Verbindungen vor dem Import um.</translation>
     </message>
     <message>
         <source>Unsupported protocol</source>

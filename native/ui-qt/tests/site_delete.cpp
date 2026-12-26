@@ -2,7 +2,7 @@
 #include "keychain.h"
 #include <functional>
 #include "folderdefaults.h"
-#include "siteimport.h"
+#include "siteexchange.h"
 #include "logindialog.h"
 #include "recentsites.h"
 #include <QApplication>
@@ -247,6 +247,81 @@ static void exercise(bool reopen)
       });
       favorite("Connection templates");
     };
+    const auto org=QCoreApplication::organizationName();
+    if (!reopen) {
+      QCoreApplication::setOrganizationName("ExchangeSource");
+      QSettings src;
+      src.setValue("siteFolders",QStringList{"A/Sub","A/Empty","Alt"});
+      src.setValue("folderStyles",QVariantMap{{"A",QVariantMap{{"color","#123456"},{"symbol","star"},{"defaults","marker"}}}});
+      src.setValue("sites/Hidden/host","marker");
+      src.beginGroup("sites/Demo");
+      src.setValue("folder","A/Sub");
+      src.setValue("host","demo.invalid");
+      src.setValue("user","test");
+      src.setValue("protocol",2);
+      src.setValue("port",990);
+      src.setValue("tls",true);
+      src.setValue("ftpExplicitTls",false);
+      src.setValue("symbol","star");
+      src.setValue("tabColor","#123456");
+      src.setValue("tags",QStringList{"Blue","Work"});
+      for (QString k:{"pass","keyFile","token","proxyProgram","proxyPass","tunnelPass","note","siteId","trust"})
+        src.setValue(k,"marker");
+      src.endGroup();
+      src.sync();
+      const auto doc=siteExchange::collect({"Demo","Demo"},"A");
+      CHECK(siteExchange::valid(doc));
+      QTimer::singleShot(0,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        CHECK(d->findChild<QTableWidget*>()->rowCount()==4);
+        d->accept();
+      });
+      CHECK(siteExchange::preview(dlg,doc,false));
+      QTemporaryDir tmp;
+      QFile f(tmp.filePath("sites.json"));
+      CHECK(siteExchange::write(f.fileName(),QJsonDocument(doc).toJson()));
+      CHECK(f.open(QIODevice::ReadOnly));
+      const auto bytes=f.readAll();
+      CHECK(!bytes.contains("marker") && !bytes.contains("Alt"));
+      const auto incoming=QJsonDocument::fromJson(bytes).object();
+      QCoreApplication::setOrganizationName("ExchangeTarget");
+      QSettings().setValue("sites/Demo/host","original.invalid");
+      auto bad=incoming;
+      bad["version"]=2;
+      CHECK(!siteExchange::preview(dlg,bad,true));
+      auto injected=incoming["profiles"].toArray().first().toObject();
+      injected["proxyProgram"]="forbidden";
+      bad=incoming;
+      bad["profiles"]=QJsonArray{injected};
+      CHECK(!siteExchange::preview(dlg,bad,true));
+      for (bool commit:{false,true}) {
+        CHECK(savedSiteNames()==QStringList{"Demo"});
+        QTimer::singleShot(0,[commit] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(!ok->isEnabled());
+          d->findChild<QTableWidget*>()->item(0,0)->setText("Imported");
+          CHECK(ok->isEnabled());
+          if (commit) ok->click(); else d->reject();
+        });
+        CHECK(siteExchange::preview(dlg,incoming,true)==commit);
+      }
+    }
+    QCoreApplication::setOrganizationName("ExchangeTarget");
+    {
+      QSettings dst;
+      CHECK(dst.value("sites/Demo/host")=="original.invalid");
+      CHECK(dst.value("siteFolders").toStringList().contains("A/Empty"));
+      CHECK(dst.value("folderStyles").toMap()["A"].toMap()["symbol"]=="star");
+      dst.beginGroup("sites/Imported");
+      CHECK(dst.value("host")=="demo.invalid" && dst.value("user")=="test" && dst.value("port").toInt()==990);
+      CHECK(dst.value("protocol").toInt()==2 && dst.value("tls").toBool() && !dst.value("ftpExplicitTls").toBool());
+      CHECK(dst.value("folder")=="A/Sub" && dst.value("symbol")=="star" && dst.value("tabColor")=="#123456");
+      CHECK(dst.value("tags").toStringList()==QStringList({"Blue","Work"}));
+      CHECK(!dst.contains("pass") && !QUuid(dst.value("siteId").toString()).isNull());
+      qInfo("PASS site exchange, separate stores, conflicts, exclusions, restart=%d",int(reopen));
+    }
+    QCoreApplication::setOrganizationName(org);
     if (!reopen) {
       QTemporaryDir legacy;
       CHECK(legacy.isValid());

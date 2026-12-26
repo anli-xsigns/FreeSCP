@@ -12,7 +12,7 @@
 #include "folderstyle.h"
 #include "smartfolders.h"
 #include "sitesearch.h"
-#include "siteimport.h"
+#include "siteexchange.h"
 #include "folderdefaults.h"
 #include "recentsites.h"
 #include "connectiontest.h"
@@ -1867,6 +1867,37 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       return savedSiteFolder(currentSiteName());
     return actualFolderPath(item);
   };
+  auto *exportSites=manageMenu->addAction(FscText::tr("Export selected FreeSCP sites…"),&dlg,[&] {
+    const auto *item=sites->currentItem();
+    const bool folder=item && item->data(0,kSiteTypeRole).toInt()==kFolderItem;
+    const auto doc=siteExchange::collect(sites->selectedSites(),folder?currentFolder():QString());
+    const auto bytes=QJsonDocument(doc).toJson(QJsonDocument::Compact);
+    const auto title=FscText::tr("Export FreeSCP sites");
+    if (!siteExchange::valid(doc) || bytes.size()>siteExchange::limit) {
+      appMessage(&dlg,title,FscText::tr("Invalid or oversized site selection."));
+      return;
+    }
+    if (!siteExchange::preview(&dlg,doc,false)) return;
+    const auto path=QFileDialog::getSaveFileName(&dlg,title,"FreeSCP-sites.json","*.json");
+    if (!path.isEmpty() && !siteExchange::write(path,bytes))
+      appMessage(&dlg,title,FscText::tr("Could not write the file."));
+  });
+  QObject::connect(manageMenu,&QMenu::aboutToShow,&dlg,[&] {
+    const auto *item=sites->currentItem();
+    exportSites->setEnabled(!sites->selectedSites().isEmpty() || (item && item->data(0,kSiteTypeRole).toInt()==kFolderItem));
+  });
+  manageMenu->addAction(FscText::tr("Import FreeSCP sites…"),&dlg,[&] {
+    const auto title=FscText::tr("Import FreeSCP sites");
+    const auto path=QFileDialog::getOpenFileName(&dlg,title,QDir::homePath(),"*.json");
+    if (path.isEmpty()) return;
+    QFile file(path);
+    QByteArray data;
+    if (QFileInfo(path).isFile() && file.open(QIODevice::ReadOnly)) data=file.read(siteExchange::limit+1);
+    const auto doc=QJsonDocument::fromJson(data).object();
+    if (file.error()!=QFile::NoError || data.size()>siteExchange::limit || !siteExchange::valid(doc))
+      appMessage(&dlg,title,FscText::tr("Invalid or unsupported FreeSCP site file (maximum 8 MB)."));
+    else if (siteExchange::preview(&dlg,doc,true)) reloadSites();
+  });
   auto selectSite = [&](const QString & name) {
     std::function<bool(QTreeWidgetItem *)> find = [&](QTreeWidgetItem * parent) {
       for (int i = 0; i < parent->childCount(); ++i)
