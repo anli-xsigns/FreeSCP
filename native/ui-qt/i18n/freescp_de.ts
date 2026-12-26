@@ -845,6 +845,22 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation> Eine Anwendung (.app) öffnet die Datei im laufenden Fenster.</translation>
     </message>
     <message>
+        <source>Startup arguments</source>
+        <translation>Startargumente</translation>
+    </message>
+    <message>
+        <source>Start a new instance</source>
+        <translation>Neue Instanz starten</translation>
+    </message>
+    <message>
+        <source>Remote text files: edit with LF and restore CRLF on upload</source>
+        <translation>Server-Textdateien mit LF bearbeiten und CRLF beim Hochladen wiederherstellen</translation>
+    </message>
+    <message>
+        <source>New instances require a macOS application bundle. For other editors, use their startup arguments.</source>
+        <translation>Neue Instanzen erfordern ein macOS-App-Paket. Verwende bei anderen Editoren deren Startargumente.</translation>
+    </message>
+    <message>
         <source>Editor autoselection</source>
         <translation>Automatische Editorwahl</translation>
     </message>
@@ -2695,6 +2711,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Session log</source>
         <translation>Sitzungsprotokoll</translation>
+    </message>
+    <message>
+        <source>Cannot convert this file. Open it in binary mode.</source>
+        <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
     </message>
     <message>
         <source>F2 Rename</source>

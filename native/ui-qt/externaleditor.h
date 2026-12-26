@@ -24,6 +24,8 @@ struct Editor
   int kind = Internal;
   std::string command;          // External only
   std::string mask = "*.*";
+  std::string arguments;
+  bool separate=false, text=false;
 };
 
 inline std::vector<Editor> defaults() { return { Editor() }; }
@@ -121,6 +123,35 @@ inline bool commandFor(const std::string & command, const std::string & file, bo
   {
     program = words[0];
     for (size_t i = 1; i < words.size(); i++) args.push_back(words[i]);
+  }
+  return true;
+}
+
+inline bool bundle(const std::string &command,bool mac)
+{
+  const auto words=splitCommand(command);
+  if (!mac || words.empty()) return false;
+  auto path=words.front();
+  while (path.size()>1 && path.back()=='/') path.pop_back();
+  return path.size()>4 && path.substr(path.size()-4)==".app";
+}
+
+inline bool launch(const Editor &e,const std::string &file,bool mac,
+                   std::string &program,std::vector<std::string> &args,std::string *error)
+{
+  const bool app=bundle(e.command,mac);
+  if (e.separate && !app) return false;
+  if (!app) return commandFor(e.command+" "+e.arguments,file,mac,program,args,error);
+  if (!commandFor(e.command,file,true,program,args,error)) return false;
+  if (e.separate) args.insert(args.begin(),"-n");
+  const auto extra=splitCommand(e.arguments);
+  if (!extra.empty()) {
+    args.push_back("--args");
+    for (auto word:extra) {
+      const auto at=word.find("!.!");
+      if (at!=std::string::npos) word.replace(at,3,file);
+      args.push_back(word);
+    }
   }
   return true;
 }

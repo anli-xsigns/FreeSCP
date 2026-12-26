@@ -199,6 +199,9 @@ static std::vector<exteditor::Editor> loadEditors()
     exteditor::Editor e;
     e.kind = qBound(0, s.value("kind", 0).toInt(), 2);
     e.command = s.value("command").toString().toStdString();
+    e.arguments=s.value("arguments").toString().toStdString();
+    e.separate=s.value("separate",false).toBool();
+    e.text=s.value("textMode",false).toBool();
     e.mask = s.value("mask", "*.*").toString().toStdString();
     list.push_back(e);
   }
@@ -215,6 +218,9 @@ static void saveEditors(const std::vector<exteditor::Editor> & list)
     s.setArrayIndex(i);
     s.setValue("kind", list[i].kind);
     s.setValue("command", QString::fromStdString(list[i].command));
+    s.setValue("arguments",QString::fromStdString(list[i].arguments));
+    s.setValue("separate",list[i].separate);
+    s.setValue("textMode",list[i].text);
     s.setValue("mask", QString::fromStdString(list[i].mask));
   }
   s.endArray();
@@ -249,7 +255,19 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
                               );
   cmdHint->setWordWrap(true); cmdHint->setStyleSheet("color: gray;");
   edGrid->addWidget(cmdHint, 3, 0, 1, 3);
-  edGrid->addWidget(rbAssoc, 4, 0, 1, 3);
+  auto *arguments=new QLineEdit(QString::fromStdString(e.arguments));
+  arguments->setPlaceholderText(FscText::tr("Startup arguments"));
+  auto *separate=new QCheckBox(FscText::tr("Start a new instance"));
+  auto *textMode=new QCheckBox(FscText::tr("Remote text files: edit with LF and restore CRLF on upload"));
+  auto *instanceHint=new QLabel(FscText::tr("New instances require a macOS application bundle. For other editors, use their startup arguments."));
+  instanceHint->setWordWrap(true);
+  separate->setChecked(e.separate);
+  textMode->setChecked(e.text);
+  edGrid->addWidget(arguments,4,0,1,3);
+  edGrid->addWidget(separate,5,0,1,3);
+  edGrid->addWidget(instanceHint,6,0,1,3);
+  edGrid->addWidget(textMode,7,0,1,3);
+  edGrid->addWidget(rbAssoc, 8, 0, 1, 3);
   edGrid->setColumnStretch(2, 1);
   (e.kind == exteditor::External ? rbExternal : e.kind == exteditor::Associated ? rbAssoc : rbInternal)->setChecked(true);
   auto * maskBox = new QGroupBox(FscText::tr("Editor autoselection"));
@@ -262,7 +280,21 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
   lay->addWidget(edBox); lay->addWidget(maskBox);
   auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   lay->addWidget(bb);
-  auto sync = [=] { cmd->setEnabled(rbExternal->isChecked()); browse->setEnabled(rbExternal->isChecked()); };
+  auto sync = [=] {
+    const bool external=rbExternal->isChecked();
+    cmd->setEnabled(external);
+    browse->setEnabled(external);
+    arguments->setEnabled(external);
+    textMode->setEnabled(external);
+#ifdef __APPLE__
+    const bool app=exteditor::bundle(cmd->text().toStdString(),true);
+#else
+    const bool app=false;
+#endif
+    separate->setEnabled(external && app);
+    instanceHint->setVisible(external && !app);
+  };
+  QObject::connect(cmd,&QLineEdit::textChanged,&d,sync);
   sync();
   for (QRadioButton * r : { rbInternal, rbExternal, rbAssoc }) QObject::connect(r, &QRadioButton::toggled, &d, sync);
   QObject::connect(browse, &QPushButton::clicked, &d, [&d, cmd] {
@@ -286,6 +318,9 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
   e.kind = rbExternal->isChecked() ? exteditor::External : rbAssoc->isChecked() ? exteditor::Associated : exteditor::Internal;
   e.command = (e.kind == exteditor::External) ? cmd->text().trimmed().toStdString() : std::string();
   e.mask = mask->text().trimmed().toStdString();
+  e.arguments=arguments->text().toStdString();
+  e.separate=separate->isEnabled() && separate->isChecked();
+  e.text=textMode->isEnabled() && textMode->isChecked();
   return true;
 }
 // Runs fn now - or, when called while the engine is busy on this thread (inside its GUI pump: a
@@ -1159,11 +1194,24 @@ int main(int argc, char ** argv)
     window.close();
   });
   QHash<quint64, std::function<QString(QString)>> deliveries;
-  QHash<QString,QByteArray> watchedVersion;
+  QHash<QString,QByteArray> watchedVersion,watchedRemoteVersion;
+  QHash<QString,bool> watchedCRLF;
+  auto convertEditorText=[](const QString &path,bool outgoing,bool &crlf) {
+    QFile input(path);
+    if (!input.open(QIODevice::ReadOnly)) return false;
+    auto bytes=input.readAll();
+    if (input.error()!=QFileDevice::NoError || bytes.contains('\0')) return false;
+    input.close();
+    if (!outgoing) crlf=bytes.contains("\r\n");
+    bytes.replace("\r\n","\n");
+    if (outgoing && crlf) bytes.replace("\n","\r\n");
+    QSaveFile output(path);
+    return output.open(QIODevice::WriteOnly) && output.write(bytes)==bytes.size() && output.commit();
+  };
   struct EditorUpload {
     std::shared_ptr<QTemporaryDir> stage;
     QString path;
-    QByteArray digest;
+    QByteArray digest,remoteDigest;
   };
   QHash<quint64,EditorUpload> editUploads;
   QHash<quint64,std::shared_ptr<versions::Backup>> backups;
@@ -1179,7 +1227,7 @@ int main(int argc, char ** argv)
     if (editUploads.contains(id)) {
       const auto copy=editUploads.take(id);
       const auto path=records.value(id).source;
-      if (status=="done") watchedVersion[path]=copy.digest;
+      if (status=="done") { watchedVersion[path]=copy.digest; watchedRemoteVersion[path]=copy.remoteDigest; }
       else if (editguard::preserve(&window,copy.path).isEmpty()) copy.stage->setAutoRemove(false);
     }
     if (auto deliver = deliveries.take(id)) status = deliver(status);
@@ -1307,7 +1355,7 @@ int main(int argc, char ** argv)
       if (hash.size()!=64 || hash!=editguard::version(path,false)) return QString("failed: working copy changed");
       if (hash==watchedVersion.value(path)) return QString("skipped");
       prompted=true;
-      const auto action=editguard::decide(&window,job.destination,job.session,watchedVersion.value(path),job.editorExpected);
+      const auto action=editguard::decide(&window,job.destination,job.session,watchedRemoteVersion.value(path,watchedVersion.value(path)),job.editorExpected);
       if (action==editguard::Action::Copy) editguard::preserve(&window,snapshot);
       if (action==editguard::Action::Reload && hash==editguard::version(path,false)) {
         engine::TransferSettings binary;
@@ -1320,13 +1368,25 @@ int main(int argc, char ** argv)
         QSaveFile output(path);
         if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) return QString("failed: reload");
         auto bytes=input.readAll();
+        const auto remoteDigest=editguard::digest(bytes);
+        const bool crlf=bytes.contains("\r\n");
+        if (watchedCRLF.contains(path)) {
+          if (bytes.contains('\0')) return QString("failed: binary data in text mode");
+          bytes.replace("\r\n","\n");
+        }
         if (input.error()!=QFileDevice::NoError || output.write(bytes)!=bytes.size() ||
             hash!=editguard::version(path,false) || !output.commit()) return QString("failed: reload");
         watchedVersion[path]=editguard::digest(bytes);
+        watchedRemoteVersion[path]=remoteDigest;
+        if (watchedCRLF.contains(path)) watchedCRLF[path]=crlf;
       }
       if (action!=editguard::Action::Write) return QString("skipped");
       if (job.cancelled->load() || job.pause->pending() || !records.contains(job.id)) return QString("cancelled");
-      editUploads.insert(job.id,EditorUpload{temp,snapshot,hash});
+      if (watchedCRLF.contains(path) && !convertEditorText(snapshot,true,watchedCRLF[path]))
+        return QString("failed: text conversion refused");
+      const auto remoteDigest=editguard::version(snapshot,false);
+      if (remoteDigest.size()!=64) return QString("failed: cannot verify text conversion");
+      editUploads.insert(job.id,EditorUpload{temp,snapshot,hash,remoteDigest});
       job.source=snapshot;
       return QString();
     }
@@ -3735,7 +3795,7 @@ int main(int argc, char ** argv)
 
   // The file to hand to another application: a remote file is downloaded to its own temporary
   // directory and watched - every save uploads it again. "" when the download failed (reported).
-  auto fileForOutside = [&](const QString & f, const QString & what) -> QString {
+  auto fileForOutside = [&](const QString & f, const QString & what,bool text=false) -> QString {
     if (!active->isRemote()) return QDir(active->path()).filePath(f);
     const auto directory=active->path();
     const int session=engine::activeSessionId();
@@ -3749,6 +3809,13 @@ int main(int argc, char ** argv)
     { appMessage(&window, what, "Could not download: " + u8(err)); return QString(); }
     const QString localPath = tmp + "/" + f;
     // watch the temp copy: any save (this app's editor or an external one) re-uploads it
+    if (text) {
+      watchedRemoteVersion[localPath]=editguard::version(localPath,false);
+      if (watchedRemoteVersion[localPath].size()!=64 || !convertEditorText(localPath,false,watchedCRLF[localPath])) {
+        appMessage(&window,what,FscText::tr("Cannot convert this file. Open it in binary mode."));
+        return {};
+      }
+    }
     watchedVersion[localPath]=editguard::version(localPath,false);
     if (watchedVersion[localPath].size()!=64) return {};
     (*watchRemoteDir)[localPath] = directory;
@@ -3900,7 +3967,7 @@ int main(int argc, char ** argv)
   };
   // F4 with an external editor or the associated application (Preferences > Editors).
   auto editOutside = [&](const QString & f, const exteditor::Editor & e) {
-    const QString localPath = fileForOutside(f, "Edit");
+    const QString localPath = fileForOutside(f, "Edit",e.kind==exteditor::External && e.text);
     if (localPath.isEmpty()) return;
     const QString how = active->isRemote() ? " (uploaded again on every save)" : QString();
     if (e.kind == exteditor::Associated)
@@ -3916,7 +3983,11 @@ int main(int argc, char ** argv)
     const bool mac = false;
 #endif
     std::string program, err; std::vector<std::string> args;
-    if (!exteditor::commandFor(e.command, s8(localPath), mac, program, args, &err)) { appMessage(&window, FscText::tr("Edit"), u8(err)); return; }
+    if (e.separate && !exteditor::bundle(e.command,mac)) {
+      appMessage(&window,FscText::tr("Edit"),FscText::tr("New instances require a macOS application bundle. For other editors, use their startup arguments."));
+      return;
+    }
+    if (!exteditor::launch(e, s8(localPath), mac, program, args, &err)) { appMessage(&window, FscText::tr("Edit"), u8(err)); return; }
     QStringList qargs; for (const std::string & a : args) qargs << u8(a);
     if (uiScripted()) { fprintf(stderr, "[exteditor] external %s [%s]\n", program.c_str(), qargs.join("|").toUtf8().constData()); fflush(stderr); }
     if (!QProcess::startDetached(u8(program), qargs))
@@ -6163,6 +6234,7 @@ int main(int argc, char ** argv)
 #include "tests/commanddriver.h"
 #include "tests/workflowdriver.h"
 #include "tests/ftprestartdriver.h"
+#include "tests/externaloptionsdriver.h"
 #include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
