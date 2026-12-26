@@ -163,6 +163,7 @@ public:
     }
   }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
+  std::function<void(const QString &,qint64)> spaceMeasured;
   int spaceSession = 0; // paired panel, otherwise use the active session at navigation
   static QThreadPool & spaceWorkers() {
     static QThreadPool pool;
@@ -1336,8 +1337,9 @@ private:
     QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
       if (generation!=spaceGeneration) return;
       auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();
-      if (id && !probe) return;
-      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable] {
+      if (id && !probe) { if (spaceMeasured) spaceMeasured(path,-1); return; }
+      auto available=std::make_shared<qint64>(-1);
+      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable,available] {
         qint64 free = -1, total = 0;
         if (probe) {
           engine::SpaceInfo info;
@@ -1351,6 +1353,7 @@ private:
           total = disk.bytesTotal();
         }
         if (free < 0) return unavailable;
+        *available=free;
         const auto amount = u8(engine::formatSize(free));
         return total > 0 ? FscText::tr("%1 free of %2").arg(amount,u8(engine::formatSize(total))) :
                            FscText::tr("%1 free").arg(amount);
@@ -1358,10 +1361,13 @@ private:
       auto result = task->get_future().share();
       if (!spaceWorkers().tryStart([task] { (*task)(); })) return;
       auto * poll = new QTimer(this);
-      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,attempts=0]() mutable {
+      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,available,path,attempts=0]() mutable {
         if (generation==spaceGeneration && ++attempts<100) {
           if (result.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
           try { FSpace->setText(result.get()); } catch (...) {}
+          if (spaceMeasured) spaceMeasured(path,*available);
+        } else if (generation==spaceGeneration && spaceMeasured) {
+          spaceMeasured(path,-1);
         }
         poll->stop();
         poll->deleteLater();

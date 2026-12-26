@@ -1673,6 +1673,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Umbenennen fehlgeschlagen – %1</translation>
     </message>
     <message>
+        <source>Storage thresholds</source>
+        <translation>Speicherwarnungen</translation>
+    </message>
+    <message>
         <source>Analyze storage usage</source>
         <translation>Speicherbelegung analysieren</translation>
     </message>
@@ -2715,6 +2719,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Compare F&amp;iles	Ctrl+Shift+D</source>
         <translation>Date&amp;ien vergleichen	Ctrl+Shift+D</translation>
+    </message>
+    <message>
+        <source>Storage thresholds…</source>
+        <translation>Speicherwarnungen…</translation>
     </message>
     <message>
         <source>Storage history…</source>
@@ -6654,6 +6662,18 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Missing or stale values: %1 · %2</source>
         <translation>Fehlende oder veraltete Werte: %1 · %2</translation>
+    </message>
+    <message>
+        <source>Minimum free space</source>
+        <translation>Minimaler freier Speicher</translation>
+    </message>
+    <message>
+        <source>Maximum folder size</source>
+        <translation>Maximale Ordnergröße</translation>
+    </message>
+    <message>
+        <source> · %1 B (limit %2 B)</source>
+        <translation> · %1 B (Grenze %2 B)</translation>
     </message>
 </context>
 </TS>

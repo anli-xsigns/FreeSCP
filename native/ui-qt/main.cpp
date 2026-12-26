@@ -144,7 +144,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
-#include "storagehistory.h"
+#include "storagelimits.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -3499,6 +3499,16 @@ int main(int argc, char ** argv)
       return tab.siteId+"@"+transfer::endpointId(tab.endpoint);
     return {};
   };
+  auto storageWarning=[&](const QString &message) {
+    if (message.isEmpty()) return;
+    auto *box=new QMessageBox(QMessageBox::Warning,FscText::tr("Storage thresholds"),message,QMessageBox::Ok,&window);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setTextFormat(Qt::PlainText);
+    box->show();
+  };
+  for (auto *pane:{left,right}) pane->spaceMeasured=[&,pane](const QString &path,qint64 bytes) {
+    storageWarning(storage::evaluate(storageTarget(pane),path,storage::Metric::Free,bytes,QDateTime::currentDateTime(),bytes>=0));
+  };
   auto analyzeStorage = [&](FilePanel * pane, QString root, bool automatic=false) {
     if (busy()) return;
     const bool remote=pane->isRemote();
@@ -3551,6 +3561,20 @@ int main(int argc, char ** argv)
     if (owner!=pane->history) return;
     const bool incomplete=!result.entries.value(root).complete || result.entries.value(root).stale;
     current.merge(result);
+    const auto ref=storageTarget(pane);
+    QSettings thresholds;
+    thresholds.beginGroup("storage/thresholds");
+    for (const auto &key:thresholds.allKeys()) {
+      const auto rule=thresholds.value(key).toMap();
+      if (!rule.value("enabled").toBool() || rule.value("target").toString()!=ref) continue;
+      const auto metric=storage::Metric(rule.value("metric").toInt());
+      const auto path=rule.value("path").toString();
+      if (metric==storage::Metric::Free || !storage::under(root,path)) continue;
+      const auto node=result.entries.value(path);
+      const bool comparable=blocks==(metric==storage::Metric::Blocks);
+      storageWarning(storage::evaluate(ref,path,metric,node.total,result.measured,
+        comparable && node.folder && !result.cancelled && node.complete && !node.stale));
+    }
     if (!partial && !storage::History().save(storageTarget(pane),current))
       appMessage(&window,title,FscText::tr("Could not update storage history."));
     if (!automatic && !result.cancelled && pane->path()!=root) pane->navigate(root);
@@ -5608,6 +5632,9 @@ int main(int argc, char ** argv)
     bothPanels << mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
     bothPanels << mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
     mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
+    mFiles->addAction(FscText::tr("Storage thresholds…"),[&] {
+      if (!busy()) storage::settings(&window,storageTarget(active),active->path());
+    });
     mFiles->addAction(FscText::tr("Storage history…"),[&] {
       if (!busy()) storage::timeline(&window,storageTarget(active),active->history->analysis);
     });

@@ -2,6 +2,8 @@
     using syncTest::require;
     const storage::History history{qEnvironmentVariable("SYNC_ROOT")+"/history"};
     if (args.first()=="history") {
+      const auto now=QDateTime::currentDateTime();
+      require(!storage::evaluate("first","/data",storage::Metric::Free,99,now,true).isEmpty(),"rule after restart");
       require(history.series().size()==4,"separate persisted keys");
       auto id=storage::seriesId("first","/data",false);
       auto list=history.read(id);
@@ -96,6 +98,23 @@
       const int visits=scan.listings;
       if (pane==right) {
         require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
+        for (auto m:{storage::Metric::Free,storage::Metric::Logical,storage::Metric::Blocks}) {
+          const bool free=m==storage::Metric::Free;
+          auto check=[&](int n,bool ok=true) {
+            return storage::evaluate("first",root,m,n,scan.measured,ok);
+          };
+          storage::configure("first",root,m,100,true);
+          require(check(free?110:90).isEmpty(),"below threshold");
+          const auto warning=check(100);
+          require(warning.contains(root) && warning.contains("100") && warning.contains(scan.measured.toString(Qt::ISODate)),"boundary warning");
+          require(!check(90,false).isEmpty() && check(free?90:110).isEmpty(),"unknown does not reset");
+          require(check(free?105:95).isEmpty() && !check(free?99:101).isEmpty(),"re-arm");
+          require(storage::evaluate("second",root,m,100,scan.measured,true).isEmpty(),"isolated target");
+          storage::configure("first",root,m,100,false);
+          require(check(100).isEmpty(),"disabled");
+        }
+        storage::configure("first",root,storage::Metric::Free,100,true);
+        qInfo()<<"PASS threshold equality, rearm, incomplete data, isolation and disable";
         require(history.save("first",scan) && history.series().isEmpty(),"history disabled");
         QSettings settings;
         settings.setValue("storage/history",true);
