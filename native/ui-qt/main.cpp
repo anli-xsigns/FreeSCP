@@ -2809,7 +2809,12 @@ int main(int argc, char ** argv)
     }
     right->onActivated();
     actDisconnect->setEnabled(true);
+#ifdef Q_OS_MACOS
+    // The Dock automatically lists application windows above the custom menu.
+    window.setWindowTitle(FscText::tr("FreeSCP"));
+#else
     window.setWindowTitle(FscText::tr("%1@%2 \xE2\x80\x94 FreeSCP").arg(u8(o.user), u8(o.host)));
+#endif
     QString route = routeSummary(o);
     log("Connected" + (route.isEmpty() ? QString() : " (" + route + ")") + ". Remote directory: " + u8(r.currentDir));
     addSessionTab(QString("%1@%2").arg(u8(o.user), u8(o.host)), o);
@@ -6398,6 +6403,7 @@ int main(int argc, char ** argv)
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
 #include "tests/macmenudriver.h"
+#include "tests/dockmenudriver.h"
 #include "tests/dockdriver.h"
 #endif
 #include "tests/agentdriver.h"

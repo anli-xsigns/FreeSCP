@@ -21,7 +21,7 @@ inline void remember(QString id) {
 }
 
 class Status {
-  QMenu menu;
+  QMenu menu,dock;
   QSystemTrayIcon item;
   QAction *status=nullptr;
 public:
@@ -53,29 +53,40 @@ public:
     };
     status=menu.addAction("FreeSCP");
     status->setEnabled(false);
-    menu.addAction(FscText::tr("New connection…"),present(login));
-    auto *favorites=menu.addMenu(FscText::tr("Favorites"));
-    auto *recent=menu.addMenu(FscText::tr("Recent connections"));
-    auto *layouts=menu.addMenu(FscText::tr("Workspaces"));
-    QObject::connect(&menu,&QMenu::aboutToShow,&menu,[=] {
-      QSettings s;
-      for (auto m:{favorites,recent,layouts}) m->clear();
-      const auto add=[&](QMenu *m,QString title,QString key,Open open) {
-        if (title.isEmpty() || key.isEmpty()) return;
-        title.replace('\t',' ').replace('\n',' ').replace('&',"&&");
-        m->addAction(title,present([key,open]{open(key);}));
-      };
-      for (const auto &name:savedSiteNames()) {
-        const auto key="sites/"+name+"/";
-        if (s.value(key+"favorite").toBool()) add(favorites,name,s.value(key+"siteId").toString(),site);
-      }
-      for (const auto &id:s.value("menu/recentIds").toStringList())
-        add(recent,workspace::profileName(id),id,site);
-      for (const auto &name:workspace::names()) add(layouts,name,name,layout);
-      for (auto m:{favorites,recent,layouts}) m->setEnabled(!m->isEmpty() && !engine::credentialsLocked);
-    });
-    menu.addSeparator();
-    menu.addAction(FscText::tr("Transfer queue"),present(queue));
+    auto destinations=[&](QMenu &target) {
+      target.addAction(FscText::tr("New connection…"),present(login));
+      auto *favorites=target.addMenu(FscText::tr("Favorites"));
+      auto *recent=target.addMenu(FscText::tr("Recent connections"));
+      auto *layouts=target.addMenu(FscText::tr("Workspaces"));
+      QObject::connect(&target,&QMenu::aboutToShow,&target,[=] {
+        QSettings s;
+        for (auto m:{favorites,recent,layouts}) m->clear();
+        if (engine::credentialsLocked) {
+          for (auto m:{favorites,recent,layouts}) m->menuAction()->setVisible(false);
+          return;
+        }
+        const auto add=[&](QMenu *m,QString title,QString key,Open open) {
+          if (title.isEmpty() || key.isEmpty()) return;
+          title.replace('\t',' ').replace('\n',' ').replace('&',"&&");
+          m->addAction(title,present([key,open]{open(key);}));
+        };
+        for (const auto &name:savedSiteNames()) {
+          const auto key="sites/"+name+"/";
+          if (!s.value(key+"favorite").toBool()) continue;
+          const auto folder=s.value(key+"folder").toString();
+          add(favorites,folder.isEmpty()?name:folder+" / "+name,s.value(key+"siteId").toString(),site);
+        }
+        for (const auto &id:s.value("menu/recentIds").toStringList())
+          add(recent,workspace::profileName(id),id,site);
+        for (const auto &name:workspace::names()) add(layouts,name,name,layout);
+        for (auto m:{favorites,recent,layouts}) m->menuAction()->setVisible(!m->isEmpty());
+      });
+      target.addSeparator();
+      target.addAction(FscText::tr("Transfer queue"),present(queue));
+    };
+    destinations(menu);
+    destinations(dock);
+    dock.setAsDockMenu();
     menu.addAction(pause);
     menu.addAction(resume);
     menu.addSeparator();
