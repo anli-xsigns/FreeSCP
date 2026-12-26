@@ -1,5 +1,6 @@
 #pragma once
 #include "enginebridge.h"
+#include "transfermetadata.h"
 #include "translations.h"
 #include <QDateTime>
 #include <QDir>
@@ -15,6 +16,7 @@ struct Node {
   qint64 size=0, own=0, total=0;
   bool folder=false, complete=true, stale=false, changed=false;
   bool file=false;
+  QDateTime modified;
   QString inode;
   QDateTime measured;
 };
@@ -111,12 +113,12 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         buffer.remove(0,end+1);
         if (record=="DONE") { done=true; continue; }
         auto fields=record.split(' ');
-        if (fields.size()<6) { invalid=true; return; }
+        if (fields.size()<7) { invalid=true; return; }
         bool a,b,c,d;
         const auto used=fields[0].toLongLong(&a), bytes=fields[1].toLongLong(&b);
         const auto links=fields[2].toLongLong(&c);
         const auto mode=fields[3].toUInt(&d,16);
-        const auto name=fields.mid(5).join(' ');
+        const auto name=fields.mid(6).join(' ');
         const auto path=QString::fromUtf8(name);
         if (!a || !b || !c || !d || used<0 || used>std::numeric_limits<qint64>::max()/512 ||
             name!=path.toUtf8() || !under(root,path) || QDir::cleanPath(path)!=path || nodes.contains(path)) {
@@ -126,6 +128,9 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         Node n;
         n.folder=S_ISDIR(mode);
         n.file=S_ISREG(mode);
+        bool validTime=false;
+        const auto seconds=fields[5].toLongLong(&validTime);
+        if (validTime) n.modified=QDateTime::fromSecsSinceEpoch(seconds);
         n.own=used*512;
         n.size=bytes;
         if (!n.folder && links>1) n.inode=QString::fromLatin1(fields[4]);
@@ -165,7 +170,19 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
         auto & n=nodes[key];
         n.folder=e.isDir && !e.isLink;
         n.file=!e.isDir && !e.isLink;
-        if (!remote && n.file) n.file=QFileInfo(key).isFile();
+        if (!remote && n.file) {
+          const QFileInfo info(key);
+          n.file=info.isFile();
+          n.modified=info.lastModified();
+        } else if (n.file && e.mtimeHasSeconds && e.mtimeSecs) {
+          transfer::Metadata stamp;
+          stamp.exists=stamp.precise=true;
+          stamp.wall=panellogic::wallSecondsSince1970(e.mtimeSecs);
+          if (stamp.comparable()) {
+            const auto parts=QDateTime::fromSecsSinceEpoch(stamp.wall,QTimeZone::utc());
+            n.modified=QDateTime(parts.date(),parts.time());
+          }
+        }
         if (n.folder) todo << key;
         else {
           n.own=n.size=e.size;

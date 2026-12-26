@@ -1,6 +1,8 @@
 #pragma once
 #include "storagehistory.h"
 #include <QHBoxLayout>
+#include <QDateTimeEdit>
+#include <QRegularExpressionValidator>
 #include <QListWidget>
 
 namespace storage {
@@ -148,5 +150,91 @@ inline Choice typeReport(QWidget *parent,const Scan &scan) {
   update();
   dialog.resize(700,520);
   return {dialog.exec() && files.currentItem()?files.currentItem()->data(Qt::UserRole).toString():QString(),false};
+}
+
+struct OldFiles {
+  QStringList paths,unknown;
+  qint64 total=0;
+};
+inline OldFiles older(const Scan &scan,const QDateTime &before,qint64 minimum,bool bySize) {
+  OldFiles result;
+  for (auto it=scan.entries.begin();it!=scan.entries.end();++it) {
+    if (!it->file || !under(scan.root,it.key())) continue;
+    if (!it->modified.isValid() || !it->complete || it->stale) {result.unknown<<it.key(); continue;}
+    if (it->modified>=before || it->own<minimum) continue;
+    if (it->own>std::numeric_limits<qint64>::max()-result.total) {result.unknown<<it.key();continue;}
+    result.paths<<it.key();
+    result.total+=it->own;
+  }
+  std::sort(result.paths.begin(),result.paths.end(),[&](const QString &a,const QString &b) {
+    const auto &x=*scan.entries.constFind(a),&y=*scan.entries.constFind(b);
+    if (bySize && x.own!=y.own) return x.own>y.own;
+    return x.modified==y.modified?a<b:x.modified<y.modified;
+  });
+  return result;
+}
+inline Choice ageReport(QWidget *parent,const Scan &scan) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(FscText::tr("Old files"));
+  QVBoxLayout layout(&dialog);
+  const auto now=QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch());
+  QDateTimeEdit cutoff(now.addDays(-30));
+  cutoff.setDisplayFormat("yyyy-MM-dd HH:mm:ss");
+  cutoff.setCalendarPopup(true);
+  layout.addWidget(&cutoff);
+  QSpinBox days;
+  days.setRange(0,36500);
+  days.setValue(30);
+  days.setPrefix(FscText::tr("Days ago: "));
+  layout.addWidget(&days);
+  QLineEdit minimum;
+  minimum.setPlaceholderText(FscText::tr("Minimum size in bytes"));
+  minimum.setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{0,18}"),&minimum));
+  layout.addWidget(&minimum);
+  QCheckBox bySize(FscText::tr("Sort by size instead of age"));
+  layout.addWidget(&bySize);
+  QLabel summary;
+  summary.setTextFormat(Qt::PlainText);
+  layout.addWidget(&summary);
+  QListWidget list;
+  layout.addWidget(&list);
+  QDialogButtonBox buttons(QDialogButtonBox::Close);
+  auto *show=buttons.addButton(FscText::tr("Show in folder"),QDialogButtonBox::ActionRole);
+  auto *refresh=buttons.addButton(FscText::tr("Recheck missing metadata…"),QDialogButtonBox::ActionRole);
+  layout.addWidget(&buttons);
+  OldFiles found;
+  auto update=[&] {
+    const auto boundary=cutoff.dateTime();
+    found=older(scan,boundary,minimum.text().toLongLong(),bySize.isChecked());
+    summary.setText(FscText::tr("Before %1 · %2 files · %3 B · Unknown: %4")
+      .arg(boundary.toString(Qt::ISODate)).arg(found.paths.size()).arg(found.total).arg(found.unknown.size())+
+      " · "+unit(scan.blocks)+(complete(scan)?QString():" · "+FscText::tr("Incomplete")));
+    list.clear();
+    for (const auto &path:found.paths) {
+      const auto node=scan.entries.value(path);
+      list.addItem(node.modified.toString(Qt::ISODate)+" · "+QString::number(node.own)+" B · "+
+                   QDir(scan.root).relativeFilePath(path));
+    }
+    list.setCurrentRow(0);
+    show->setEnabled(!found.paths.isEmpty());
+    refresh->setVisible(!found.unknown.isEmpty());
+    refresh->setToolTip(found.unknown.join("\n").toHtmlEscaped());
+  };
+  QObject::connect(&days,&QSpinBox::valueChanged,&dialog,[&](int n){cutoff.setDateTime(now.addDays(-n));});
+  QObject::connect(&cutoff,&QDateTimeEdit::dateTimeChanged,&dialog,[&]{
+    QSignalBlocker block(days);
+    days.setValue(cutoff.dateTime().daysTo(now));
+    update();
+  });
+  QObject::connect(&minimum,&QLineEdit::textChanged,&dialog,update);
+  QObject::connect(&bySize,&QCheckBox::toggled,&dialog,update);
+  QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  QObject::connect(show,&QPushButton::clicked,&dialog,&QDialog::accept);
+  QObject::connect(refresh,&QPushButton::clicked,&dialog,[&]{dialog.done(2);});
+  update();
+  dialog.resize(770,540);
+  const auto code=dialog.exec();
+  if (code==2 && !found.unknown.isEmpty()) return {storage::parent(found.unknown.first()),true};
+  return {code==1?found.paths.value(list.currentRow()):QString(),false};
 }
 }

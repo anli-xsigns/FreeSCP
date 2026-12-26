@@ -148,6 +148,16 @@
         storage::folderReport(&window,sample);
         qInfo()<<"PASS folder ranking, recursive totals, incomplete branches, back selection";
       }
+      const auto cutoff=QDateTime::fromSecsSinceEpoch(1700000000);
+      const auto older=storage::older(scan,cutoff,0,false);
+      for (auto it=scan.entries.begin();it!=scan.entries.end();++it)
+        if (it->file) qInfo()<<"fixture timestamp"<<it.key()<<it->modified.toSecsSinceEpoch();
+      require(older.paths==QStringList{root+"/nested/large"} && older.total==60 && older.unknown.isEmpty(),"strict age boundary");
+      require(storage::older(scan,cutoff,61,true).total==0,"minimum");
+      auto uncertain=scan;
+      uncertain.entries[root+"/middle"].modified=QDateTime();
+      require(storage::older(uncertain,cutoff,0,true).unknown==QStringList{root+"/middle"},"unknown date");
+      qInfo()<<"PASS age boundary, minimum and imprecise timestamps"<<root;
       const int visits=scan.listings;
       if (pane==right) {
         require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");

@@ -2737,6 +2737,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Belegung nach Dateityp…</translation>
     </message>
     <message>
+        <source>Old files…</source>
+        <translation>Alte Dateien…</translation>
+    </message>
+    <message>
         <source>Largest files…</source>
         <translation>Größte Dateien…</translation>
     </message>
@@ -6706,6 +6710,30 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>No extension</source>
         <translation>Ohne Endung</translation>
+    </message>
+    <message>
+        <source>Old files</source>
+        <translation>Alte Dateien</translation>
+    </message>
+    <message>
+        <source>Days ago: </source>
+        <translation>Tage zurück: </translation>
+    </message>
+    <message>
+        <source>Minimum size in bytes</source>
+        <translation>Mindestgröße in Bytes</translation>
+    </message>
+    <message>
+        <source>Sort by size instead of age</source>
+        <translation>Nach Größe statt nach Alter sortieren</translation>
+    </message>
+    <message>
+        <source>Recheck missing metadata…</source>
+        <translation>Fehlende Metadaten neu prüfen…</translation>
+    </message>
+    <message>
+        <source>Before %1 · %2 files · %3 B · Unknown: %4</source>
+        <translation>Vor %1 · %2 Dateien · %3 B · Unbekannt: %4</translation>
     </message>
 </context>
 </TS>
