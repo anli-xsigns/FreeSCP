@@ -38,6 +38,7 @@ target_compile_definitions(winscp-qt PRIVATE FREESCP_VERSION="${FREESCP_VERSION}
 if(APPLE)
   set_source_files_properties(${WINSCP_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
   set_target_properties(winscp-qt PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/FreeSCP.plist.in"
     MACOSX_BUNDLE_ICON_FILE winscp.icns
     MACOSX_BUNDLE_BUNDLE_NAME "FreeSCP"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.freescp.app"
@@ -68,6 +69,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 if(APPLE)
   enable_language(OBJCXX)
+  target_sources(winscp-qt PRIVATE macservices.mm)
+  set_source_files_properties(macservices.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_sources(winscp-qt PRIVATE dockprogress.mm)
   set_source_files_properties(dockprogress.mm tests/dockcapture.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_sources(winscp-qt PRIVATE sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm)

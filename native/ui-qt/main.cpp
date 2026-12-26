@@ -126,6 +126,8 @@
 #include "queuetotals.h"
 #ifdef Q_OS_MACOS
 #include "macmenu.h"
+#include "macservices.h"
+#include "finderupload.h"
 #include "dockprogress.h"
 #endif
 #include "queueview.h"
@@ -351,6 +353,17 @@ static bool gCompareBySize = false;
 
 int main(int argc, char ** argv)
 {
+#if defined(FREESCP_SYNC_TEST) && defined(Q_OS_MACOS)
+  // LaunchServices sets HOME independently. Keep app-launched fixtures in
+  // the same disposable profile as directly launched integration tests.
+  const auto fixture=qgetenv("SYNC_ROOT");
+  if (qgetenv("WINSCP_UITEST")=="service-test" && fixture=="/private/tmp/fixture/profile" &&
+      qgetenv("FREESCP_KEYCHAIN")=="off" && !access("/private/tmp/fixture/profile/.sync-test",F_OK)) {
+
+    qputenv("HOME",fixture);
+    qputenv("CFFIXED_USER_HOME",fixture);
+  }
+#endif
   QApplication app(argc, argv);
 #ifdef FREESCP_SYNC_TEST
   // Scripted tests which locate controls by their English labels must be
@@ -2284,7 +2297,7 @@ int main(int argc, char ** argv)
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
                     const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {},
-                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1) {
+                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -2323,7 +2336,7 @@ int main(int argc, char ** argv)
       const auto dest = mapped.contains(path)?mapped.value(path).target:u8(engine::joinPath(s8(directory), s8(name)));
       const QString op = editor ? "Edit-upload" : move ? "Move" : download ? "Download" : upload ? "Upload" : "Copy";
       const quint64 id = ++nextJob;
-      jobs.push_back({id, session, path, dest, op, download, upload, move, editor, gConfirmOverwrite, settings});
+      jobs.push_back({id, session, path, dest, op, download, upload, move, editor, forceConfirm || gConfirmOverwrite, settings});
       bool folder = false;
       qint64 size = -1;
       jobs.back().pasted = copied != nullptr;
@@ -5703,6 +5716,58 @@ int main(int argc, char ** argv)
   addFKey("quit", FscText::tr("F10 Quit"), doQuit);
 
 #ifdef Q_OS_MACOS
+  QList<QStringList> incomingSelections;
+  bool externalLaunch=false;
+  QTimer serviceTimer;
+  macServices::install(&window,[&](QStringList paths) {
+    externalLaunch=true;
+    incomingSelections.append(paths);
+    serviceTimer.start(250);
+  });
+  QObject::connect(&serviceTimer,&QTimer::timeout,&window,[&] {
+    if (incomingSelections.isEmpty()) { serviceTimer.stop(); return; }
+    if (busy() || engine::insideEngine() || attempt ||
+        tabSwitching || QApplication::activeModalWidget()) return;
+    const auto paths=incomingSelections.takeFirst();
+    if (window.isMinimized()) window.showNormal();
+    window.show();
+    window.raise();
+    window.activateWindow();
+    if (!right->isRemote() || !engine::remoteConnected()) doConnect();
+    if (!right->isRemote() || !engine::remoteConnected() || curTab<0) return;
+    const auto session=visibleSession();
+    auto destination=right->path();
+    const auto chosen=finderUpload::confirm(&window,paths,tabSessions[curTab].standardTitle,destination);
+    if (chosen.isEmpty() || busy() || session!=visibleSession()) return;
+    std::string error;
+    QSet<QString> existing;
+    for (const auto &e:engine::listRemoteDir(s8(destination),&error,true))
+      existing.insert(destinationNames::key(u8(e.name)));
+    if (!error.empty()) {
+      appMessage(&window,FscText::tr("Upload from Finder"),FscText::tr("Cannot list the target directory."));
+      return;
+    }
+    QStringList ready,skipped;
+    for (const auto &path:chosen) {
+      const auto key=destinationNames::key(QFileInfo(path).fileName());
+      if (existing.contains(key) || existing.contains(key+".filepart") || !finderUpload::readable(path))
+        skipped.append(path);
+      else ready.append(path);
+    }
+    if (!skipped.isEmpty()) {
+      QMessageBox warning(QMessageBox::Warning,FscText::tr("Upload from Finder"),
+        FscText::tr("Skipped because the target exists or the source is unavailable:\n%1").arg(skipped.join('\n')),
+        QMessageBox::Ok|QMessageBox::Cancel,&window);
+      warning.setTextFormat(Qt::PlainText);
+      if (warning.exec()!=QMessageBox::Ok) return;
+    }
+    if (ready.isEmpty() || busy() || session!=visibleSession() || !engine::remoteConnected()) return;
+    auto settings=profileTransfers(transferSite());
+    settings.fileNameCase=0;
+    settings.namePolicy=0;
+    settings.targetName.clear();
+    submit(ready,destination,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true);
+  });
   menuBarStatus.setup(window,appIcon("queue"),doConnect,[&](const QString &id) {
     if (busy() || engine::credentialsLocked) return;
     const auto name=workspace::profileName(id);
@@ -6404,6 +6469,7 @@ int main(int argc, char ** argv)
 #include "tests/finderdriver.h"
 #include "tests/macmenudriver.h"
 #include "tests/dockmenudriver.h"
+#include "tests/servicedriver.h"
 #include "tests/dockdriver.h"
 #endif
 #include "tests/agentdriver.h"
@@ -6481,6 +6547,9 @@ int main(int argc, char ** argv)
 
   // Offer the Login dialog on startup (like WinSCP), unless launched headless for a smoke test.
   auto startSession = [&, welcomeDue]{
+#ifdef Q_OS_MACOS
+    if (externalLaunch) return;
+#endif
     if (welcomeDue)
     {
       showWelcome(true);
@@ -6514,6 +6583,9 @@ int main(int argc, char ** argv)
       app.quit();
       return;
     }
+#endif
+#ifdef Q_OS_MACOS
+    if (!scripted) { QTimer::singleShot(450,&window,startSession); return; }
 #endif
     startSession();
   }, Qt::QueuedConnection);
