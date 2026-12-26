@@ -536,6 +536,10 @@ Nicht gespeichert: %1</translation>
         <translation>Neue Verbindung</translation>
     </message>
     <message>
+        <source>Smart folder</source>
+        <translation>Intelligenter Ordner</translation>
+    </message>
+    <message>
         <source>Session</source>
         <translation>Sitzung</translation>
     </message>
@@ -674,6 +678,10 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>Clear recent connections</source>
         <translation>Verlauf der Verbindungen leeren</translation>
+    </message>
+    <message>
+        <source>Smart folders</source>
+        <translation>Intelligente Ordner</translation>
     </message>
     <message>
         <source>Edit tags…</source>
@@ -6200,6 +6208,42 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Testing connection…</source>
         <translation>Verbindung wird getestet…</translation>
+    </message>
+    <message>
+        <source>New smart folder</source>
+        <translation>Neuer intelligenter Ordner</translation>
+    </message>
+    <message>
+        <source>All conditions</source>
+        <translation>Alle Bedingungen</translation>
+    </message>
+    <message>
+        <source>At least one condition</source>
+        <translation>Mindestens eine Bedingung</translation>
+    </message>
+    <message>
+        <source>Any protocol</source>
+        <translation>Beliebiges Protokoll</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Tag</translation>
+    </message>
+    <message>
+        <source>Host contains</source>
+        <translation>Host enthält</translation>
+    </message>
+    <message>
+        <source>Matching connections</source>
+        <translation>Passende Verbindungen</translation>
+    </message>
+    <message>
+        <source>Delete view</source>
+        <translation>Ansicht löschen</translation>
+    </message>
+    <message>
+        <source>Delete only this view and keep all connections?</source>
+        <translation>Nur diese Ansicht löschen und alle Verbindungen behalten?</translation>
     </message>
 </context>
 </TS>

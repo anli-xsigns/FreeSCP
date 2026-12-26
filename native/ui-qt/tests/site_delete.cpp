@@ -17,6 +17,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QDialogButtonBox>
 #include <QTimer>
 #include <QListWidget>
 #include <QMessageBox>
@@ -113,6 +114,39 @@ static void exercise(bool reopen)
       for (auto * a : menu->actions())
         if (a->isVisible() && a->text() == command) { a->trigger(); return; }
       qFatal("favorite command");
+    };
+    auto smart=[&](int step) {
+      QTimer::singleShot(0,[step] {
+        auto *box=QApplication::activeModalWidget();
+        auto *list=box->findChild<QListWidget*>();
+        auto *buttons=box->findChild<QDialogButtonBox*>();
+        CHECK(list && buttons);
+        if (step) box->findChild<QComboBox*>()->setCurrentIndex(1);
+        auto *name=box->findChild<QLineEdit*>("viewName");
+        if (step==2) {
+          QTimer::singleShot(0,[] {
+            auto *confirm=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            CHECK(confirm);
+            confirm->button(QMessageBox::Yes)->click();
+          });
+          for (auto *b:buttons->buttons()) if (buttons->buttonRole(b)==QDialogButtonBox::DestructiveRole) {
+            b->click();
+            return;
+          }
+          qFatal("missing remove");
+        }
+        name->setText(step?"Servers":"First");
+        box->findChild<QLineEdit*>("viewTag")->setText("shared");
+        box->findChild<QLineEdit*>("viewHost")->setText("TEST.invalid");
+        box->findChild<QComboBox*>("viewProtocol")->setCurrentIndex(1);
+        CHECK(list->count()==(step?3:2));
+        auto *mode=box->findChild<QComboBox*>("matchMode");
+        mode->setCurrentIndex(1);
+        CHECK(list->count()>2);
+        mode->setCurrentIndex(0);
+        buttons->button(QDialogButtonBox::Save)->click();
+      });
+      favorite("Smart folders");
     };
     auto colors = [&](QString title = "Tab Color") {
       tree->scrollToItem(tree->currentItem());
@@ -268,6 +302,15 @@ static void exercise(bool reopen)
         favorite("&Move to…");
         CHECK(find(folder.mid(1)+"/Other")->toolTip(0).contains("Shared"));
       }
+      smart(0);
+      CHECK(find("First/Other"));
+      QSettings().setValue("sites/NewProfile/host","test.invalid");
+      QSettings().setValue("sites/NewProfile/tags",QStringList{"Shared"});
+      select("First/Other");
+      smart(1);
+      CHECK(!find("First") && find("Servers/Other") && find("Servers")->childCount()==3);
+      CHECK(find("Servers/NewProfile"));
+      deleteSite("NewProfile");
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -298,6 +341,11 @@ static void exercise(bool reopen)
       CHECK(find("Favorites/Visible") && !find("Favorites/Renamed")->icon(0).isNull());
       CHECK(find("Favorites/Renamed")->toolTip(0).contains("Shared"));
       CHECK(find("B/Kunde/Renamed")->toolTip(0).contains("Shared"));
+      CHECK(find("Servers/Renamed") && !find("Servers/Other") && !find("Servers/NewProfile"));
+      select("Servers/Renamed");
+      smart(2);
+      CHECK(!find("Servers") && find("B/Kunde/Renamed"));
+      qInfo("PASS smart folder rules, live preview, rename, restart and non-destructive delete");
       CHECK(find("Recent connections")->child(0)==find("Recent connections/Renamed"));
       select("Recent connections/Renamed");
       favorite("Remove from recent connections");

@@ -10,7 +10,7 @@
 #include "shortcuts.h"
 #include "logindialog.h"
 #include "folderstyle.h"
-#include "sitetags.h"
+#include "smartfolders.h"
 #include "recentsites.h"
 #include "connectiontest.h"
 #include "syncdialog.h"
@@ -1345,7 +1345,17 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     while (sites->topLevelItemCount() > 1) delete sites->takeTopLevelItem(1);
     folders.clear();
     QTreeWidgetItem * favorites = nullptr;
-    QMap<QString,QTreeWidgetItem*> byId;
+    QMap<QString,QTreeWidgetItem*> byId,views;
+    const auto rules=smartFolders::rules();
+    for (auto i=rules.cbegin();i!=rules.cend();++i) {
+      auto *group=new QTreeWidgetItem(sites,QStringList{i->name});
+      group->setIcon(0,appIcon("find"));
+      group->setToolTip(0,FscText::tr("Smart folder"));
+      group->setData(0,kSiteTypeRole,kFavorites);
+      group->setFlags(Qt::ItemIsEnabled);
+      group->setExpanded(true);
+      views.insert(i.key(),group);
+    }
     for (const QString & path : savedFolderPaths()) ensureFolder(path);
     for (const QString & name : savedSiteNames())
     {
@@ -1366,6 +1376,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
       it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+      for (auto i=rules.cbegin();i!=rules.cend();++i) {
+        if (!i->matches(name)) continue;
+        auto *link=it->clone();
+        link->setFlags(Qt::ItemIsEnabled|Qt::ItemIsSelectable);
+        views.value(i.key())->addChild(link);
+      }
       if (settings.value("sites/" + name + "/favorite").toBool()) {
         if (!favorites) {
           favorites = new QTreeWidgetItem(QStringList("Favorites"));
@@ -1709,6 +1725,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
   auto *forgetRecent=manageMenu->addAction(FscText::tr("Remove from recent connections"));
   auto *clearRecent=manageMenu->addAction(FscText::tr("Clear recent connections"));
+  manageMenu->addAction(FscText::tr("Smart folders"),&dlg,[&] {
+    if (smartFolders::edit(&dlg)) {
+      reloadSites();
+      sites->setCurrentItem(newSite);
+    }
+  });
   auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
   auto * removeFavorite = manageMenu->addAction(FscText::tr("Remove from Favorites"));
