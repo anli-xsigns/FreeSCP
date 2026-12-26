@@ -2729,6 +2729,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Speicherverlauf…</translation>
     </message>
     <message>
+        <source>Largest folders…</source>
+        <translation>Größte Ordner…</translation>
+    </message>
+    <message>
         <source>Largest files…</source>
         <translation>Größte Dateien…</translation>
     </message>
@@ -6674,6 +6678,18 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source> · %1 B (limit %2 B)</source>
         <translation> · %1 B (Grenze %2 B)</translation>
+    </message>
+    <message>
+        <source>Largest folders</source>
+        <translation>Größte Ordner</translation>
+    </message>
+    <message>
+        <source>Direct subfolders only</source>
+        <translation>Nur direkte Unterordner</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Ordner öffnen</translation>
     </message>
 </context>
 </TS>

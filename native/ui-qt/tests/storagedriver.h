@@ -95,6 +95,38 @@
       qInfo() << "measured" << root << scan.entries.value(root).total << scan.listings;
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
+      if (pane==left) {
+        auto sample=scan;
+        sample.entries[root+"/middle"].own=20;
+        sample.entries[root+"/.small"].own=0;
+        sample.entries[root+"/nested/large"].own=80;
+        sample.entries[root+"/nested/sub"].folder=true;
+        sample.aggregate();
+        auto all=storage::folders(sample,root,false);
+        require(all.size()==3 && all.first().value==80 && sample.entries[root].total==100,"nested totals");
+        require(storage::folders(sample,root,true).size()==2,"direct only");
+        sample.entries[root+"/empty"].complete=false;
+        require(storage::folders(sample,root,true).last().value==-1,"incomplete not zero");
+        QTimer::singleShot(0,&window,[] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          auto *direct=d->findChild<QCheckBox*>();
+          direct->click();
+          table->selectRow(1);
+          auto click=[&](QString label) {
+            for (auto *b:d->findChildren<QPushButton*>()) if (b->text()==label) {b->click(); return;}
+            require(false,"folder action");
+          };
+          click("Open folder");
+          require(table->rowCount()==0,"empty folder drill down");
+          direct->click();
+          click("Back");
+          require(table->currentRow()==1 && direct->isChecked() && table->rowCount()==2,"folder back");
+          d->reject();
+        });
+        storage::folderReport(&window,sample);
+        qInfo()<<"PASS folder ranking, recursive totals, incomplete branches, back selection";
+      }
       const int visits=scan.listings;
       if (pane==right) {
         require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
