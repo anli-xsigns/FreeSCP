@@ -132,6 +132,7 @@
 #ifdef Q_OS_MACOS
 #include "macmenu.h"
 #include "macservices.h"
+#include "loginitem.h"
 #include "connectionlinks.h"
 #include "finderupload.h"
 #include "shortcuts/bridge.h"
@@ -5964,6 +5965,7 @@ int main(int argc, char ** argv)
     mOptions->addAction(FscText::tr("Transfer history…"), [&]{ history.show(&window); });
     auto * queueAction = mOptions->addAction(appIcon("queue"), FscText::tr("Transfer &Queue"), [&]{ queueDock->setVisible(!queueDock->isVisible()); });
 #ifdef Q_OS_MACOS
+    mOptions->addAction(FscText::tr("Start at login…"),[&] {macServices::loginDialog(&window);});
     auto * notificationSettings = mOptions->addAction(notices::text::menu(), [&] {
       QDialog dialog(&window);
       dialog.setWindowTitle(notices::text::title());
@@ -6481,6 +6483,10 @@ int main(int argc, char ** argv)
 
   engine::logLine("[ui] " + engine::banner());
   window.statusBar()->showMessage(FscText::tr("Ready"));
+#ifdef Q_OS_MACOS
+  const bool startMinimized=normalSession && !externalLaunch && QSettings().value("menu/startMinimized",false).toBool();
+  if (startMinimized) window.showMinimized(); else
+#endif
   window.show();
   explorer->setChecked(QSettings().value("win/explorer",false).toBool());
   if (!engine::credentialsLocked) secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
@@ -7086,6 +7092,9 @@ int main(int argc, char ** argv)
         if (tabBar->count() || progress.wasCanceled()) return;
       }
     }
+#ifdef Q_OS_MACOS
+    if (startMinimized) return;
+#endif
     doConnect();
   };
   QMetaObject::invokeMethod(&window, [&] {

@@ -46,3 +46,37 @@ void macServices::install(QObject *owner,Receive receive) {
     if (NSApp.servicesProvider==provider) NSApp.servicesProvider=nil;
   });
 }
+
+#import <ServiceManagement/ServiceManagement.h>
+namespace macServices {
+LoginStatus loginStatus() {
+  if (@available(macOS 13.0,*)) {
+    NSBundle *app=NSBundle.mainBundle;
+    if (![app.bundleIdentifier isEqualToString:@"org.freescp.app"]) return LoginStatus::Unavailable;
+    NSString *directory=app.bundlePath.stringByDeletingLastPathComponent;
+    if (![directory isEqualToString:@"/Applications"] &&
+        ![directory isEqualToString:[NSHomeDirectory() stringByAppendingPathComponent:@"Applications"]])
+      return LoginStatus::Unavailable;
+    switch (SMAppService.mainAppService.status) {
+      case SMAppServiceStatusEnabled: return LoginStatus::On;
+      case SMAppServiceStatusNotRegistered:
+      case SMAppServiceStatusNotFound: return LoginStatus::Off;
+      case SMAppServiceStatusRequiresApproval: return LoginStatus::Approval;
+      default: return LoginStatus::Unavailable;
+    }
+  }
+  return LoginStatus::Unavailable;
+}
+
+bool setLoginEnabled(bool enable) {
+  if (@available(macOS 13.0,*)) {
+    auto state=loginStatus();
+    if (state==LoginStatus::Unavailable) return false;
+    if (enable && state!=LoginStatus::Off) return state==LoginStatus::On;
+    if (!enable && state==LoginStatus::Off) return true;
+    return enable?[SMAppService.mainAppService registerAndReturnError:nil]:
+                  [SMAppService.mainAppService unregisterAndReturnError:nil];
+  }
+  return false;
+}
+}

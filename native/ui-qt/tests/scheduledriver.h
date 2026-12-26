@@ -3,6 +3,28 @@
     using syncTest::require;
     using scheduled::Plan;
     scheduleTimer.stop();
+#ifdef Q_OS_MACOS
+    if (args.first()=="create") {
+      using macServices::LoginStatus;
+      auto state=LoginStatus::On;
+      int changes=0;
+      QTimer::singleShot(0,&window,[&] {
+        auto *dlg=QApplication::activeModalWidget();
+        auto *enable=dlg->findChild<QPushButton*>("loginEnable");
+        auto *disable=dlg->findChild<QPushButton*>("loginDisable");
+        require(!enable->isEnabled() && disable->isEnabled(),"installed");
+        state=LoginStatus::Approval;
+        QTimer::singleShot(2500,dlg,[&,dlg,enable,disable] {
+          require(!enable->isEnabled() && disable->isEnabled() &&
+            dlg->findChild<QLabel*>("loginStatus")->text().contains("approval"),"external disable");
+          dlg->close();
+        });
+      });
+      macServices::loginDialog(&window,[&]{return state;},[&](bool){++changes;return true;});
+      require(!changes,"no automatic re-registration");
+      qInfo()<<"PASS simulated external disable and approval without registration";
+    }
+#endif
     using namespace eventSounds;
     QList<int> calls;
     sounds.output=[&](int tone){calls<<tone;return tone==1;};
