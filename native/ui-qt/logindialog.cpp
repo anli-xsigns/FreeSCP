@@ -12,7 +12,7 @@
 #include "folderstyle.h"
 #include "smartfolders.h"
 #include "sitesearch.h"
-#include "siteexchange.h"
+#include "sitebackup.h"
 #include "sitemerge.h"
 #include "folderdefaults.h"
 #include "recentsites.h"
@@ -1868,6 +1868,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       return savedSiteFolder(currentSiteName());
     return actualFolderPath(item);
   };
+  manageMenu->addAction(FscText::tr("Encrypted site backup…"),&dlg,[&] {
+    siteBackup::backup(&dlg,sites->selectedSites());
+  });
+  manageMenu->addAction(FscText::tr("Restore encrypted site backup…"),&dlg,[&] {
+    if (siteBackup::importBackup(&dlg)) reloadSites();
+  });
   auto *duplicates=manageMenu->addAction(FscText::tr("Find duplicate sites…"),&dlg,[&] {
     if (siteMerge::preview(&dlg,currentSiteName(),status)) reloadSites();
   });

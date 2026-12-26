@@ -2,7 +2,7 @@
 #include "keychain.h"
 #include <functional>
 #include "folderdefaults.h"
-#include "siteexchange.h"
+#include "sitebackup.h"
 #include "sitemerge.h"
 #include "logindialog.h"
 #include "recentsites.h"
@@ -48,10 +48,20 @@ bool biometricAvailable() { return false; }
 bool biometricWanted() { return false; }
 void lockSession() {}
 QString describe() { return "test"; }
-Result read(const Item &, QByteArray &, QString *) { ++accesses; return Result::NotFound; }
-bool write(const Item &, const QByteArray &, QString *) { qFatal("Unexpected password write"); }
+static bool restoring=false;
+static int staged=0;
+Result read(const Item &, QByteArray &, QString *) {
+  if (restoring) return staged?Result::Found:Result::NotFound;
+  ++accesses;
+  return Result::NotFound;
+}
+bool write(const Item &, const QByteArray &, QString *) {
+  if (restoring) { ++staged; return true; }
+  qFatal("Unexpected password write");
+}
 bool remove(const Item & item, QString *)
 {
+  if (restoring) { --staged; return true; }
   ++accesses;
   QSettings().remove("mock/" + item.account + "/" + item.service);
   return true;
@@ -394,6 +404,95 @@ static void exercise(bool reopen)
         CHECK(tabs.size()==1 && tabs.first().profile==id && tabs.first().pinned);
       }
       qInfo("PASS site merge, endpoints, references, credentials, cancellation, write failure, restart=%d",int(reopen));
+    }
+    const QString master="mock-storage-key";
+    const auto secret=QStringLiteral("fixture-secret-786");
+    if (!reopen) {
+      QCoreApplication::setOrganizationName("ArchiveSource");
+      QSettings source;
+      QString error;
+      CHECK(secrets::setMaster({},master,&error));
+      const auto tid=QUuid::createUuid().toString();
+      siteTemplates::save(tid,{"Default",{{"port",2222}}});
+      source.setValue("siteFolders",QStringList{"Client","Empty"});
+      source.setValue("folderStyles",QVariantMap{{"Client",QVariantMap{{"defaults",QVariantMap{{"template",tid}}}}}});
+      const auto rule="smartFolders/"+QUuid::createUuid().toString()+"/";
+      source.setValue(rule+"name","Work");
+      source.setValue(rule+"tag","Work");
+      source.setValue("sites/Alpha/host","test.invalid");
+      source.setValue("sites/Alpha/folder","Client");
+      source.setValue("sites/Alpha/tags",QStringList{"Work"});
+      source.setValue("sites/Alpha/note","note-marker");
+      source.setValue("sites/Alpha/keyFile","excluded");
+      source.setValue("sites/Alpha/trust","excluded");
+      source.setValue("sites/Other/host","excluded");
+      for (QString key:{"pass","proxyPass"}) {
+        bool ok=false;
+        const auto stored=secrets::toStored("Alpha",key,secret,{},dlg,&ok);
+        CHECK(ok && secrets::isProtected(stored));
+        source.setValue("sites/Alpha/"+key,stored);
+      }
+      source.sync();
+      siteBackup::Selection selected;
+      selected.sites=QStringList{"Alpha"};
+      CHECK(!QJsonDocument(siteBackup::collect(dlg,selected)).toJson().contains(secret.toUtf8()));
+      selected.credentials=true;
+      const auto doc=siteBackup::collect(dlg,selected);
+      CHECK(!doc.isEmpty() && !QJsonDocument(doc).toJson().contains("excluded"));
+      secrets::lock();
+      QTemporaryDir dir;
+      const QByteArray password="test-archive-password";
+      QFile file(dir.filePath("test.fscbackup"));
+      const auto bytes=siteArchive::seal(doc,password);
+      CHECK(!bytes.isEmpty() && !bytes.contains(secret.toUtf8()) && !bytes.contains("note-marker"));
+      CHECK(siteExchange::write(file.fileName(),bytes) && file.open(QIODevice::ReadOnly));
+      CHECK(QDir(dir.path()).entryList(QDir::Files|QDir::Hidden).size()==1);
+      QCoreApplication::setOrganizationName("ArchiveTarget");
+      QSettings target;
+      CHECK(siteArchive::open(bytes,"wrong").isEmpty());
+      auto broken=bytes;
+      broken[siteArchive::headerSize+2]^=1;
+      CHECK(siteArchive::open(broken,password).isEmpty());
+      CHECK(siteArchive::open(bytes.chopped(1),password).isEmpty());
+      const auto incoming=siteArchive::open(file.readAll(),password);
+      CHECK(!incoming.isEmpty() && target.allKeys().isEmpty());
+      auto incomplete=incoming;
+      incomplete["templates"]=QJsonObject();
+      CHECK(siteBackup::prepare(incomplete).missing.contains(tid));
+      target.setValue("sites/alpha/host","other.invalid");
+      CHECK(!siteBackup::prepare(incoming).conflicts.isEmpty());
+      target.remove("sites/alpha");
+      QTimer::singleShot(0,[]{qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject();});
+      CHECK(!siteBackup::preview(dlg,incoming) && target.allKeys().isEmpty());
+      keychain::restoring=true;
+      CHECK(!siteBackup::restore(dlg,siteBackup::prepare(incoming)));
+      keychain::restoring=false;
+      CHECK(keychain::staged==0 && target.allKeys().isEmpty());
+      CHECK(secrets::setMaster({},master,&error));
+      QTimer::singleShot(0,[]{qobject_cast<QDialog*>(QApplication::activeModalWidget())->accept();});
+      CHECK(siteBackup::preview(dlg,incoming));
+      secrets::lock();
+    }
+    QCoreApplication::setOrganizationName("ArchiveTarget");
+    {
+      QSettings target;
+      CHECK(savedSiteNames()==QStringList{"Alpha"});
+      CHECK(target.value("sites/Alpha/note")=="note-marker");
+      CHECK(target.value("siteFolders").toStringList().contains("Empty"));
+      CHECK(folderDefaults::resolve("Client").values["port"].toInt()==2222);
+      CHECK(smartFolders::rules().size()==1 && smartFolders::rules().first().matches("Alpha"));
+      CHECK(!target.contains("sites/Alpha/keyFile") && !target.contains("sites/Alpha/trust"));
+      qputenv("WINSCP_MASTER_PASSWORD",master.toUtf8());
+      CHECK(secrets::unlock(dlg));
+      qunsetenv("WINSCP_MASTER_PASSWORD");
+      for (QString key:{"pass","proxyPass"}) {
+        const auto stored=target.value("sites/Alpha/"+key).toString();
+        CHECK(secrets::isProtected(stored) && !stored.contains(secret));
+        bool ok=false;
+        CHECK(secrets::fromStored("Alpha",key,stored,dlg,&ok)==secret && ok);
+      }
+      secrets::lock();
+      qInfo("PASS encrypted backup, authentication, opt-in, references, cancellation, rollback, protected restore, restart=%d",int(reopen));
     }
     QCoreApplication::setOrganizationName(org);
     if (!reopen) {

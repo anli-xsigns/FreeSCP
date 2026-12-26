@@ -74,6 +74,9 @@ QString fromStored(const QString & site, const QString & key, const QString & st
 bool isProtected(const QString & stored);
 bool isInKeychain(const QString & stored);
 // The site is deleted (or renamed - after the new name was saved): its keychain items go too.
+// Restore only creates new items. Never replace an existing keychain entry.
+bool canCreateItem(const QString &site,const QString &key);
+bool rollbackItem(const QString &site,const QString &key);
 void forgetSite(const QString & site);
 
 // Set, change or remove the master password. Every saved site is rewritten in the new form; if any

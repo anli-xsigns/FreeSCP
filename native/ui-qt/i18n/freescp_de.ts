@@ -760,6 +760,14 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Löschen</translation>
     </message>
     <message>
+        <source>Encrypted site backup…</source>
+        <translation>Verschlüsselte Verbindungssicherung…</translation>
+    </message>
+    <message>
+        <source>Restore encrypted site backup…</source>
+        <translation>Verschlüsselte Verbindungssicherung wiederherstellen…</translation>
+    </message>
+    <message>
         <source>Find duplicate sites…</source>
         <translation>Doppelte Verbindungen suchen…</translation>
     </message>
@@ -6514,6 +6522,74 @@ Betroffen: %3
     <message>
         <source>Could not safely save the merge. Check settings and references.</source>
         <translation>Die Zusammenführung konnte nicht sicher gespeichert werden. Prüfen Sie Einstellungen und Verweise.</translation>
+    </message>
+    <message>
+        <source>Restore sites</source>
+        <translation>Verbindungen wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Check the password store for an incomplete cleanup.</source>
+        <translation>Prüfen Sie den Passwortspeicher auf verbliebene Einträge.</translation>
+    </message>
+    <message>
+        <source>Invalid backup or settings unavailable.</source>
+        <translation>Ungültige Sicherung oder Einstellungen nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Conflicts: %1
+Missing references: %2
+Sites with saved passwords: %3
+
+%4</source>
+        <translation>Konflikte: %1
+Fehlende Verweise: %2
+Verbindungen mit gespeicherten Passwörtern: %3
+
+%4</translation>
+    </message>
+    <message>
+        <source>Restore failed. Check the protected password store and settings.</source>
+        <translation>Wiederherstellung fehlgeschlagen. Prüfen Sie den geschützten Passwortspeicher und die Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Encrypted site backup</source>
+        <translation>Verschlüsselte Verbindungssicherung</translation>
+    </message>
+    <message>
+        <source>All folders and defaults</source>
+        <translation>Alle Ordner und Vorgaben</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notizen</translation>
+    </message>
+    <message>
+        <source>Unlock and include saved passwords</source>
+        <translation>Gespeicherte Passwörter entsperren und einschließen</translation>
+    </message>
+    <message>
+        <source>Private keys, commands and trust decisions are excluded.</source>
+        <translation>Private Schlüssel, Befehle und Vertrauensentscheidungen sind ausgeschlossen.</translation>
+    </message>
+    <message>
+        <source>Backup password (12+ characters)</source>
+        <translation>Sicherungspasswort (mind. 12 Zeichen)</translation>
+    </message>
+    <message>
+        <source>Repeat password</source>
+        <translation>Passwort wiederholen</translation>
+    </message>
+    <message>
+        <source>Backup failed. Check the selection, password store and destination.</source>
+        <translation>Sicherung fehlgeschlagen. Prüfen Sie Auswahl, Passwortspeicher und Ziel.</translation>
+    </message>
+    <message>
+        <source>Backup password</source>
+        <translation>Sicherungspasswort</translation>
+    </message>
+    <message>
+        <source>Wrong password or invalid backup.</source>
+        <translation>Falsches Passwort oder ungültige Sicherung.</translation>
     </message>
 </context>
 </TS>

@@ -475,6 +475,22 @@ QString fromStored(const QString & site, const QString & key, const QString & st
   }
 }
 
+bool canCreateItem(const QString &site,const QString &key)
+{
+  if (masterEnabled()) return true;
+  if (!keychainEnabled()) return false;
+  QByteArray value;
+  QString error;
+  return keychain::read(keychainItem(site,key,{},useTouchService()),value,&error)==keychain::Result::NotFound;
+}
+
+bool rollbackItem(const QString &site,const QString &key)
+{
+  gKeychainCache.remove(cacheKey(site,key));
+  QString error;
+  return keychain::remove(keychainItem(site,key,{},useTouchService()),&error);
+}
+
 void forgetSite(const QString & site)
 {
   if (!keychain::available()) return;
