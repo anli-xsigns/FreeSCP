@@ -18,3 +18,12 @@ QImage dockImage(QString &badge) {
   NSData *png=[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
   return QImage::fromData((const uchar *)png.bytes,png.length,"PNG");
 }
+
+bool installFixtureIcon(const QString &path) {
+  NSImage *custom=[NSImage imageWithSize:NSMakeSize(80,80) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+    [NSColor.redColor setFill];
+    NSRectFill(rect);
+    return YES;
+  }];
+  return [[NSWorkspace sharedWorkspace] setIcon:custom forFile:path.toNSString() options:0];
+}

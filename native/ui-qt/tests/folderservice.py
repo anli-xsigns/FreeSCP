@@ -21,6 +21,7 @@ async def run():
     subprocess.run(["/System/Library/CoreServices/pbs","-update"])
     right=root/"right"
     right.mkdir()
+    (right/"remote.png").write_bytes(b"remote")
     folders=[root/name for name in ("First Folder","Grüner Ordner","Denied")]
     for folder in folders:
         folder.mkdir()
@@ -33,6 +34,8 @@ async def run():
             driver=await asyncio.create_subprocess_exec(sys.argv[2],*selection)
             assert await asyncio.wait_for(driver.wait(),22)==0
             await wait(marker)
+        assert (root/"artwork").exists()
+        print("PASS Finder icon, PNG, JPEG, invalid preview fallback, replacement, rename, scrolling and disable")
         print("PASS Finder folders, cold, active SFTP, spaces, accents, multiple and access denied")
 
 

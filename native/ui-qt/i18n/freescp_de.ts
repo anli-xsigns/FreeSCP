@@ -2177,6 +2177,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Übertragungsfortschritt im Dock anzeigen</translation>
     </message>
     <message>
+        <source>Show individual Finder icons for local files</source>
+        <translation>Individuelle Finder-Symbole für lokale Dateien anzeigen</translation>
+    </message>
+    <message>
+        <source>Show local PNG and JPEG thumbnails</source>
+        <translation>Miniaturen lokaler PNG- und JPEG-Bilder anzeigen</translation>
+    </message>
+    <message>
         <source>Environment</source>
         <translation>Umgebung</translation>
     </message>

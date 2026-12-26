@@ -36,5 +36,6 @@
     wait([&]{return window.statusBar()->currentMessage().contains("permissions");});
     require(!nextJob && visibleSession()==id && remote==right->path() &&
       left->path().normalized(QString::NormalizationForm_C)==target,"no side effects");
+#include "artworkdriver.h"
     signal("complete");
   };

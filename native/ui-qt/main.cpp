@@ -5068,6 +5068,12 @@ int main(int argc, char ** argv)
     dockOption->setObjectName("macDockProgress");
     dockOption->setChecked(showDock);
     envLay->addWidget(dockOption);
+    auto *finderIcons=new QCheckBox(FscText::tr("Show individual Finder icons for local files"));
+    auto *thumbnails=new QCheckBox(FscText::tr("Show local PNG and JPEG thumbnails"));
+    finderIcons->setChecked(QSettings().value("panel/finderIcons").toBool());
+    thumbnails->setChecked(QSettings().value("panel/thumbnails").toBool());
+    envLay->addWidget(finderIcons);
+    envLay->addWidget(thumbnails);
 #endif
     envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(cbOvr);
     envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(updHint); envLay->addStretch(1);
@@ -5331,6 +5337,10 @@ int main(int argc, char ** argv)
     menuBarStatus.enable(showMenu->isChecked());
     showDock=dockOption->isChecked();
     QSettings().setValue("menu/dockProgress",showDock);
+    QSettings().setValue("panel/finderIcons",finderIcons->isChecked());
+    QSettings().setValue("panel/thumbnails",thumbnails->isChecked());
+    left->artwork.configure();
+    right->artwork.configure();
     refreshDock();
 #endif
     iconSizes->save();
