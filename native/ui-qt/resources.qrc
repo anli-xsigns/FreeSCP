@@ -2,6 +2,7 @@
   <qresource prefix="/">
     <file alias="winscp.png">winscp.png</file>
     <file>i18n/freescp_de.qm</file>
+    <file>i18n/notifications_de.qm</file>
     <file>i18n/freescp_test.qm</file>
   </qresource>
 </RCC>
