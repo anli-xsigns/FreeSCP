@@ -156,3 +156,25 @@ labels and paths are masked and cannot be used for an automatic retry.
 The automation CTest exercises the UI filters and targeted cancellation in
 a disposable offscreen profile. schedule_agent, tests/workflows.py and
 tests/clitransfer.py check persisted outcomes and associated log IDs.
+
+## HTTPS webhooks
+
+Commands → Webhook settings configures a single HTTPS destination. Use a URL
+without user information, query parameters or fragments. Keep credentials
+out of the path. Bearer tokens are optional and stored only in the system
+credential store under the exact destination. An unavailable protected
+credential prevents delivery. No automatic subscription is enabled.
+
+Select events and enable delivery explicitly. Send test event posts a sample
+to the displayed destination only when clicked. It does not execute a job.
+The body contains eventId, runId, time (UTC epoch milliseconds) and status.
+It contains no job names, file paths, diagnostic text or credentials.
+
+The sender verifies TLS, refuses redirects and uses a two-second attempt
+deadline. Temporary errors, HTTP 429 and server errors allow two retries,
+with the same event ID. Deduplicate by eventId. Delivery status appears
+separately in Automated tasks. Notification failures never restart a job or
+change its result. Background delivery requires the process to remain alive.
+
+Run tests/webhooks.py with test_sync_ui and OpenSSL available. The fixture
+uses loopback, a disposable certificate and an isolated profile.

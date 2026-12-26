@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <functional>
 #include <QDateTime>
 #include <QDir>
 #include <QJsonDocument>
@@ -12,6 +13,7 @@
 #include <QUuid>
 
 namespace automation {
+inline std::function<void(QJsonObject)> completed;
 inline QString safe(QString value) {
   static const QRegularExpression secret(R"((://|[?&](sig|key|auth)=|(?:password|passwd|passphrase|token|secret|signature|authorization|api[_-]?key)\s*[:=]|[^\s/]+:[^/\s]+@|[\r\n]))",
     QRegularExpression::CaseInsensitiveOption);
@@ -100,12 +102,17 @@ public:
     data["end"]=QDateTime::currentMSecsSinceEpoch();
     save();
     active=previous;
+    if (completed) completed(data);
     QSettings db;
     db.remove(cancelKey(id));
     db.beginGroup("automation/runs");
     if (db.childKeys().size()>500) {
       const auto all=runs();
-      for (int i=500;i<all.size();++i) if (all[i]["status"]!="running") db.remove(all[i]["id"].toString());
+      for (int i=500;i<all.size();++i) if (all[i]["status"]!="running") {
+        const auto old=all[i]["id"].toString();
+        db.remove(old);
+        QSettings().remove("webhook/results/"+old);
+      }
     }
   }
   ~Run(){ if (!finished) finish("failed"); }

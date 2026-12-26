@@ -16,7 +16,7 @@ inline QString label(const QString &s) {
     {"running",FscText::tr("Running")},{"paused",FscText::tr("Paused")},
     {"failed",FscText::tr("Failed")},{"conflict",FscText::tr("Conflict")},
     {"partial",FscText::tr("Partial")},{"interrupted",FscText::tr("Interrupted")},
-    {"missed",FscText::tr("Missed")},{"enabled",FscText::tr("Enabled")},
+    {"locked",FscText::tr("Locked")},{"missed",FscText::tr("Missed")},{"enabled",FscText::tr("Enabled")},
     {"stale",FscText::tr("Compare again")},{"deletion-blocked",FscText::tr("Deletions require review.")}};
   return names.value(s,FscText::tr("Failed"));
 }
@@ -101,7 +101,7 @@ inline void show(QWidget *parent,std::function<void(QString)> workflow) {
   status.setObjectName("runStatus");
   status.addItem(FscText::tr("All results"),QString());
   for (const auto &s:{"enabled","running","paused","completed","changed","unchanged","cancelled",
-                      "failed","conflict","partial","interrupted","missed","stale","deletion-blocked"})
+                      "failed","conflict","locked","partial","interrupted","missed","stale","deletion-blocked"})
     status.addItem(label(s),s);
   filters.addWidget(&profile,1);
   for (auto *date:{&from,&to}) {
@@ -147,6 +147,8 @@ inline void show(QWidget *parent,std::function<void(QString)> workflow) {
     if (!row.isEmpty()) {
       text<<safe(row["profile"].toString())+"   "+label(row["status"].toString());
       if (plan) text<<safe(row["detail"].toString());
+      const auto delivery=QSettings().value("webhook/results/"+row["id"].toString()).toString();
+      if (!delivery.isEmpty()) text<<(delivery=="sent"?FscText::tr("Delivered"):FscText::tr("Webhook delivery failed"));
       if (row.contains("from")) text<<safe(row["from"].toString())+" → "+safe(row["to"].toString())
           +"   "+QString::number(row["bytes"].toInteger())+" B";
       for (const auto &id:row["logs"].toArray()) text<<FscText::tr("Synchronization log")+"   "+id.toString();

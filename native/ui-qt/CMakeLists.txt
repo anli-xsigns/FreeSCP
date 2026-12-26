@@ -55,7 +55,7 @@ configure_file(buildinfo.h.in buildinfo.h @ONLY)
 include_directories("${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
   syncdialog.cpp syncadapters.cpp
-  clisync.cpp clitransfer.cpp icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
+  webhooks.cpp clisync.cpp clitransfer.cpp icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
 target_compile_definitions(winscp-qt PRIVATE FREESCP_VERSION="${FREESCP_VERSION}")
 if(APPLE)
   set_source_files_properties(${WINSCP_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
