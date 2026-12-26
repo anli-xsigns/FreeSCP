@@ -536,6 +536,10 @@ Nicht gespeichert: %1</translation>
         <translation>Neue Verbindung</translation>
     </message>
     <message>
+        <source>Combine name or host with user:alex port:22 protocol:SFTP note:&quot;test server&quot; tag:work</source>
+        <translation>Name oder Host kombinieren mit user:alex port:22 protocol:SFTP note:&quot;Testserver&quot; tag:Arbeit</translation>
+    </message>
+    <message>
         <source>Smart folder</source>
         <translation>Intelligenter Ordner</translation>
     </message>
@@ -610,6 +614,14 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>Direct connection</source>
         <translation>Direkte Verbindung</translation>
+    </message>
+    <message>
+        <source>No matching connections</source>
+        <translation>Keine passenden Verbindungen</translation>
+    </message>
+    <message>
+        <source>Invalid search filter</source>
+        <translation>Ungültiger Suchfilter</translation>
     </message>
     <message>
         <source>No encryption</source>

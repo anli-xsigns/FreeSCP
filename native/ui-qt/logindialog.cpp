@@ -11,6 +11,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "smartfolders.h"
+#include "sitesearch.h"
 #include "folderdefaults.h"
 #include "recentsites.h"
 #include "connectiontest.h"
@@ -173,10 +174,12 @@ public:
     filteringSelection = false;
   }
 
+  QLabel *feedback=nullptr;
   void filterSites(const QString & text)
   {
     const QString query = text.trimmed();
     const bool active = !query.isEmpty();
+    const siteSearch::Filter filter(query);
     if (!active && !filtering) return;
     const auto previous = selectedItems();
     filteringSelection = true;
@@ -190,13 +193,16 @@ public:
         if (!active) item->setExpanded(item->data(0, kExpandedRole).toBool());
         continue;
       }
-      const bool match = type == kSiteItem && (item->text(0).contains(query, Qt::CaseInsensitive) ||
-        item->data(0, kHostRole).toString().contains(query, Qt::CaseInsensitive));
+      const bool match = type == kSiteItem && filter.accepts(item,item->data(0,kHostRole).toString());
       item->setHidden(active && !match);
       if (active && match) for (auto * p = item->parent(); p; p = p->parent()) {
         p->setHidden(false);
         p->setExpanded(true);
       }
+    }
+    if (feedback) {
+      feedback->setText(filter.valid?FscText::tr("No matching connections"):FscText::tr("Invalid search filter"));
+      feedback->setVisible(active && matches().isEmpty());
     }
     filtering = active;
     filteringSelection = false;
@@ -211,6 +217,10 @@ protected:
   {
     if (event->type() == QEvent::KeyPress && qobject_cast<QLineEdit *>(watched)) {
       const int key = static_cast<QKeyEvent *>(event)->key();
+      if (filtering && key==Qt::Key_Escape) {
+        qobject_cast<QLineEdit*>(watched)->clear();
+        return true;
+      }
       if (key == Qt::Key_Down || key == Qt::Key_Up) {
         const auto rows = matches();
         if (!rows.isEmpty()) {
@@ -822,9 +832,9 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   // encrypted values need the master password: asked for once per run; without it the password is
   // simply not filled in (the connection then asks for it, as for a site saved without one)
   QWidget * top = QApplication::activeWindow();
-  const QString passStored = s.value("pass").toString();
-  const QString proxyPassStored = s.value("proxyPass").toString();
-  const QString tunnelPassStored = s.value("tunnelPass").toString();
+  const QString passStored = withPasswords?s.value("pass").toString():QString();
+  const QString proxyPassStored = withPasswords?s.value("proxyPass").toString():QString();
+  const QString tunnelPassStored = withPasswords?s.value("tunnelPass").toString():QString();
   bool passOk = true, proxyPassOk = true, tunnelPassOk = true;
   if (withPasswords) o.password = s8(secrets::fromStored(name, "pass", passStored, top, &passOk));
   if (o.protocol==engine::Protocol::S3) {
@@ -948,7 +958,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("host", u8(o.host));
   s.setValue("port", o.port);
   s.setValue("user", u8(o.user));
-  s.setValue("pass", pass);                  // as typed, encrypted, or "keychain:" (secrets.h)
+  if (!pass.isEmpty()) s.setValue("pass", pass);                  // as typed, encrypted, or "keychain:" (secrets.h)
   s.setValue("keyFile", u8(o.keyFile));
   s.setValue("kerberos",o.kerberos);
   s.setValue("forwardAgent",o.forwardAgent);
@@ -1316,6 +1326,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   newSite->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
   auto * siteColumn = new QVBoxLayout;
   siteColumn->addWidget(search);
+  search->setToolTip(FscText::tr("Combine name or host with user:alex port:22 protocol:SFTP note:\"test server\" tag:work"));
+  sites->feedback=new QLabel;
+  sites->feedback->setObjectName("searchFeedback");
+  sites->feedback->setWordWrap(true);
+  sites->feedback->hide();
+  siteColumn->addWidget(sites->feedback);
   siteColumn->addWidget(sites, 1);
   top->addLayout(siteColumn);
   QObject::connect(search, &QLineEdit::textChanged, sites, &SitesTree::filterSites);
@@ -1375,6 +1391,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       if (!tags.isEmpty()) it->setToolTip(0,"<qt>"+(state.isEmpty()?name:name+" — "+state).toHtmlEscaped()+"<br>"+tags.join(", ").toHtmlEscaped()+"</qt>");
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
+      siteSearch::index(it,settings,name);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
       it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
       for (auto i=rules.cbegin();i!=rules.cend();++i) {
@@ -1757,7 +1774,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     setForm(o);
     formEdited = false;
     notes->setPlainText(sourceSite.isEmpty() ? QString() : QSettings().value("sites/" + sourceSite + "/note").toString());
-    const bool saved = !sourceSite.isEmpty() && !QSettings().value("sites/" + sourceSite + "/pass").toString().isEmpty();
+    const bool saved = !sourceSite.isEmpty() && QSettings().contains("sites/" + sourceSite + "/pass");
     pass->setPlaceholderText(saved ? FscText::tr("Saved password") : FscText::tr("password (or key passphrase)"));
   });
   QObject::connect(sites, &QTreeWidget::itemDoubleClicked, &dlg, [&](QTreeWidgetItem * it, int) {
