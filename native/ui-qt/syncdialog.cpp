@@ -38,9 +38,10 @@ bool confirmReset(QWidget * parent, const QString & key, const QString & scope)
   return true;
 }
 
-void showDialog(QWidget * parent, const QString & leftPath, const QString & rightPath,
-                bool local, const Profile & profile, const QString & label, const QString &bookmarks)
+QString showDialog(QWidget * parent, const QString & leftPath, const QString & rightPath,
+                bool local, const Profile & profile, const QString & label, const QString &bookmarks,const NamedPair *fixed)
 {
+  QString evidence;
   QDialog dlg(parent);
   dlg.setWindowTitle(FscText::tr("Synchronize"));
   dlg.resize(600, 420);
@@ -252,11 +253,13 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       if (loaded.isEmpty()) saveOptions(key, options);
       const auto button = DialogModel::button(*preview);
       if (button == DialogModel::Button::SaveHistory) bApply->setText(FscText::tr("Save sync history"));
-      bApply->setEnabled(button != DialogModel::Button::Disabled);
+      bApply->setEnabled(button != DialogModel::Button::Disabled || fixed);
+      if (fixed && !preview->canApply()) bApply->setText(FscText::tr("Continue without changes"));
       dlg.setWindowTitle(FscText::tr("Synchronize \xE2\x80\x94 %1 change(s)").arg(previewModel->rowCount()));
     } catch (const std::exception & error) {
       resetPreview();
       appMessage(&dlg, FscText::tr("Synchronize"), QString::fromUtf8(error.what()));
+      if (fixed) dlg.reject();
     }
   });
   QObject::connect(bApply, &QPushButton::clicked, &dlg, [&] {
@@ -272,19 +275,19 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
           QMessageBox::Cancel) != QMessageBox::Yes) return;
       syncLog::Run record(syncLog::Manual,first,second,int(options.direction),loaded.isEmpty()?QString():QSettings().value("syncProfiles/"+loaded+"/name").toString());
       try {
-        session->apply(preview);
+        if (!fixed || preview->canApply()) session->apply(preview);
         record.batch(preview->items,true);
       } catch (const HistoryUpdateError &) {
         record.batch(preview->items,true);
         record.result=syncLog::History;
-        record.save();
+        evidence=record.save();
         throw;
       } catch (...) {
         record.batch(preview->items,false);
-        record.save();
+        evidence=record.save();
         throw;
       }
-      record.save();
+      evidence=record.save();
       dlg.accept();
     } catch (const HistoryUpdateError & error) {
       const bool historyOnly = previewModel->rowCount() == 0;
@@ -299,9 +302,19 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       updateControls();
       bReset->setEnabled(Profile::hasHistory(key));
       appMessage(&dlg, FscText::tr("Synchronize"), QString::fromUtf8(error.what()));
+      if (fixed) dlg.reject();
     }
   });
+  if (fixed) {
+    if (!fixed->valid() || fixed->refs!=refs || fixed->left!=first || fixed->right!=second) return {};
+    profiles->load(*fixed);
+    profiles->setEnabled(false);
+    filters->setEnabled(false);
+    for (auto *w:QList<QWidget*>{dir,exclude,cbDel,track,bReset}) w->setEnabled(false);
+    dlg.setWindowTitle(FscText::tr("Synchronize")+"  "+fixed->name);
+  }
   dlg.exec();
   if (loaded.isEmpty() && model.valid()) saveOptions(key, options);
+  return evidence;
 }
 } // namespace directorySync

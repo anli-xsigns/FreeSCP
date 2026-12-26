@@ -2479,6 +2479,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>&amp;Ordner vergleichen	Shift+F2</translation>
     </message>
     <message>
+        <source>Project workflows</source>
+        <translation>Projektabläufe</translation>
+    </message>
+    <message>
         <source>Synchronization log</source>
         <translation>Synchronisationsprotokoll</translation>
     </message>
@@ -4872,6 +4876,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Synchronisierungsverlauf speichern</translation>
     </message>
     <message>
+        <source>Continue without changes</source>
+        <translation>Ohne Änderungen fortfahren</translation>
+    </message>
+    <message>
         <source>Synchronize — %1 change(s)</source>
         <translation>Synchronisieren – Änderungen: %1</translation>
     </message>
@@ -5806,6 +5814,38 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Could not save schedule.</source>
         <translation>Zeitplan konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Missing or changed reference</source>
+        <translation>Verweis fehlt oder wurde geändert</translation>
+    </message>
+    <message>
+        <source>Commands use the current folder on their side. Open a folder pair first to set the paths.</source>
+        <translation>Befehle verwenden den aktuellen Ordner ihrer Seite. Öffne zuerst ein Verzeichnispaar, um die Pfade festzulegen.</translation>
+    </message>
+    <message>
+        <source>Add step</source>
+        <translation>Schritt hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove step</source>
+        <translation>Schritt entfernen</translation>
+    </message>
+    <message>
+        <source>New workflow</source>
+        <translation>Neuer Ablauf</translation>
+    </message>
+    <message>
+        <source>Choose a unique name and add at least one step.</source>
+        <translation>Wähle einen eindeutigen Namen und füge mindestens einen Schritt hinzu.</translation>
+    </message>
+    <message>
+        <source>Delete this workflow?</source>
+        <translation>Diesen Ablauf löschen?</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Nicht gestartet</translation>
     </message>
 </context>
 </TS>
