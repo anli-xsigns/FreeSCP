@@ -1,5 +1,28 @@
   uiCmd["storage-test"] = [&](const QStringList & args) {
     using syncTest::require;
+    const storage::History history{qEnvironmentVariable("SYNC_ROOT")+"/history"};
+    if (args.first()=="history") {
+      const auto now=QDateTime::currentDateTime();
+      require(!storage::evaluate("first","/data",storage::Metric::Free,99,now,true).isEmpty(),"rule after restart");
+      require(history.series().size()==4,"separate persisted keys");
+      auto id=storage::seriesId("first","/data",false);
+      auto list=history.read(id);
+      require(list.size()==2 && list.first().toObject()["complete"].toBool(),"retained newest");
+      require(list.first().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==102 &&
+        list.last().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==101,"immutable values");
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d && d->findChildren<QComboBox*>().first()->count()==4 &&
+          d->findChild<QTableWidget*>()->rowCount()>0,"offline timeline populated");
+        d->reject();
+      });
+      storage::timeline(&window,{},storage::Scan{},history);
+      list.removeAt(0);
+      require(history.write(id,list) && history.read(id).size()==1,"single delete");
+      require(history.write(id,{}) && history.series().size()==3,"clear one series");
+      qInfo()<<"PASS offline history after restart, identity, root, units, retention, deletion";
+      return;
+    }
     const bool shell=args.first()=="scp";
     engine::ConnectOptions o;
     o.host="127.0.0.1";
@@ -14,6 +37,10 @@
       qInfo() << "block records" << state.count.load() << test.entries.keys() << test.entries.value(test.root).complete;
       require(test.entries.value(test.root).complete && test.entries.value(test.root).total>0,"shell blocks");
       require(!test.entries.value("/home/test/data/middle").inode.isEmpty(),"hardlink detected");
+      auto ranked=storage::rank(test);
+      require(!ranked.rows.isEmpty() && ranked.missing.isEmpty(),"SSH ranking");
+      for (const auto &entry:ranked.rows)
+        require(entry.value==test.entries.value(entry.path).own && !entry.path.endsWith("/link"),"SSH disk units and link");
       auto prior=test.entries.value(test.root).total;
       test.erase("/home/test/data/middle");
       test.aggregate();
@@ -69,6 +96,63 @@
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
       require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
       const int visits=scan.listings;
+      if (pane==right) {
+        require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
+        for (auto m:{storage::Metric::Free,storage::Metric::Logical,storage::Metric::Blocks}) {
+          const bool free=m==storage::Metric::Free;
+          auto check=[&](int n,bool ok=true) {
+            return storage::evaluate("first",root,m,n,scan.measured,ok);
+          };
+          storage::configure("first",root,m,100,true);
+          require(check(free?110:90).isEmpty(),"below threshold");
+          const auto warning=check(100);
+          require(warning.contains(root) && warning.contains("100") && warning.contains(scan.measured.toString(Qt::ISODate)),"boundary warning");
+          require(!check(90,false).isEmpty() && check(free?90:110).isEmpty(),"unknown does not reset");
+          require(check(free?105:95).isEmpty() && !check(free?99:101).isEmpty(),"re-arm");
+          require(storage::evaluate("second",root,m,100,scan.measured,true).isEmpty(),"isolated target");
+          storage::configure("first",root,m,100,false);
+          require(check(100).isEmpty(),"disabled");
+        }
+        storage::configure("first",root,storage::Metric::Free,100,true);
+        qInfo()<<"PASS threshold equality, rearm, incomplete data, isolation and disable";
+        require(history.save("first",scan) && history.series().isEmpty(),"history disabled");
+        QSettings settings;
+        settings.setValue("storage/history",true);
+        settings.setValue("storage/limit",2);
+        for (int n=0;n<3;++n) {
+          auto sample=scan;
+          sample.measured=scan.measured.addSecs(n);
+          sample.entries[root].total+=n;
+          require(history.save("first",sample),"history save");
+        }
+        require(history.save("second",scan),"connection separation");
+        auto other=scan;
+        other.blocks=true;
+        require(history.save("first",other),"unit separation");
+        other.root="/data/nested";
+        require(history.save("first",other) && history.series().size()==4,"root separation");
+        settings.setValue("storage/history",false);
+        require(scan.listings==visits && scan.entries.value(root).total==100,"no rescan or mutation");
+      }
+      QTimer::singleShot(0,&window,[] {
+        auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *table=dialog->findChild<QTableWidget*>();
+        dialog->findChild<QSpinBox*>()->setValue(2);
+        require(table->rowCount()==2 && table->item(0,0)->text()=="nested/large" &&
+          table->item(0,1)->text()=="60" && table->item(1,1)->text()=="30","top two");
+        dialog->accept();
+      });
+      largestFiles(pane);
+      require(pane->path()==root+"/nested" && pane->selectedItems()==QStringList{"large"},"reveal ranked file");
+      pane->goBack();
+      auto copy=scan;
+      copy.entries[root+"/large"]=copy.entries.value(root+"/nested/large");
+      copy.entries[root+"-outside/file"]=copy.entries.value(root+"/large");
+      copy.entries[root+"/middle"].complete=false;
+      auto ranked=storage::rank(copy);
+      require(ranked.rows.size()==3 && ranked.rows.first().path==root+"/large" &&
+              ranked.missing.contains(root+"/middle") && scan.listings==visits,"ties, names, scope and missing");
+      qInfo()<<"PASS ranked files, missing values, cached navigation"<<root;
       pane->setFilter("middle");
       ratio("middle",30);
       pane->setFilter({});

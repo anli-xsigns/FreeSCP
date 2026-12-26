@@ -52,6 +52,11 @@ async def run(root, protocol):
                 app.kill()
                 await app.wait()
         if protocol=="sftp":
+            before=list(server.operations)
+            env.update(WINSCP_UITEST="storage-test|history", SYNC_PORT="0", SYNC_PASSWORD="")
+            app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+            assert await asyncio.wait_for(app.wait(), 20) == 0
+            assert server.operations == before
             visits=[name for op,name in server.operations if op=="list"]
             print("listings",visits)
             assert any(b"denied" in name for name in visits)
