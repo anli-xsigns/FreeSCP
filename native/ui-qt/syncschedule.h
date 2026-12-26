@@ -1,5 +1,6 @@
 #pragma once
 #include "serversync.h"
+#include "scheduleagent.h"
 #include <QProgressDialog>
 #include <QTimeEdit>
 #include <QSpinBox>
@@ -171,6 +172,7 @@ inline QString lockName() {
 class Scheduler {
   bool running=false;
 public:
+  bool background=false;
   Resolve resolve;
   std::function<qint64()> clock=[] {return QDateTime::currentSecsSinceEpoch();};
   std::function<QString(const NamedPair &,Remote (&)[2])> run;
@@ -190,6 +192,7 @@ public:
       settings.sync();
       plan=Plan::load(p.id);
       if (!plan.enabled || now<plan.due || settings.status()!=QSettings::NoError) continue;
+      if (background && !scheduleAgent::allowed(p.id,plan.binding)) continue;
       const auto slot=plan.due;
       const auto upcoming=plan.mode ? plan.next(now) :
         slot+((now-slot)/(60LL*plan.minutes)+1)*60LL*plan.minutes;
@@ -205,7 +208,9 @@ public:
         plan.status=stamp+FscText::tr("Running or interrupted. Check before resuming.");
         if (!plan.save(p.id)) return;
         Remote sides[2]{};
-        if (bindPair(p,resolve,sides)!=plan.binding)
+        if (background && settings.value("security/locked").toBool())
+          plan.status=stamp+FscText::tr("Locked. Unlock FreeSCP and resume the schedule.");
+        else if (bindPair(p,resolve,sides)!=plan.binding)
           plan.status=stamp+FscText::tr("Paused. Check the connection, identity, paths and rules.");
         else {
           const auto error=run(p,sides);
@@ -259,10 +264,27 @@ inline void configure(QWidget *parent,Scheduler &scheduler) {
   }
   layout.addWidget(&last);
   layout.addWidget(&next);
+  QCheckBox background(FscText::tr("Also run when FreeSCP is closed"));
+  background.setObjectName("backgroundSchedule");
   QCheckBox enabled(FscText::tr("Enable while FreeSCP is open"));
+  enabled.setObjectName("scheduleEnabled");
   layout.addWidget(&enabled);
+  layout.addWidget(&background);
   QPushButton save(FscText::tr("Save"));
   layout.addWidget(&save);
+  QPushButton removeAgent(FscText::tr("Remove background service"));
+  layout.addWidget(&removeAgent);
+  removeAgent.setVisible(scheduleAgent::installed());
+  auto agentError=[&] { QMessageBox::warning(&dialog,dialog.windowTitle(),
+    FscText::tr("Could not update the background service. Check your user session and service files.")); };
+  QObject::connect(&removeAgent,&QPushButton::clicked,&dialog,[&] {
+    if (QMessageBox::question(&dialog,dialog.windowTitle(),
+        FscText::tr("Stop background schedules for all profiles? Schedules in the app are preserved."),
+        QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+    QLockFile lock(lockName());
+    if (!lock.tryLock() || !scheduleAgent::configure(false)) agentError();
+    else dialog.accept();
+  });
   Plan plan;
   bool loading=false;
   auto update=[&] {
@@ -292,6 +314,8 @@ inline void configure(QWidget *parent,Scheduler &scheduler) {
     time.setTime(plan.time);
     for (int i=0;i<7;++i) boxes[i]->setChecked(plan.days&(1<<i));
     enabled.setChecked(plan.enabled);
+    background.setChecked(plan.enabled && scheduleAgent::allowed(p.id,plan.binding));
+    background.setEnabled(plan.enabled);
     const auto arrow=p.options.direction==directorySync::Direction::Upload?" → ":
         p.options.direction==directorySync::Direction::Download?" ← ":" ↔ ";
     details.setText(p.kind()+"\n"+p.left+arrow+p.right+"\n"+
@@ -312,6 +336,7 @@ inline void configure(QWidget *parent,Scheduler &scheduler) {
   QObject::connect(&mode,&QComboBox::currentIndexChanged,&dialog,update);
   QObject::connect(&minutes,&QSpinBox::valueChanged,&dialog,update);
   QObject::connect(&time,&QTimeEdit::timeChanged,&dialog,update);
+  QObject::connect(&enabled,&QCheckBox::toggled,&background,&QCheckBox::setEnabled);
   QObject::connect(&enabled,&QCheckBox::toggled,&dialog,update);
   for (auto *box:boxes) QObject::connect(box,&QCheckBox::toggled,&dialog,update);
   QObject::connect(&save,&QPushButton::clicked,&dialog,[&] {
@@ -331,10 +356,24 @@ inline void configure(QWidget *parent,Scheduler &scheduler) {
         return;
       }
       if (plan.due<=scheduler.clock()) update();
+      QStringList approved;
+      if (background.isChecked()) {
+        for (const auto &entry:profiles) {
+          const auto saved=Plan::load(entry.id);
+          if (entry.id==p.id || (saved.enabled && scheduleAgent::allowed(entry.id,saved.binding)))
+            approved<<entry.name;
+        }
+      }
+      const auto notice=approved.isEmpty()?QString():"\n"+FscText::tr("Background service for this user: %1").arg(approved.join(", "));
       if (!plan.due || QMessageBox::question(&dialog,dialog.windowTitle(),
           FscText::tr("Allow automatic file transfers for this profile?")+"\n"+p.name+"\n"+
-          details.text()+"\n"+next.text(),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+          details.text()+"\n"+next.text()+notice,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
     }
+    const bool grant=plan.enabled && background.isChecked();
+    if (grant && !scheduleAgent::configure(true)) {agentError(); return;}
+    QSettings settings;
+    if (grant) settings.setValue(scheduleAgent::key(p.id),plan.binding);
+    else settings.remove(scheduleAgent::key(p.id));
     if (plan.save(p.id)) dialog.accept();
     else QMessageBox::warning(&dialog,dialog.windowTitle(),FscText::tr("Could not save schedule."));
   });
