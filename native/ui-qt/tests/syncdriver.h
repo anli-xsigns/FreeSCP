@@ -32,7 +32,7 @@ inline void isolateSettings()
             qgetenv("WINSCP_UITEST") == "quicklook-test" || qgetenv("WINSCP_UITEST") == "menu-test|init" || qgetenv("WINSCP_UITEST") == "menu-test|run" ||
             qgetenv("WINSCP_UITEST") == "dock-test|show" || qgetenv("WINSCP_UITEST") == "dock-test|restart" ||
             qgetenv("WINSCP_UITEST") == "dock-menu-test" || qgetenv("WINSCP_UITEST") == "service-test" ||
-            qgetenv("WINSCP_UITEST") == "link-test" || qgetenv("WINSCP_UITEST") == "folder-service-test" || qgetenv("WINSCP_UITEST") == "share-test") &&
+            qgetenv("WINSCP_UITEST") == "link-test" || qgetenv("WINSCP_UITEST") == "folder-service-test" || qgetenv("WINSCP_UITEST") == "shortcut-test" || qgetenv("WINSCP_UITEST") == "share-test") &&
             qEnvironmentVariable("HOME") == root && qEnvironmentVariable("CFFIXED_USER_HOME") == root)) &&
           qgetenv("FREESCP_KEYCHAIN") == "off",
           "run via sync_e2e.py");

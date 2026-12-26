@@ -129,6 +129,7 @@
 #include "macservices.h"
 #include "connectionlinks.h"
 #include "finderupload.h"
+#include "shortcuts/bridge.h"
 #include "dockprogress.h"
 #endif
 #include "queueview.h"
@@ -358,7 +359,7 @@ int main(int argc, char ** argv)
   // LaunchServices sets HOME independently. Keep app-launched fixtures in
   // the same disposable profile as directly launched integration tests.
   const auto fixture=qgetenv("SYNC_ROOT");
-  if ((qgetenv("WINSCP_UITEST")=="share-test" || qgetenv("WINSCP_UITEST")=="folder-service-test" || qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
+  if ((qgetenv("WINSCP_UITEST")=="shortcut-test" || qgetenv("WINSCP_UITEST")=="share-test" || qgetenv("WINSCP_UITEST")=="folder-service-test" || qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
       qgetenv("FREESCP_KEYCHAIN")=="off" && !access("/private/tmp/fixture/profile/.sync-test",F_OK)) {
 
     qputenv("HOME",fixture);
@@ -5750,6 +5751,45 @@ int main(int argc, char ** argv)
     incomingSelections.append(FinderSelection{action,paths,{}});
     serviceTimer.start(250);
   });
+  auto confirmUpload=[&](const QStringList &paths,std::shared_ptr<QTemporaryDir> stage) -> bool {
+    const auto before=nextJob;
+    if (!right->isRemote() || !engine::remoteConnected()) doConnect();
+    if (!right->isRemote() || !engine::remoteConnected() || curTab<0) return false;
+    const auto session=visibleSession();
+    auto destination=right->path();
+    const auto chosen=finderUpload::confirm(&window,paths,tabSessions[curTab].standardTitle,destination);
+    if (engine::credentialsLocked || chosen.isEmpty() || busy() || session!=visibleSession()) return false;
+    std::string error;
+    QSet<QString> existing;
+    for (const auto &e:engine::listRemoteDir(s8(destination),&error,true))
+      existing.insert(destinationNames::key(u8(e.name)));
+    if (!error.empty()) {
+      appMessage(&window,FscText::tr("Upload from Finder"),FscText::tr("Cannot list the target directory."));
+      return false;
+    }
+    QStringList ready,skipped;
+    for (const auto &path:chosen) {
+      const auto key=destinationNames::key(QFileInfo(path).fileName());
+      if (existing.contains(key) || existing.contains(key+".filepart") || !finderUpload::readable(path))
+        skipped.append(path);
+      else ready.append(path);
+    }
+    if (!skipped.isEmpty()) {
+      QMessageBox warning(QMessageBox::Warning,FscText::tr("Upload from Finder"),
+        FscText::tr("Skipped because the target exists or the source is unavailable:\n%1").arg(skipped.join('\n')),
+        QMessageBox::Ok|QMessageBox::Cancel,&window);
+      warning.setTextFormat(Qt::PlainText);
+      if (warning.exec()!=QMessageBox::Ok) return false;
+    }
+    if (ready.isEmpty() || engine::credentialsLocked || busy() || session!=visibleSession() || !engine::remoteConnected()) return false;
+    auto settings=profileTransfers(transferSite());
+    settings.fileNameCase=0;
+    settings.namePolicy=0;
+    settings.targetName.clear();
+    submit(ready,destination,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true,stage);
+    return nextJob>before;
+  };
+#include "shortcuts/dispatch.h"
   QObject::connect(&serviceTimer,&QTimer::timeout,&window,[&] {
     if (handlingRequest) return;
     while (!incomingLinks.shares.isEmpty()) {
@@ -5798,40 +5838,7 @@ int main(int argc, char ** argv)
       left->onActivated();
       return;
     }
-    if (!right->isRemote() || !engine::remoteConnected()) doConnect();
-    if (!right->isRemote() || !engine::remoteConnected() || curTab<0) return;
-    const auto session=visibleSession();
-    auto destination=right->path();
-    const auto chosen=finderUpload::confirm(&window,paths,tabSessions[curTab].standardTitle,destination);
-    if (chosen.isEmpty() || busy() || session!=visibleSession()) return;
-    std::string error;
-    QSet<QString> existing;
-    for (const auto &e:engine::listRemoteDir(s8(destination),&error,true))
-      existing.insert(destinationNames::key(u8(e.name)));
-    if (!error.empty()) {
-      appMessage(&window,FscText::tr("Upload from Finder"),FscText::tr("Cannot list the target directory."));
-      return;
-    }
-    QStringList ready,skipped;
-    for (const auto &path:chosen) {
-      const auto key=destinationNames::key(QFileInfo(path).fileName());
-      if (existing.contains(key) || existing.contains(key+".filepart") || !finderUpload::readable(path))
-        skipped.append(path);
-      else ready.append(path);
-    }
-    if (!skipped.isEmpty()) {
-      QMessageBox warning(QMessageBox::Warning,FscText::tr("Upload from Finder"),
-        FscText::tr("Skipped because the target exists or the source is unavailable:\n%1").arg(skipped.join('\n')),
-        QMessageBox::Ok|QMessageBox::Cancel,&window);
-      warning.setTextFormat(Qt::PlainText);
-      if (warning.exec()!=QMessageBox::Ok) return;
-    }
-    if (ready.isEmpty() || busy() || session!=visibleSession() || !engine::remoteConnected()) return;
-    auto settings=profileTransfers(transferSite());
-    settings.fileNameCase=0;
-    settings.namePolicy=0;
-    settings.targetName.clear();
-    submit(ready,destination,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true,selection.stage);
+    confirmUpload(paths,selection.stage);
   });
   menuBarStatus.setup(window,appIcon("queue"),doConnect,[&](const QString &id) {
     if (busy() || engine::credentialsLocked) return;
@@ -6536,6 +6543,7 @@ int main(int argc, char ** argv)
 #include "tests/dockmenudriver.h"
 #include "tests/servicedriver.h"
 #include "tests/sharedriver.h"
+#include "tests/intentdriver.h"
 #include "tests/folderservicedriver.h"
 #include "tests/linkdriver.h"
 #include "tests/dockdriver.h"
@@ -6589,6 +6597,7 @@ int main(int argc, char ** argv)
         QApplication::processEvents();
       }
 #ifdef FREESCP_SYNC_TEST
+      if (uiTest==QStringList{"shortcut-test"}) return;
       // Recovery fixtures intentionally leave paused jobs on disk. Their
       // explicit close actions exercise the guard, teardown must not ask twice.
       app.exit(0);
@@ -6663,6 +6672,8 @@ int main(int argc, char ** argv)
 
   int rc = app.exec();
 #ifdef Q_OS_MACOS
+  freeScpSetShortcutHandler(nullptr);
+  shortcuts::handle={};
   incomingLinks.notify={};
 #endif
   if (attempt) {
