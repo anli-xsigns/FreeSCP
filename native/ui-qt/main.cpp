@@ -107,6 +107,7 @@
 #include "logindialog.h"
 #include "workspace.h"
 #include "recentsites.h"
+#include "connectiontest.h"
 #include <QScopedValueRollback>
 #include "transferjob.h"
 #include "transferlimits.h"
@@ -6526,6 +6527,7 @@ int main(int argc, char ** argv)
 #include "tests/appearancedriver.h"
 #include "tests/toolbardriver.h"
 #include "tests/shortcutdriver.h"
+#include "tests/connectiontestdriver.h"
 #include "tests/explorerdriver.h"
 #include "tests/preferencesdriver.h"
 #include "tests/germandriver.h"

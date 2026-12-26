@@ -12,6 +12,7 @@
 #include "folderstyle.h"
 #include "sitetags.h"
 #include "recentsites.h"
+#include "connectiontest.h"
 #include "syncdialog.h"
 #include "transferdialog.h"
 #include "uicommon.h"
@@ -1442,6 +1443,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * port = new QSpinBox; port->setObjectName("loginPort"); port->setRange(1, 65535); port->setValue(22);
   auto * user = new QLineEdit; user->setPlaceholderText(FscText::tr("username"));
   auto * pass = new QLineEdit; pass->setEchoMode(QLineEdit::Password); pass->setPlaceholderText(FscText::tr("password (or key passphrase)"));
+  host->setObjectName("loginHost");
+  user->setObjectName("loginUser");
+  pass->setObjectName("loginPassword");
   auto * keyEdit = new QLineEdit; keyEdit->setPlaceholderText(FscText::tr("(optional) SSH private key"));
   auto * keyLabel = new QLabel(FscText::tr("Private key:"));
   auto * keyWidget = keyRow(&dlg, keyEdit);
@@ -2212,6 +2216,32 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     else deleteSite(name);
     reloadSites();
     sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
+  });
+  auto *testConnection=new QPushButton(FscText::tr("Test connection"));
+  testConnection->setObjectName("testConnection");
+  btnRow->addWidget(testConnection);
+  auto updateTest=[&] {
+    testConnection->setEnabled(!host->text().trimmed().isEmpty() && sites->selectedSites().size()<2 &&
+      (!sites->currentItem() || sites->currentItem()->data(0,kSiteTypeRole).toInt()!=kFolderItem));
+  };
+  QObject::connect(host,&QLineEdit::textChanged,&dlg,updateTest);
+  QObject::connect(sites,&QTreeWidget::itemSelectionChanged,&dlg,updateTest);
+  updateTest();
+  QObject::connect(testConnection,&QPushButton::clicked,&dlg,[&] {
+    if (!validS3()) return;
+    auto o=getForm();
+    if (engine::credentialsLocked) {
+      appMessage(&dlg,testConnection->text(),connectionTest::describe(connectionTest::Locked));
+      return;
+    }
+    if (!sourceSite.isEmpty() && (o.host!=adv.host || o.port!=adv.port || o.protocol!=adv.protocol ||
+        o.user!=adv.user || o.tls!=adv.tls) && !pass->isModified() &&
+        !QSettings().value("sites/"+sourceSite+"/pass").toString().isEmpty()) {
+      appMessage(&dlg,testConnection->text(),FscText::tr("Enter the password again to test the changed destination."));
+      return;
+    }
+    if (!resolve(o,false)) return;
+    connectionTest::Dialog test(&dlg,o);
   });
   btnRow->addStretch(1);
   auto * loginBtn = new QPushButton(FscText::tr("Login")); loginBtn->setDefault(true);
