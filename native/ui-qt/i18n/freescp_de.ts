@@ -760,6 +760,10 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Löschen</translation>
     </message>
     <message>
+        <source>Find duplicate sites…</source>
+        <translation>Doppelte Verbindungen suchen…</translation>
+    </message>
+    <message>
         <source>Export selected FreeSCP sites…</source>
         <translation>Ausgewählte FreeSCP-Verbindungen exportieren…</translation>
     </message>
@@ -1107,6 +1111,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Pinned</source>
         <translation>Angeheftet</translation>
+    </message>
+    <message>
+        <source>In queue</source>
+        <translation>In Warteschlange</translation>
     </message>
     <message>
         <source>New session (Ctrl+N)</source>
@@ -6436,6 +6444,76 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Other fields skipped</source>
         <translation>Weitere Felder übersprungen</translation>
+    </message>
+    <message>
+        <source>Cannot verify both site identities or write settings.</source>
+        <translation>Die beiden Verbindungen konnten nicht verifiziert oder die Einstellungen nicht geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Close active sessions and resolve dependent references first.</source>
+        <translation>Schließen Sie aktive Sitzungen und klären Sie zuerst abhängige Verweise.</translation>
+    </message>
+    <message>
+        <source>Tunnel or proxy</source>
+        <translation>Tunnel oder Proxy</translation>
+    </message>
+    <message>
+        <source>Start directories</source>
+        <translation>Startverzeichnisse</translation>
+    </message>
+    <message>
+        <source>Encryption</source>
+        <translation>Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>Remove stored credentials from the site to be deleted first.</source>
+        <translation>Entfernen Sie zuerst die gespeicherten Zugangsdaten der zu löschenden Verbindung.</translation>
+    </message>
+    <message>
+        <source>Favorites and tags</source>
+        <translation>Favoriten und Tags</translation>
+    </message>
+    <message>
+        <source>Recent sites</source>
+        <translation>Zuletzt verwendete Verbindungen</translation>
+    </message>
+    <message>
+        <source>Duplicate sites</source>
+        <translation>Doppelte Verbindungen</translation>
+    </message>
+    <message>
+        <source>No other site matches this endpoint and user.</source>
+        <translation>Keine weitere Verbindung mit diesem Endpunkt und Benutzer gefunden.</translation>
+    </message>
+    <message>
+        <source>Compare with</source>
+        <translation>Vergleichen mit</translation>
+    </message>
+    <message>
+        <source>Keep this site and its settings</source>
+        <translation>Diese Verbindung mit ihren Einstellungen behalten</translation>
+    </message>
+    <message>
+        <source>Merge and delete duplicate</source>
+        <translation>Zusammenführen und Duplikat löschen</translation>
+    </message>
+    <message>
+        <source>Keep separate</source>
+        <translation>Getrennt behalten</translation>
+    </message>
+    <message>
+        <source>Delete %1. Credentials and trust are never transferred.
+Differences: %2
+Affected: %3
+%4</source>
+        <translation>%1 löschen. Zugangsdaten und Vertrauensentscheidungen werden nie übertragen.
+Unterschiede: %2
+Betroffen: %3
+%4</translation>
+    </message>
+    <message>
+        <source>Could not safely save the merge. Check settings and references.</source>
+        <translation>Die Zusammenführung konnte nicht sicher gespeichert werden. Prüfen Sie Einstellungen und Verweise.</translation>
     </message>
 </context>
 </TS>

@@ -3,6 +3,7 @@
 #include <functional>
 #include "folderdefaults.h"
 #include "siteexchange.h"
+#include "sitemerge.h"
 #include "logindialog.h"
 #include "recentsites.h"
 #include <QApplication>
@@ -320,6 +321,79 @@ static void exercise(bool reopen)
       CHECK(dst.value("tags").toStringList()==QStringList({"Blue","Work"}));
       CHECK(!dst.contains("pass") && !QUuid(dst.value("siteId").toString()).isNull());
       qInfo("PASS site exchange, separate stores, conflicts, exclusions, restart=%d",int(reopen));
+    }
+    QCoreApplication::setOrganizationName("MergeTest");
+    {
+      QSettings db;
+      const QString keep="sites/Primary/",drop="sites/Copy/";
+      if (!reopen) {
+        const auto one=QUuid::createUuid().toString(),two=QUuid::createUuid().toString();
+        db.setValue(keep+"siteId",one);
+        db.setValue(drop+"siteId",two);
+        db.setValue(keep+"host","EXAMPLE.invalid.");
+        db.setValue(drop+"host","example.invalid");
+        db.setValue(drop+"port",22);
+        db.setValue(keep+"pass","keep-marker");
+        db.setValue(keep+"tags",QStringList{"A"});
+        db.setValue(drop+"tags",QStringList{"A","B"});
+        db.setValue(drop+"favorite",true);
+        db.setValue(drop+"tunnel",true);
+        db.setValue(drop+"remoteDir","/copy");
+        db.setValue(drop+"keyFile","hidden-marker");
+        db.setValue("menu/recentIds",QStringList{two,one});
+        db.setValue("menu/recentTime/"+two,123);
+        const auto bytes=workspace::encode({{two,"title","","/a","/b",false,true,true}});
+        db.setValue("workspaces/Test",bytes);
+        db.setValue("lastSession/layout",bytes);
+        auto plan=[&] {return siteMerge::prepare(db,"Primary","Copy",{});};
+        for (QString k:{"port","protocol","user"}) {
+          db.setValue(drop+k,1);
+          CHECK(!plan().reason.isEmpty());
+          db.remove(drop+k);
+        }
+        CHECK(!siteMerge::prepare(db,"Primary","Copy",{{two,"Connected"}}).reason.isEmpty());
+        for (QString k:{drop+"pass","sync/sites/"+two+"/history","trustedProxyPrograms/"+two}) {
+          db.setValue(k,"private-marker");
+          CHECK(!plan().reason.isEmpty());
+          db.remove(k);
+        }
+        db.setValue("syncProfiles/Test/refs",QStringList{"local",two+"@endpoint"});
+        CHECK(!plan().reason.isEmpty());
+        db.remove("syncProfiles");
+        CHECK(plan().reason.isEmpty());
+        QTemporaryDir tmp;
+        QSettings failed(tmp.path(),QSettings::IniFormat);
+        CHECK(!siteMerge::apply(failed,plan()));
+        for (bool commit:{false,true}) {
+          CHECK(savedSiteNames().size()==2 && db.value("workspaces/Test").toByteArray()==bytes);
+          QTimer::singleShot(0,[commit] {
+            auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            const auto boxes=d->findChildren<QComboBox*>();
+            CHECK(boxes.size()==2);
+            boxes.last()->setCurrentIndex(1);
+            auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            CHECK(ok->isEnabled() && boxes.last()->currentText()=="Primary");
+            const auto info=d->findChild<QLabel*>(QString(),Qt::FindDirectChildrenOnly);
+            CHECK(info);
+            QString details;
+            for (auto *label:d->findChildren<QLabel*>()) details+=label->text();
+            CHECK(details.contains("Tunnel") && details.contains("Authentication") && details.contains("Start directories"));
+            CHECK(details.contains("workspaces/Test") && !details.contains("marker"));
+            if (commit) ok->click(); else d->reject();
+          });
+          CHECK(siteMerge::preview(dlg,"Copy",{})==commit);
+        }
+      }
+      const auto id=db.value(keep+"siteId").toString();
+      CHECK(savedSiteNames()==QStringList{"Primary"} && db.value(keep+"favorite").toBool());
+      CHECK(db.value(keep+"pass")=="keep-marker" && !db.contains(keep+"keyFile"));
+      CHECK(siteTags::read("Primary")==QStringList({"A","B"}));
+      CHECK(recentSites::ids()==QStringList{id} && db.value("menu/recentTime/"+id).toInt()==123);
+      for (QString k:{"workspaces/Test","lastSession/layout"}) {
+        const auto tabs=workspace::decode(db.value(k).toByteArray());
+        CHECK(tabs.size()==1 && tabs.first().profile==id && tabs.first().pinned);
+      }
+      qInfo("PASS site merge, endpoints, references, credentials, cancellation, write failure, restart=%d",int(reopen));
     }
     QCoreApplication::setOrganizationName(org);
     if (!reopen) {

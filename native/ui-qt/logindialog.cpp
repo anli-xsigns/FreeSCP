@@ -13,6 +13,7 @@
 #include "smartfolders.h"
 #include "sitesearch.h"
 #include "siteexchange.h"
+#include "sitemerge.h"
 #include "folderdefaults.h"
 #include "recentsites.h"
 #include "connectiontest.h"
@@ -1867,6 +1868,9 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       return savedSiteFolder(currentSiteName());
     return actualFolderPath(item);
   };
+  auto *duplicates=manageMenu->addAction(FscText::tr("Find duplicate sites…"),&dlg,[&] {
+    if (siteMerge::preview(&dlg,currentSiteName(),status)) reloadSites();
+  });
   auto *exportSites=manageMenu->addAction(FscText::tr("Export selected FreeSCP sites…"),&dlg,[&] {
     const auto *item=sites->currentItem();
     const bool folder=item && item->data(0,kSiteTypeRole).toInt()==kFolderItem;
@@ -1884,6 +1888,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   });
   QObject::connect(manageMenu,&QMenu::aboutToShow,&dlg,[&] {
     const auto *item=sites->currentItem();
+    duplicates->setEnabled(sites->selectedSites().size()==1 && !currentSiteName().isEmpty());
     exportSites->setEnabled(!sites->selectedSites().isEmpty() || (item && item->data(0,kSiteTypeRole).toInt()==kFolderItem));
   });
   manageMenu->addAction(FscText::tr("Import FreeSCP sites…"),&dlg,[&] {

@@ -631,6 +631,8 @@ int main(int argc, char ** argv)
   left->onDragging = right->onDragging = [tabBar](bool) { tabBar->update(); };
   // Only the presentation order changes. A local tab has no engine session.
   auto & tabSessions = tabBar->metadata;
+  QHash<quint64, transfer::Job> records;
+  bool queueUnavailable=false;
   auto siteStatus = [&] {
     struct Count { int connected = 0, total = 0; };
     QMap<QString, Count> counts;
@@ -646,6 +648,9 @@ int main(int argc, char ** argv)
       descriptions[it.key()] = c.total == 1 ? (c.connected ? "Connected" : "Disconnected")
           : QString("%1 of %2 connected").arg(c.connected).arg(c.total);
     }
+    for (const auto &job:records)
+      if (!job.site.isEmpty() && !descriptions.contains(job.site)) descriptions.insert(job.site,FscText::tr("In queue"));
+    if (queueUnavailable) descriptions.insert("*",QString());
     return descriptions;
   };
   auto rememberTab = [&](int i, const QString & path) {
@@ -957,7 +962,6 @@ int main(int argc, char ** argv)
 
   using Jobs = std::deque<transfer::Job>;
   QHash<quint64, QPersistentModelIndex> jobRows;
-  QHash<quint64, transfer::Job> records;
   QList<quint64> pendingTransfers;
   const QStringList priorities{FscText::tr("High"), FscText::tr("Normal"), FscText::tr("Low")};
   QMultiMap<int, int> availableHandles; // immutable session id -> idle worker handle
@@ -6060,6 +6064,7 @@ int main(int argc, char ** argv)
   moves.open(queueDirectory);
   if (moves.pending()) window.statusBar()->showMessage(FscText::tr("Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.").arg(moves.pending()));
   if (!queueError.isEmpty()) {
+    queueUnavailable=true;
     auto * warning = new QMessageBox(QMessageBox::Warning, "Transfer queue", queueError, QMessageBox::Ok, &window);
     warning->setTextFormat(Qt::PlainText);
     warning->setAttribute(Qt::WA_DeleteOnClose);
