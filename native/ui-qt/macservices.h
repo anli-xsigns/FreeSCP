@@ -4,6 +4,7 @@
 #include <functional>
 
 namespace macServices {
-using Receive=std::function<void(QStringList)>;
-void install(QObject *owner,Receive upload);
+enum class Action { Upload, OpenFolder };
+using Receive=std::function<void(Action,QStringList)>;
+void install(QObject *owner,Receive receive);
 }

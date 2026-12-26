@@ -2177,6 +2177,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Übertragungsfortschritt im Dock anzeigen</translation>
     </message>
     <message>
+        <source>Show individual Finder icons for local files</source>
+        <translation>Individuelle Finder-Symbole für lokale Dateien anzeigen</translation>
+    </message>
+    <message>
+        <source>Show local PNG and JPEG thumbnails</source>
+        <translation>Miniaturen lokaler PNG- und JPEG-Bilder anzeigen</translation>
+    </message>
+    <message>
         <source>Environment</source>
         <translation>Umgebung</translation>
     </message>
@@ -2891,6 +2899,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Unsupported or unsafe connection link.</source>
         <translation>Nicht unterstützter oder unsicherer Verbindungslink.</translation>
+    </message>
+    <message>
+        <source>Select exactly one folder in Finder.</source>
+        <translation>Im Finder genau einen Ordner auswählen.</translation>
+    </message>
+    <message>
+        <source>Cannot open this Finder folder. Check access permissions.</source>
+        <translation>Finder-Ordner kann nicht geöffnet werden. Bitte die Zugriffsrechte prüfen.</translation>
     </message>
     <message>
         <source>Cannot list the target directory.</source>

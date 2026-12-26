@@ -1,15 +1,20 @@
 #import <AppKit/AppKit.h>
 #include "macservices.h"
-#include <QPointer>
 
 @interface FreeSCPServices : NSObject {
 @public
-  macServices::Receive upload;
+  macServices::Receive receive;
 }
 @end
 
 @implementation FreeSCPServices
 - (void)uploadSelection:(NSPasteboard *)board userData:(NSString *)data error:(NSString **)error {
+  [self accept:board action:macServices::Action::Upload error:error];
+}
+- (void)openFolder:(NSPasteboard *)board userData:(NSString *)data error:(NSString **)error {
+  [self accept:board action:macServices::Action::OpenFolder error:error];
+}
+- (void)accept:(NSPasteboard *)board action:(macServices::Action)action error:(NSString **)error {
   QStringList paths;
   NSArray *files=[board readObjectsForClasses:@[[NSURL class]]
     options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
@@ -29,13 +34,13 @@
     if (error) *error=@"FreeSCP: No local files.";
     return;
   }
-  upload(paths);
+  receive(action,paths);
 }
 @end
 
-void macServices::install(QObject *owner,Receive upload) {
+void macServices::install(QObject *owner,Receive receive) {
   auto provider=[FreeSCPServices new];
-  provider->upload=std::move(upload);
+  provider->receive=std::move(receive);
   NSApp.servicesProvider=provider;
   QObject::connect(owner,&QObject::destroyed,[provider]{
     if (NSApp.servicesProvider==provider) NSApp.servicesProvider=nil;

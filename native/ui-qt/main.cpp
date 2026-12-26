@@ -358,7 +358,7 @@ int main(int argc, char ** argv)
   // LaunchServices sets HOME independently. Keep app-launched fixtures in
   // the same disposable profile as directly launched integration tests.
   const auto fixture=qgetenv("SYNC_ROOT");
-  if ((qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
+  if ((qgetenv("WINSCP_UITEST")=="folder-service-test" || qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
       qgetenv("FREESCP_KEYCHAIN")=="off" && !access("/private/tmp/fixture/profile/.sync-test",F_OK)) {
 
     qputenv("HOME",fixture);
@@ -5068,6 +5068,12 @@ int main(int argc, char ** argv)
     dockOption->setObjectName("macDockProgress");
     dockOption->setChecked(showDock);
     envLay->addWidget(dockOption);
+    auto *finderIcons=new QCheckBox(FscText::tr("Show individual Finder icons for local files"));
+    auto *thumbnails=new QCheckBox(FscText::tr("Show local PNG and JPEG thumbnails"));
+    finderIcons->setChecked(QSettings().value("panel/finderIcons").toBool());
+    thumbnails->setChecked(QSettings().value("panel/thumbnails").toBool());
+    envLay->addWidget(finderIcons);
+    envLay->addWidget(thumbnails);
 #endif
     envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(cbOvr);
     envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(updHint); envLay->addStretch(1);
@@ -5331,6 +5337,10 @@ int main(int argc, char ** argv)
     menuBarStatus.enable(showMenu->isChecked());
     showDock=dockOption->isChecked();
     QSettings().setValue("menu/dockProgress",showDock);
+    QSettings().setValue("panel/finderIcons",finderIcons->isChecked());
+    QSettings().setValue("panel/thumbnails",thumbnails->isChecked());
+    left->artwork.configure();
+    right->artwork.configure();
     refreshDock();
 #endif
     iconSizes->save();
@@ -5720,7 +5730,8 @@ int main(int argc, char ** argv)
   addFKey("quit", FscText::tr("F10 Quit"), doQuit);
 
 #ifdef Q_OS_MACOS
-  QList<QStringList> incomingSelections;
+  struct FinderSelection { macServices::Action action; QStringList paths; };
+  QList<FinderSelection> incomingSelections;
   bool externalLaunch=!incomingLinks.requests.isEmpty();
   bool handlingRequest=false;
   QTimer serviceTimer;
@@ -5729,9 +5740,9 @@ int main(int argc, char ** argv)
     serviceTimer.start(250);
   };
   if (externalLaunch) serviceTimer.start(250);
-  macServices::install(&window,[&](QStringList paths) {
+  macServices::install(&window,[&](macServices::Action action,QStringList paths) {
     externalLaunch=true;
-    incomingSelections.append(paths);
+    incomingSelections.append(FinderSelection{action,paths});
     serviceTimer.start(250);
   });
   QObject::connect(&serviceTimer,&QTimer::timeout,&window,[&] {
@@ -5759,7 +5770,24 @@ int main(int argc, char ** argv)
           !engine::credentialsLocked && !busy()) connectWith(*request);
       return;
     }
-    const auto paths=incomingSelections.takeFirst();
+    const auto selection=incomingSelections.takeFirst();
+    const auto &paths=selection.paths;
+    if (selection.action==macServices::Action::OpenFolder) {
+      if (paths.size()!=1) {
+        window.statusBar()->showMessage(FscText::tr("Select exactly one folder in Finder."),15000);
+        return;
+      }
+      const auto &folder=paths.first();
+      if (!QFileInfo(folder).isDir() || access(QFile::encodeName(folder).constData(),R_OK|X_OK) ||
+          !left->navigate(folder)) {
+        window.statusBar()->showMessage(FscText::tr("Cannot open this Finder folder. Check access permissions."),15000);
+        return;
+      }
+      showSide(left);
+      left->view()->setFocus();
+      left->onActivated();
+      return;
+    }
     if (!right->isRemote() || !engine::remoteConnected()) doConnect();
     if (!right->isRemote() || !engine::remoteConnected() || curTab<0) return;
     const auto session=visibleSession();
@@ -6497,6 +6525,7 @@ int main(int argc, char ** argv)
 #include "tests/macmenudriver.h"
 #include "tests/dockmenudriver.h"
 #include "tests/servicedriver.h"
+#include "tests/folderservicedriver.h"
 #include "tests/linkdriver.h"
 #include "tests/dockdriver.h"
 #endif

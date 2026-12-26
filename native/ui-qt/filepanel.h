@@ -116,9 +116,22 @@ inline int panelTimeWidth()
 
 #include "pathcaption.h"
 
+#ifdef Q_OS_MACOS
+#include "localartwork.h"
+#endif
 class FileNameDelegate final : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
+#ifdef Q_OS_MACOS
+  localArtwork::Loader *artwork=nullptr;
+  void initStyleOption(QStyleOptionViewItem *option,const QModelIndex &index) const override {
+    QStyledItemDelegate::initStyleOption(option,index);
+    if (artwork) {
+      const auto icon=artwork->icon(index);
+      if (!icon.isNull()) option->icon=icon;
+    }
+  }
+#endif
   static constexpr int Hidden = Qt::UserRole + 81;
   void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
     const bool dim = index.data(Hidden).toBool() &&
@@ -398,7 +411,12 @@ public:
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
-    FView->setItemDelegateForColumn(0,new FileNameDelegate(FView));
+    auto *names=new FileNameDelegate(FView);
+    FView->setItemDelegateForColumn(0,names);
+#ifdef Q_OS_MACOS
+    artwork.attach(FView);
+    names->artwork=&artwork;
+#endif
     FModel = new QStandardItemModel(this);
     FView->setModel(FModel);
     FView->setFont(denseFont(FView->font()));
@@ -554,6 +572,9 @@ public:
     auto *rows=FView->verticalHeader();
     rows->setDefaultSectionSize(qMax(lists.height()+2,FView->fontMetrics().height()+4));
   }
+#ifdef Q_OS_MACOS
+  localArtwork::Loader artwork;
+#endif
   QTableView * view() const { return FView; }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.
@@ -616,6 +637,9 @@ public:
   void setRemote(const QString & label)
   {
     const bool changed = !FRemote || FLabel != label;
+#ifdef Q_OS_MACOS
+    artwork.reset({});
+#endif
     FRemote = true; FLabel = label;
     FCaption->invalidate();
     requestSpace(false);
@@ -758,6 +782,9 @@ public:
 
   void renderEntries()
   {
+#ifdef Q_OS_MACOS
+    artwork.reset(FRemote?QString():FPath);
+#endif
     // Remove only the rows (NOT clear()) so the columns, header sections and the user's column
     // widths survive a navigation. Sort arrow goes on the header text via setHeaderData.
     if (FModel->rowCount() > 0) FModel->removeRows(0, FModel->rowCount());
@@ -780,6 +807,10 @@ public:
         {
           case ColName:
             it = new QStandardItem(u8(e.name)); it->setIcon(iconFor(e));
+#ifdef Q_OS_MACOS
+            if (!FRemote && !e.isLink && !e.isParent && !e.isDir)
+              it->setData(u8(e.name),localArtwork::Loader::PathRole);
+#endif
             if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
             if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
             break;
