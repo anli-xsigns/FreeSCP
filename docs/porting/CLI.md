@@ -1,0 +1,36 @@
+# FreeSCP command line
+
+Use the executable inside the macOS bundle (Contents/MacOS/winscp-qt) or the
+Linux executable. No display server, running GUI or network access is required
+for these commands.
+
+    winscp-qt --help
+    winscp-qt --version --json
+    winscp-qt --check-profile 'Work server' --json
+    winscp-qt --check-profile 'id:4c0e11d1-a642-4bfd-be29-d16abc024d23'
+
+Append --json to emit one UTF-8 JSON object on stdout, including on failure.
+Schema 1 always contains integer schema and code and a stable English status.
+Version adds version, build and revision strings. Help adds usage. Without JSON,
+successful output goes to stdout and errors go to stderr.
+
+| Exit | Status | Meaning |
+|---|---|---|
+| 0 | help, version, ready | Requested information or readable profile metadata |
+| 2 | usage | Unknown option, malformed reference or wrong argument count |
+| 3 | missing | No matching profile |
+| 4 | ambiguous | More than one match |
+| 5 | locked | Store locked or interactive credential access required |
+| 6 | invalid | Unreadable store or invalid endpoint, protocol or port |
+
+A bare name or name:NAME matches normalized Unicode case-insensitively.
+Use name: for leading hyphens and literal prefixes. Use id:UUID to disambiguate.
+The check reads the normal profile store without login, migration, password
+prompts, keychain access or writing a missing ID. Master-protected stores and
+profiles requiring encrypted or keychain credentials conservatively return
+locked. Ready does not assert reachability, server trust or authentication.
+Never pass passwords on the command line.
+
+Run ctest -R command_line --output-on-failure in the build directory. The
+test uses the production executable for help, version and argument rejection
+and an isolated build of the same entry point for temporary profile fixtures.

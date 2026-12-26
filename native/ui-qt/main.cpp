@@ -46,6 +46,7 @@
 #include <QClipboard>
 #include <QSysInfo>
 #include "buildinfo.h"
+#include "commandline.h"
 #include <QUuid>
 #include <QTreeView>
 #include <QTabBar>
@@ -384,6 +385,7 @@ int main(int argc, char ** argv)
     qputenv("CFFIXED_USER_HOME",fixture);
   }
 #endif
+  if (commandLine::requested(argc,argv)) return commandLine::run(argc,argv);
   QApplication app(argc, argv);
 #ifdef Q_OS_MACOS
   connectionLinks::Receiver incomingLinks;
@@ -399,10 +401,7 @@ int main(int argc, char ** argv)
   // user's real saved sites/prefs. Every QSettings() default-ctor below inherits this org + app name.
   // WINSCP_SETTINGS_ORG names another store (e.g. to render screenshots with the real platform
   // plugin without touching the user's settings).
-  QCoreApplication::setOrganizationName(!qEnvironmentVariableIsEmpty("WINSCP_SETTINGS_ORG") ? qEnvironmentVariable("WINSCP_SETTINGS_ORG")
-                                        : qgetenv("QT_QPA_PLATFORM") == "offscreen" ? QString("WinSCP-native-port-test")
-                                                                                    : QString("WinSCP-native-port"));
-  app.setApplicationName("WinSCP");
+  commandLine::settingsScope();
   sessionLogs::writer().configure(sessionLogs::Options::load());
   engine::setApplicationLog([](const std::string &entry){sessionLogs::writer().write(entry);});
   engine::installCrashHandler();

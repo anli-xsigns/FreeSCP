@@ -1,0 +1,110 @@
+#pragma once
+#include "buildinfo.h"
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
+#include <QUuid>
+#include <cstdio>
+
+namespace commandLine {
+inline void settingsScope()
+{
+  QCoreApplication::setOrganizationName(!qEnvironmentVariableIsEmpty("WINSCP_SETTINGS_ORG")
+    ? qEnvironmentVariable("WINSCP_SETTINGS_ORG")
+    : qgetenv("QT_QPA_PLATFORM")=="offscreen" ? QString("WinSCP-native-port-test") : QString("WinSCP-native-port"));
+  QCoreApplication::setApplicationName("WinSCP");
+}
+
+inline bool requested(int argc,char **argv)
+{
+  // LaunchServices may supply a process serial number or restoration flags.
+  for (int i=1;i<argc;++i) {
+    const QByteArray arg(argv[i]);
+    if (arg.startsWith("-psn_")) continue;
+    if (arg=="-NSDocumentRevisionsDebugMode" || arg=="-ApplePersistenceIgnoreState") { ++i; continue; }
+    if (arg.startsWith('-')) return true;
+  }
+  return false;
+}
+
+enum Exit { Ok=0, Usage=2, Missing=3, Ambiguous=4, Locked=5, Invalid=6 };
+struct Profile {
+  Exit code;
+  QString status;
+  QString name;
+};
+
+inline Profile lookup(QString ref)
+{
+  const bool byId=ref.startsWith("id:");
+  if (byId || ref.startsWith("name:")) ref.remove(0,byId?3:5);
+  const QUuid id(ref);
+  if (ref.trimmed().isEmpty() || (byId && id.isNull())) return {Usage,"usage",{}};
+  QSettings db;
+  if (db.status()!=QSettings::NoError) return {Invalid,"invalid",{}};
+  if (db.value("security/locked").toBool() || !db.value("security/masterVerifier").toString().isEmpty())
+    return {Locked,"locked",{}};
+  db.beginGroup("sites");
+  QStringList matches;
+  for (const auto &site:db.childGroups()) {
+    if (byId ? QUuid(db.value(site+"/siteId").toString())==id
+             : site.normalized(QString::NormalizationForm_C).compare(ref.normalized(QString::NormalizationForm_C),Qt::CaseInsensitive)==0) matches.append(site);
+  }
+  if (matches.isEmpty()) return {Missing,"missing",{}};
+  if (matches.size()!=1) return {Ambiguous,"ambiguous",{}};
+  db.beginGroup(matches.first());
+  for (auto key:{"pass","proxyPass","tunnelPass"}) {
+    const auto stored=db.value(key).toString();
+    if (stored.startsWith("enc:") || stored.startsWith("keychain:")) return {Locked,"locked",{}};
+  }
+  const auto port=db.value("port",22).toInt();
+  bool valid=false;
+  const auto protocol=db.value("protocol",0).toInt(&valid);
+  if (!valid || protocol<0 || protocol>4 || port<1 || port>65535 ||
+      db.value("host").toString().trimmed().isEmpty()) return {Invalid,"invalid",{}};
+  return {Ok,"ready",matches.first()};
+}
+
+inline int run(int argc,char **argv)
+{
+  // Validate original arguments before Qt can consume framework switches.
+  QStringList args;
+  for (int i=1;i<argc;++i) args.append(QString::fromLocal8Bit(argv[i]));
+  int count=1;
+  QCoreApplication core(count,argv);
+  settingsScope();
+#ifdef FREESCP_SYNC_TEST
+  const auto root=qEnvironmentVariable("SYNC_ROOT");
+  if (!QDir::isAbsolutePath(root) || !QFileInfo(root+"/.sync-test").isFile()
+      || qgetenv("FREESCP_KEYCHAIN")!="off") return Usage;
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,root);
+#endif
+  const bool json=args.contains("--json");
+  if (args.last()=="--json") args.removeLast();
+  auto report=[&](Exit code,QString status,QString message={},QJsonObject info={}) {
+    info.insert("schema",1);
+    info.insert("code",int(code));
+    info.insert("status",status);
+    const auto line=json ? QJsonDocument(info).toJson(QJsonDocument::Compact)
+                         : (message.isEmpty()?status:message).toUtf8();
+    std::fprintf(json || code==Ok ? stdout:stderr,"%s\n",line.constData());
+    return int(code);
+  };
+  if (args==QStringList{"--help"} || args==QStringList{"-h"}) {
+    const QString usage="FreeSCP --help | --version | --check-profile NAME|name:NAME|id:UUID [--json]";
+    return report(Ok,"help",usage,{{"usage",usage}});
+  }
+  if (args==QStringList{"--version"})
+    return report(Ok,"version","FreeSCP " FREESCP_VERSION " (" FSC_BUILD ", " FSC_REVISION ")",
+                  {{"version",FREESCP_VERSION},{"build",FSC_BUILD},{"revision",FSC_REVISION}});
+  if (args.size()==2 && args.first()=="--check-profile" && !args.last().startsWith('-')) {
+    const auto match=lookup(args.last());
+    return report(match.code,match.status);
+  }
+  return report(Usage,"usage","Invalid arguments. Run FreeSCP --help.");
+}
+}
