@@ -93,7 +93,11 @@ public:
     }
     return false;
   }
-  QString put(const QString &source) {
+  bool matches(QString id,QString original,QString current) const {
+    const auto data=QSettings().value(store()+id).toStringList();
+    return data.size()==3 && data[0]==original && QDir(data[1]).filePath(id)==current;
+  }
+  QString put(const QString &source,QString *receipt=nullptr) {
     const auto dir = path();
     QSettings settings;
     if (settings.value(key+"server").toString()!=endpoint || !valid(source) || !valid(dir) ||
@@ -108,7 +112,10 @@ public:
     settings.setValue(store()+id,QStringList{source,dir,QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)});
     settings.sync();
     if (settings.status()!=QSettings::NoError) return FscText::tr("Could not save local trash history.");
-    if (engine::moveWithoutReplacement(source.toStdString(),dest.toStdString(),error)) return {};
+    if (engine::moveWithoutReplacement(source.toStdString(),dest.toStdString(),error)) {
+      if (receipt) *receipt=id;
+      return {};
+    }
     std::string check;
     if (!transfer::inspectPath(dest,true,check).exists && check.empty()) settings.remove(store()+id);
     return unavailable()+" "+QString::fromStdString(error);

@@ -15,6 +15,98 @@
     auto trash=serverTrash();
     require(trash.available(),"SFTP");
     require(!ServerTrash("other","other").enabled(),"profile isolation");
+    if (args.first()=="undo") {
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      auto undo=[&](int expected,int count=1){
+        require(undoAction->isEnabled(),"undo available");
+        QTimer::singleShot(0,&window,[&] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *rows=d->findChild<QTreeWidget*>();
+          require(rows && rows->topLevelItemCount()==count,"only completed actions");
+          if (expected>=0) {
+            d->findChild<QPushButton*>("undoFiles")->click();
+            int done=0;
+            for (int i=0;i<count;++i) {
+              auto *row=rows->topLevelItem(i);
+              require(!row->text(2).isEmpty() && row->text(0)!=row->text(1),"step result");
+              if (row->text(2)==FscText::tr("Done")) ++done;
+            }
+            require(done==expected,"undo result");
+          }
+          d->reject();
+        });
+        undoAction->trigger();
+        require(undoAction->isEnabled()==(expected<count),"retry state");
+      };
+      for (auto *pane:{left,right}) {
+        const bool remote=pane==right;
+        const QString base=remote?"/undo":root+"/undo";
+        const QString real=remote?root+"/right/undo":base;
+        if (remote) fileUndo.enable(visibleSession(),true);
+        require(pane->navigate(base),"undo root");
+        pane->onActivated();
+        pane->selectNames({"one"});
+        scriptedRename="after";
+        doRename();
+        undo(-1);
+        require(QFile::exists(real+"/after"),"cancel keeps file");
+        if (remote) {
+          const int original=tabBar->currentIndex();
+          require(connectWith(o) && tabBar->currentIndex()!=original,"second session");
+          fileUndo.enable(visibleSession(),true);
+          undo(0);
+          tabBar->setCurrentIndex(original);
+          pane->onActivated();
+          fileUndo.enable(visibleSession(),false);
+          undo(0);
+          fileUndo.enable(visibleSession(),true);
+        }
+        undo(1);
+        pane->selectNames({"one","two"});
+        QTimer::singleShot(0,&window,[]{
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          d->findChild<QLineEdit*>("prefix")->setText("batch-");
+          for (auto *button:d->findChildren<QPushButton*>())
+            if (button->text()==FscText::tr("Rename selected")) { button->click(); break; }
+          d->reject();
+        });
+        doRename();
+        require(QFile::exists(real+"/batch-one") && QFile::exists(real+"/batch-two"),"batch");
+        undo(2,2);
+        require(copyOrMoveWithin(pane,true,{"one","two"},base+"/sub",{}),"group move");
+        QFile conflict(real+"/one");
+        require(conflict.open(QIODevice::WriteOnly|QIODevice::NewOnly),"conflict");
+        conflict.write("other");
+        conflict.close();
+        undo(1,2);
+        require(QFileInfo(conflict).size()==5 && QFile::exists(real+"/sub/one") &&
+                QFile::exists(real+"/two"),"partial");
+        require(conflict.remove(),"release collision");
+        undo(2,2);
+        pane->selectNames({"changed"});
+        scriptedRename="altered";
+        doRename();
+        QFile mutation(real+"/altered");
+        const auto stamp=QFileInfo(mutation).lastModified();
+        require(mutation.open(QIODevice::WriteOnly),"change");
+        mutation.write("mutated");
+        mutation.flush();
+        mutation.setFileTime(stamp,QFileDevice::FileModificationTime);
+        mutation.close();
+        undo(0);
+        if (remote) {
+          require(trash.configure("/parent/bin"),"configure bin");
+          gConfirmDelete=false;
+          pane->selectNames({"one","denied"});
+          doDelete();
+          require(trash.ids().size()==1,"only successes");
+          undo(1);
+          require(trash.ids().isEmpty(),"receipt cleared");
+        }
+      }
+      qInfo("PASS file undo preview, partial conflict, retry, mutation and server trash");
+      return;
+    }
     if (initial) {
       require(!trash.enabled() && !trash.configure("/") && !trash.configure("/missing") &&
               !trash.configure("/link"),"reject unsafe paths");
