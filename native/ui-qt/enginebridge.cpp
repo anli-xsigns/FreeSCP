@@ -64,6 +64,7 @@ UnicodeString FromU8(const std::string & s) { return UTF8ToString(RawByteString(
 //--- diagnostics log (flushes every line so the last entry survives a crash) -----------------
 std::mutex g_logMtx;
 FILE * g_logFp = nullptr;
+std::function<void(const std::string &)> applicationLog;
 
 // The diagnostics logs live in a private per-user directory, never in the shared /tmp: they carry
 // user and host names and server messages, and a fixed name in /tmp can be pre-created or linked by
@@ -120,6 +121,7 @@ std::string SessionLogPath() { return LogDir() + "/freescp-session.log"; }
 void LogLine(const std::string & s)
 {
   std::lock_guard<std::mutex> lk(g_logMtx);
+  if (applicationLog) { applicationLog(s); return; }
   if (g_logFp == nullptr) g_logFp = OpenPrivateLog(DiagnosticsLogPath());
   if (g_logFp == nullptr) return;
   char ts[32]; time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm);
@@ -748,6 +750,10 @@ std::string banner()
   return "WinSCP — native port (engine RTL + platform layer; local FS via ported FindFirst)";
 }
 
+void setApplicationLog(std::function<void(const std::string &)> sink) {
+  std::lock_guard<std::mutex> lk(g_logMtx);
+  applicationLog=std::move(sink);
+}
 void logLine(const std::string & msg) { LogLine(msg); }
 std::string logPath() { return DiagnosticsLogPath(); }
 void installCrashHandler()
@@ -1101,7 +1107,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->params.o = o;
     // Optional full SSH/SFTP protocol log (heavy — every packet). Off by default; set
     // WINSCP_SESSIONLOG=1 to capture <log dir>/freescp-session.log for diagnosing protocol issues.
-    if (o.kerberos) Configuration->Logging = false;
+    if (applicationLog || o.kerberos) Configuration->Logging = false;
     else if (!workerLogin && getenv("WINSCP_SESSIONLOG") && EnsurePrivateLogDir())
     {
       if (FILE * Fp = OpenPrivateLog(SessionLogPath())) fclose(Fp);   // created 0600; the engine appends

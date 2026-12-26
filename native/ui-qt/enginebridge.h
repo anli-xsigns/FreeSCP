@@ -48,6 +48,7 @@ std::string banner();
 //--- diagnostics log ---
 // Append a line to the diagnostics log (logPath(): a private per-user directory), flushed immediately.
 void logLine(const std::string & msg);
+void setApplicationLog(std::function<void(const std::string &)> sink);
 // Path of the diagnostics log file (for showing the user / opening it).
 std::string logPath();
 // Install signal handlers that dump a backtrace to the log on a hard crash. Call once at startup.

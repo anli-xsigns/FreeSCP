@@ -146,6 +146,7 @@
 #include "syncschedule.h"
 #include "customcommands.h"
 #include "workflows.h"
+#include "sessionlogs.h"
 #include "appendfile.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
@@ -344,7 +345,6 @@ static bool gCompareBySize = false;
 
 int main(int argc, char ** argv)
 {
-  engine::installCrashHandler();   // dump a backtrace to the log on a hard crash (BEFORE anything else)
   QApplication app(argc, argv);
 #ifdef FREESCP_SYNC_TEST
   // Scripted tests which locate controls by their English labels must be
@@ -361,6 +361,9 @@ int main(int argc, char ** argv)
                                         : qgetenv("QT_QPA_PLATFORM") == "offscreen" ? QString("WinSCP-native-port-test")
                                                                                     : QString("WinSCP-native-port"));
   app.setApplicationName("WinSCP");
+  sessionLogs::writer().configure(sessionLogs::Options::load());
+  engine::setApplicationLog([](const std::string &entry){sessionLogs::writer().write(entry);});
+  engine::installCrashHandler();
   AppCatalog catalog;
   FscText::install(catalog);
   app.setApplicationVersion(FREESCP_VERSION);
@@ -758,7 +761,25 @@ int main(int argc, char ** argv)
   logDock->setWidget(logView);
   window.addDockWidget(Qt::BottomDockWidgetArea, logDock);
   logDock->hide();
-  auto log = [&](const QString & s) { logView->appendPlainText(s); engine::logLine("[ui] " + s8(s)); };
+  auto log = [&](const QString & s) {
+    if (!sessionLogs::writer().level()) return;
+    QString category;
+    for (auto tag:{"Connecting","Connected","Disconnected","Connection cancelled","Reconnected",
+                   "Reconnect FAILED:","FAILED:","Error listing directory","The connection to the server was lost",
+                   "Opened terminal","Editing","[keep up to date]"})
+      if (s.startsWith(tag)) { category=tag; break; }
+    if (category.isEmpty()) category=FscText::tr("Session event");
+    logView->appendPlainText(category);
+    engine::logLine("[ui] "+s8(category));
+  };
+  QTimer logCheck;
+  bool logWarningShown=false;
+  QObject::connect(&logCheck,&QTimer::timeout,&window,[&] {
+    const auto failed=sessionLogs::writer().error();
+    if (failed && !logWarningShown) window.statusBar()->showMessage(sessionLogs::warning(),30000);
+    logWarningShown=failed;
+  });
+  logCheck.start(2000);
 
   // The GUI receives absolute progress samples from transfer workers.
   auto * queueDock = new QDockWidget(FscText::tr("Transfer queue"), &window);
@@ -3039,7 +3060,10 @@ int main(int argc, char ** argv)
       }
       sessionOpened(options, result);
     }, [&](const QString & name, const QString & reason) {
-      log(name + " — " + reason);
+      if (sessionLogs::writer().level()) {
+        const auto label=syncLog::clean(name);
+        logView->appendPlainText(label+" — "+(reason.startsWith("Cancel") ? FscText::tr("Cancelled"):FscText::tr("Failed")));
+      }
       logDock->show();
       window.statusBar()->showMessage(name + " — " + reason);
     });
@@ -5523,8 +5547,12 @@ int main(int argc, char ** argv)
     shortcuts::bind("queue",FscText::tr("Transfer queue"),queueAction);
     window.addAction(queueAction);
     mOptions->addAction(appIcon("log"), FscText::tr("Session &Log\tCtrl+L"), [&]{ logDock->setVisible(!logDock->isVisible()); });
+    mOptions->addAction(FscText::tr("Session logging"),[&] {
+      sessionLogs::configure(&window);
+      if (!sessionLogs::writer().level()) logView->clear();
+    });
     mOptions->addAction(FscText::tr("Open &Diagnostics Log File"), [&]{
-      const QString p = u8(engine::logPath());
+      const QString p = sessionLogs::writer().path();
       window.statusBar()->showMessage(FscText::tr("Diagnostics log: ") + p);
 #ifdef Q_OS_MACOS
       QProcess::startDetached("open", { "-R", p });   // reveal in Finder
@@ -6235,6 +6263,7 @@ int main(int argc, char ** argv)
 #include "tests/workflowdriver.h"
 #include "tests/ftprestartdriver.h"
 #include "tests/externaloptionsdriver.h"
+#include "tests/sessionlogdriver.h"
 #include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
