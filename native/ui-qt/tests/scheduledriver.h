@@ -3,6 +3,37 @@
     using syncTest::require;
     using scheduled::Plan;
     scheduleTimer.stop();
+    using namespace eventSounds;
+    QList<int> calls;
+    sounds.output=[&](int tone){calls<<tone;return tone==1;};
+    const auto reset=qScopeGuard([&]{sounds.output=[](int){return false;};});
+    if (args.first()=="create") {
+      for (auto event:{Success,Failure,Change}) sounds.signal(event,0);
+      require(calls.empty(),"silent defaults");
+      QTimer::singleShot(0,&window,[&]{
+        auto *dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto choices=dlg->findChildren<QComboBox*>();
+        require(choices.size()==3,"three sound preferences");
+        choices[0]->setCurrentIndex(1);
+        choices[1]->setCurrentIndex(2);
+        for (auto *button:dlg->findChildren<QPushButton*>()) if (button->text()=="Preview") { button->click();break; }
+        dlg->accept();
+      });
+      sounds.settings(&window);
+      require(calls==QList<int>{1},"single preview");
+    } else {
+      sounds.signal(Success,0);
+      sounds.signal(Success,2999);
+      sounds.signal(Failure,10);
+      sounds.signal(Change,11);
+      sounds.signal(Success,3000);
+      require(calls==QList<int>({1,2,1}),"restart, independent, muted, failed output and cooldown");
+      QSettings().setValue(key(Change),2);
+      sounds.signal(Change,3001);
+      require(calls.last()==2,"watch change");
+      QSettings().setValue(key(Change),0);
+      qInfo()<<"PASS event sounds preview, cooldown, missing output and persisted preferences";
+    }
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     const auto a=root+"/local",b=root+"/second";
     qint64 now=1800000000;

@@ -166,6 +166,7 @@
 #include "serversync.h"
 #include "syncschedule.h"
 #include "syncalerts.h"
+#include "eventsounds.h"
 #include "customcommands.h"
 #include "workflows.h"
 #include "sessionlogs.h"
@@ -918,8 +919,12 @@ int main(int argc, char ** argv)
   syncAlerts::Desktop desktop;
   desktop.open=openSyncRun;
 #endif
+  eventSounds::Player sounds;
   syncLog::finished=[&](QString id) {
-    const auto a=syncAlerts::summarize(syncLog::read(id));
+    const auto run=syncLog::read(id);
+    const auto a=syncAlerts::summarize(run);
+    if (a.key=="error") sounds.signal(eventSounds::Failure);
+    else if (a.key=="success") sounds.signal(run["source"].toInt()==syncLog::Watch?eventSounds::Change:eventSounds::Success);
     if (!a.enabled()) return;
     window.statusBar()->showMessage(a.title+" — "+a.body,15000);
     if (app.applicationState()==Qt::ApplicationActive) return;
@@ -947,6 +952,7 @@ int main(int argc, char ** argv)
 #endif
   auto reportResult = [&](quint64 id, const QString & status) {
     auto summary = noticesByJob.finish(id, status);
+    if (summary && summary->send(false,true,true)) sounds.signal(summary->failed?eventSounds::Failure:eventSounds::Success);
 #ifdef Q_OS_MACOS
     if (summary && summary->send(app.applicationState() == Qt::ApplicationActive, notifySuccess, notifyError))
       notices::post(*summary);
@@ -1316,6 +1322,14 @@ int main(int argc, char ** argv)
     if (enabled) queueDock->show();
   };
   QObject::connect(stay, &QPushButton::clicked, &window, [&] { scheduleQuit(false); });
+  bool explicitQuit=false;
+  auto doQuit = [&] {
+    QScopedValueRollback<bool> quitGuard(explicitQuit,true);
+#ifdef Q_OS_MACOS
+    if (window.isHidden()) { window.show(); window.raise(); window.activateWindow(); }
+#endif
+    window.close();
+  };
   QTimer checkQuit;
   checkQuit.setSingleShot(true);
   QObject::connect(&checkQuit, &QTimer::timeout, &window, [&] {
@@ -1325,7 +1339,7 @@ int main(int argc, char ** argv)
       return;
     }
     scheduleQuit(false);
-    window.close();
+    doQuit();
   });
   QHash<quint64, std::function<QString(QString)>> deliveries;
   QHash<QString,QByteArray> watchedVersion,watchedRemoteVersion;
@@ -4483,7 +4497,7 @@ int main(int argc, char ** argv)
       });
     }
   };
-  auto doQuit = [&] { window.close(); };
+
 
   auto workflowContext=[&] {
     const auto data=tabBar->tabData(curTab).toStringList();
@@ -5311,6 +5325,10 @@ int main(int argc, char ** argv)
     showMenu->setObjectName("macMenu");
     showMenu->setChecked(macMenu::Status::enabled());
     envLay->addWidget(showMenu);
+    auto *stay=new QCheckBox(FscText::tr("Keep FreeSCP running when the main window closes"));
+    stay->setObjectName("stayRunning");
+    stay->setChecked(QSettings().value("menu/stayRunning",false).toBool());
+    envLay->addWidget(stay);
     auto *dockOption=new QCheckBox(FscText::tr("Show transfer progress in the Dock"));
     dockOption->setObjectName("macDockProgress");
     dockOption->setChecked(showDock);
@@ -5581,6 +5599,7 @@ int main(int argc, char ** argv)
     keySettings->save(&window);
     fontSettings->save();
 #ifdef Q_OS_MACOS
+    QSettings().setValue("menu/stayRunning",stay->isChecked());
     menuBarStatus.enable(showMenu->isChecked());
     showDock=dockOption->isChecked();
     QSettings().setValue("menu/dockProgress",showDock);
@@ -5882,6 +5901,7 @@ int main(int argc, char ** argv)
       const auto release=qScopeGuard([&]{gTransferRunning=false; dispatch();});
       commands::manage(&window,target);
     });
+    mCommands->addAction(FscText::tr("Event sounds"),[&] {sounds.settings(&window);});
     mCommands->addAction(FscText::tr("Synchronization notifications"),[&] { syncAlerts::configure(&window); });
     mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
@@ -6272,8 +6292,10 @@ int main(int argc, char ** argv)
   struct CloseGuard : QObject
   {
     std::function<bool()> canClose;
+    std::function<void()> shown;
     bool eventFilter(QObject *, QEvent * ev) override
     {
+      if (ev->type()==QEvent::Show && shown) shown();
       if (ev->type() == QEvent::Close && canClose && !canClose()) { ev->ignore(); return true; }
       return false;
     }
@@ -6285,8 +6307,26 @@ int main(int argc, char ** argv)
       if (e && !e->close()) { if (e) e->raise(); return false; }
     return true;
   };
+#ifdef Q_OS_MACOS
+  bool hiddenForWork=false;
+  QObject::connect(&app,&QGuiApplication::applicationStateChanged,&window,[&](Qt::ApplicationState state) {
+    if (state==Qt::ApplicationActive && hiddenForWork && !window.isVisible()) {
+      window.show();
+      window.raise();
+      window.activateWindow();
+    }
+  });
+  closeGuard->shown=[&]{hiddenForWork=false;};
+#endif
   bool confirmingExit = false;
   closeGuard->canClose = [&]() -> bool {
+#ifdef Q_OS_MACOS
+    if (!explicitQuit && !confirmingExit && QSettings().value("menu/stayRunning",false).toBool()) {
+      hiddenForWork=true;
+      window.hide();
+      return false;
+    }
+#endif
     if (confirmingExit || scheduling || engine::insideEngine()) return false;
     QScopedValueRollback<bool> guard(confirmingExit, true);
     if (!reviewWatches(&window)) return false;
@@ -6303,6 +6343,10 @@ int main(int argc, char ** argv)
     const auto before = failures;
     QMessageBox box(QMessageBox::Question, FscText::tr("Quit FreeSCP"),
         FscText::tr("Open transfers: %1").arg(ids.size()), QMessageBox::NoButton, &window);
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6,6,0)
+    // Keep ownership in Qt when the window is hidden immediately after cancellation.
+    box.setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
     box.setInformativeText(FscText::tr("Active: %1 · Waiting: %2 · Paused: %3 · Retrying: %4")
         .arg(activeCount).arg(ids.size() - paused - retrying - activeCount).arg(paused).arg(retrying));
     auto * keep = box.addButton(FscText::tr("Keep working"), QMessageBox::RejectRole);

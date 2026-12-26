@@ -30,6 +30,7 @@ inline void isolateSettings()
           (QApplication::platformName() == "offscreen" ||
            (QApplication::platformName() == "cocoa" && (qgetenv("WINSCP_UITEST") == "finder-test" ||
             qgetenv("WINSCP_UITEST") == "quicklook-test" || qgetenv("WINSCP_UITEST") == "menu-test|init" || qgetenv("WINSCP_UITEST") == "menu-test|run" ||
+            qgetenv("WINSCP_UITEST") == "menu-test|background" ||
             qgetenv("WINSCP_UITEST") == "dock-test|show" || qgetenv("WINSCP_UITEST") == "dock-test|restart" ||
             qgetenv("WINSCP_UITEST") == "dock-menu-test" || qgetenv("WINSCP_UITEST") == "service-test" ||
             qgetenv("WINSCP_UITEST") == "link-test" || qgetenv("WINSCP_UITEST") == "folder-service-test" || qgetenv("WINSCP_UITEST") == "shortcut-test" || qgetenv("WINSCP_UITEST") == "share-test") &&
