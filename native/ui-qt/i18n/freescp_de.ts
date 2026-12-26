@@ -612,12 +612,24 @@ Nicht gespeichert: %1</translation>
         <translation>Direkte Verbindung</translation>
     </message>
     <message>
+        <source>Choose private key</source>
+        <translation>Privaten Schlüssel auswählen</translation>
+    </message>
+    <message>
         <source>No matching connections</source>
         <translation>Keine passenden Verbindungen</translation>
     </message>
     <message>
         <source>Invalid search filter</source>
         <translation>Ungültiger Suchfilter</translation>
+    </message>
+    <message>
+        <source>Local directory</source>
+        <translation>Lokales Verzeichnis</translation>
+    </message>
+    <message>
+        <source>Saved sites</source>
+        <translation>Gespeicherte Verbindungen</translation>
     </message>
     <message>
         <source>Organization</source>
@@ -1585,6 +1597,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Tab umbenennen…</translation>
     </message>
     <message>
+        <source>Tab %1. Leave empty to restore the default title.</source>
+        <translation>Registerkarte %1. Leer lassen, um den Standardtitel wiederherzustellen.</translation>
+    </message>
+    <message>
         <source>Duplicate Connection</source>
         <translation>Verbindung duplizieren</translation>
     </message>
@@ -2349,6 +2365,42 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Basisversion: %1</translation>
     </message>
     <message>
+        <source>Session tabs</source>
+        <translation>Sitzungsregisterkarten</translation>
+    </message>
+    <message>
+        <source>Only verified moves to an unused path on the same filesystem are reversible.</source>
+        <translation>Nur geprüfte Verschiebungen auf einen freien Pfad im selben Dateisystem können rückgängig gemacht werden.</translation>
+    </message>
+    <message>
+        <source>New name for %1</source>
+        <translation>Neuer Name für %1</translation>
+    </message>
+    <message>
+        <source>Move to server trash</source>
+        <translation>In Serverpapierkorb verschieben</translation>
+    </message>
+    <message>
+        <source>Permanent deletion cannot be reversed.</source>
+        <translation>Endgültiges Löschen lässt sich nicht rückgängig machen.</translation>
+    </message>
+    <message>
+        <source>Operation not supported by the server.</source>
+        <translation>Der Server unterstützt diesen Vorgang nicht.</translation>
+    </message>
+    <message>
+        <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
+        <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
+    </message>
+    <message>
+        <source>Remove favorite</source>
+        <translation>Favorit entfernen</translation>
+    </message>
+    <message>
+        <source>Add favorite</source>
+        <translation>Favorit hinzufügen</translation>
+    </message>
+    <message>
         <source>Operating system: %1</source>
         <translation>Betriebssystem: %1</translation>
     </message>
@@ -2375,6 +2427,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Copy version details</source>
         <translation>Versionsdaten kopieren</translation>
+    </message>
+    <message>
+        <source>Version history</source>
+        <translation>Versionshistorie</translation>
     </message>
     <message>
         <source>Show &amp;hidden files</source>
@@ -2705,6 +2761,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Übertragung: Angepasst</translation>
     </message>
     <message>
+        <source>Search connections, commands and settings</source>
+        <translation>Verbindungen, Befehle und Einstellungen durchsuchen</translation>
+    </message>
+    <message>
         <source>&amp;Go To</source>
         <translation>&amp;Gehe zu</translation>
     </message>
@@ -2781,6 +2841,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Aktuellen Ordner &amp;entfernen</translation>
     </message>
     <message>
+        <source>File favorites</source>
+        <translation>Dateifavoriten</translation>
+    </message>
+    <message>
+        <source>Connect using a saved profile</source>
+        <translation>Mit einem gespeicherten Profil verbinden</translation>
+    </message>
+    <message>
+        <source>Select file</source>
+        <translation>Datei markieren</translation>
+    </message>
+    <message>
         <source>&amp;Filter…	Ctrl+Alt+I</source>
         <translation>&amp;Filter…	Ctrl+Alt+I</translation>
     </message>
@@ -2823,6 +2895,30 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>&amp;Clear Selection</source>
         <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>Recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner</translation>
+    </message>
+    <message>
+        <source>Record recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner aufzeichnen</translation>
+    </message>
+    <message>
+        <source>Remove from history</source>
+        <translation>Aus Verlauf entfernen</translation>
+    </message>
+    <message>
+        <source>File operations</source>
+        <translation>Dateioperationen</translation>
+    </message>
+    <message>
+        <source>Verify SFTP changes for undo</source>
+        <translation>SFTP-Änderungen für Rücknahme prüfen</translation>
+    </message>
+    <message>
+        <source>Read SFTP files after changes and before undo for this session? Up to 16 MiB per item. No file contents are saved.</source>
+        <translation>In dieser Sitzung nach Änderungen und vor dem Rückgängigmachen SFTP-Dateien lesen? Bis zu 16 MiB je Eintrag. Dateiinhalte werden nicht gespeichert.</translation>
     </message>
     <message>
         <source>&amp;New</source>
@@ -3363,8 +3459,16 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Aktualisieren (alternativ)</translation>
     </message>
     <message>
+        <source>User guide</source>
+        <translation>Benutzerhandbuch</translation>
+    </message>
+    <message>
         <source>Back</source>
         <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Search the guide</source>
+        <translation>Handbuch durchsuchen</translation>
     </message>
     <message>
         <source>Forward</source>
@@ -3521,6 +3625,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Connect failed: %1</source>
         <translation>Verbindung fehlgeschlagen – %1</translation>
+    </message>
+    <message>
+        <source>Cannot record crash reports.</source>
+        <translation>Absturzberichte können nicht aufgezeichnet werden.</translation>
     </message>
     <message>
         <source>Restore Session</source>
@@ -4227,6 +4335,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Hochladen</translation>
     </message>
     <message>
+        <source>Directory history</source>
+        <translation>Verzeichnisverlauf</translation>
+    </message>
+    <message>
         <source>Open directory / bookmark (Ctrl+O)</source>
         <translation>Ordner oder Lesezeichen öffnen (Ctrl+O)</translation>
     </message>
@@ -4293,6 +4405,30 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Select all (Ctrl+A)</source>
         <translation>Alles auswählen (Ctrl+A)</translation>
+    </message>
+    <message>
+        <source>Left file list</source>
+        <translation>Linke Dateiliste</translation>
+    </message>
+    <message>
+        <source>Right file list</source>
+        <translation>Rechte Dateiliste</translation>
+    </message>
+    <message>
+        <source>Filter files and folders</source>
+        <translation>Dateien und Ordner filtern</translation>
+    </message>
+    <message>
+        <source>Save view for this folder</source>
+        <translation>Ansicht für diesen Ordner speichern</translation>
+    </message>
+    <message>
+        <source>Use general view for this folder</source>
+        <translation>Allgemeine Ansicht für diesen Ordner verwenden</translation>
+    </message>
+    <message>
+        <source>Color label</source>
+        <translation>Farbmarkierung</translation>
     </message>
     <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
@@ -4371,6 +4507,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Gruppe</translation>
     </message>
     <message>
+        <source>Matches: %1</source>
+        <translation>Treffer: %1</translation>
+    </message>
+    <message>
         <source>Not available</source>
         <translation>Nicht verfügbar</translation>
     </message>
@@ -4411,8 +4551,44 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Versionen je Datei  </translation>
     </message>
     <message>
+        <source>Crash reports</source>
+        <translation>Absturzberichte</translation>
+    </message>
+    <message>
+        <source>Off by default. Only fatal signal type and build details are recorded locally. Sending requires confirmation each time. System crash reports are separate.</source>
+        <translation>Standardmäßig aus. FreeSCP speichert nur Signalart und Builddaten lokal. Jeder Versand erfordert Ihre Bestätigung. Systemberichte sind davon unabhängig.</translation>
+    </message>
+    <message>
+        <source>Record future crashes locally</source>
+        <translation>Künftige Abstürze lokal erfassen</translation>
+    </message>
+    <message>
+        <source>Optional HTTPS recipient</source>
+        <translation>Optionaler HTTPS-Empfänger</translation>
+    </message>
+    <message>
         <source>Save settings</source>
         <translation>Einstellungen speichern</translation>
+    </message>
+    <message>
+        <source>No pending crash report.</source>
+        <translation>Kein ausstehender Absturzbericht.</translation>
+    </message>
+    <message>
+        <source>Save locally</source>
+        <translation>Lokal speichern</translation>
+    </message>
+    <message>
+        <source>Send report…</source>
+        <translation>Bericht senden …</translation>
+    </message>
+    <message>
+        <source>Operation failed. No automatic retry.</source>
+        <translation>Vorgang fehlgeschlagen. Keine automatische Wiederholung.</translation>
+    </message>
+    <message>
+        <source>Send this report?</source>
+        <translation>Diesen Bericht senden?</translation>
     </message>
     <message>
         <source>Choose an existing absolute directory without symbolic links.</source>
@@ -4799,8 +4975,16 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Ordner kann nicht gelesen werden</translation>
     </message>
     <message>
+        <source>Hidden directories</source>
+        <translation>Ausgeblendete Verzeichnisse</translation>
+    </message>
+    <message>
         <source>Select All</source>
         <translation>Alles auswählen</translation>
+    </message>
+    <message>
+        <source>Directory path</source>
+        <translation>Verzeichnispfad</translation>
     </message>
     <message>
         <source>Subfolders of %1</source>
@@ -6006,6 +6190,26 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Alle Verbindungen</translation>
     </message>
     <message>
+        <source>All actions</source>
+        <translation>Alle Aktionen</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>Ziel</translation>
+    </message>
+    <message>
+        <source>Undo of</source>
+        <translation>Rücknahme von</translation>
+    </message>
+    <message>
+        <source>Save file history locally</source>
+        <translation>Dateiverlauf lokal speichern</translation>
+    </message>
+    <message>
+        <source>Maximum entries</source>
+        <translation>Maximale Einträge</translation>
+    </message>
+    <message>
         <source>All results</source>
         <translation>Alle Ergebnisse</translation>
     </message>
@@ -6106,8 +6310,56 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Diesen Messstand löschen?</translation>
     </message>
     <message>
+        <source>Reconnect to the original session or enable verification.</source>
+        <translation>Zur ursprünglichen Sitzung wechseln oder Prüfung aktivieren.</translation>
+    </message>
+    <message>
+        <source>Destination occupied or inaccessible.</source>
+        <translation>Ziel belegt oder nicht erreichbar.</translation>
+    </message>
+    <message>
+        <source>Changed or unverifiable item.</source>
+        <translation>Eintrag geändert oder nicht überprüfbar.</translation>
+    </message>
+    <message>
+        <source>Cannot rename without replacement. Check permissions.</source>
+        <translation>Umbenennen ohne Überschreiben fehlgeschlagen. Berechtigungen prüfen.</translation>
+    </message>
+    <message>
+        <source>No recorded file action.</source>
+        <translation>Keine Dateiaktion aufgezeichnet.</translation>
+    </message>
+    <message>
+        <source>Undo unavailable: %1</source>
+        <translation>Rücknahme nicht verfügbar: %1</translation>
+    </message>
+    <message>
+        <source>No verified changes.</source>
+        <translation>Keine bestätigten Änderungen.</translation>
+    </message>
+    <message>
+        <source>Requires verified SFTP or local files.</source>
+        <translation>Nur für geprüftes SFTP oder lokale Dateien verfügbar.</translation>
+    </message>
+    <message>
+        <source>Undo %1…</source>
+        <translation>%1 rückgängig machen…</translation>
+    </message>
+    <message>
         <source>Result</source>
         <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <source>Current path</source>
+        <translation>Aktueller Pfad</translation>
+    </message>
+    <message>
+        <source>Original path</source>
+        <translation>Ursprünglicher Pfad</translation>
+    </message>
+    <message>
+        <source>Undo file action</source>
+        <translation>Dateiaktion rückgängig machen</translation>
     </message>
     <message>
         <source>Attempts</source>
@@ -6190,8 +6442,32 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Kein signiertes Paket passt zu diesem System.</translation>
     </message>
     <message>
+        <source>Review changes</source>
+        <translation>Änderungen ansehen</translation>
+    </message>
+    <message>
         <source>Update…</source>
         <translation>Update…</translation>
+    </message>
+    <message>
+        <source>Open release on GitHub</source>
+        <translation>Version auf GitHub öffnen</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Installiert</translation>
+    </message>
+    <message>
+        <source>Newer version</source>
+        <translation>Neuere Version</translation>
+    </message>
+    <message>
+        <source>This build includes portable profiles, automation notifications and signed fork updates.</source>
+        <translation>Dieser Build enthält portable Profile, Benachrichtigungen für automatisierte Aufgaben und signierte Updates aus dem Fork.</translation>
+    </message>
+    <message>
+        <source>No release notes available.</source>
+        <translation>Keine Versionshinweise verfügbar.</translation>
     </message>
     <message>
         <source>Installation failed. Check the previous copy and permissions.</source>
@@ -6340,6 +6616,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Orange</source>
         <translation>Orange</translation>
+    </message>
+    <message>
+        <source>Remove color</source>
+        <translation>Farbmarkierung entfernen</translation>
     </message>
     <message>
         <source>Yellow</source>
@@ -6522,8 +6802,28 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Synchronisationsprofile</translation>
     </message>
     <message>
+        <source>Saved searches</source>
+        <translation>Gespeicherte Suchen</translation>
+    </message>
+    <message>
+        <source>Saved list filters</source>
+        <translation>Gespeicherte Listenfilter</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Neuer Name</translation>
+    </message>
+    <message>
         <source>Load</source>
         <translation>Laden</translation>
+    </message>
+    <message>
+        <source>Save as</source>
+        <translation>Speichern unter</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualisieren</translation>
     </message>
     <message>
         <source>Save as…</source>
@@ -7572,6 +7872,94 @@ Auswahl:
     <message>
         <source>Protected token unavailable</source>
         <translation>Geschütztes Token nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Session log unavailable.</source>
+        <translation>Sitzungsprotokoll nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Log shortened to the last 16 KiB.</source>
+        <translation>Protokoll auf die letzten 16 KiB gekürzt.</translation>
+    </message>
+    <message>
+        <source>Diagnostic package</source>
+        <translation>Diagnosepaket</translation>
+    </message>
+    <message>
+        <source>Only the preview is saved as a local text file. Nothing is sent.</source>
+        <translation>Nur die Vorschau wird als lokale Textdatei gespeichert. Es erfolgt kein Versand.</translation>
+    </message>
+    <message>
+        <source>Runtime details</source>
+        <translation>Laufzeitdetails</translation>
+    </message>
+    <message>
+        <source>Logging status</source>
+        <translation>Protokollstatus</translation>
+    </message>
+    <message>
+        <source>Include sanitized session events</source>
+        <translation>Bereinigte Sitzungsereignisse aufnehmen</translation>
+    </message>
+    <message>
+        <source>Logging level: %1</source>
+        <translation>Protokollstufe: %1</translation>
+    </message>
+    <message>
+        <source>Choose output folder</source>
+        <translation>Ausgabeordner auswählen</translation>
+    </message>
+    <message>
+        <source>Could not save the diagnostic package.</source>
+        <translation>Das Diagnosepaket konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Verbindungen</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Befehle</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Search results</source>
+        <translation>Suchergebnisse</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing paused. Expected %1 — %2</source>
+        <translation>Synchronisiertes Navigieren unterbrochen. Erwartet wird %1 — %2</translation>
+    </message>
+    <message>
+        <source>Return to the original pair or choose a new pair.</source>
+        <translation>Zum ursprünglichen Paar zurückkehren oder ein neues Paar wählen.</translation>
+    </message>
+    <message>
+        <source>Cannot access directory or connection.</source>
+        <translation>Zugriff auf Ordner oder Verbindung fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>A file already exists at this path.</source>
+        <translation>Unter diesem Pfad existiert bereits eine Datei.</translation>
+    </message>
+    <message>
+        <source>Directory missing.</source>
+        <translation>Ordner fehlt.</translation>
+    </message>
+    <message>
+        <source>Create directory…</source>
+        <translation>Ordner anlegen…</translation>
+    </message>
+    <message>
+        <source>Stop synchronized browsing</source>
+        <translation>Synchronisiertes Navigieren beenden</translation>
+    </message>
+    <message>
+        <source>Create directory %1?</source>
+        <translation>Ordner %1 anlegen?</translation>
     </message>
 </context>
 </TS>

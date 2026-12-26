@@ -6,6 +6,9 @@
 #include "updatepackage.h"
 #include "portable.h"
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QListWidget>
+#include <algorithm>
 #include <QSslConfiguration>
 #include <memory>
 #include "uicommon.h"
@@ -34,6 +37,7 @@ namespace {
 
 const char * const kLatestUrl   = "https://api.github.com/repos/anli-xsigns/FreeSCP/releases?per_page=100";
 const char * const kReleasesUrl = "https://github.com/anli-xsigns/FreeSCP/releases";
+QJsonArray catalog;
 const qint64 kDaySecs = 24 * 60 * 60;
 const qint64 kMaxReply = 4 * 1024 * 1024;
 const int kTimeoutMs = 10000;
@@ -94,7 +98,7 @@ struct Download : QObject {
       }
       if (!automatic && parent && quitHandler &&
           QMessageBox::question(parent,FscText::tr("Update available"),
-            FscText::tr("Verified. Quit normally to install the update.")+"\\n"+FscText::tr("Quit now?"),
+            FscText::tr("Verified. Quit normally to install the update.")+"\n"+FscText::tr("Quit now?"),
             QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)
         QTimer::singleShot(0,parent,quitHandler);
     });
@@ -131,13 +135,16 @@ void showAvailable(QWidget * parent, const QString & latest,const updatePackage:
   icon->setAlignment(Qt::AlignTop);
   row->addWidget(icon);
   const bool install=updates::supported() && !asset.url.isEmpty() && !uiScripted();
-  auto *body=new QLabel(FscText::tr("FreeSCP %1 is available. Installed version: %2.").arg(latest,FREESCP_VERSION)+"\\n"+
+  auto *body=new QLabel(FscText::tr("FreeSCP %1 is available. Installed version: %2.").arg(latest,FREESCP_VERSION)+"\n"+
     (install?FscText::tr("Download now and install at the next safe exit?"):
      !updates::supported()?FscText::tr("Use your package manager or the fork release page. This installation cannot update itself."):
      FscText::tr("No signed package matches this system.")));
   body->setTextFormat(Qt::PlainText); body->setWordWrap(true); body->setMinimumWidth(380);
   row->addWidget(body, 1);
   lay->addLayout(row);
+  auto *history=new QPushButton(FscText::tr("Review changes"));
+  lay->addWidget(history);
+  QObject::connect(history,&QPushButton::clicked,&d,[&]{updates::history(&d,true);});
   auto * bb = new QDialogButtonBox;
   auto * closeBtn = bb->addButton(FscText::tr("Close"), QDialogButtonBox::RejectRole);
   auto * update = bb->addButton(FscText::tr("Update\xE2\x80\xA6"), QDialogButtonBox::AcceptRole);
@@ -156,6 +163,62 @@ QPointer<QNetworkReply> g_reply;      // the request in flight, if any
 }
 
 namespace updates {
+
+void history(QWidget *parent,bool upcoming) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(FscText::tr("Version history"));
+  dialog.resize(690,510);
+  QVBoxLayout layout(&dialog);
+  QListWidget list;
+  QPlainTextEdit notes;
+  notes.setReadOnly(true);
+  QPushButton link(FscText::tr("Open release on GitHub"));
+  layout.addWidget(&list);
+  layout.addWidget(&notes,2);
+  layout.addWidget(&link);
+  const auto installed=releases::installed();
+  const int allowed=releases::channel();
+  QList<releases::Entry> entries{installed};
+  for (const auto &value:catalog) {
+    auto row=releases::parse(value.toObject());
+    if (row.valid() && row.tier<=allowed &&
+        (row.newerThan(installed) || (!upcoming && installed.newerThan(row)))) entries<<row;
+  }
+  std::stable_sort(entries.begin(),entries.end(),[](const auto &a,const auto &b){return a.newerThan(b);});
+  int selected=0;
+  for (const auto &row:entries) {
+    const bool local=row.source.isEmpty();
+    const auto date=local?QStringLiteral(FSC_BUILD_DATE):
+        QDateTime::fromString(row.source["published_at"].toString(),Qt::ISODate).date().toString(Qt::ISODate);
+    const auto prefix=local?FscText::tr("Installed"):row.newerThan(installed)?FscText::tr("Newer version"):QString();
+    if (local && !upcoming) selected=list.count();
+    list.addItem(QStringList{prefix,row.label(),date.isEmpty()?FscText::tr("Unknown"):date,
+      releases::channels.at(row.tier)}.join("   "));
+  }
+  QObject::connect(&list,&QListWidget::currentRowChanged,&dialog,[&](int i){
+    if (i<0) return;
+    const auto row=entries.at(i);
+    const auto text=row.source.isEmpty()?
+      FscText::tr("This build includes portable profiles, automation notifications and signed fork updates."):
+      row.source["body"].toString().trimmed();
+    notes.setPlainText(text.isEmpty()?FscText::tr("No release notes available."):text);
+    link.setEnabled(!row.source.isEmpty());
+  });
+  QObject::connect(&link,&QPushButton::clicked,&dialog,[&]{
+    const auto row=entries.value(list.currentRow());
+    if (!row.source.isEmpty() && !uiScripted())
+      QDesktopServices::openUrl(QUrl(updatePackage::origin+"/tag/"+row.source["tag_name"].toString()));
+  });
+  list.setCurrentRow(selected);
+  QDialogButtonBox buttons(QDialogButtonBox::Close);
+  layout.addWidget(&buttons);
+  QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  dialog.exec();
+}
+
+#ifdef FREESCP_SYNC_TEST
+void fixtureCatalog(QJsonArray entries) { catalog=entries; }
+#endif
 
 void setQuitHandler(std::function<void()> quit) {quitHandler=std::move(quit);}
 bool supported() {
@@ -234,7 +297,9 @@ void check(QWidget * parent, bool manual)
       const auto data=reply->read(kMaxReply+1);
       if (data.size()<=kMaxReply) {
         const auto doc=QJsonDocument::fromJson(data);
-        row=releases::latest(doc.isArray()?doc.array():QJsonArray{doc.object()},releases::channel());
+        const auto list=doc.isArray()?doc.array():QJsonArray{doc.object()};
+        row=releases::latest(list,releases::channel());
+        if (row.valid()) catalog=list;
       }
     }
     const auto latest=row.label();

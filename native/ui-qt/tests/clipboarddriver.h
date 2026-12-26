@@ -19,7 +19,9 @@
         popup->close();
         action->trigger();
       });
-      panel->view()->customContextMenuRequested(QPoint(5, 5));
+      const auto rows=panel->view()->selectionModel()->selectedRows();
+      panel->view()->customContextMenuRequested(rows.isEmpty()?QPoint(-1,-1):
+          panel->view()->visualRect(rows.first()).center());
     };
     auto wait = [&] { uiCmd.at("waitidle")({}); };
     auto * l = left->view();

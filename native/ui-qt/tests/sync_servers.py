@@ -151,6 +151,8 @@ async def sftp_server(root):
             return super().setstat(path,attrs)
 
         async def scandir(self, path):
+            if hasattr(server,"filter_marker") and server.filter_marker.exists():
+                server.operations.append(("filter-list",path))
             if getattr(server,"storage_fixture",False):
                 server.operations.append(("list",path))
                 if path.endswith(b"/denied"):

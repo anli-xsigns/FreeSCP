@@ -1,4 +1,6 @@
 #pragma once
+#include <QPointer>
+#include <QApplication>
 #include "transfermetadata.h"
 #include "transferjob.h"
 #include <QCheckBox>
@@ -118,7 +120,11 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   QObject::connect(overwrite, &QPushButton::clicked, &dialog, &QDialog::accept);
   QObject::connect(skip, &QPushButton::clicked, &dialog, [&] { dialog.done(2); });
   dialog.resize(720, 370);
+  const QPointer<QWidget> trigger=QApplication::focusWidget();
   const auto result = dialog.exec();
+  if (trigger && trigger->isVisible() && trigger->isEnabled() &&
+      dialog.parentWidget() && trigger->window()==dialog.parentWidget()->window())
+    trigger->setFocus(Qt::OtherFocusReason);
   apply = rest->isChecked();
   if (result >= 10) return Decision(result - 10);
   if (result == 2) return Decision::Skip;

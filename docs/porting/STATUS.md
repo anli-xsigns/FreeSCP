@@ -1792,3 +1792,146 @@ The installed build and the selected channel are separate.
 with signed fixtures covered two link changes, older versions, equal and newer
 builds, normal quit cancellation, changed targets and invalid signatures.
 An actual Sidebar 2.3.1 pin still requires a licensed disposable guest.
+## Version history (FSC-192)
+[Offline notes and compatible intervening builds](UPDATES.md#version-history).
+
+## Local diagnostic package (FSC-193)
+
+Options → Diagnostic package previews the exact UTF-8 text saved in a chosen
+directory. Version, build, OS and architecture are always included. Runtime
+versions and logging level are selectable. Recent events are opt-in. Only
+complete, recognized event categories from the last 16 KiB of the current
+session log are included. Timestamps, free text, file paths and site settings
+are omitted. The package uses a generated neutral name and an atomic save
+without a direct write fallback. There is no upload step.
+
+### FSC-194 — Optional crash reports
+
+Help → Crash reports controls local capture per profile. It is disabled by default.
+When enabled, the application prepares a private file with the release and build in
+its name. A fatal SIGABRT, SIGBUS, SIGILL or SIGSEGV can leave a one-byte marker.
+There is no stack dump. Empty files after a forced exit are ignored. System crash
+reporting is independent. The next interactive launch previews the newest valid
+report with the current OS family, architecture and Qt version. Closing keeps it.
+Saving a copy or discarding the original works without a destination. Disabling
+capture stops new records. Existing reports remain available in Help.
+
+The optional recipient must be an HTTPS URL without credentials, query or fragment.
+Confirmation shows the encoded recipient and exact plain-text body. Only a 2xx
+response removes the marker. No redirect following or scheduled retries. A timeout
+can occur after delivery, so a manual retry could duplicate a report.
+
+Run CTest crashreports and diagnostic offscreen. Run tests/crashreports.py with
+the test_sync_ui executable for the additional temporary loopback TLS receiver
+(OpenSSL required). The test build accepts only loopback for this operation.
+
+### FSC-195 — Keyboard and assistive technology
+
+Tab switches file lists in two-pane mode. Shift+Tab leaves a list for the
+preceding controls. The directory history, navigation tools and path segments
+participate in tab order. Space activates a segment or opens the hidden path
+menu. The current segment opens the path editor. Escape cancels editing.
+The focus indicator has a black and a white edge. Selection totals are the
+table description. Storage share includes a numeric percentage or an explicit
+stale/incomplete status. Queue labels expose the translated state separately
+from the persisted state code.
+
+The offscreen accessibility CTest exercises German and English with enlarged
+type and contrasting palettes. It opens a synthetic saved profile without
+connecting, checks password protection, switches panes, enters a local folder,
+starts F5 copy and skips an existing file via keyboard. It checks the focus
+indicator, restored focus, queue cells, tab state and directory buttons.
+Separate native probes in disposable guests verified the enabled file table
+and its translated name through macOS AX and Linux AT-SPI. These probes cover
+the platform bridge, not speech output. Both macOS launches quit normally.
+
+### FSC-202 — Context commands
+
+See the [action inventory and test matrix](CONTEXT-MENUS.md). The offscreen
+accessibility test includes both translated menus, changed and cleared
+shortcuts, preserved multiple selections, failed jobs and Escape. Loopback
+integration suites cover file clipboard operations, FTP session tabs and
+SFTP/FTP server copies and moves.
+
+### FSC-196 — Large lists
+
+The file table now creates presentation cells on demand with a 2048-cell
+cache, sorts indices, batches selection ranges and caches directory totals.
+Selection follows surviving names within the same listing. A superseded
+listing cannot overwrite a newer navigation. Completed queue rows are
+cleared in contiguous groups. See the [load benchmark](LARGE-LISTS.md).
+
+### FSC-198 — Embedded user guide
+
+Help → User guide opens the versioned English or German guide embedded in
+the executable. Login, copy/move, queue, synchronization and automated tasks
+link directly into it. F1 keeps the configurable About command. The viewer
+uses plain chapter data with local anchors and never opens external links.
+
+Run tests/handbook.py with the installed binary. It verifies both languages,
+search, links, back navigation, missing-topic fallback and the command examples
+against the packaged CLI. On macOS point QT_QPA_PLATFORM_PLUGIN_PATH at the
+matching Qt SDK platforms folder when the bundle contains only Cocoa. The
+Linux package check runs in an offline container without the source tree.
+
+### FSC-203 — Search connections, commands and settings
+
+The Commands menu opens a grouped keyboard search. The default is Command+K
+on macOS and Ctrl+K on Linux when available. A prior assignment wins.
+Search indexes only site and folder names, registered main-window command
+labels and a static list of preference fields. It never opens a connection
+or reads a profile password to filter results. Enter checks lock state and
+availability again. Commands reuse the registered action and its existing
+confirmation flow. A changed selection cancels dispatch. Settings jump to
+the actual control. Escape restores focus without executing the result.
+
+The quicksearch CTest runs in English and German. The optional SFTP path
+in tests/quicksearch.py --sftp uses a temporary server. Tests include
+colliding labels, hidden private data, a lock while the search is open,
+disabled commands, conflicting shortcuts and cancellation of a rename.
+
+### FSC-204 — Quick filter
+Shift+Tab from the list reaches a per-tab substring filter. Escape clears it. Counts, masks, hidden entries, selection and navigation are exercised by tests/panels.py on local and SFTP listings, including a server audit during typing.
+
+### FSC-206 — Favorites
+The list toggles a single target. Folders reuse directory bookmarks. File favorites in the Bookmarks menu only select a file. Remote files require the saved profile. tests/bookmarks.py exercises separate SFTP endpoints, local paths, restart, removal and stale or filtered targets.
+
+### FSC-210 — Synchronized browsing
+The pause banner records the expected destination and offers retry, stop or confirmed creation after rechecking the parent. tests/panels.py drives both directions, refusal, nested return, file collisions and SFTP permission errors.
+
+### FSC-211 — Directory completion
+The path editor reuses the loaded listing or requests one level after a short pause. Arrows choose, Tab replaces the segment, Enter visits and Escape dismisses before cancelling. tests/bookmarks.py covers Unicode, whitespace, delayed SFTP, superseded edits and denied access.
+
+### FSC-212 — Breadcrumb transfers
+Drag an internal selection onto a labelled segment (including root) to copy, or hold Shift to move. The outlined segment and tooltip identify the destination. The dialog locks that path. Listing changes invalidate the drop. Server pairs reuse the verified relay and normal deletion rules.
+Offscreen tests/servercopy.py drives simulated Qt events for local cancellation and copy, root uploads with multiple files and a move between two SFTP endpoints. tests/servermove.py checks interrupted and changed transfers. This covers internal drops, not native Finder integration.
+The navigation group passed all 42 non-sync CTests on macOS plus focused Linux regression tests.
+
+### FSC-205 — Saved search and list criteria
+The Find dialog stores masks, size ranges and units, date ranges and type. Loading keeps the current target, clears the content query and waits for Start. Filter saves both mask and partial name. tests/search.py checks create, explicit update, rename, collision handling, removal and repeat results across two processes including the SFTP content warning.
+
+### FSC-207 — Recent files and folders
+Files lists up to 30 distinct successful opens and directory visits. Remote entries require the matching profile and endpoint fingerprint. Selecting a recent file locates it without launching. Recording, forgetting and clearing are independent of bookmarks and navigation. tests/bookmarks.py uses a stub opener and disposable SFTP profiles across restarts.
+
+### FSC-208 — Return selection
+Per-tab navigation keeps marked names and the focused row in memory, scoped by listing owner and path. tests/panels.py exercises back, forward, parent, tab isolation, changed sorting, deletion, empty selection and masks. Explicit selections override restored rows.
+
+### FSC-213 — Saved folder views
+Use the header menu to save a view for this folder. Subsequent column changes stay scoped to that path and connection until the general view is restored. The persisted settings contain column identifiers, widths, order, visibility and sort only. tests/panels.py checks local and SFTP folders, second server, restart, usage column without a scan and restoring general defaults. The group also passed 42 macOS CTests and four Linux smoke tests.
+
+### FSC-209 — Scroll anchors
+Restore the first visible name per listing or use its former position when missing. Restore synchronously after automatic selection so later user movement wins. tests/panels.py exercises 250-row local and SFTP directories with tab changes, insertion, deletion, masks and explicit targets.
+
+### FSC-219 — File color labels
+The context menu adds five named colors and removal. The name column exposes accessible text and a bordered marker, independent of links and storage bars. Only successful operations relocate or remove mappings. tests/panels.py checks local and independent SFTP endpoints, light and dark selected rows, restart, sort, filtering, rename, copy, move and recreation after deletion.
+
+### FSC-215 — Undo file actions
+Files offers a separate session-only preview for the last recorded operation. Rename (including batches), moves to a free path on the same filesystem and server trash use exclusive rename on undo. A collision or changed snapshot leaves the path alone. Retry skips completed steps. Permanent deletion has no inverse.
+
+Local snapshots use device, inode, mode, change time and modified time. SFTP verification is opt-in per active session because it reads file bytes into a streaming digest after changes and again before undo. SFTP provides no portable inode identity. An identical replacement with identical observable metadata cannot be distinguished. Unsupported sessions, links, inaccessible or incomplete snapshots, over 256 entries or 32 levels and SFTP trees over 16 MiB per item are excluded. Verification and rename are separate operations, so avoid concurrent writers. No fallback copy or deletion is attempted.
+
+tests/trash.py exercises disposable local and SFTP trees, a second session to the same server, permission denial, batch rename, conflict with partial success, retry, equal-length changes with restored timestamps, cancellation and trash receipts. tests/panels.py exercises the normal file actions with verification off.
+
+### FSC-216 — File operation history
+Files → File operations groups results by action with endpoint, path, timestamp and filters. The latest supported group can open the guarded undo preview. A completed transfer links by its history ID when transfer history is enabled. Clearing either log leaves the other alone. The file log is session-only by default (500 entries, adjustable 1–5000). Local retention stores redacted paths and operation metadata, never undo authority.
+tests/history.py has a distinct transfer-history-test command and a dedicated operationhistory CTest. It checks grouping, retention, redaction, filters and exact transfer navigation across two launches. tests/trash.py exercises two SFTP sessions plus local changes and rollback from history.

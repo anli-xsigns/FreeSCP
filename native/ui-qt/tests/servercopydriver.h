@@ -165,6 +165,79 @@
     qInfo() << "PASS mouse selection, hover, drop, escape, loss and confirmed target";
     tabBar->setCurrentIndex(tabs[0]);
     const auto local = left->path();
+    auto breadcrumb=[&](FilePanel *src,FilePanel *dst,QStringList names,QString path,bool moving,bool cancel) {
+      const auto before=nextJob;
+      auto *caption=dynamic_cast<PathCaption*>(dst->findChild<QStackedWidget*>());
+      auto *bar=caption->currentWidget();
+      caption->setFixedWidth(1800);
+      QApplication::processEvents();
+      auto *view=src->view();
+      src->selectNames(names);
+      view->scrollTo(view->currentIndex());
+      auto *port=view->viewport();
+      const auto point=view->visualRect(view->currentIndex()).center();
+      QMouseEvent press(QEvent::MouseButtonPress,QPointF(point),QPointF(port->mapToGlobal(point)),
+                        Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+      QApplication::sendEvent(port,&press);
+      bool triggered=false;
+      src->testDrag=[&]{
+        triggered=true;
+        QPoint pos(-1,-1);
+        for (auto *button:bar->findChildren<QToolButton*>())
+          if (button->isVisible() && button->accessibleName()==path)
+            pos=button->geometry().topLeft()+QPoint(4,5);
+        require(pos.x()>=0,"visible segment");
+        QMimeData mime;
+        mime.setData("application/x-winscp-files","1");
+        QDragEnterEvent enter(pos,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(bar,&enter);
+        if (src==dst) {
+          require(!caption->dropFolder(src->path(),moving,false),"reject same directory");
+          require(!caption->dropFolder(QDir(src->path()).filePath(names.first()),moving,false),"reject self");
+        }
+        QDragMoveEvent arrow(pos+QPoint(0,-20),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(bar,&arrow);
+        require(!arrow.isAccepted(),"outside segment");
+        const auto action=moving?Qt::ShiftModifier:Qt::NoModifier;
+        QDragMoveEvent motion(pos,Qt::CopyAction,&mime,Qt::LeftButton,action);
+        QApplication::sendEvent(bar,&motion);
+        require(motion.isAccepted(),"breadcrumb hover");
+        QDropEvent drop(QPointF(pos),Qt::CopyAction,&mime,Qt::LeftButton,action);
+        QApplication::sendEvent(bar,&drop);
+        require(drop.isAccepted(),"breadcrumb drop");
+      };
+      const auto end=point+QPoint(40,0);
+      QMouseEvent motion(QEvent::MouseMove,QPointF(end),QPointF(port->mapToGlobal(end)),
+                         Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+      QApplication::sendEvent(port,&motion);
+      src->testDrag={};
+      require(triggered,"breadcrumb drag");
+      bool dialog=false;
+      QTimer accept;
+      QObject::connect(&accept,&QTimer::timeout,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        accept.stop();
+        auto *folder=d->findChild<QLineEdit*>("targetDirectory");
+        if (!folder) folder=d->findChild<QLineEdit*>();
+        require(folder && folder->text()==path,"exact destination");
+        dialog=true;
+        d->findChild<QDialogButtonBox*>()->button(cancel?QDialogButtonBox::Cancel:QDialogButtonBox::Ok)->click();
+      });
+      accept.start(10);
+      QApplication::processEvents();
+      require(dialog && nextJob==before+(cancel?0:names.size()),"confirmed once");
+      drain();
+      caption->setMinimumWidth(0);
+      caption->setMaximumWidth(QWIDGETSIZE_MAX);
+    };
+    require(left->navigate(local+"/local-dir"),"local child");
+    breadcrumb(left,left,{"child"},local,true,true);
+    breadcrumb(left,left,{"child"},local,false,false);
+    require(left->navigate(local) && right->navigate("/same/sub"),"mixed pair");
+    breadcrumb(left,right,{"local.bin","child"},"/",false,false);
+    right->navigate("/");
+    showPair();
     showPair();
     require(pairView && pairView->id(0) == tabSessions[tabs[0]].sessionId &&
             pairView->id(1) == tabSessions[tabs[1]].sessionId, "independent endpoints");
@@ -220,6 +293,12 @@
       dst->refresh();
       require(dst->entryNamed(name), "pair target bytes");
     };
+    b->navigate("/same/sub");
+    breadcrumb(a,b,{"crumb"},"/same",true,false);
+    b->navigate("/same");
+    a->refresh();
+    require(!a->entryNamed("crumb") && b->entryNamed("crumb"),"verified move");
+    qInfo("PASS breadcrumb copy, cancel, mixed multi-selection and server move");
     relayPair(0, "alpha");
     relayPair(1, "beta");
     const int secondTab = sessionTab(second);

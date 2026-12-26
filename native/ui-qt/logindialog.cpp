@@ -6,6 +6,7 @@
 // dialog for what WinSCP keeps under Advanced Site Settings: Connection (FTP passive mode),
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
+#include "handbook.h"
 #include "portable.h"
 #include <QScreen>
 #include <QSplitter>
@@ -112,7 +113,7 @@ QWidget * keyRow(QWidget * dlg, QLineEdit * edit)
   auto * row = new QWidget;
   auto * lay = new QHBoxLayout(row);
   lay->setContentsMargins(0, 0, 0, 0);
-  auto * btn = new QToolButton; btn->setText(FscText::tr("\xE2\x80\xA6"));
+  auto * btn = new QToolButton; btn->setAccessibleName(FscText::tr("Choose private key")); btn->setText(FscText::tr("\xE2\x80\xA6"));
   lay->addWidget(edit, 1); lay->addWidget(btn);
   QObject::connect(btn, &QToolButton::clicked, dlg, [dlg, edit] {
     QString f = QFileDialog::getOpenFileName(dlg, "Select SSH private key", QDir::homePath() + "/.ssh");
@@ -647,7 +648,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   drLocal->setPlaceholderText(FscText::tr("(unchanged)"));
   auto * drLocalRow = new QWidget; auto * drLocalLay = new QHBoxLayout(drLocalRow);
   drLocalLay->setContentsMargins(0, 0, 0, 0);
-  auto * drBrowse = new QToolButton; drBrowse->setText(FscText::tr("\xE2\x80\xA6"));
+  auto * drBrowse = new QToolButton; drBrowse->setAccessibleName(FscText::tr("Local directory")); drBrowse->setText(FscText::tr("\xE2\x80\xA6"));
   drLocalLay->addWidget(drLocal, 1); drLocalLay->addWidget(drBrowse);
   QObject::connect(drBrowse, &QToolButton::clicked, &d, [&d, drLocal] {
     QString f = QFileDialog::getExistingDirectory(&d, FscText::tr("Select local directory"),
@@ -1340,9 +1341,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // saved server instead of retyping).
   auto * search = new QLineEdit;
   search->setObjectName("siteSearch");
+  search->setAccessibleName(FscText::tr("Search name or host"));
   search->setPlaceholderText(FscText::tr("Search name or host"));
   search->setClearButtonEnabled(true);
   auto * sites = new SitesTree;
+  sites->setAccessibleName(FscText::tr("Saved sites"));
   search->installEventFilter(sites);
   sites->login = [&dlg] { dlg.accept(); };
   sites->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -1551,6 +1554,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   pass->setObjectName("loginPassword");
   auto * keyEdit = new QLineEdit; keyEdit->setPlaceholderText(FscText::tr("(optional) SSH private key"));
   keyEdit->setObjectName("loginKey");
+  keyEdit->setAccessibleName(FscText::tr("Private key:"));
   auto * keyLabel = new QLabel(FscText::tr("Private key:"));
   auto * keyWidget = keyRow(&dlg, keyEdit);
 
@@ -2717,6 +2721,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateLogin();
   auto * closeBtn = new QPushButton(FscText::tr("Close"));
   closeBtn->setObjectName("closeLogin");
+  btnRow->addWidget(handbook::button(&dlg,"login"));
   btnRow->addWidget(loginBtn);
   btnRow->addWidget(closeBtn);
   outer->addLayout(btnRow);

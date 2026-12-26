@@ -93,7 +93,11 @@ public:
     }
     return false;
   }
-  QString put(const QString &source) {
+  bool matches(QString id,QString original,QString current) const {
+    const auto data=QSettings().value(store()+id).toStringList();
+    return data.size()==3 && data[0]==original && QDir(data[1]).filePath(id)==current;
+  }
+  QString put(const QString &source,QString *receipt=nullptr) {
     const auto dir = path();
     QSettings settings;
     if (settings.value(key+"server").toString()!=endpoint || !valid(source) || !valid(dir) ||
@@ -108,19 +112,32 @@ public:
     settings.setValue(store()+id,QStringList{source,dir,QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)});
     settings.sync();
     if (settings.status()!=QSettings::NoError) return FscText::tr("Could not save local trash history.");
-    if (engine::moveWithoutReplacement(source.toStdString(),dest.toStdString(),error)) return {};
+    if (engine::moveWithoutReplacement(source.toStdString(),dest.toStdString(),error)) {
+      if (receipt) *receipt=id;
+      return {};
+    }
     std::string check;
     if (!transfer::inspectPath(dest,true,check).exists && check.empty()) settings.remove(store()+id);
     return unavailable()+" "+QString::fromStdString(error);
   }
-  QString restore(QString id, QString target = {}) { return change(id,target,false); }
+  std::function<void(QString,QString,QString,bool)> record;
+  QString restore(QString id, QString target = {}) {
+    auto row=QSettings().value(store()+id).toStringList();
+    const auto result=change(id,target,false);
+    if (record) record(QUuid::createUuid().toString(),QDir(row.value(1)).filePath(id),
+                       target.isEmpty()?row.value(0):target,result.isEmpty());
+    return result;
+  }
   QString purge(QWidget *parent, const QStringList &selection) {
     if (selection.isEmpty() || QMessageBox::warning(parent,FscText::tr("Permanent deletion"),
         FscText::tr("Permanently delete %n tracked trash item(s) including folder contents?",nullptr,int(selection.size())),
         QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return {};
     QStringList errors;
+    auto bundle=QUuid::createUuid().toString(QUuid::WithoutBraces);
     for (const auto &id : selection) {
+      auto row=QSettings().value(store()+id).toStringList();
       auto message = change(id,{},true);
+      if (record) record(bundle,QDir(row.value(1)).filePath(id),{},message.isEmpty());
       if (!message.isEmpty()) errors << id + " — " + message;
     }
     return errors.join("\n");

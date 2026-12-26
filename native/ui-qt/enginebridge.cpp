@@ -29,7 +29,7 @@ extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include <cstdio>
 #include <ctime>
 #include <csignal>
-#include <execinfo.h>
+
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -133,16 +133,20 @@ void LogLine(const std::string & s)
   fflush(g_logFp);
 }
 
-// Crash handler: dump signal + backtrace to the log (and stderr) so a hard crash leaves a trace.
+// Only an opt-in, pre-opened private file is touched in a fatal handler.
+// No heap, Qt, stdio, stack unwinding or network work here.
+static_assert(std::atomic<int>::is_always_lock_free);
+std::atomic<int> crashDescriptor{-1};
 void CrashHandler(int sig)
 {
-  const char * name = (sig == SIGSEGV) ? "SIGSEGV" : (sig == SIGABRT) ? "SIGABRT"
-                    : (sig == SIGBUS) ? "SIGBUS" : (sig == SIGILL) ? "SIGILL" : "signal";
-  void * bt[64]; int n = backtrace(bt, 64);
-  if (g_logFp) { fprintf(g_logFp, "\n*** CRASH: %s ***\n", name); fflush(g_logFp);
-                 backtrace_symbols_fd(bt, n, fileno(g_logFp)); fflush(g_logFp); }
-  backtrace_symbols_fd(bt, n, 2);
-  signal(sig, SIG_DFL); raise(sig);   // re-raise for the default handler / core
+  const int fd=crashDescriptor.exchange(-1);
+  if (fd>=0) {
+    const char marker=sig==SIGSEGV?'S':sig==SIGABRT?'A':sig==SIGBUS?'B':'I';
+    const auto written=::write(fd,&marker,1);
+    (void)written;
+  }
+  signal(sig,SIG_DFL);
+  raise(sig);
 }
 
 //--- remote SFTP session state (single session) ---
@@ -757,10 +761,11 @@ void setApplicationLog(std::function<void(const std::string &)> sink) {
 }
 void logLine(const std::string & msg) { LogLine(msg); }
 std::string logPath() { return DiagnosticsLogPath(); }
-void installCrashHandler()
+void installCrashHandler(int fd)
 {
-  for (int sig : { SIGSEGV, SIGABRT, SIGBUS, SIGILL }) signal(sig, CrashHandler);
-  LogLine("=== session start (crash handler installed) ===");
+  crashDescriptor.store(fd);
+  for (int sig : { SIGSEGV, SIGABRT, SIGBUS, SIGILL })
+    signal(sig,fd<0?SIG_DFL:CrashHandler);
 }
 
 std::string homeDir()

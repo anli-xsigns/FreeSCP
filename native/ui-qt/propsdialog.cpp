@@ -1,3 +1,4 @@
+#include "savedcriteria.h"
 #include "serverresources.h"
 //---------------------------------------------------------------------------
 // propsdialog.cpp — see propsdialog.h.
@@ -379,7 +380,7 @@ const char * const kMaskHint =
   "Examples:  *.txt     *.jpg; *.png     * | *.bak   (all but)     *>1M   (larger than 1 MB)";
 
 bool maskDialog(QWidget * parent, const QString & title, const QString & prompt, const QString & shotName, bool allowEmpty,
-                QString & mask, bool * applyToDirs)
+                QString & mask, bool * applyToDirs, QString * quick=nullptr)
 {
   QDialog d(parent); d.setWindowTitle(title);
   auto * lay = new QVBoxLayout(&d);
@@ -389,6 +390,16 @@ bool maskDialog(QWidget * parent, const QString & title, const QString & prompt,
   lay->addWidget(label); lay->addWidget(edit);
   auto * hint = new QLabel(kMaskHint); hint->setStyleSheet("color: gray;");
   lay->addWidget(hint);
+  QLineEdit *partial=nullptr;
+  if (quick) {
+    partial=new QLineEdit(*quick);
+    partial->setPlaceholderText(FscText::tr("Filter files and folders"));
+    partial->setAccessibleName(partial->placeholderText());
+    partial->setObjectName("partial");
+    lay->addWidget(partial);
+    lay->addWidget(new SavedCriteria(false,[=]{return QStringList{edit->text(),partial->text()};},
+      [=](QStringList v){ if (v.size()==2) {edit->setText(v[0]); partial->setText(v[1]);} }));
+  }
   QCheckBox * cbDirs = nullptr;
   if (applyToDirs != nullptr)
   {
@@ -408,6 +419,7 @@ bool maskDialog(QWidget * parent, const QString & title, const QString & prompt,
   edit->setFocus(); edit->selectAll();
   if (execDialog(d, shotName) != QDialog::Accepted) return false;
   mask = edit->text().trimmed();
+  if (quick) *quick=partial->text();
   if (cbDirs != nullptr) *applyToDirs = cbDirs->isChecked();
   return true;
 }
@@ -418,9 +430,9 @@ bool showSelectDialog(QWidget * parent, bool select, QString & mask, bool & appl
   return maskDialog(parent, select ? "Select files" : "Unselect files", "File &mask:", select ? "select" : "unselect", false, mask, &applyToDirectories);
 }
 
-bool showFilterDialog(QWidget * parent, QString & mask)
+bool showFilterDialog(QWidget * parent, QString & mask, QString & quick)
 {
-  return maskDialog(parent, "Filter", "Show only the files matching this &mask (empty shows all):", "filter", true, mask, nullptr);
+  return maskDialog(parent, "Filter", "Show only the files matching this &mask (empty shows all):", "filter", true, mask, nullptr,&quick);
 }
 
 //===========================================================================

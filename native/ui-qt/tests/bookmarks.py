@@ -24,8 +24,12 @@ async def run(root):
         (folder / "Projects/file").touch()
         for directory in ["global","common","first","second"]:
             (folder / directory).mkdir()
+        (folder / "slow/Grün & gelb/Leaf").mkdir(parents=True)
+        (folder / "slow/Grün 2").mkdir()
+        (folder / "denied").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
+        first.storage_fixture=True
         for phase in ("initial", "restart"):
             env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                        FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
@@ -39,6 +43,7 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+    assert not any(op[0] in ("upload","download") for server in (first,second) for op in server.operations)
     assert not (src / "missing").exists()
     print("PASS directory pairs, duplicate names, profile restart, sync browsing, unchanged on failure")
     print("PASS bookmark bar, restart, profiles, overflow, duplicate labels and unavailable target")
