@@ -1786,3 +1786,9 @@ The installed build and the selected channel are separate.
 
 ## First LAN login on macOS (FSC-287)
 [Local network permission wait and isolated reproduction](LAN-ACCESS.md).
+
+## Local starter (FSC-289, pending licensed Sidebar test)
+[Setup and migration](GITHUB-APP.md#stable-sidebar-launcher). Isolated macOS trials
+with signed fixtures covered two link changes, older versions, equal and newer
+builds, normal quit cancellation, changed targets and invalid signatures.
+An actual Sidebar 2.3.1 pin still requires a licensed disposable guest.

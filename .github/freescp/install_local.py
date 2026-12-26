@@ -11,9 +11,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import local_build as lb
 from install import FILES
+from install_starter import install as install_starter
 
 LABEL = "de.xsigns.freescp.local-build"
-EXTRA = [".github/freescp/local_build.py", ".github/freescp/restart.js",
+EXTRA = [".github/freescp/local_build.py", ".github/freescp/Launcher.swift", "native/ui-qt/winscp.icns",
          "native/ui-qt/freescp.entitlements", "native/ui-qt/share/share.entitlements"]
 
 
@@ -50,6 +51,7 @@ def install(sha, code, vm, baseline):
     first_link.symlink_to(first)
     (state / "settings.json").write_text(json.dumps(dict(
         identity=identity, vm=str(vm), code=str(code), installed=sha, baseline=start)) + "\n")
+    install_starter(trusted, identity, lb.APP.with_name("FreeSCP Starter.app"))
     log = str(state / "service.log")
     data = dict(Label=LABEL, RunAtLoad=True, StartInterval=61, ExitTimeOut=90,
                 ProgramArguments=["/usr/bin/python3", "-IBu", str(trusted / EXTRA[0])],

@@ -185,12 +185,31 @@ cat "$state/status"
 tail "$state/service.log"
 ```
 
-Open `~/Applications/FreeSCP.app` for the latest successful build. The old
-development path and any existing Dock shortcut pointing there stay unchanged.
-When one FreeSCP instance is running, the dialog defaults to deferring the
-restart. Confirm only after saving edits and completing transfers. Closing the
-dialog or waiting leaves the session running. The agent never force-quits.
-macOS notification and key access settings can require local user interaction.
+### Stable Sidebar launcher
+
+A new installation creates a signed real application at
+`~/Applications/FreeSCP Starter.app`. For an existing installation, first
+verify the reviewed local main commit, then run the following once from
+the clean fork checkout with the signing identity available.
+
+    python3 -IB .github/freescp/install_starter.py "$REVIEWED_SHA"
+
+Pin **FreeSCP Starter.app** in Sidebar. If the old pin points to an individual
+version or to FreeSCP.app, remove just that pin in Sidebar after verifying
+the new one. The starter stays in place. No operation edits Sidebar or Dock
+preferences. Keep the starter when switching versions. The regular
+`~/Applications/FreeSCP.app` symlink continues to point to the selected build.
+
+For old services, review and update the trusted local_build.py from the same
+commit while the agent is stopped. Do not rerun the full installer. The new
+service invokes the starter in observer mode on a local polling cycle even
+when no package has changed. It checks a single graphical managed session,
+compares the signed versions and, for equal versions, numeric build IDs.
+The offer is recorded per running process and target version. A different
+commit alone does not trigger a switch. Choosing Später or pressing Escape
+keeps the session. Only explicit confirmation requests normal termination.
+If there is no confirmed exit in 60 seconds, reopen the starter yourself.
+The starter rechecks the managed target and signer before opening it.
 
 ### Recovery and rollback
 
