@@ -1887,3 +1887,6 @@ disabled commands, conflicting shortcuts and cancellation of a rename.
 
 ### FSC-204 — Quick filter
 Shift+Tab from the list reaches a per-tab substring filter. Escape clears it. Counts, masks, hidden entries, selection and navigation are exercised by tests/panels.py on local and SFTP listings, including a server audit during typing.
+
+### FSC-206 — Favorites
+The list toggles a single target. Folders reuse directory bookmarks. File favorites in the Bookmarks menu only select a file. Remote files require the saved profile. tests/bookmarks.py exercises separate SFTP endpoints, local paths, restart, removal and stale or filtered targets.

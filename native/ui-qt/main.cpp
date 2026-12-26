@@ -5226,6 +5226,48 @@ int main(int argc, char ** argv)
 
   // Right-click context menu on each panel (WinSCP-style).
   std::function<void()> ctxOpen, ctxEdit, ctxMove, ctxNewFile;   // set below, once those operations exist
+  auto fileScope = [&](FilePanel *pane) {
+    return pane->isRemote() ? bookmarkScope(pane) : QString("local");
+  };
+  auto favoriteError = [&] {
+    appMessage(&window,FscText::tr("Favorites"),
+               FscText::tr("Target unavailable or filtered out. For remote favorites, connect using the saved profile."));
+  };
+  auto favoriteAction = [&](QMenu *menu,FilePanel *pane) {
+    const auto names=pane->selectedItems();
+    const bool file=!pane->selectedFiles().isEmpty();
+    const auto path=u8(engine::joinPath(s8(pane->path()),s8(names.value(0))));
+    const auto scope=bookmarkScope(pane);
+    const auto key=file ? "files/"+fileScope(pane) :
+      (bookmarkList().contains(path) ? QString() : scope);
+    const bool remove=bookmarkList(key).contains(path);
+    auto *action=menu->addAction(remove ? FscText::tr("Remove favorite") : FscText::tr("Add favorite"),
+      [&,pane,path,scope,key,remove] {
+        if (bookmarkScope(pane)!=scope || (pane->isRemote() && scope.isEmpty())) return favoriteError();
+        auto paths=bookmarkList(key);
+        if (remove) paths.removeAll(path);
+        else if (!paths.contains(path)) paths.append(path);
+        setBookmarkList(paths,key);
+        updateBookmarks();
+      });
+    action->setEnabled(names.size()==1);
+    return action;
+  };
+  auto visitFile = [&](FilePanel *pane,const QString &scope,const QString &path) {
+    const auto split=path.lastIndexOf('/');
+    const auto name=path.mid(split+1);
+    if (scope.isEmpty() || fileScope(pane)!=scope || split<0) return false;
+    pane->onActivated();
+    if (!pane->navigate(path.left(qMax(1,int(split)))) || scope!=fileScope(pane)) return false;
+    for (const auto &entry:pane->entries()) {
+      if (!entry.isDir && u8(entry.name)==name) {
+        pane->selectNames({name});
+        pane->view()->setFocus();
+        return true;
+      }
+    }
+    return false;
+  };
   auto installContextMenu = [&](FilePanel * panel) {
     panel->view()->setContextMenuPolicy(Qt::CustomContextMenu);
     QObject::connect(panel->view(), &QWidget::customContextMenuRequested, [&, panel](const QPoint & pos) {
@@ -5278,6 +5320,7 @@ int main(int argc, char ** argv)
           storage::under(panel->history->analysis.root,selectedFolder(panel)));
       menu.addSeparator();
       add("properties", shortcuts::contextLabel(FscText::tr("&Properties\tF9"),"main-properties"), doProps, any);
+      favoriteAction(&menu,panel);
       menu.exec(view->viewport()->mapToGlobal(pos));
       if (view->isVisible() && !QApplication::activeModalWidget()) view->setFocus(Qt::OtherFocusReason);
     });
@@ -5952,6 +5995,26 @@ int main(int argc, char ** argv)
         };
         section(FscText::tr("Global bookmarks"),{});
         if (!profile.isEmpty()) section(FscText::tr("Profile: %1").arg(workspace::profileName(transferSite())),profile);
+        const auto scope=fileScope(pn);
+        bm->addSection(FscText::tr("File favorites"));
+        if (scope.isEmpty()) {
+          bm->addAction(FscText::tr("Connect using a saved profile"))->setEnabled(false);
+          return;
+        }
+        const auto key="files/"+scope;
+        const auto files=bookmarkList(key);
+        if (files.isEmpty()) bm->addAction(FscText::tr("(no bookmarks)"))->setEnabled(false);
+        for (const auto &path:files) {
+          auto *entry=bm->addMenu(QString(path).replace("&","&&"));
+          entry->addAction(FscText::tr("Select file"),[&,pn,path,scope] {
+            if (!visitFile(pn,scope,path)) favoriteError();
+          });
+          entry->addAction(FscText::tr("Remove favorite"),[key,path] {
+            auto paths=bookmarkList(key);
+            paths.removeAll(path);
+            setBookmarkList(paths,key);
+          });
+        }
       });
       m->addSeparator();
       m->addAction(appIcon("filter"), FscText::tr("&Filter\xE2\x80\xA6\tCtrl+Alt+I"), on(doFilter));

@@ -9,12 +9,14 @@
     QSettings settings;
     if (first) {
       settings.setValue("bookmarks",QStringList{"/global"});
-      require(saveSite("First",options) && saveSite("Second",options),"save profiles");
+      require(saveSite("First",options),"first profile");
+      options.port=qgetenv("TEST_PORTS").split(',').last().toInt();
+      require(saveSite("Second",options),"second profile");
     }
     auto open = [&](QString name) {
       engine::ConnectOptions o;
       require(loadSite(name,o),"load");
-      o.password=qgetenv("TEST_PASS").split(',').first().toStdString();
+      o.password=qgetenv("TEST_PASS").split(',').at(name=="Second" && o.port!=qgetenv("TEST_PORTS").split(',').first().toInt()?1:0).toStdString();
       require(connectWith(o) && !bookmarkScope(right).isEmpty(),"connect saved");
       right->onActivated();
     };
@@ -95,6 +97,35 @@
       require(!strip->isHidden(),"show");
       auto * pairs=window.findChild<QMenu *>("pairsRight");
       auto local=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+      for (auto *pane:{right,left}) {
+        if (pane==left && i) continue;
+        auto base=pane==left?local:QString();
+        require(pane->navigate(base+"/"),"favorites root");
+        QMenu context;
+        const auto key="files/"+fileScope(pane);
+        const auto file=base+"/plain";
+        pane->selectNames({"plain"});
+        if (first) {
+          require(bookmarkList(key).isEmpty(),"no other server favorites");
+          favoriteAction(&context,pane)->trigger();
+        }
+        require(bookmarkList(key)==QStringList{file},"saved favorite");
+        require(pane->navigate(base+"/common") && visitFile(pane,fileScope(pane),file) &&
+          pane->selectedItems()==QStringList{"plain"},"select only");
+        if (!first) {
+          favoriteAction(&context,pane)->trigger();
+          require(bookmarkList(key).isEmpty() && visitFile(pane,fileScope(pane),file),"remove only");
+        }
+        require(!visitFile(pane,fileScope(pane),base+"/missing") &&
+                !visitFile(pane,"disconnected",file),"unavailable favorites");
+        pane->selectNames({"Projects"});
+        favoriteAction(&context,pane)->trigger();
+        require(bookmarkList(bookmarkScope(pane)).contains(base+"/Projects"),"folder bookmark");
+        favoriteAction(&context,pane)->trigger();
+        require(!bookmarkList(bookmarkScope(pane)).contains(base+"/Projects"),"remove folder");
+      }
+      right->onActivated();
+      qInfo("PASS favorites");
       if (!i) {
         if (first) {
           left->navigate(local+"/global");

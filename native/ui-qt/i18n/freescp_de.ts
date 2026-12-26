@@ -2373,6 +2373,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Neuer Name für %1</translation>
     </message>
     <message>
+        <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
+        <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
+    </message>
+    <message>
+        <source>Remove favorite</source>
+        <translation>Favorit entfernen</translation>
+    </message>
+    <message>
+        <source>Add favorite</source>
+        <translation>Favorit hinzufügen</translation>
+    </message>
+    <message>
         <source>Operating system: %1</source>
         <translation>Betriebssystem: %1</translation>
     </message>
@@ -2811,6 +2823,18 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>&amp;Remove current directory</source>
         <translation>Aktuellen Ordner &amp;entfernen</translation>
+    </message>
+    <message>
+        <source>File favorites</source>
+        <translation>Dateifavoriten</translation>
+    </message>
+    <message>
+        <source>Connect using a saved profile</source>
+        <translation>Mit einem gespeicherten Profil verbinden</translation>
+    </message>
+    <message>
+        <source>Select file</source>
+        <translation>Datei markieren</translation>
     </message>
     <message>
         <source>&amp;Filter…	Ctrl+Alt+I</source>

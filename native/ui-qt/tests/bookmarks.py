@@ -39,6 +39,7 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+    assert not any(op[0] in ("upload","download") for server in (first,second) for op in server.operations)
     assert not (src / "missing").exists()
     print("PASS directory pairs, duplicate names, profile restart, sync browsing, unchanged on failure")
     print("PASS bookmark bar, restart, profiles, overflow, duplicate labels and unavailable target")

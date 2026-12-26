@@ -25,7 +25,7 @@
         require(menu && view->selectionModel()->selectedRows().size()==count,"preserved selection");
         QList<QAction*> entries;
         for (auto *action:menu->actions()) if (!action->isSeparator()) entries<<action;
-        require(entries.size()==19,"file actions");
+        require(entries.size()==20,"file actions");
         require(entries[1]->text()==shortcuts::contextLabel(FscText::tr("&Open\tF3"),"main-open") &&
                 entries[1]->text().endsWith("F12") && !entries[7]->text().contains('\t'),"live bindings");
         for (int i:{0,1,2,3,14}) require(entries[i]->isEnabled()==(count==1),"one file");
