@@ -330,6 +330,7 @@ class Preview : public QDialog {
     status->setText(rows->rowCount() ? FscText::tr("Review the selected actions.") : FscText::tr("Folders match."));
     apply->setEnabled(rows->rowCount() > 0);
   }
+  bool handedOff=false;
   void execute() {
     QList<int> selected;
     int deletes = 0;
@@ -344,6 +345,7 @@ class Preview : public QDialog {
     if (deletes && (!remove->isChecked() || QMessageBox::question(this,windowTitle(),
         FscText::tr("Permanently delete %1 selected entries?").arg(deletes),
         QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel) != QMessageBox::Yes)) return;
+    handedOff=true;
     busy(true);
     syncLog::Run record(syncLog::Manual,pair.left,pair.right,direction->currentIndex(),pair.name);
     for (int i=0;i<plan.changes.size();++i) {
@@ -372,6 +374,13 @@ class Preview : public QDialog {
   }
 
 public:
+  bool submitted() const { return handedOff; }
+  void selectProfile(const directorySync::NamedPair &p) {
+    if (p.valid() && p.refs==pair.refs) {
+      profiles->load(p);
+      profiles->setEnabled(false);
+    }
+  }
   Preview(QWidget * parent, const Remote & left, const Remote & right) : QDialog(parent), plan(left,right) {
     setObjectName("serverSync");
     setWindowTitle(FscText::tr("Synchronize servers"));

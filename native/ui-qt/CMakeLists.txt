@@ -69,6 +69,26 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 if(APPLE)
   enable_language(OBJCXX)
+  set(intent_archs ${CMAKE_OSX_ARCHITECTURES})
+  if(NOT intent_archs)
+    set(intent_archs ${CMAKE_SYSTEM_PROCESSOR})
+  endif()
+  set(intent_object "${CMAKE_CURRENT_BINARY_DIR}/Actions.o")
+  add_custom_command(OUTPUT "${intent_object}"
+    COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/compile.sh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/Actions.swift" "${intent_object}" ${intent_archs}
+    DEPENDS shortcuts/Actions.swift shortcuts/compile.sh VERBATIM)
+  target_sources(winscp-qt PRIVATE "${intent_object}")
+  execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE swiftc OUTPUT_STRIP_TRAILING_WHITESPACE)
+  get_filename_component(swift_bin "${swiftc}" DIRECTORY)
+  target_link_options(winscp-qt PRIVATE "-L${swift_bin}/../lib/swift/macosx"
+    "-L${CMAKE_OSX_SYSROOT}/usr/lib/swift" "-Wl,-rpath,/usr/lib/swift")
+  set(metadata "${CMAKE_CURRENT_SOURCE_DIR}/shortcuts/Metadata.appintents")
+  set_property(TARGET winscp-qt APPEND PROPERTY LINK_DEPENDS
+    "${metadata}/version.json" "${metadata}/extract.actionsdata")
+  add_custom_command(TARGET winscp-qt POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${metadata}"
+      "$<TARGET_BUNDLE_DIR:winscp-qt>/Contents/Resources/Metadata.appintents" VERBATIM)
   add_subdirectory(share)
   add_dependencies(winscp-qt FreeSCPShare)
   set_property(TARGET winscp-qt APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:FreeSCPShare>")
