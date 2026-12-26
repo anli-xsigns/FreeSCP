@@ -1893,3 +1893,6 @@ The list toggles a single target. Folders reuse directory bookmarks. File favori
 
 ### FSC-210 — Synchronized browsing
 The pause banner records the expected destination and offers retry, stop or confirmed creation after rechecking the parent. tests/panels.py drives both directions, refusal, nested return, file collisions and SFTP permission errors.
+
+### FSC-211 — Directory completion
+The path editor reuses the loaded listing or requests one level after a short pause. Arrows choose, Tab replaces the segment, Enter visits and Escape dismisses before cancelling. tests/bookmarks.py covers Unicode, whitespace, delayed SFTP, superseded edits and denied access.

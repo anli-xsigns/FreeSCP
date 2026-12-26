@@ -171,6 +171,58 @@
           const auto deep = projects+"/A/Images";
           pane->navigate(deep);
           auto * caption = dynamic_cast<PathCaption *>(pane->findChild<QStackedWidget *>());
+          if (QApplication::platformName()=="offscreen") QApplication::setActiveWindow(&window);
+          auto wait=[](int ms){QEventLoop loop; QTimer::singleShot(ms,&loop,&QEventLoop::quit); loop.exec();};
+          caption->startEdit();
+          auto *input=caption->findChild<QLineEdit*>();
+          auto press=[&](int key){
+            QKeyEvent ev(QEvent::KeyPress,key,Qt::NoModifier);
+            QApplication::sendEvent(input,&ev);
+          };
+          auto visible=[&]() -> QListWidget* {
+            for (auto *list:window.findChildren<QListWidget*>("folderSuggestions"))
+              if (list->isVisible()) return list;
+            return nullptr;
+          };
+          const auto slow=root+"/slow/Gr";
+          input->setText(slow+"/Leaf");
+          input->setCursorPosition(slow.size());
+          wait(760);
+          require(visible() && visible()->count()==2,"matching folders");
+          press(Qt::Key_Down);
+          require(visible()->currentRow()==1,"arrow");
+          if (visible()->currentItem()->text()!="Grün & gelb") press(Qt::Key_Up);
+          press(Qt::Key_Tab);
+          require(input->text()==root+"/slow/Grün & gelb/Leaf","complete middle segment");
+          press(Qt::Key_Return);
+          require(pane->path()==input->text(),"confirmed path");
+          caption->startEdit();
+          input->setText(slow);
+          wait(760);
+          require(visible(),"suggest again");
+          press(Qt::Key_Escape);
+          require(!visible() && caption->editing(),"dismiss first");
+          press(Qt::Key_Escape);
+          require(!caption->editing(),"cancel second");
+          caption->startEdit();
+          input->setText(root+"/denied/Test");
+          wait(300);
+          require(!visible() && caption->editing(),"free editing");
+          auto list=caption->onChildren;
+          bool superseded=false;
+          caption->onChildren=[&](const QString &level,bool &ok) {
+            input->setText(root+"/missing/zzz");
+            superseded=true;
+            return list(level,ok);
+          };
+          caption->invalidate();
+          input->setText(slow);
+          wait(760);
+          caption->onChildren=list;
+          require(superseded && !visible(),"stale reply");
+          press(Qt::Key_Escape);
+          pane->navigate(deep);
+          qInfo("PASS path completion");
           auto * bar = caption->currentWidget();
           caption->setFixedWidth(1800);
           QApplication::processEvents();

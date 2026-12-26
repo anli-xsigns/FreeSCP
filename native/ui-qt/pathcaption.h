@@ -6,6 +6,8 @@
 #include <QContextMenuEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QTimer>
 #include <QMenu>
 #include <QToolButton>
 #include <QMimeData>
@@ -32,6 +34,58 @@ class PathCaption : public QStackedWidget
   int offset = 0, limit = 0;
   bool active = false;
   quint64 revision = 0;
+  QListWidget *matches=new QListWidget(this);
+  QTimer delay;
+  quint64 request=0;
+  QString level;
+  QStringList children;
+  int begin=0,end=0;
+  bool loading=false;
+  void dismiss() {
+    ++request;
+    delay.stop();
+    matches->hide();
+  }
+  void suggest() {
+    if (!editing() || !edit->hasFocus() || !onChildren) return;
+    if (loading) { delay.start(); return; }
+    const auto text=edit->text();
+    const int cursor=edit->cursorPosition();
+    if (!text.startsWith('/') || cursor<1) return;
+    const int start=text.lastIndexOf('/',cursor-1)+1;
+    const QString parent=text.left(qMax(1,start-1));
+    if (parent!=level) {
+      const auto token=request;
+      bool ok=false;
+      loading=true;
+      const auto names=onChildren(parent,ok);
+      loading=false;
+      if (token!=request || !ok || !editing() || !edit->hasFocus()) return;
+      level=parent;
+      children=names;
+    }
+    begin=start;
+    end=text.indexOf('/',cursor);
+    if (end<0) end=text.size();
+    const auto prefix=text.mid(begin,cursor-begin);
+    matches->clear();
+    for (const auto &name:children)
+      if (name.startsWith(prefix,Qt::CaseInsensitive)) matches->addItem(name);
+    if (!matches->count()) return;
+    matches->setCurrentRow(0);
+    matches->setParent(window());
+    matches->setGeometry(QRect(edit->mapTo(window(),QPoint(0,edit->height())),
+       QSize(edit->width(),matches->sizeHintForRow(0)*qMin(8,matches->count())+6)));
+    matches->show();
+    matches->raise();
+  }
+  void completeSegment() {
+    if (!matches->currentItem()) return;
+    const auto name=matches->currentItem()->text();
+    edit->setSelection(begin,end-begin);
+    edit->insert(name);
+    dismiss();
+  }
   static constexpr int arrow = 16;
 
   void populate(QMenu * menu, const QString & parent, quint64 version) {
@@ -185,10 +239,20 @@ public:
   std::function<void(const QString &)> onNavigate, onError;
   std::function<void()> onClicked;
   std::function<QStringList(const QString &,bool &)> onChildren;
-  void invalidate() { ++revision; }
+  void invalidate() { ++revision; dismiss(); level.clear(); children.clear(); }
 
   explicit PathCaption(QWidget * parent = nullptr) : QStackedWidget(parent)
   {
+    matches->setObjectName("folderSuggestions");
+    matches->setFocusPolicy(Qt::NoFocus);
+    matches->hide();
+    delay.setSingleShot(true);
+    delay.setInterval(160);
+    connect(&delay,&QTimer::timeout,this,[this]{suggest();});
+    auto update=[this]{ dismiss(); if (editing()) delay.start(); };
+    connect(edit,&QLineEdit::textChanged,this,update);
+    connect(edit,&QLineEdit::cursorPositionChanged,this,update);
+    connect(matches,&QListWidget::itemClicked,this,[this]{completeSegment();});
     bar->setMouseTracking(true);
     bar->setFocusPolicy(Qt::StrongFocus);
     bar->installEventFilter(this);
@@ -228,6 +292,16 @@ protected:
         else QApplication::clipboard()->setText(path);
         return true;
       }
+      if (obj==edit && matches->isVisible() &&
+          (key->key()==Qt::Key_Up || key->key()==Qt::Key_Down ||
+           key->key()==Qt::Key_Tab || key->key()==Qt::Key_Escape)) {
+        key->accept();
+        if (ev->type()==QEvent::ShortcutOverride) return true;
+        if (key->key()==Qt::Key_Escape) dismiss();
+        else if (key->key()==Qt::Key_Tab) completeSegment();
+        else matches->setCurrentRow(qBound(0,matches->currentRow()+(key->key()==Qt::Key_Down?1:-1),matches->count()-1));
+        return true;
+      }
       if (obj == edit && key->key() == Qt::Key_Escape) {
         key->accept();
         if (ev->type() == QEvent::KeyPress) { setCurrentWidget(bar); bar->setFocus(); }
@@ -235,6 +309,7 @@ protected:
       }
     }
     if (obj == edit) {
+      if (ev->type()==QEvent::FocusOut || ev->type()==QEvent::Hide) dismiss();
       if (ev->type() == QEvent::FocusOut &&
           static_cast<QFocusEvent *>(ev)->reason() != Qt::PopupFocusReason) setCurrentWidget(bar);
       return false;

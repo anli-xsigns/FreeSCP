@@ -394,7 +394,7 @@ public:
     FCaption->onChildren = [this](const QString & path,bool & ok) {
       std::string error;
       if (FRemote && (engine::insideEngine() || (gTransferRunning.load() && !queueNavigation))) return QStringList{};
-      const auto entries = FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
+      const auto entries = path==FPath ? FAll : FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
                                    : engine::listLocalDir(s8(path));
       ok = error.empty() && (FRemote || (QFileInfo(path).isDir() && QFileInfo(path).isReadable()));
       QStringList names;
