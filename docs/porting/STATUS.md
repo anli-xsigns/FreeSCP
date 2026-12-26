@@ -1744,3 +1744,6 @@ the selection-specific property pages and persistent splitter.
 
 ## Command line (FSC-178)
 [Headless information and profile checks](CLI.md) run before GUI initialization.
+
+## Scripted transfers (FSC-179)
+[Upload and download](CLI.md#upload-and-download) support preview and explicit unattended execution.

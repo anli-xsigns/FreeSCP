@@ -34,3 +34,40 @@ Never pass passwords on the command line.
 Run ctest -R command_line --output-on-failure in the build directory. The
 test uses the production executable for help, version and argument rejection
 and an isolated build of the same entry point for temporary profile fixtures.
+
+## Upload and download
+
+    winscp-qt --upload 'Work server' './-local notes' '/inbox/Notes' --json
+    winscp-qt --download 'Work server' '/outbox/Reports' './Reports' --execute --json
+
+Give one job per invocation. The two paths name the exact source and target,
+including the top-level file or directory name. The remote path must be
+absolute. Local relative names use the caller's working directory. Quote
+spaces in the shell. Leading hyphens in path positions are literal. Use
+canonical paths without parent traversal, symbolic links or trailing slashes.
+The destination parent must exist.
+
+Default mode prints a plan without connecting or writing. Only --execute
+starts a transfer. Put --overwrite before or after --execute to merge trees
+and replace matching regular files. Without it an existing target stops the
+job. Mismatched types and links are rejected. No destination-only items are
+deleted. Successful files from a partial job remain in place. The limit is
+100,000 entries and 128 nested levels.
+
+Downloads use a temporary sibling directory. SFTP uploads stage a sibling
+file and rename it after size verification. Other upload protocols require
+--overwrite even for a new target because the same exclusive rename is
+unavailable. Such uploads write directly and can leave partial data after
+a failure. Use SFTP when exclusive publication is required.
+
+The profile must work unattended with existing trust. A prompt for identity
+or authentication ends the attempt. The process never accepts new host keys.
+The JSON result includes direction, profile, source, target, conflict and
+bytes (sum of completed file sizes). Preview and completed return 0.
+Connection or untrusted returns 7, conflict 8, failed 9 and cancelled 10.
+Earlier input, lookup and lock errors retain their codes. SIGINT and SIGTERM
+request cancellation. A nonzero result can include completed files.
+
+Run tests/clitransfer.py with test_sync_ui as its argument in a Python
+environment with AsyncSSH. The test uses an isolated home, a random loopback
+port and an ephemeral server key. The CTest name is sync_cli_transfer.
