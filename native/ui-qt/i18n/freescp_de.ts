@@ -4767,6 +4767,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Verfügbarer Speicherplatz</translation>
     </message>
     <message>
+        <source>Resources</source>
+        <translation>Ressourcen</translation>
+    </message>
+    <message>
         <source>Copy to Clip&amp;board</source>
         <translation>In die &amp;Zwischenablage kopieren</translation>
     </message>
@@ -6906,6 +6910,32 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>New profile</source>
         <translation>Neues Profil</translation>
+    </message>
+    <message>
+        <source>%1 KiB total · %2 KiB free</source>
+        <translation>%1 KiB gesamt · %2 KiB frei</translation>
+    </message>
+    <message>
+        <source>Operating system: %1
+Uptime: %2
+CPUs: %3
+RAM: %4
+File systems:
+%5</source>
+        <translation>Betriebssystem: %1
+Laufzeit: %2
+CPUs: %3
+RAM: %4
+Dateisysteme:
+%5</translation>
+    </message>
+    <message>
+        <source>Read server resources</source>
+        <translation>Serverressourcen abrufen</translation>
+    </message>
+    <message>
+        <source>Request read-only system information using a separate SSH shell.</source>
+        <translation>Systeminformationen über eine separate SSH-Shell mit rein lesenden Abfragen abrufen.</translation>
     </message>
 </context>
 </TS>

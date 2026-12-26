@@ -149,6 +149,7 @@
 #include "storagereports.h"
 #include "storagemap.h"
 #include "storageexport.h"
+#include "serverresources.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -4056,7 +4057,7 @@ int main(int argc, char ** argv)
         std::string err; const bool ok = engine::remoteSpaceAvailable(s8(path), si, &err);
         if (!ok && error) *error = u8(err);
         return ok;
-      });
+      },visibleSession(),connHost+":"+QString::number(connPort));
   };
 
   // The file to hand to another application: a remote file is downloaded to its own temporary
@@ -6687,6 +6688,7 @@ int main(int argc, char ** argv)
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
 #include "tests/terminaldriver.h"
+#include "tests/resourcesdriver.h"
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"

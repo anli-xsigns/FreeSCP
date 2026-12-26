@@ -409,6 +409,8 @@ CommandResult runCommand(int session,const std::string &directory,const std::vec
 bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line);
 struct SpaceInfo { std::int64_t total = 0, unused = 0, totalForUser = 0, unusedForUser = 0; };
 // Create on the UI thread, execute on a worker. No foreground terminal access from the worker.
+using ResourceProbe = std::function<std::vector<std::string>()>;
+ResourceProbe resourceProbe(int sessionId);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;
 SpaceProbe spaceProbe(int sessionId, const std::string & path);
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error = nullptr);

@@ -1750,6 +1750,40 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     return c;
 }
 
+ResourceProbe resourceProbe(int sessionId)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    auto params=session->params;
+    if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+        (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+    params.o.protocol=Protocol::Scp;
+    return [params]() -> std::vector<std::string> {
+      // Fixed, read-only queries. Each source can fail independently.
+      const std::string query=
+        "LC_ALL=C; export LC_ALL; { "
+        "printf 'OS '; uname -sr || echo; "
+        "printf 'UP '; cut -d' ' -f1 /proc/uptime || echo; "
+        "printf 'CPU '; getconf _NPROCESSORS_ONLN || nproc || echo; "
+        "awk '/^MemTotal:/ {print \"RAM\", $2}' /proc/meminfo; "
+        "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
+        "} 2>/dev/null; :";
+      try {
+        auto connection=openPrivateTerminal(params,true);
+        if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        std::vector<std::string> result;
+        connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (type==cotOutput && result.size()<512 && value.Length()<4096) result.push_back(ToU8(value));
+        });
+        return result;
+      } catch (...) {return {};}
+    };
+  }
+  return {};
+}
+
 SpaceProbe spaceProbe(int sessionId, const std::string & path)
 {
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
