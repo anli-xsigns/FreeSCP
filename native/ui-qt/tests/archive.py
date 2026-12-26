@@ -17,6 +17,12 @@ async def run(root,protocol):
             (right/'folder'/'link').symlink_to('/tmp')
             (right/"- $ ' name").write_bytes(b'special')
             (right/'locked').write_bytes(b'locked')
+            with tarfile.open(right/'clean.tar.gz','w:gz') as out:
+                for n in ['folder/data','folder/empty',"- $ ' name"]:
+                    out.add(right/n,arcname=n)
+            (right/'extracted').mkdir()
+            (right/'extracted'/"- $ ' name").write_bytes(b'old')
+            (right/'blocked').symlink_to('folder')
             server.before()
             docker('exec',server.container,'apk','add','--no-cache','python3')
             docker('exec',server.container,'chmod','000','/home/test/locked')
@@ -42,6 +48,11 @@ async def run(root,protocol):
                 assert t.extractfile('folder/data').read()==b'content'
                 assert t.extractfile("- $ ' name").read()==b'special'
                 assert t.getmember('folder/link').issym()
+            assert (right/'extracted'/'folder'/'data').read_bytes()==b'content'
+            assert (right/'extracted'/'folder'/'empty').is_dir()
+            assert (right/'extracted'/"- $ ' name").read_bytes()==b'old'
+            assert not (right/'folder'/'folder').exists()
+            print('PASS extracted contents and preserved conflict')
             print('PASS contents, nesting, symlink, empty directory, no partials')
 
 def full_disk():
@@ -64,6 +75,32 @@ def full_disk():
                     raise AssertionError("full disk")
             assert sorted(os.listdir(tmp))==["data","old.tar.gz"]
             assert Path(tmp,"data").read_bytes()==b"input" and Path(tmp,"old.tar.gz").read_bytes()==b"original"
+            with tarfile.open("sample.tar.gz","w:gz") as t:
+                t.add("data")
+            args=dict(op="extract",archive="sample.tar.gz",target="out",root=tmp)
+            args["key"]=scope["run"](dict(args,op="preview"))["key"]
+            with patch("os.fsync",side_effect=OSError(errno.ENOSPC,"full")):
+                assert scope["run"](args)["state"]=="partial" and not os.listdir("out")
+            for names in [["/absolute"],["../parent"],["a","a"],[str(i) for i in range(4097)]]:
+                with tarfile.open("sample.tar.gz","w:gz") as t:
+                    for name in names: t.addfile(tarfile.TarInfo(name))
+                try: scope["catalog"]("sample.tar.gz")
+                except ValueError: pass
+                else: raise AssertionError("unsafe archive accepted")
+            import gzip
+            bad=tarfile.TarInfo("wrong-size")
+            bad.size=4096
+            with gzip.open("sample.tar.gz","wb") as f: f.write(bad.tobuf()+bytes(1024))
+            try: scope["catalog"]("sample.tar.gz")
+            except (ValueError,tarfile.TarError): pass
+            else: raise AssertionError("truncated member")
+            print("PASS inconsistent size")
+            scope["LIMIT"]=1
+            with tarfile.open("sample.tar.gz","w:gz") as t: t.add("data")
+            try: scope["catalog"]("sample.tar.gz")
+            except ValueError: pass
+            else: raise AssertionError("data limit")
+            print("PASS path, count and size limits, partial extraction")
             print("PASS simulated full disk before publication")
         finally:
             os.chdir(previous)

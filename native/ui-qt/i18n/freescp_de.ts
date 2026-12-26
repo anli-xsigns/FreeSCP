@@ -2709,6 +2709,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Serverarchiv erstellen…</translation>
     </message>
     <message>
+        <source>Extract server archive…</source>
+        <translation>Serverarchiv entpacken…</translation>
+    </message>
+    <message>
         <source>Follow remote log…</source>
         <translation>Entferntes Protokoll verfolgen…</translation>
     </message>
@@ -7026,6 +7030,36 @@ Auswahl:
     <message>
         <source>Archive creation failed. Check free space, permissions and target name.</source>
         <translation>Archiv konnte nicht erstellt werden. Prüfe freien Speicherplatz, Rechte und Zielnamen.</translation>
+    </message>
+    <message>
+        <source>Select one tar.gz archive.</source>
+        <translation>Wähle ein tar.gz-Archiv aus.</translation>
+    </message>
+    <message>
+        <source>Destination folder name</source>
+        <translation>Name des Zielordners</translation>
+    </message>
+    <message>
+        <source>Cannot safely read archive or destination. Requires SSH and Python 3. No links, up to 4096 entries and 64 MiB of file data.</source>
+        <translation>Archiv oder Ziel kann nicht sicher gelesen werden. SSH und Python 3 erforderlich. Keine Links, höchstens 4096 Einträge und 64 MiB Dateidaten.</translation>
+    </message>
+    <message>
+        <source>Skip existing: </source>
+        <translation>Vorhandene Datei überspringen: </translation>
+    </message>
+    <message>
+        <source>%1 → %2
+%3 entries, %4 bytes. Skip %5 existing files.</source>
+        <translation>%1 → %2
+%3 Einträge, %4 Byte. %5 vorhandene Dateien werden übersprungen.</translation>
+    </message>
+    <message>
+        <source>Extraction stopped after %1 entries. Created folders may remain.</source>
+        <translation>Entpacken nach %1 Einträgen gestoppt. Angelegte Ordner können erhalten bleiben.</translation>
+    </message>
+    <message>
+        <source>Extraction failed or the archive changed. Refresh to check for partial results.</source>
+        <translation>Entpacken fehlgeschlagen oder Archiv geändert. Aktualisiere die Ansicht, um Teilergebnisse zu prüfen.</translation>
     </message>
 </context>
 </TS>
