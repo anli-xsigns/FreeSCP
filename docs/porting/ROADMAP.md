@@ -65,20 +65,19 @@ Existing features include per-site ssh-agent settings and key selection via a pu
 macOS Keychain storage, optional master password protection, editor rules by mask,
 transfer reconnects and host-key pinning. The work below extends these features.
 
-## Approved implementation order
+## Completed work through phase 15
 
-Continue the active task first. Within each row follow the planning list and check integration
-prerequisites. Phase numbers identify feature groups. Clock offsets precede conflict comparisons.
+The planning archive contains individual completion records for FSC-001 through FSC-177.
 
-| Phase | Tasks in priority order | Deliverables |
+| Phase | Tasks | Deliverables |
 |---|---|---|
-| 2 | FSC-040 | Background notifications awaiting manual acceptance |
+| 2 | FSC-040 | Background notifications verified in an isolated macOS guest |
 | Navigation | FSC-175 | Full breadcrumb names and clickable root |
 | 8 | FSC-092–FSC-094, FSC-096–FSC-097 | Explorer mode, searchable preferences, settings export/import, German translation and language selection |
 | 9 | FSC-099–FSC-107 | Agent key list and forwarding, proxy options, Linux libsecret, host key management, S3 settings and ACLs, GSSAPI and inactive-tab reconnect |
 | 10 | FSC-108–FSC-115 | Sync profiles, exclusions, existing files only, in-app schedules, logs, notifications, custom commands and project workflows |
 
-## Approved phases 11 and 12
+## Completed phases 11 and 12
 
 ### Phase 11 — Remaining feature gaps
 
@@ -111,7 +110,7 @@ prerequisites. Phase numbers identify feature groups. Clock offsets precede conf
 | FSC-135 | Optional background operation after the last window closes, preserving explicit quit safeguards |
 | FSC-136 | Optional launch at login with visible system approval state |
 
-## Phase 13 — Extended site management (approved)
+## Phase 13 — Extended site management (completed)
 
 | ID | Scope |
 |---|---|
@@ -128,7 +127,7 @@ prerequisites. Phase numbers identify feature groups. Clock offsets precede conf
 | FSC-149 | Duplicate detection and reviewed site merges |
 | FSC-150 | Encrypted site backup and restore |
 
-## Phase 14 — Extended disk usage analysis (approved)
+## Phase 14 — Extended disk usage analysis (completed)
 
 Build on the on-demand analysis in FSC-065. Reuse measurements across views.
 History is opt-in. Thresholds evaluate fresh measurements without starting background scans.
@@ -147,7 +146,7 @@ History is opt-in. Thresholds evaluate fresh measurements without starting backg
 | FSC-160 | CSV and offline HTML reports |
 | FSC-161 | Incremental refresh after transfers and detected external changes |
 
-## Phase 15 — Server administration (approved)
+## Phase 15 — Server administration (completed)
 
 | ID | Scope |
 |---|---|
@@ -162,18 +161,42 @@ History is opt-in. Thresholds evaluate fresh measurements without starting backg
 | FSC-173 | Preview and safely extract server archives |
 | FSC-174 | Browse and search archive entries without extraction |
 
-## Navigation fix (approved, prioritized)
+## Navigation fix (completed)
 
 FSC-175 keeps breadcrumb names intact in both panels. Keep `/` visible and clickable
 to open the panel's root directory. Move ancestor names into the overflow menu and
 allow horizontal scrolling when the current name exceeds the available width.
 
-## Ideas beyond phase 15
+## About dialog (approved, first priority)
 
-Automation, Linux desktop integration and release readiness remain proposals.
-A scripting CLI, .NET assembly,
-Nautilus extension and portable INI mode have no approved implementation scope.
-Finder actions and URL handling are approved in phase 12.
+FSC-187 keeps the title FreeSCP and starts the fork version at 1.0.0. Show the fork
+version, build and source revision separately from the base version.
+
+## Login dialog (approved, immediately after FSC-187)
+
+FSC-188 moves site and folder properties to the right pane, keeps technical
+settings under Advanced and separates global management from selection actions.
+The login dialog automatically restores its size and the adjustable site list width.
+Verify every existing option and action before closing FSC-188.
+
+## Phase 16 — Automation and integration (approved)
+
+| ID | Scope |
+|---|---|
+| FSC-178 | Command-line interface |
+| FSC-179 | Scripted uploads and downloads |
+| FSC-180 | Scripted synchronization with preview |
+| FSC-181 | Opt-in background scheduler |
+| FSC-182 | Unified automation task overview |
+| FSC-183 | Opt-in outgoing webhooks |
+| FSC-184 | Notification rules by event, profile and channel |
+| FSC-185 | Linux desktop launch and file manager actions |
+| FSC-186 | Portable configuration directory |
+
+## Ideas beyond phase 16
+
+Release readiness remains a proposal. A .NET assembly and a dedicated Nautilus
+extension are outside the current drafts.
 
 ## Current differences from WinSCP
 - Updates: a notice that a newer version exists (0.3.1), with a link to the releases page. No
