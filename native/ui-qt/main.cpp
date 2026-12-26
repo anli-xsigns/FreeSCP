@@ -146,6 +146,7 @@
 #include "syncschedule.h"
 #include "customcommands.h"
 #include "workflows.h"
+#include "appendfile.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -1292,7 +1293,7 @@ int main(int argc, char ** argv)
 
   // Reserve the connection before asking. A later login prompt must not
   // separate consent from the final comparison.
-  auto checkOverwrite = [&](transfer::Job & job, bool & prompted) {
+  auto checkOverwrite = [&](transfer::Job & job, bool & prompted, bool exclusive) {
     using transfer::Decision;
     if (job.editor) {
       const auto path=job.source;
@@ -1332,7 +1333,8 @@ int main(int argc, char ** argv)
     // Nested files have no per-file prefix check. Do not let the engine
     // append to an arbitrary pre-existing partial inside a directory.
     if (job.folder) job.settings.resume = 2;
-    const bool ask = job.confirm || job.retries || job.restored;
+    job.ftpOffset=0;
+    const bool ask = job.confirm || job.retries || job.restored || job.manualRetry;
     bool changed = false, partialReviewed = false;
     for (;;) {
       std::string error;
@@ -1355,8 +1357,13 @@ int main(int argc, char ** argv)
       const auto shown = partial ? transfer::inspectPath(job.destination + ".filepart", job.upload, error) : target;
       if (!error.empty()) return "failed: " + u8(error);
       const bool blocked = source.folder != shown.folder || source.link || shown.link;
+      const bool canAppend=exclusive && !partial && !blocked && !source.folder && !job.relay.to &&
+        !job.move && !job.promised && !job.folder && job.settings.mode==0 && source.size==job.size &&
+        source.size>=0 && shown.size>=0 && shown.size<=std::numeric_limits<qint64>::max()-source.size &&
+        (!job.upload || engine::editorSftp());
       const bool reliable = !partial && source.comparable() && target.comparable();
-      const bool resumable = partial && transfer::verifiedPrefix(job, source, shown);
+      const bool ftpCandidate=!partial && !blocked && job.modified && source.size==job.size && job.ftpCandidate(shown.size,source.size);
+      const bool resumable = ftpCandidate || (partial && transfer::verifiedPrefix(job, source, shown));
       if (partial && job.retries && !resumable) return QString("failed: unverified partial file");
       auto & rule = source.folder ? job.rules->folders : job.rules->files;
       auto choice = changed || blocked ? Decision::Ask : rule;
@@ -1371,6 +1378,7 @@ int main(int argc, char ** argv)
         if (!ask && !changed && !job.settings.newerOnly && choice == Decision::Ask)
           choice = blocked ? Decision::Cancel : Decision::Overwrite;
       }
+      if (ftpCandidate) choice=Decision::Ask;
       bool apply = false;
       const bool individual = choice == Decision::Ask;
       if (individual) {
@@ -1393,7 +1401,21 @@ int main(int argc, char ** argv)
         choice = transfer::compareFiles(&window, source, shown, job.source,
             partial ? job.destination + ".filepart" : job.destination,
             connection, job.upload, job.download, number,
-            qMax(previous, number) + remaining, changed, partial, resumable, apply);
+            qMax(previous, number) + remaining, changed, partial, resumable, apply, canAppend);
+      }
+      QByteArray appendVersion;
+      if (choice==Decision::Append) {
+        if (!canAppend) return QString("cancelled");
+        appendVersion=editguard::version(job.destination,job.upload);
+        if (appendVersion.size()!=64) return QString("failed: target not verified");
+        QMessageBox box(QMessageBox::Question,FscText::tr("Append"),
+          FscText::tr("Append the entire source to %1?\nExpected final size: %2 bytes.").arg(job.destination).arg(source.size+shown.size),
+          QMessageBox::Yes|QMessageBox::Cancel,&window);
+        box.setObjectName("appendConfirmation");
+        box.setTextFormat(Qt::PlainText);
+        box.setDefaultButton(QMessageBox::Cancel);
+        if (box.exec()!=QMessageBox::Yes) return QString("cancelled");
+        apply=false;
       }
       if (choice == Decision::Cancel || job.cancelled->load()) return QString("cancelled");
       if (choice == Decision::Skip || (choice == Decision::Newer && reliable && source.wall <= target.wall)) {
@@ -1454,7 +1476,14 @@ int main(int argc, char ** argv)
       const auto latest = transfer::inspectPath(job.destination, job.upload, error);
       if (!error.empty()) return "failed: " + u8(error);
       if (target.sameAs(latest) && source.sameAs(refreshed)) {
-        if (choice == Decision::Resume) {
+        if (choice==Decision::Append) {
+          if (appendVersion!=editguard::version(job.destination,job.upload)) { changed=true; continue; }
+          job.appendExpected=appendVersion;
+          job.appendSize=shown.size;
+        } else if (choice==Decision::Resume && ftpCandidate) {
+          job.ftpOffset=shown.size;
+          apply=false;
+        } else if (choice == Decision::Resume) {
           const auto current = transfer::inspectPath(job.destination + ".filepart", job.upload, error);
           if (!error.empty() || !resumable || !shown.sameAs(current) ||
               (individual && !transfer::verifiedPrefix(job, refreshed, current)))
@@ -1653,11 +1682,15 @@ int main(int argc, char ** argv)
           continue;
         }
         bool prompted = false;
-        const auto decision = checkOverwrite(job, prompted);
+        const auto decision = checkOverwrite(job, prompted,!background && occupied.isEmpty());
         if (!decision.isEmpty() || job.cancelled->load() || !records.contains(id) || job.pause->pending()) {
           if (handle) availableHandles.insert(job.session, handle);
           if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
           continue;
+        }
+        if (!job.appendExpected.isEmpty() && handle) {
+          availableHandles.insert(job.session,handle);
+          handle=0;
         }
         auto backup=std::make_shared<versions::Backup>(job.upload);
         if (backup->enabled() && !job.promised && !(job.relay.to && job.download)) {
@@ -1750,7 +1783,7 @@ int main(int argc, char ** argv)
           if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
           engine::setQueueWorker(true, job.rate.get());
           std::string editError;
-          const auto status = job.editor ?
+          const auto status = !job.appendExpected.isEmpty() ? transfer::appendFile(job,checkpoint) : job.editor ?
               (editguard::upload(job.source,job.destination,job.editorExpected,editError,checkpoint) ?
                  QString("done") : QString("failed: ")+u8(editError)) : job.execute(handle, checkpoint);
           engine::setQueueWorker(false);
@@ -3662,6 +3695,23 @@ int main(int argc, char ** argv)
         else window.statusBar()->showMessage(FscText::tr("Duplicated %1").arg(source));
         return;
       }
+    }
+    if (!move && panel->isRemote() && sel.size()==1 && curTab>=0 && curTab<int(tabSessions.size()) &&
+        tabSessions[curTab].endpoint.protocol==engine::Protocol::Ftp &&
+        !engine::remoteCapable(engine::Capability::RemoteCopy)) {
+      const auto session=visibleSession();
+      const auto source=QDir(panel->path()).filePath(sel.first());
+      QString directory=panel->path(),proposed=FscText::tr("%1 copy").arg(sel.first());
+      if (!showRemoteCopyDialog(&window,false,{source},directory,proposed) ||
+          session!=visibleSession() || session!=engine::activeSessionId() || busy()) return;
+      gTransferRunning=true;
+      const auto result=duplicateTree(&window,source,resolveTarget(panel,directory),proposed,true,true);
+      gTransferRunning=false;
+      panel->refresh();
+      dispatch();
+      if (!result.isEmpty()) appMessage(&window,FscText::tr("Incomplete duplicate"),result);
+      else window.statusBar()->showMessage(FscText::tr("Duplicated %1").arg(source));
+      return;
     }
     if (panel->isRemote() && !engine::remoteCapable(move ? engine::Capability::RemoteMove : engine::Capability::RemoteCopy))
     { appMessage(&window, move ? "Move" : "Duplicate", move ? "The server does not support moving files." : "The server does not support duplicating files."); return; }
@@ -6112,6 +6162,8 @@ int main(int argc, char ** argv)
 #include "tests/scheduledriver.h"
 #include "tests/commanddriver.h"
 #include "tests/workflowdriver.h"
+#include "tests/ftprestartdriver.h"
+#include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"

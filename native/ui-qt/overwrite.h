@@ -29,7 +29,7 @@ inline bool verifiedPrefix(const Job & job, const Metadata & source, const Metad
 
 inline Decision compareFiles(QWidget * parent, const Metadata & source, const Metadata & target,
                              const QString & from, const QString & to, const QString & connection,
-                             bool upload, bool download, int index, int count, bool changed, bool partial, bool canResume, bool & apply) {
+                             bool upload, bool download, int index, int count, bool changed, bool partial, bool canResume, bool & apply, bool canAppend=false) {
   QDialog dialog(parent);
   dialog.setObjectName("overwrite");
   dialog.setWindowTitle(FscText::tr("Confirm overwrite"));
@@ -51,6 +51,7 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   if (partial) layout->addWidget(label(canResume
       ? FscText::tr("The partial file matches the beginning of the source.")
       : FscText::tr("Cannot verify this partial file. Choose a different name or skip it.")));
+  if (canResume && !partial) layout->addWidget(label(FscText::tr("Resume from byte %1 only after comparing the prefix. Verification reads the remote file.").arg(target.size)));
   auto * body = new QWidget;
   auto * grid = new QGridLayout(body);
   grid->setColumnStretch(1, 1);
@@ -107,6 +108,7 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   };
   add(FscText::tr("Rename…"), "renameButton", Decision::Rename);
   add(FscText::tr("Newer only"), "newerButton", Decision::Newer)->setEnabled(times && !blocked && !partial);
+  if (canAppend) add(FscText::tr("Append"), "appendButton", Decision::Append);
   if (canResume) add(FscText::tr("Resume"), "resumeButton", Decision::Resume);
   auto * cancel = actions->button(QDialogButtonBox::Cancel);
   cancel->setDefault(true);

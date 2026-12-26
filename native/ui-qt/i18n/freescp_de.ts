@@ -1071,6 +1071,16 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
 </translation>
     </message>
     <message>
+        <source>Append</source>
+        <translation>Anhängen</translation>
+    </message>
+    <message>
+        <source>Append the entire source to %1?
+Expected final size: %2 bytes.</source>
+        <translation>Gesamten Quellinhalt an %1 anhängen?
+Erwartete Endgröße: %2 Byte.</translation>
+    </message>
+    <message>
         <source>Enter a different file name without paths or wildcards.</source>
         <translation>Geben Sie einen anderen Dateinamen ohne Pfad oder Platzhalter ein.</translation>
     </message>
@@ -3253,6 +3263,16 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Neuer Name im selben Ordner</translation>
     </message>
     <message>
+        <source>Not enough verified temporary space.</source>
+        <translation>Nicht genügend bestätigter temporärer Speicherplatz.</translation>
+    </message>
+    <message>
+        <source>Download %1 to a private temporary folder, upload to %2 and verify the copy?
+Temporary space required: %3 bytes.</source>
+        <translation>%1 in einen privaten temporären Ordner herunterladen, nach %2 hochladen und die Kopie prüfen?
+Benötigter temporärer Speicherplatz: %3 Byte.</translation>
+    </message>
+    <message>
         <source>Skipped entries or symbolic links</source>
         <translation>Übersprungene Einträge oder symbolische Verknüpfungen</translation>
     </message>
@@ -3987,6 +4007,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Cannot verify this partial file. Choose a different name or skip it.</source>
         <translation>Teildatei nicht überprüfbar. Wählen Sie einen anderen Namen oder überspringen Sie die Datei.</translation>
+    </message>
+    <message>
+        <source>Resume from byte %1 only after comparing the prefix. Verification reads the remote file.</source>
+        <translation>Erst nach Vergleich des Dateianfangs ab Byte %1 fortsetzen. Zur Prüfung wird die Serverdatei gelesen.</translation>
     </message>
     <message>
         <source>Destination</source>

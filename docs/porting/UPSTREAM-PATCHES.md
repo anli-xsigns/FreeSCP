@@ -291,3 +291,10 @@ section. The two new `source/` touches (plus the defs.h `_WIN32` tightening abov
   `winscp/SyncRetry.h` routes SCP retry verification blocks to a comparison
   callback for the matching copy parameters. The usual file lifecycle leaves
   an empty temporary file. Normal downloads retain the stream writer.
+
+## FTP restart markers
+
+- **source/filezilla/FtpControlSocket.cpp** uses a POSIX-only restart marker from
+  the serialized queue operation. Require a matching offset and a 350 response
+  before sending RETR or STOR. Do not fall back to APPE or a new transfer after
+  rejection. Ordinary transfers retain the original state machine.
