@@ -30,7 +30,29 @@ find_package(OpenSSL REQUIRED)
 set(WINSCP_ICNS ${CMAKE_CURRENT_SOURCE_DIR}/winscp.icns)
 set(CMAKE_AUTORCC ON)
 # Single source of truth for the app version (shown in About + baked into the bundle).
-set(FREESCP_VERSION "0.7.0")
+set(FREESCP_VERSION "1.0.0")
+set(FREESCP_BASE_VERSION "0.7.0")
+set(FREESCP_BUILD "" CACHE STRING "Numeric package build ID (default: configure time UTC)")
+if(FREESCP_BUILD STREQUAL "")
+  string(TIMESTAMP FREESCP_BUILD "%s" UTC)
+endif()
+if(NOT FREESCP_BUILD MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "Expected a positive numeric FreeSCP build ID")
+endif()
+# The isolated packaging VM gets git archive, without the checkout metadata.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/revision.txt" FREESCP_REVISION LIMIT_COUNT 1)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../.git")
+  execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE FREESCP_REVISION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+string(LENGTH "${FREESCP_REVISION}" rev_length)
+if(rev_length EQUAL 40 AND FREESCP_REVISION MATCHES "^[a-f0-9]+$")
+  string(SUBSTRING "${FREESCP_REVISION}" 0 12 FREESCP_REVISION)
+else()
+  set(FREESCP_REVISION "")
+endif()
+configure_file(buildinfo.h.in buildinfo.h @ONLY)
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
   syncdialog.cpp syncadapters.cpp
   icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
@@ -43,7 +65,7 @@ if(APPLE)
     MACOSX_BUNDLE_BUNDLE_NAME "FreeSCP"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.freescp.app"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${FREESCP_VERSION}"
-    MACOSX_BUNDLE_BUNDLE_VERSION "${FREESCP_VERSION}")
+    MACOSX_BUNDLE_BUNDLE_VERSION "${FREESCP_BUILD}")
 endif()
 # Whole-archive the engine archives (macOS -force_load / GNU-lld --whole-archive). macOS unchanged.
 foreach(lib winscpcore winscp_harness puttycore puttyplatform)

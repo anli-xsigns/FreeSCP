@@ -2293,6 +2293,38 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Über FreeSCP</translation>
     </message>
     <message>
+        <source>Base version: %1</source>
+        <translation>Basisversion: %1</translation>
+    </message>
+    <message>
+        <source>Operating system: %1</source>
+        <translation>Betriebssystem: %1</translation>
+    </message>
+    <message>
+        <source>Architecture: %1</source>
+        <translation>Architektur: %1</translation>
+    </message>
+    <message>
+        <source>Contributors and license</source>
+        <translation>Mitwirkende und Lizenz</translation>
+    </message>
+    <message>
+        <source>Development and maintenance</source>
+        <translation>Entwicklung und Weiterentwicklung</translation>
+    </message>
+    <message>
+        <source>Original FreeSCP port: Oriol Egea</source>
+        <translation>Ursprüngliche FreeSCP-Portierung: Oriol Egea</translation>
+    </message>
+    <message>
+        <source>WinSCP: Martin Přikryl and the WinSCP team</source>
+        <translation>WinSCP: Martin Přikryl und das WinSCP-Team</translation>
+    </message>
+    <message>
+        <source>Copy version details</source>
+        <translation>Versionsdaten kopieren</translation>
+    </message>
+    <message>
         <source>Show &amp;hidden files</source>
         <translation>&amp;Versteckte Dateien anzeigen</translation>
     </message>
