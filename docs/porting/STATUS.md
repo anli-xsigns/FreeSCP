@@ -1775,3 +1775,7 @@ uses GNOME GMenu, KDE KService, a temporary bus and separate offscreen profiles.
 ## Portable profiles (FSC-186)
 [Explicit portable startup](CLI.md#portable-profiles) isolates settings and local state.
 The offscreen portable test covers two stores, relocation and return to the default store.
+
+## Fork updates (FSC-190)
+[Update package contract and rollback](UPDATES.md) replace the former upstream check.
+Automatic installation needs separate consent and a build-time public verification key.

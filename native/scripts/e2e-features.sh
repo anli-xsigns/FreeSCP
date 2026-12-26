@@ -564,7 +564,7 @@ if want gui; then
   UPD="$W/upd"; mkdir -p "$UPD"; rm -f "$SH/update.png"
   echo '{"tag_name":"v99.0.0"}' > "$UPD/new.json"; echo '{"tag_name":"v0.0.1"}' > "$UPD/old.json"; echo '<html>not json</html>' > "$UPD/bad.json"
   gui WINSCP_UPDATE_URL="file://$UPD/new.json" WINSCP_DIALOG_SHOTS=$SH WINSCP_DIALOG_ACCEPT=update WINSCP_UITEST="wait|3000"
-  chk "update: a newer version shows the notice; Update opens the releases page" "[ $RC -eq 0 ] && [ -s $SH/update.png ] && ghas 'newer=1' && ghas 'open https://freescp.com/releases.html'"
+  chk "update: a newer version shows the notice; Update opens the releases page" "[ $RC -eq 0 ] && [ -s $SH/update.png ] && ghas 'newer=1' && ghas 'open https://github.com/anli-xsigns/FreeSCP/releases'"
   rm -f "$SH/update.png"; gui WINSCP_UPDATE_URL="file://$UPD/new.json" WINSCP_DIALOG_SHOTS=$SH WINSCP_UITEST="wait|3000"
   chk "update: Close does nothing else" "[ $RC -eq 0 ] && [ -s $SH/update.png ] && ! ghas 'open https'"
   rm -f "$SH/update.png"; gui WINSCP_UPDATE_URL="file://$UPD/old.json" WINSCP_DIALOG_SHOTS=$SH WINSCP_UITEST="wait|3000"
