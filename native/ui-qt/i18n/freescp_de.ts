@@ -536,6 +536,10 @@ Nicht gespeichert: %1</translation>
         <translation>Neue Verbindung</translation>
     </message>
     <message>
+        <source>Combine name or host with user:alex port:22 protocol:SFTP note:&quot;test server&quot; tag:work</source>
+        <translation>Name oder Host kombinieren mit user:alex port:22 protocol:SFTP note:&quot;Testserver&quot; tag:Arbeit</translation>
+    </message>
+    <message>
         <source>Smart folder</source>
         <translation>Intelligenter Ordner</translation>
     </message>
@@ -612,6 +616,14 @@ Nicht gespeichert: %1</translation>
         <translation>Direkte Verbindung</translation>
     </message>
     <message>
+        <source>No matching connections</source>
+        <translation>Keine passenden Verbindungen</translation>
+    </message>
+    <message>
+        <source>Invalid search filter</source>
+        <translation>Ungültiger Suchfilter</translation>
+    </message>
+    <message>
         <source>No encryption</source>
         <translation>Keine Verschlüsselung</translation>
     </message>
@@ -642,6 +654,22 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>&amp;Manage</source>
         <translation>&amp;Verwalten</translation>
+    </message>
+    <message>
+        <source>Import FileZilla, WinSCP or Cyberduck…</source>
+        <translation>FileZilla, WinSCP oder Cyberduck importieren…</translation>
+    </message>
+    <message>
+        <source>Import connections</source>
+        <translation>Verbindungen importieren</translation>
+    </message>
+    <message>
+        <source>Could not read the file.</source>
+        <translation>Die Datei konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>No valid connections found. Choose a FileZilla XML, WinSCP INI or Cyberduck XML bookmark up to 8 MB.</source>
+        <translation>Keine gültigen Verbindungen gefunden. Wählen Sie eine FileZilla-XML-Datei, eine WinSCP-INI-Datei oder ein Cyberduck-Lesezeichen im XML-Format mit höchstens 8 MB.</translation>
     </message>
     <message>
         <source>Import &amp;WebSSH JSON…</source>
@@ -4579,8 +4607,32 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Element</translation>
     </message>
     <message>
+        <source>A folder template is missing. Review the inherited settings.</source>
+        <translation>Eine Ordnervorlage fehlt. Prüfen Sie die geerbten Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Folder defaults</source>
+        <translation>Ordnervorgaben</translation>
+    </message>
+    <message>
+        <source>Inherit</source>
+        <translation>Erben</translation>
+    </message>
+    <message>
+        <source>Missing template</source>
+        <translation>Fehlende Vorlage</translation>
+    </message>
+    <message>
+        <source>Override individual fields…</source>
+        <translation>Einzelne Felder überschreiben…</translation>
+    </message>
+    <message>
         <source>Value</source>
         <translation>Wert</translation>
+    </message>
+    <message>
+        <source>Application default</source>
+        <translation>Programmvorgabe</translation>
     </message>
     <message>
         <source>Additional information:</source>
@@ -6328,6 +6380,26 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Delete this template?</source>
         <translation>Diese Vorlage löschen?</translation>
+    </message>
+    <message>
+        <source>Select connections to import. Edit names to resolve conflicts. Passwords, commands and trust decisions are excluded.</source>
+        <translation>Wählen Sie die zu importierenden Verbindungen aus. Lösen Sie Konflikte durch Umbenennen. Passwörter, Befehle und Vertrauensentscheidungen werden ausgelassen.</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Unsupported protocol</source>
+        <translation>Nicht unterstütztes Protokoll</translation>
+    </message>
+    <message>
+        <source>Rename to import</source>
+        <translation>Zum Importieren umbenennen</translation>
+    </message>
+    <message>
+        <source>Other fields skipped</source>
+        <translation>Weitere Felder übersprungen</translation>
     </message>
 </context>
 </TS>

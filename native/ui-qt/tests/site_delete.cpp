@@ -1,5 +1,8 @@
 // Test the real login dialog with a temporary profile and no system keychain backend.
 #include "keychain.h"
+#include <functional>
+#include "folderdefaults.h"
+#include "siteimport.h"
 #include "logindialog.h"
 #include "recentsites.h"
 #include <QApplication>
@@ -27,6 +30,9 @@
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QUuid>
+
+int importOpenSshConfigFile(QWidget *,const QString &,std::function<void()>);
+int importWebSshJsonFile(QWidget *,const QString &,std::function<void()>);
 
 #define CHECK(expr) do { if (!(expr)) qFatal("line %d: %s", __LINE__, #expr); } while (0)
 
@@ -242,6 +248,46 @@ static void exercise(bool reopen)
       favorite("Connection templates");
     };
     if (!reopen) {
+      QTemporaryDir legacy;
+      CHECK(legacy.isValid());
+      QFile config(legacy.filePath("ssh_config"));
+      CHECK(config.open(QIODevice::WriteOnly));
+      config.write("Host LegacySSH\n HostName legacy.invalid\n User user\n Port 2231\n");
+      config.close();
+      CHECK(importOpenSshConfigFile(dlg,config.fileName(),{})==1);
+      QFile web(legacy.filePath("web.json"));
+      CHECK(web.open(QIODevice::WriteOnly));
+      web.write(R"({"connections":[{"name":"LegacyWeb","host":"web.invalid","user":"test","group":"Web"}]})");
+      web.close();
+      CHECK(importWebSshJsonFile(dlg,web.fileName(),{})==1);
+      CHECK(QSettings().value("sites/LegacySSH/port")==2231 && QSettings().value("sites/LegacyWeb/host")=="web.invalid");
+      qInfo("PASS existing OpenSSH and WebSSH imports");
+      using siteImport::parse;
+      auto rows=parse(R"(<FileZilla3><Servers><Folder expanded="1">Clients<Server><Host>ftp.invalid</Host><Port>990</Port><Protocol>3</Protocol><Name>Visible</Name><User>bob</User><Pass>marker</Pass></Server></Folder></Servers></FileZilla3>)");
+      CHECK(rows.size()==1 && rows.first().folder=="Clients");
+      rows+=parse("[Sessions\\Lab/Remote%20Site]\nHostName=remote.invalid\nUserName=alice\nPortNumber=2233\nPassword=marker\nProxyLocalCommand=never\nFSProtocol=2\n");
+      rows+=parse(R"(<plist version="1.0"><dict><key>Hostname</key><string>cloud.invalid</string><key>Nickname</key><string>Cloud</string><key>Protocol</key><string>davs</string><key>Port</key><integer>443</integer><key>Private Key File</key><string>marker</string></dict></plist>)");
+      rows+=parse("[Sessions\\Skipped]\nHostName=skip.invalid\nFSProtocol=2\n[Sessions\\Unsupported]\nHostName=other.invalid\nFSProtocol=42\n");
+      CHECK(rows.size()==5);
+      CHECK(parse("[Sessions\\Valid]\nHostName=ignored.invalid\n[Sessions\\Bad]\nPortNumber=no").isEmpty());
+      CHECK(parse("<FileZilla3><Servers><Server><Host>a</Host></Server>").isEmpty());
+      CHECK(parse("<!DOCTYPE plist [<!ENTITY x SYSTEM 'file:///not-read'>]><plist/>").isEmpty());
+      auto beforeImport=savedSiteNames();
+      for (bool commit:{false,true}) {
+        QTimer::singleShot(0,[commit] {
+          auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *table=d->findChild<QTableWidget*>();
+          auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          CHECK(!ok->isEnabled() && !table->item(4,0)->flags().testFlag(Qt::ItemIsUserCheckable));
+          for (int row=0;row<3;++row) table->item(row,0)->setCheckState(Qt::Checked);
+          CHECK(!ok->isEnabled());
+          table->item(0,0)->setText("ImportedFTP");
+          CHECK(ok->isEnabled());
+          if (commit) ok->click(); else d->reject();
+        });
+        CHECK(siteImport::preview(dlg,rows)==commit);
+        if (!commit) CHECK(savedSiteNames()==beforeImport);
+      }
       select("B/Kunde/Other");
       QSettings().setValue("sites/Other/unknown", "protected");
       const auto original = QSettings().value("sites/Other/pass");
@@ -417,6 +463,28 @@ static void exercise(bool reopen)
       save("FromTemplate",true);
       CHECK(!history.contains("sites/FromTemplate/host"));
       save("FromTemplate",false);
+      const auto templateId=siteTemplates::load().firstKey();
+      folderDefaults::save("A",{{"template",templateId},{"port",2222},{"remoteDir","/parent"}});
+      folderDefaults::save("A/Kunde",{{"port",2223},{"localDir","/child"}});
+      select("A/Kunde");
+      const auto child=folderDefaults::resolve("A/Kunde/Sub");
+      CHECK(child.values.value("port")==2223 && child.values.value("remoteDir")=="/parent");
+      CHECK(child.values.value("localDir")=="/child" && child.values.value("tags").toStringList().contains("Shared"));
+      CHECK(child.origins.value("localDir")=="A/Kunde" && child.origins.value("remoteDir")=="A");
+      auto *spin=dlg->findChild<QSpinBox*>("loginPort");
+      CHECK(spin->value()==2223);
+      spin->setValue(3333);
+      select("A");
+      CHECK(spin->value()==3333);
+      QTimer::singleShot(0,[] {
+        auto *manager=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        manager->accept();
+      });
+      favorite("Connection templates");
+      CHECK(spin->value()==9922);
+      spin->setValue(4444);
+      select("A/Kunde");
+      CHECK(spin->value()==4444);
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -453,17 +521,63 @@ static void exercise(bool reopen)
       }
       CHECK(QSettings().value("sites/Visible/keyFile")=="untouched");
       QSettings snapshot;
+      CHECK(snapshot.value("sites/ImportedFTP/folder")=="Clients" && snapshot.value("sites/ImportedFTP/tls").toBool());
+      CHECK(snapshot.value("sites/Remote Site/port")==2233 && snapshot.value("sites/Remote Site/user")=="alice");
+      CHECK(snapshot.value("sites/Cloud/protocol")==3 && snapshot.value("sites/Cloud/tls").toBool());
+      CHECK(!snapshot.contains("sites/Skipped/host") && !snapshot.contains("sites/Unsupported/host"));
+      for (const auto &key:snapshot.allKeys()) CHECK(snapshot.value(key).toString()!="marker" && snapshot.value(key).toString()!="never");
+      qInfo("PASS FileZilla, WinSCP, Cyberduck, malformed inputs, no secrets, conflict, skip, cancel, restart");
       for (const auto &key:snapshot.allKeys()) {
         if (!key.startsWith("siteTemplates/") && !key.startsWith("sites/FromTemplate/")) continue;
         const auto value=snapshot.value(key).toString();
         CHECK(value!="keychain:" && value!="untouched" && value!="private" && value!="token-marker");
       }
+      select("A/Kunde");
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==2223);
+      QTimer::singleShot(0,[] {
+        auto *manager=QApplication::activeModalWidget();
+        auto *table=manager->findChild<QTableWidget*>();
+        CHECK(table && table->item(1,1)->text()=="2223" && table->item(1,2)->text()=="A/Kunde");
+        auto *buttons=manager->findChild<QDialogButtonBox*>();
+        buttons->button(QDialogButtonBox::Reset)->click();
+        CHECK(table->item(1,1)->text()=="2222" && table->item(1,2)->text()=="A");
+        buttons->button(QDialogButtonBox::Ok)->click();
+      });
+      favorite("Folder defaults");
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==2222);
       templates(true);
+      select("A/Kunde");
+      CHECK(folderDefaults::resolve("A/Kunde").missing);
+      bool warned=false;
+      for (auto *label:dlg->findChildren<QLabel*>())
+        if (label->isVisible() && label->text()==folderDefaults::warning()) warned=true;
+      CHECK(warned && snapshot.value("sites/Visible/port")==9922);
+      qInfo("PASS folder inheritance, origins, manual overrides, reset, missing template and restart");
       CHECK(snapshot.value("sites/FromTemplate/port")==9922);
       CHECK(snapshot.value("sites/FromTemplate/host")=="copy.invalid");
       CHECK(snapshot.value("sites/FromTemplate/tags").toStringList().contains("Shared"));
       qInfo("PASS templates, collision, copy, rename, no secrets, draft, cancel, restart and deletion");
       qInfo("PASS explicit site edits, repeated selection, mixed protocol rejection, cancel, restart");
+      auto *feedback=dlg->findChild<QLabel*>("searchFeedback");
+      auto *parent=find("B/Kunde");
+      parent->setExpanded(false);
+      const int beforeSearch=accesses;
+      search->setText("TEST.inValId port:9922 protocol:sftp note:Grüße tag:Shared");
+      CHECK(tree->currentItem() && tree->currentItem()->text(0)=="Renamed" && !feedback->isVisible());
+      CHECK(!find("Servers/Renamed")->isHidden() && find("Servers/Visible")->isHidden());
+      QTest::keyClick(search,Qt::Key_Down);
+      CHECK(tree->currentItem()->text(0)=="Renamed");
+      search->setText("port:22 tag:Shared");
+      CHECK(feedback->text()=="No matching connections" && feedback->isVisible());
+      search->setText("port:99220");
+      CHECK(feedback->text()=="Invalid search filter" && feedback->isVisible());
+      search->setText("token-marker");
+      CHECK(feedback->isVisible() && !tree->currentItem());
+      search->setText("user:unassigned");
+      CHECK(feedback->isVisible());
+      QTest::keyClick(search,Qt::Key_Escape);
+      CHECK(!parent->isExpanded() && search->text().isEmpty() && beforeSearch==accesses);
+      qInfo("PASS intersection, exact port, no secret reads, keyboard and folder state");
       CHECK(find("Servers/Renamed") && !find("Servers/Other") && !find("Servers/NewProfile"));
       select("Servers/Renamed");
       smart(2);
