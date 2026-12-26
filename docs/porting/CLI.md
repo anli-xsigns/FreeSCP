@@ -108,3 +108,29 @@ unreadable or unsafe entries fail closed. No interactive login is attempted.
 Execution records the outcome in the sync log. Run cli_sync with CTest for
 isolated local fixtures. The sync_cli_transfer fixture also checks saved SFTP
 pairs, repeated runs, cancellation and a denied second transfer.
+
+## Scheduled runs without a window
+
+Save a schedule in the app. Select **Also run when FreeSCP is closed** to
+authorize that pair for the signed-in user. The confirmation lists the profiles
+authorized for background work. Use a stable installation path. macOS installs
+org.freescp.schedule in the user's LaunchAgents directory. Linux uses the
+freescp-schedule systemd user service and timer in the graphical session.
+Moving the executable requires removing the service first.
+
+Each invocation of --schedule-tick rechecks saved permissions and due times.
+The foreground and background schedulers claim a slot under the same lock
+before transferring files. Missed slots are skipped. A locked store,
+unavailable trusted SFTP endpoint, changed binding or conflict pauses the
+affected schedule for review. Check its status in the schedules dialog before
+resuming. No unattended host approval, secret prompt or deletion is allowed.
+
+Clear the background checkbox and save for app-only operation. Disable the
+schedule to pause both modes. Remove background service revokes background
+grants and removes only the matching service definitions. Existing schedules,
+profiles, logs and unrelated login items remain.
+
+CTest schedule_agent uses a disposable home and simulated clock. It writes
+and inspects real service definitions, substitutes registration in the test
+binary and dispatches independent processes including a concurrent foreground
+tick. tests/schedule.py covers calendar transitions and SFTP failures.

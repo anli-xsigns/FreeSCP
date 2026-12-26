@@ -6470,6 +6470,10 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Läuft oder wurde unterbrochen. Vor dem Fortsetzen prüfen.</translation>
     </message>
     <message>
+        <source>Locked. Unlock FreeSCP and resume the schedule.</source>
+        <translation>Gesperrt. Entsperren Sie FreeSCP und setzen Sie den Zeitplan fort.</translation>
+    </message>
+    <message>
         <source>Paused. Check the connection, identity, paths and rules.</source>
         <translation>Pausiert. Verbindung, Identität, Pfade und Regeln prüfen.</translation>
     </message>
@@ -6566,8 +6570,24 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Ausgewählte Wochentage</translation>
     </message>
     <message>
+        <source>Also run when FreeSCP is closed</source>
+        <translation>Auch bei geschlossener App ausführen</translation>
+    </message>
+    <message>
         <source>Enable while FreeSCP is open</source>
         <translation>Aktivieren, solange FreeSCP geöffnet ist</translation>
+    </message>
+    <message>
+        <source>Remove background service</source>
+        <translation>Hintergrunddienst entfernen</translation>
+    </message>
+    <message>
+        <source>Could not update the background service. Check your user session and service files.</source>
+        <translation>Der Hintergrunddienst konnte nicht aktualisiert werden. Prüfen Sie die Anmeldung und die Dienstdateien.</translation>
+    </message>
+    <message>
+        <source>Stop background schedules for all profiles? Schedules in the app are preserved.</source>
+        <translation>Hintergrundbetrieb für alle Profile beenden? Die Zeitpläne in der App bleiben erhalten.</translation>
     </message>
     <message>
         <source>Next slot (%1)   %2</source>
@@ -6596,6 +6616,10 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Check both folders and open the original SFTP sessions.</source>
         <translation>Prüfe beide Ordner und öffne die ursprünglichen SFTP-Sitzungen.</translation>
+    </message>
+    <message>
+        <source>Background service for this user: %1</source>
+        <translation>Hintergrunddienst für dieses Benutzerkonto: %1</translation>
     </message>
     <message>
         <source>Allow automatic file transfers for this profile?</source>

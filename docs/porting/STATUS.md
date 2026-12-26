@@ -1750,3 +1750,6 @@ the selection-specific property pages and persistent splitter.
 
 ## Headless synchronization (FSC-180)
 [Saved pairs](CLI.md#synchronize-a-saved-pair) support read-only comparison and execution bound to a reviewed plan.
+
+## Background schedules (FSC-181)
+[Optional user service](CLI.md#scheduled-runs-without-a-window) with per-profile grants and shared slot claims.

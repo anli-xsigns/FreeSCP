@@ -276,6 +276,8 @@ if(FREESCP_SYNC_TESTS)
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
   set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  add_test(NAME schedule_agent COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduleagent.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME cli_sync COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/clisync.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME command_line COMMAND "${Python3_EXECUTABLE}"

@@ -73,6 +73,7 @@ struct Result {
   QString status;
   QJsonObject info;
 };
+Result tickSchedules();
 Result syncProfile(const QStringList &args);
 Result transferFiles(const QStringList &args);
 
@@ -114,6 +115,10 @@ inline int run(int argc,char **argv)
   if (args.size()==2 && args.first()=="--check-profile" && !args.last().startsWith('-')) {
     const auto match=lookup(args.last());
     return report(match.code,match.status);
+  }
+  if (args==QStringList{"--schedule-tick"}) {
+    const auto result=tickSchedules();
+    return report(result.code,result.status,{},result.info);
   }
   if (args.value(0)=="--sync") {
     const auto result=syncProfile(args);

@@ -92,7 +92,7 @@
       require(savePair(p,"local") && !Plan::load(p.id).enabled,"off by default");
       QTimer::singleShot(0,&window,[&] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        auto *enabled=d->findChildren<QCheckBox*>().last();
+        auto *enabled=d->findChild<QCheckBox*>("scheduleEnabled");
         require(!enabled->isChecked(),"schedule opt in");
         enabled->click();
         QTimer::singleShot(0,d,[] {

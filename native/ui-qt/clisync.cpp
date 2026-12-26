@@ -151,6 +151,56 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
 }
 }
 
+Result tickSchedules()
+{
+  scheduled::Scheduler scheduler;
+  scheduler.background=true;
+#ifdef FREESCP_SYNC_TEST
+  const auto now=qEnvironmentVariable("TEST_SLOT").toLongLong();
+  scheduler.clock=[now]{return now;};
+  const auto fixture=qEnvironmentVariable("TEST_AGENT");
+  if (!fixture.isEmpty()) {
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    if (root!=QDir::homePath()) return {Failed,"fixture",{}};
+    if (fixture=="remove")
+      return scheduleAgent::configure(false)?Result{Ok,"removed",{}}:Result{Failed,"failed",{}};
+    if (fixture=="app") scheduler.background=false;
+    else {
+      directorySync::NamedPair pair{root+"/left",root+"/right",{"local","local"}};
+      pair.id="532db558-7bb1-4a1e-91d8-ccb6acdf2d93";
+      if (!directorySync::savePair(pair,"Fixture")) return {Failed,"fixture",{}};
+      scheduled::Plan plan;
+      plan.minutes=1;
+      plan.enabled=fixture!="pause";
+      plan.due=now+1;
+      serverSync::Remote sides[2]{};
+      plan.binding=scheduled::bindPair(pair,{},sides);
+      if (plan.binding.isEmpty() || !plan.save(pair.id)) return {Failed,"fixture",{}};
+      if (fixture=="enable") {
+        if (!scheduleAgent::configure(true)) return {Failed,"install",{}};
+        QSettings().setValue(scheduleAgent::key(pair.id),plan.binding);
+      }
+      QSettings().setValue("security/locked",fixture=="locked");
+      return {Ok,"configured",{}};
+    }
+  }
+#endif
+  scheduler.resolve=resolveSide;
+  scheduler.run=[](const auto &pair,auto &sides) {
+    return scheduled::execute(pair,sides,[]{return stop!=0 || QSettings().value("security/locked").toBool();});
+  };
+  int count=0;
+  scheduler.report=[&](const QString &){++count;};
+  std::signal(SIGTERM,cancel);
+  engine::setQueueWorker(true);
+  engine::setEndurance({0,0,1000});
+  engine::setQueryCallback([](const engine::ServerQuery &q){return q.cancelIndex;});
+  engine::setPromptCallback([](const auto &,auto &){return false;});
+  scheduler.tick();
+  if (!engine::shutdown(3000)) return {Failed,"failed",{}};
+  return {Ok,"checked",{{"slots",count}}};
+}
+
 Result syncProfile(const QStringList &args)
 {
   if (args.size()!=2 && args.size()!=4 && args.size()!=5) return {Usage,"usage",{}};
