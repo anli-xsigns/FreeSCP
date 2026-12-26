@@ -1786,3 +1786,16 @@ The installed build and the selected channel are separate.
 
 ## First LAN login on macOS (FSC-287)
 [Local network permission wait and isolated reproduction](LAN-ACCESS.md).
+
+## Version history (FSC-192)
+[Offline notes and compatible intervening builds](UPDATES.md#version-history).
+
+## Local diagnostic package (FSC-193)
+
+Options → Diagnostic package previews the exact UTF-8 text saved in a chosen
+directory. Version, build, OS and architecture are always included. Runtime
+versions and logging level are selectable. Recent events are opt-in. Only
+complete, recognized event categories from the last 16 KiB of the current
+session log are included. Timestamps, free text, file paths and site settings
+are omitted. The package uses a generated neutral name and an atomic save
+without a direct write fallback. There is no upload step.

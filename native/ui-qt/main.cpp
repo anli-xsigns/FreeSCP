@@ -179,6 +179,11 @@
 #include "customcommands.h"
 #include "workflows.h"
 #include "sessionlogs.h"
+#include "diagnostics.h"
+#ifdef FREESCP_SYNC_TEST
+#include <sys/resource.h>
+#include <signal.h>
+#endif
 #include "destinationnames.h"
 #include "appendfile.h"
 #ifdef Q_OS_MACOS
@@ -5274,11 +5279,11 @@ int main(int argc, char ** argv)
       "FreeSCP", "Fork: anli-xsigns/FreeSCP",
       "Version: "+QCoreApplication::applicationVersion(),
       "Build: " FSC_BUILD, "Commit: "+revision,
-      FscText::tr("Installed channel: %1").arg(FSC_CHANNEL),
-      FscText::tr("Update channel: %1").arg(releases::channels.at(releases::channel())),
       FscText::tr("Base version: %1").arg(FSC_BASE),
       FscText::tr("Operating system: %1").arg(QSysInfo::prettyProductName()),
-      FscText::tr("Architecture: %1").arg(QSysInfo::buildCpuArchitecture())};
+      FscText::tr("Architecture: %1").arg(QSysInfo::buildCpuArchitecture()),
+      FscText::tr("Installed channel: %1").arg(FSC_CHANNEL),
+      FscText::tr("Update channel: %1").arg(releases::channels.at(releases::channel()))};
     auto *heading=new QLabel("<h2>FreeSCP</h2>");
     heading->setAlignment(Qt::AlignCenter);
     lay->addWidget(heading);
@@ -5299,6 +5304,10 @@ int main(int argc, char ** argv)
     auto *bb=new QDialogButtonBox(QDialogButtonBox::Ok);
     lay->addWidget(bb);
     auto *copy=bb->addButton(FscText::tr("Copy version details"),QDialogButtonBox::ActionRole);
+    copy->setObjectName("copyVersion");
+    auto *historyButton=new QPushButton(FscText::tr("Version history"));
+    lay->insertWidget(lay->count()-1,historyButton);
+    QObject::connect(historyButton,&QPushButton::clicked,&d,[&]{updates::history(&d);});
     QObject::connect(copy,&QPushButton::clicked,&d,[lines]{QApplication::clipboard()->setText(lines.join('\n'));});
     QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
     d.exec();
@@ -6142,6 +6151,7 @@ int main(int argc, char ** argv)
       sessionLogs::configure(&window);
       if (!sessionLogs::writer().level()) logView->clear();
     });
+    mOptions->addAction(FscText::tr("Diagnostic package"),[&]{diagnostics::show(&window);});
     mOptions->addAction(FscText::tr("Open &Diagnostics Log File"), [&]{
       const QString p = sessionLogs::writer().path();
       window.statusBar()->showMessage(FscText::tr("Diagnostics log: ") + p);

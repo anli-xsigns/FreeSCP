@@ -60,6 +60,7 @@ string(LENGTH "${FREESCP_UPDATE_KEY}" pinLength)
 if(NOT FREESCP_UPDATE_KEY STREQUAL "" AND (NOT pinLength EQUAL 64 OR NOT FREESCP_UPDATE_KEY MATCHES "^[0-9a-fA-F]+$"))
   message(FATAL_ERROR "Invalid update verification key")
 endif()
+string(TIMESTAMP FREESCP_DATE "%Y-%m-%d" UTC)
 configure_file(buildinfo.h.in buildinfo.h @ONLY)
 include_directories("${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
@@ -289,6 +290,10 @@ if(FREESCP_SYNC_TESTS)
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
   set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  add_test(NAME diagnostic COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostic.py" "$<TARGET_FILE:test_sync_ui>")
+  add_test(NAME versionhistory COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/versionhistory.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME portable COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME notificationrules COMMAND "${Python3_EXECUTABLE}"

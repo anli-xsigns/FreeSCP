@@ -2377,6 +2377,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Versionsdaten kopieren</translation>
     </message>
     <message>
+        <source>Version history</source>
+        <translation>Versionshistorie</translation>
+    </message>
+    <message>
         <source>Show &amp;hidden files</source>
         <translation>&amp;Versteckte Dateien anzeigen</translation>
     </message>
@@ -6190,8 +6194,32 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Kein signiertes Paket passt zu diesem System.</translation>
     </message>
     <message>
+        <source>Review changes</source>
+        <translation>Änderungen ansehen</translation>
+    </message>
+    <message>
         <source>Update…</source>
         <translation>Update…</translation>
+    </message>
+    <message>
+        <source>Open release on GitHub</source>
+        <translation>Version auf GitHub öffnen</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Installiert</translation>
+    </message>
+    <message>
+        <source>Newer version</source>
+        <translation>Neuere Version</translation>
+    </message>
+    <message>
+        <source>This build includes portable profiles, automation notifications and signed fork updates.</source>
+        <translation>Dieser Build enthält portable Profile, Benachrichtigungen für automatisierte Aufgaben und signierte Updates aus dem Fork.</translation>
+    </message>
+    <message>
+        <source>No release notes available.</source>
+        <translation>Keine Versionshinweise verfügbar.</translation>
     </message>
     <message>
         <source>Installation failed. Check the previous copy and permissions.</source>
@@ -7572,6 +7600,46 @@ Auswahl:
     <message>
         <source>Protected token unavailable</source>
         <translation>Geschütztes Token nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Session log unavailable.</source>
+        <translation>Sitzungsprotokoll nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Log shortened to the last 16 KiB.</source>
+        <translation>Protokoll auf die letzten 16 KiB gekürzt.</translation>
+    </message>
+    <message>
+        <source>Diagnostic package</source>
+        <translation>Diagnosepaket</translation>
+    </message>
+    <message>
+        <source>Only the preview is saved as a local text file. Nothing is sent.</source>
+        <translation>Nur die Vorschau wird als lokale Textdatei gespeichert. Es erfolgt kein Versand.</translation>
+    </message>
+    <message>
+        <source>Runtime details</source>
+        <translation>Laufzeitdetails</translation>
+    </message>
+    <message>
+        <source>Logging status</source>
+        <translation>Protokollstatus</translation>
+    </message>
+    <message>
+        <source>Include sanitized session events</source>
+        <translation>Bereinigte Sitzungsereignisse aufnehmen</translation>
+    </message>
+    <message>
+        <source>Logging level: %1</source>
+        <translation>Protokollstufe: %1</translation>
+    </message>
+    <message>
+        <source>Choose output folder</source>
+        <translation>Ausgabeordner auswählen</translation>
+    </message>
+    <message>
+        <source>Could not save the diagnostic package.</source>
+        <translation>Das Diagnosepaket konnte nicht gespeichert werden.</translation>
     </message>
 </context>
 </TS>
