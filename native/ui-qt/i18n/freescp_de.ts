@@ -116,6 +116,10 @@
         <translation>Aus dem Finder hochladen</translation>
     </message>
     <message>
+        <source>Upload preview</source>
+        <translation>Upload-Vorschau</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>Verbindung</translation>
     </message>
@@ -3297,6 +3301,14 @@ Erwartete Endgröße: %2 Byte.</translation>
 %1</source>
         <translation>Übersprungen, weil das Ziel existiert oder die Quelle nicht verfügbar ist:
 %1</translation>
+    </message>
+    <message>
+        <source>Cannot open the selection. Check access permissions.</source>
+        <translation>Die Auswahl lässt sich nicht öffnen. Prüfen Sie die Zugriffsrechte.</translation>
+    </message>
+    <message>
+        <source>Choose a connection to review the upload destination?</source>
+        <translation>Eine Verbindung auswählen, um das Upload-Ziel zu prüfen?</translation>
     </message>
     <message>
         <source>Refresh</source>

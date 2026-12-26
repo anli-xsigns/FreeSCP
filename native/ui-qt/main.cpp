@@ -137,9 +137,12 @@
 #include "macservices.h"
 #include "loginitem.h"
 #include "connectionlinks.h"
-#include "finderupload.h"
 #include "shortcuts/bridge.h"
 #include "dockprogress.h"
+#endif
+#include "finderupload.h"
+#ifdef Q_OS_LINUX
+#include "linuxdesktop.h"
 #endif
 #include "queueview.h"
 #include <QTextDocument>
@@ -386,6 +389,14 @@ int main(int argc, char ** argv)
     qputenv("CFFIXED_USER_HOME",fixture);
   }
 #endif
+#ifdef Q_OS_LINUX
+  QStringList desktopPaths;
+  if (argc>1 && QByteArray(argv[1])=="--desktop-open") {
+    for (int i=2;i<argc;++i) desktopPaths<<QFile::decodeName(argv[i]);
+    argc=1;
+    argv[1]=nullptr;
+  }
+#endif
   if (commandLine::requested(argc,argv)) return commandLine::run(argc,argv);
   QApplication app(argc, argv);
 #ifdef Q_OS_MACOS
@@ -403,6 +414,12 @@ int main(int argc, char ** argv)
   // WINSCP_SETTINGS_ORG names another store (e.g. to render screenshots with the real platform
   // plugin without touching the user's settings).
   commandLine::settingsScope();
+#ifdef Q_OS_LINUX
+  DesktopInbox inbox;
+  const auto forwarded=inbox.start(desktopPaths);
+  if (forwarded>=0) return forwarded;
+  bool externalLaunch=!desktopPaths.isEmpty();
+#endif
   webhooks::initialize(false);
   sessionLogs::writer().configure(sessionLogs::Options::load());
   engine::setApplicationLog([](const std::string &entry){sessionLogs::writer().write(entry);});
@@ -6132,6 +6149,7 @@ int main(int argc, char ** argv)
     incomingSelections.append(FinderSelection{action,paths,{}});
     serviceTimer.start(250);
   });
+#endif
   auto confirmUpload=[&](const QStringList &paths,std::shared_ptr<QTemporaryDir> stage) -> bool {
     const auto before=nextJob;
     if (!right->isRemote() || !engine::remoteConnected()) doConnect();
@@ -6145,7 +6163,7 @@ int main(int argc, char ** argv)
     for (const auto &e:engine::listRemoteDir(s8(destination),&error,true))
       existing.insert(destinationNames::key(u8(e.name)));
     if (!error.empty()) {
-      appMessage(&window,FscText::tr("Upload from Finder"),FscText::tr("Cannot list the target directory."));
+      appMessage(&window,finderUpload::uploadTitle(),FscText::tr("Cannot list the target directory."));
       return false;
     }
     QStringList ready,skipped;
@@ -6156,7 +6174,7 @@ int main(int argc, char ** argv)
       else ready.append(path);
     }
     if (!skipped.isEmpty()) {
-      QMessageBox warning(QMessageBox::Warning,FscText::tr("Upload from Finder"),
+      QMessageBox warning(QMessageBox::Warning,finderUpload::uploadTitle(),
         FscText::tr("Skipped because the target exists or the source is unavailable:\n%1").arg(skipped.join('\n')),
         QMessageBox::Ok|QMessageBox::Cancel,&window);
       warning.setTextFormat(Qt::PlainText);
@@ -6170,6 +6188,53 @@ int main(int argc, char ** argv)
     submit(ready,destination,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true,stage);
     return nextJob>before;
   };
+#ifdef Q_OS_LINUX
+  QTimer desktopTimer;
+  desktopTimer.setInterval(150);
+  inbox.wake=[&] { externalLaunch=true; desktopTimer.start(); };
+  if (externalLaunch) desktopTimer.start();
+  QObject::connect(&desktopTimer,&QTimer::timeout,&window,[&] {
+    if (busy() || attempt || tabSwitching || engine::insideEngine() || QApplication::activeModalWidget()) return;
+    desktopTimer.stop();
+    const auto paths=inbox.pending.takeFirst();
+    auto resume=qScopeGuard([&]{if (!inbox.pending.isEmpty()) desktopTimer.start();});
+    if (window.isMinimized()) window.showNormal();
+    window.show();
+    window.raise();
+    window.activateWindow();
+    auto denied=[&] {
+      window.statusBar()->showMessage(FscText::tr("Cannot open the selection. Check access permissions."),15000);
+    };
+    if (paths.size()==1 && QFileInfo(paths.first()).isDir()) {
+      const auto folder=paths.first();
+      if (access(QFile::encodeName(folder).constData(),R_OK|X_OK) || !left->navigate(folder)) {
+        denied();
+        return;
+      }
+      showSide(left);
+      left->view()->setFocus();
+      left->onActivated();
+      return;
+    }
+    for (const auto &path:paths) {
+      const QFileInfo info(path);
+      if (!info.exists() || info.isSymLink() || (!info.isDir() && !info.isFile()) || !info.isReadable()) {
+        denied();
+        return;
+      }
+    }
+    if (!right->isRemote() || !engine::remoteConnected()) {
+      QMessageBox preview(QMessageBox::Question,finderUpload::uploadTitle(),
+        FscText::tr("Choose a connection to review the upload destination?")+"\n\n"+paths.join('\n'),
+        QMessageBox::Ok|QMessageBox::Cancel,&window);
+      preview.setTextFormat(Qt::PlainText);
+      preview.setDefaultButton(QMessageBox::Cancel);
+      if (preview.exec()!=QMessageBox::Ok) return;
+    }
+    confirmUpload(paths,{});
+  });
+#endif
+#ifdef Q_OS_MACOS
 #include "shortcuts/dispatch.h"
   QObject::connect(&serviceTimer,&QTimer::timeout,&window,[&] {
     if (handlingRequest) return;
@@ -6587,6 +6652,9 @@ int main(int argc, char ** argv)
   // WINSCP_UITEST="cmd;cmd;..." drives the UI without a human, after the optional auto-connect.
   // Commands are registered in uiCmd by the features they exercise; the generic ones are below.
   // Arguments are separated by '|'. Each command runs to completion before the next starts.
+#ifdef Q_OS_LINUX
+#include "tests/desktopdriver.h"
+#endif
   uiCmd["about-test"]=[&](const QStringList &) {
     if (QApplication::platformName()!="offscreen") return;
     QTimer::singleShot(0,&window,[&]{
@@ -7108,7 +7176,7 @@ int main(int argc, char ** argv)
 
   // Offer the Login dialog on startup (like WinSCP), unless launched headless for a smoke test.
   auto startSession = [&, welcomeDue]{
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
     if (externalLaunch) return;
 #endif
     if (welcomeDue)

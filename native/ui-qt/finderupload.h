@@ -16,6 +16,13 @@
 #include <pwd.h>
 
 namespace finderUpload {
+inline QString uploadTitle() {
+#ifdef Q_OS_MACOS
+  return FscText::tr("Upload from Finder");
+#else
+  return FscText::tr("Upload preview");
+#endif
+}
 inline bool readable(const QString &path) {
   namespace fs=std::filesystem;
   const auto check=[](const fs::path &p) {
@@ -63,7 +70,7 @@ inline QStringList confirm(QWidget *parent,const QStringList &paths,const QStrin
                            QString &directory) {
   QDialog d(parent);
   d.setObjectName("finderUpload");
-  d.setWindowTitle(FscText::tr("Upload from Finder"));
+  d.setWindowTitle(uploadTitle());
   QFormLayout form(&d);
   QLabel name(connection);
   name.setTextFormat(Qt::PlainText);
