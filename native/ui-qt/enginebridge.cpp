@@ -1066,6 +1066,11 @@ struct PendingSession { std::unique_ptr<Sess> session; };
 
 static ConnectResult prepareSession(const ConnectOptions & requested, PendingSession & pending)
 {
+  if (credentialsLocked) {
+    ConnectResult denied;
+    denied.error="Unlock saved passwords before connecting.";
+    return denied;
+  }
   auto o = requested;
   if (o.kerberos) {
     ConnectResult failure;
@@ -1177,7 +1182,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
-        if (exclusiveNaming || scheduledSync) {
+        if (exclusiveNaming || scheduledSync || (credentialsLocked && (Answers & qaRetry))) {
           g_userDeclined=true;
           g_lastTransferError=ToU8(Query);
           Answer=(Answers & qaAbort) ? qaAbort : (Answers & qaNo) ? qaNo : (Answers & qaSkip) ? qaSkip : qaCancel;
@@ -1187,7 +1192,10 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
         if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr)))
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
           // UI thread, else as nobody answering WinSCP's dialog
+        {
           Answer = AskServerQuery(Query, MoreMessages, Answers, Params, Type, std::this_thread::get_id() == g_pumpThread);
+          if (credentialsLocked && Answer==qaRetry) Answer=(Answers & qaAbort) ? qaAbort : qaCancel;
+        }
         else if (Type == qtError)
         {
           // qaYes here is a recoverable action (e.g. "Delete & recreate" to overwrite a file the
@@ -1260,6 +1268,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     g_connecting = true;
     openingTerminal = self->term.get();
     winscp_forwarding_reply(false);
+    if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     self->term->Open();
     // The open main channel owns the permission now. A cloned command
     // terminal or internal background reconnect must not inherit it.
@@ -1683,6 +1692,7 @@ bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol 
 
 static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
+    if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     auto c = std::make_unique<ParConn>();
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;

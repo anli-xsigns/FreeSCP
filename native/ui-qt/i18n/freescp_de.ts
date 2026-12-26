@@ -36,8 +36,48 @@
         <translation>Ein</translation>
     </message>
     <message>
+        <source>Unlock passwords • Reconnect and schedules paused</source>
+        <translation>Passwörter entsperren • Wiederverbindung und Zeitpläne pausiert</translation>
+    </message>
+    <message>
+        <source>Unlock saved passwords</source>
+        <translation>Gespeicherte Passwörter entsperren</translation>
+    </message>
+    <message>
+        <source>FreeSCP lock password</source>
+        <translation>FreeSCP-Sperrpasswort</translation>
+    </message>
+    <message>
+        <source>Passwords remain locked.</source>
+        <translation>Passwörter bleiben gesperrt.</translation>
+    </message>
+    <message>
+        <source>Automatic password lock</source>
+        <translation>Automatische Passwortsperre</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Minutes without input in FreeSCP</source>
+        <translation>Minuten ohne Eingabe in FreeSCP</translation>
+    </message>
+    <message>
+        <source>Lock when the screen locks</source>
+        <translation>Bei Bildschirmsperre sperren</translation>
+    </message>
+    <message>
+        <source>Set a FreeSCP lock password for system storage (at least 12 characters)</source>
+        <translation>FreeSCP-Sperrpasswort für den Systemspeicher festlegen (mindestens 12 Zeichen)</translation>
+    </message>
+    <message>
+        <source>Repeat lock password</source>
+        <translation>Sperrpasswort wiederholen</translation>
+    </message>
+    <message>
+        <source>Check password length and confirmation.</source>
+        <translation>Passwortlänge und Bestätigung prüfen.</translation>
     </message>
     <message>
         <source>&amp;UTF-8 encoding for filenames:</source>
@@ -2271,6 +2311,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Password, Keychain and Touch ID changes take effect immediately.</source>
         <translation>Änderungen an Passwort, Schlüsselbund und Touch ID gelten sofort.</translation>
+    </message>
+    <message>
+        <source>Automatic password lock…</source>
+        <translation>Automatische Passwortsperre…</translation>
     </message>
     <message>
         <source>SSH agent</source>
@@ -4537,12 +4581,20 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Passwort konnte nicht gespeichert werden in </translation>
     </message>
     <message>
+        <source>Unlock saved passwords first.</source>
+        <translation>Zuerst gespeicherte Passwörter entsperren.</translation>
+    </message>
+    <message>
         <source>The master password cannot be empty.</source>
         <translation>Das Masterpasswort darf nicht leer sein.</translation>
     </message>
     <message>
         <source>The current master password is wrong.</source>
         <translation>Das aktuelle Masterpasswort ist falsch.</translation>
+    </message>
+    <message>
+        <source>Disable automatic locking before removing the master password.</source>
+        <translation>Vor dem Entfernen des Masterpassworts die automatische Sperre deaktivieren.</translation>
     </message>
     <message>
         <source>Change master password</source>

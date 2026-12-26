@@ -176,6 +176,7 @@
 #include "preferencesearch.h"
 #include "preferencefile.h"
 #include "secrets.h"
+#include "credentiallock.h"
 
 #ifndef FREESCP_VERSION
 #define FREESCP_VERSION "dev"
@@ -410,6 +411,7 @@ int main(int argc, char ** argv)
   engine::setTransferSettings(loadTransferSettings());   // text/binary, timestamps, masks, resume, speed limit
 
   QMainWindow window;
+  CredentialLock credentialLock(window.statusBar());
   // Scripted-UI commands (WINSCP_UITEST); each feature registers the ones that exercise it.
   std::map<QString, std::function<void(const QStringList &)>> uiCmd;
   window.setWindowTitle(FscText::tr("FreeSCP"));
@@ -1020,7 +1022,7 @@ int main(int argc, char ** argv)
   // until OK). The session reopens in the same tab, back in the directory the panel was showing.
   static bool reconnecting = false;
   auto offerReconnect = [&](const QString & reason, const QString & dir = QString()) -> bool {
-    if (reconnecting || gTransferRunning.load() || !engine::sessionLost()) return false;
+    if (engine::credentialsLocked || reconnecting || gTransferRunning.load() || !engine::sessionLost()) return false;
     reconnecting = true;
     engine::acknowledgeLost();                 // offered once: the upkeep timer does not offer it again
     bool ok = false;
@@ -1148,7 +1150,7 @@ int main(int argc, char ** argv)
         }
       }
     }
-    if (!reopenInactive || !gReopenAutoIdleMs) return;
+    if (engine::credentialsLocked || !reopenInactive || !gReopenAutoIdleMs) return;
     for (int i=0; i<int(tabSessions.size()); ++i) {
       auto &tab=tabSessions[i];
       if (!tab.lost || !tab.sessionId || tab.retry.paused || tab.retry.dismissed ||
@@ -5206,6 +5208,9 @@ int main(int argc, char ** argv)
     auto * secBtnRow = new QHBoxLayout; secBtnRow->addWidget(secBtn); secBtnRow->addStretch(1);
     auto *notice=new QLabel(FscText::tr("Password, Keychain and Touch ID changes take effect immediately."));
     notice->setWordWrap(true);
+    auto *locking=new QPushButton(FscText::tr("Automatic password lock…"));
+    QObject::connect(locking,&QPushButton::clicked,&d,[&]{credentialLock.configure(&d);});
+    secLay->addWidget(locking);
     secLay->addWidget(notice);
     secLay->addWidget(secState); secLay->addWidget(secKeychain); secLay->addWidget(secTouchId);
     secLay->addLayout(secBtnRow); secLay->addSpacing(8); secLay->addWidget(secHint);
@@ -5876,6 +5881,7 @@ int main(int argc, char ** argv)
     if (curTab >= 0 && curTab < tabBar->count())
       rememberTab(curTab, left->path());
     QSettings s;
+    if (engine::credentialsLocked) return;
     if (normalSession && workspace::restoreEnabled()) {
       workspace::Layout layout;
       int skipped = 0;
@@ -5896,7 +5902,7 @@ int main(int argc, char ** argv)
   window.statusBar()->showMessage(FscText::tr("Ready"));
   window.show();
   explorer->setChecked(QSettings().value("win/explorer",false).toBool());
-  secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
+  if (!engine::credentialsLocked) secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
 
   // Dev affordances (scripted runs).
   auto optionsFromEnv = [&](engine::ConnectOptions & o) {
@@ -6299,6 +6305,7 @@ int main(int argc, char ** argv)
 #include "tests/sessionlogdriver.h"
 #include "tests/namesdriver.h"
 #include "tests/systemtypedriver.h"
+#include "tests/credentialdriver.h"
 #include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
@@ -6410,6 +6417,7 @@ int main(int argc, char ** argv)
       QSettings().setValue("ui/welcomeShown", true);
     }
     if (!qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") || !qEnvironmentVariableIsEmpty("WINSCP_UITEST")) return;
+    if (engine::credentialsLocked) return;
     if (normalSession && workspace::restoreEnabled()) {
       QSettings settings;
       const auto layout = workspace::decode(settings.value("lastSession/layout").toByteArray());

@@ -24,6 +24,9 @@
 class QWidget;
 
 namespace secrets {
+void expire();
+bool resume(const QString &password);
+
 
 // Is a master password set (QSettings "security/masterVerifier")?
 bool masterEnabled();

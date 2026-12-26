@@ -59,6 +59,9 @@ target_link_libraries(winscp-qt PRIVATE
   winscpfilezilla                         # Phase 8: FTP backend
   OpenSSL::SSL OpenSSL::Crypto)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(Qt6 REQUIRED COMPONENTS DBus)
+  target_sources(winscp-qt PRIVATE screenlock.h)
+  target_link_libraries(winscp-qt PRIVATE Qt6::DBus)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
   target_link_libraries(winscp-qt PRIVATE PkgConfig::LIBSECRET)
@@ -205,6 +208,8 @@ if(FREESCP_SYNC_TESTS)
     set_target_properties(test_sync_ui PROPERTIES OBJCXX_STANDARD 17)
   endif()
   set(FREESCP_SYNC_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "Python interpreter for sync tests")
+  add_test(NAME credential_lock COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/credentiallock.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME system_file_types COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/systemtypes.py" $<TARGET_FILE:test_sync_ui>)
   add_test(NAME display_settings COMMAND "${Python3_EXECUTABLE}"
