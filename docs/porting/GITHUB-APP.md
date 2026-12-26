@@ -209,7 +209,17 @@ The offer is recorded per running process and target version. A different
 commit alone does not trigger a switch. Choosing Später or pressing Escape
 keeps the session. Only explicit confirmation requests normal termination.
 If there is no confirmed exit in 60 seconds, reopen the starter yourself.
-The starter rechecks the managed target and signer before opening it.
+The starter waits for the standard Quit event reply, respects cancellation
+and rechecks the managed target and signer before opening it.
+
+Run the URL regression only in a fresh disposable macOS VM with a signed
+starter and two signed noninteractive GUI test packages already staged in
+separate managed versions directories, before creating the application link.
+Supply absolute paths without trailing slashes. The test adds a slash on the
+second pass, checks the process path, checks that the starter exited without
+an alert, and requests a regular quit after each launch.
+
+    bash .github/freescp/test_starter_guest.sh --disposable-guest "$APP1" "$APP2"
 
 ### Recovery and rollback
 
