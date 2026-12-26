@@ -152,7 +152,7 @@ void Session::apply(const PreviewSnapshot & displayed)
     if (store->contains()) store->clear();
   };
   if (!remote) {
-    run("Synchronizing directories…", [&] { work->localPlan.apply(beforeChanges); });
+    run("Synchronizing directories…", [&] { work->localPlan.apply(beforeChanges,cancelled); });
   } else if (!displayed->items.empty()) {
     beforeChanges();
     remote->apply();

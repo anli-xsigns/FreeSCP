@@ -1,6 +1,7 @@
 """Real CLI subprocesses against a disposable, loopback-only SFTP fixture."""
 import asyncio
 import json
+import hashlib
 import os
 from pathlib import Path
 import signal
@@ -65,6 +66,35 @@ async def exercise(root, server):
         "user=test", "host=127.0.0.1", f"port={server.port}", "--", "ls", cwd=root,
         env=env, stdout=-3, stderr=-3)
     await asyncio.wait_for(seed.wait(), 12)
+    # Resolve the same endpoint identity the UI saves with a named sync pair.
+    site_id = "14fb1561-f0db-4d46-9baf-edf45ebf1f83"
+    pair_id = "90637b93-94a7-43d4-809f-4ff7762d5b52"
+    endpoint = json.dumps(["SFTP","127.0.0.1",server.port,"test",False],separators=(",",":"))
+    digest = hashlib.sha256(endpoint.encode()).hexdigest()
+    (root/"sync").mkdir()
+    (right/"sync").mkdir()
+    (root/"sync/report").write_bytes(data)
+    with store.open("a") as profile:
+        profile.write(f"Site\\siteId={site_id}\n[syncProfiles]\n")
+        for field,value in dict(name="Pair",refs=f"local, sync/sites/{site_id}@sync/connections/{digest}",
+                                left=root/"sync",right="/sync",direction=0).items():
+            profile.write(f"{pair_id}\\{field}={value}\n")
+    plan = await call("--sync","Pair")
+    assert plan["changes"] and not (right/"sync/report").exists()
+    assert (await call("--sync","Pair","--execute",plan["plan"]))["status"]=="changed"
+    assert (right/"sync/report").read_bytes()==data
+    assert not (await call("--sync","Pair"))["changes"]
+    (root/"sync/a").write_bytes(data)
+    (root/"sync/blocked").write_bytes(data)
+    partial_plan = await call("--sync","Pair")
+    server.deny_fixture=True
+    (root/".deny").touch()
+    partial=await call("--sync","Pair","--execute",partial_plan["plan"],code=11)
+    assert partial["status"]=="partial" and (right/"sync/a").read_bytes()==data
+    assert not (right/"sync/blocked").exists()
+    (root/".deny").unlink()
+    await call("--sync","Pair",cancel=True,code=10)
+    print("PASS saved local/SFTP synchronization, preview, execution, repeat, partial failure and cancellation")
     assert (await call(*upload,"--execute"))["bytes"]==len(data)+3
     assert (await call(*down,"--execute"))["bytes"]==len(data)+3
     for path in (right/"-remote ä",root/"-local"):

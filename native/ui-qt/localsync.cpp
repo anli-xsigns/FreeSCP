@@ -22,7 +22,18 @@ Snapshot scan(const fs::path (&roots)[2], const Exclusions & exclude)
     for (fs::recursive_directory_iterator it(roots[i]), end; it != end; ++it) {
       const auto & e = *it;
       const auto status = e.symlink_status();
-      const auto name = e.path().lexically_relative(roots[i]);
+      auto name = e.path().lexically_relative(roots[i]);
+#ifdef Q_OS_MACOS
+      // Qt may create decomposed names. Only unify spellings that the volume
+      // actually resolves to the same entry, never aliases on another volume.
+      const auto normalized=QString::fromStdString(name.string()).normalized(QString::NormalizationForm_C).toStdString();
+      if (normalized!=name.string()) {
+        std::error_code ec;
+        if (fs::is_symlink(status) || !fs::equivalent(e.path(),roots[i]/normalized,ec) || ec)
+          throw std::runtime_error("Ambiguous Unicode path");
+        name=normalized;
+      }
+#endif
       if (fs::is_symlink(status) || exclude.matches(name, fs::is_directory(status))) {
         it.disable_recursion_pending();
         snapshot.skipped.insert(name);
@@ -31,7 +42,8 @@ Snapshot scan(const fs::path (&roots)[2], const Exclusions & exclude)
       if (!fs::is_directory(status) && !fs::is_regular_file(status))
         throw std::runtime_error("Cannot safely synchronize a special file: " + e.path().string());
       const bool dir = fs::is_directory(status);
-      snapshot.files[i].emplace(name, Entry{dir, dir ? 0 : e.file_size(), e.last_write_time()});
+      if (!snapshot.files[i].emplace(name, Entry{dir, dir ? 0 : e.file_size(), e.last_write_time()}).second)
+        throw std::runtime_error("Duplicate synchronization path");
     }
   }
   filterSkipped(snapshot);
@@ -52,7 +64,7 @@ void Plan::compare(const std::string & left, const std::string & right, director
   changes = planChanges(snapshot, direction, mirrorDeletes);
 }
 
-void Plan::apply(const std::function<void()> & beforeChanges) const
+void Plan::apply(const std::function<void()> & beforeChanges, const std::function<bool()> &cancelled) const
 {
   for (int i : {0,1})
     if (fs::canonical(roots[i]) != roots[i])
@@ -63,6 +75,7 @@ void Plan::apply(const std::function<void()> & beforeChanges) const
     throw std::runtime_error("Directories changed. Compare again.");
   if (beforeChanges) beforeChanges();
   for (const Change & c : changes) {
+    if (cancelled && cancelled()) throw std::runtime_error("Cancelled");
     const auto dst = roots[c.target] / c.name;
     const auto src = roots[1-c.target] / c.name;
     if (fs::canonical(dst.parent_path()) != dst.parent_path() || fs::is_symlink(dst))
@@ -83,6 +96,7 @@ void Plan::apply(const std::function<void()> & beforeChanges) const
       throw std::runtime_error("Cannot open source or destination: " + c.name.string());
     QByteArray buf(1024*1024, Qt::Uninitialized);
     for (;;) {
+      if (cancelled && cancelled()) throw std::runtime_error("Cancelled");
       const auto n = in.read(buf.data(), buf.size());
       if (!n) break;
       if (n < 0 || out.write(buf.constData(), n) != n)

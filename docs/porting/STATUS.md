@@ -1747,3 +1747,6 @@ the selection-specific property pages and persistent splitter.
 
 ## Scripted transfers (FSC-179)
 [Upload and download](CLI.md#upload-and-download) support preview and explicit unattended execution.
+
+## Headless synchronization (FSC-180)
+[Saved pairs](CLI.md#synchronize-a-saved-pair) support read-only comparison and execution bound to a reviewed plan.

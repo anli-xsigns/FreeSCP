@@ -30,7 +30,7 @@ inline bool requested(int argc,char **argv)
   return false;
 }
 
-enum Exit { Ok=0, Usage=2, Missing=3, Ambiguous=4, Locked=5, Invalid=6, Connection=7, Conflict=8, Failed=9, Cancelled=10 };
+enum Exit { Ok=0, Usage=2, Missing=3, Ambiguous=4, Locked=5, Invalid=6, Connection=7, Conflict=8, Failed=9, Cancelled=10, Partial=11, Stale=12 };
 struct Profile {
   Exit code;
   QString status;
@@ -73,6 +73,7 @@ struct Result {
   QString status;
   QJsonObject info;
 };
+Result syncProfile(const QStringList &args);
 Result transferFiles(const QStringList &args);
 
 inline int run(int argc,char **argv)
@@ -90,7 +91,7 @@ inline int run(int argc,char **argv)
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,root);
 #endif
-  const bool json=args.contains("--json");
+  const bool json=args.contains("--json") || args.value(0)=="--sync";
   if (!args.isEmpty() && args.last()=="--json") args.removeLast();
   auto report=[&](Exit code,QString status,QString message={},QJsonObject info={}) {
     info.insert("schema",1);
@@ -103,7 +104,8 @@ inline int run(int argc,char **argv)
   };
   if (args==QStringList{"--help"} || args==QStringList{"-h"}) {
     const QString usage="FreeSCP --help | --version | --check-profile NAME|name:NAME|id:UUID [--json]\n"
-                        "FreeSCP --upload|--download PROFILE SOURCE TARGET [--overwrite] [--execute] [--json]";
+                        "FreeSCP --upload|--download PROFILE SOURCE TARGET [--overwrite] [--execute] [--json]\n"
+                        "FreeSCP --sync PROFILE [--execute PLAN [--allow-delete]] [--json]";
     return report(Ok,"help",usage,{{"usage",usage}});
   }
   if (args==QStringList{"--version"})
@@ -112,6 +114,11 @@ inline int run(int argc,char **argv)
   if (args.size()==2 && args.first()=="--check-profile" && !args.last().startsWith('-')) {
     const auto match=lookup(args.last());
     return report(match.code,match.status);
+  }
+  if (args.value(0)=="--sync") {
+    const auto result=syncProfile(args);
+    const auto data=QJsonDocument(result.info).toJson(QJsonDocument::Compact);
+    return report(result.code,result.status,result.status+" "+QString::fromUtf8(data),result.info);
   }
   if (args.value(0)=="--upload" || args.value(0)=="--download") {
     const auto result=transferFiles(args);

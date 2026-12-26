@@ -1,0 +1,183 @@
+#include <QApplication>
+#include "commandline.h"
+#include "logindialog.h"
+#include "syncschedule.h"
+#include "syncsession.h"
+#include "syncsettings.h"
+#include "syncadapters.h"
+#include "syncbackend.h"
+#include <csignal>
+namespace commandLine {
+namespace {
+using namespace directorySync;
+volatile std::sig_atomic_t stop=0;
+void cancel(int) { stop=1; }
+
+bool resolveSide(const NamedPair &pair,int side,serverSync::Remote &remote)
+{
+  const auto ref=pair.refs.at(side);
+  const auto id=ref.section('@',0,0).section('/',-1);
+  const auto site=lookup("id:"+id);
+  engine::ConnectOptions o;
+  if (site.code!=Ok || !loadUnattendedSite(site.name,o) || o.protocol!=engine::Protocol::Sftp ||
+      (o.proxyMethod==5 && !o.proxyProgramApproved)) return false;
+  const auto profile=directorySync::Profile::remote(o,protocolName(o.protocol));
+  remote.siteId=QString::fromStdString(o.siteId);
+  remote.identity=QString::fromLatin1(serverSync::hash(QJsonDocument(QJsonArray{
+    QString::fromStdString(o.host),QString::fromStdString(o.user),o.port,int(o.protocol),o.tls,o.ftpExplicitTls
+  }).toJson(QJsonDocument::Compact)));
+  const auto expected=pair.refs.first()=="local" ? profile.key+"@"+profile.endpoint
+                                                 : remote.siteId+"@"+remote.identity;
+  if (ref!=expected) return false;
+  o.remoteDir.clear();
+  o.localDir.clear();
+  o.forwardAgent=false;
+  if (!engine::connect(o).ok) return false;
+  remote.session=engine::activeSessionId();
+  QString path;
+  for (auto part:remote.root.split('/',Qt::SkipEmptyParts)) {
+    path+="/"+part;
+    std::string error;
+    auto meta=transfer::inspectPath(path,true,error);
+    if (!error.empty() || !meta.exists || meta.link || !meta.folder) return false;
+  }
+  return true;
+}
+
+Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
+{
+  const bool execute=!approval.isEmpty();
+  const auto &options=p.options;
+  const int direction=int(options.direction);
+  QJsonObject info{{"profile",p.name},{"id",p.id},{"left",p.left},{"right",p.right},
+                   {"direction",QStringList{"upload","download","both"}.at(direction)},
+                   {"exclusions",QJsonArray::fromStringList(options.exclusions)}};
+  syncLog::Run log(syncLog::Manual,p.left,p.right,direction,p.name);
+  auto finish=[&](Exit code,QString state) {
+    if (execute) {
+      if (code!=Ok) log.add(".",0,code==Cancelled?syncLog::Cancelled:
+        (code==Conflict || code==Stale)?syncLog::Conflict:syncLog::Failed);
+      log.data.insert("cli",state);
+      info["run"]=log.save();
+    }
+    return Result{code,state,info};
+  };
+  serverSync::Remote sides[2]{};
+  bool applying=false;
+  QByteArray before;
+  try {
+    const auto binding=scheduled::bindPair(p,resolveSide,sides);
+    if (binding.isEmpty()) return finish(Invalid,"unavailable");
+    const bool mirror=options.mirrorDeletes() || options.useHistory();
+    serverSync::Comparison audit(sides[0],sides[1]);
+    audit.readOnly=true;
+    audit.cancelled=[] {return stop!=0;};
+    if (!audit.compare(direction,mirror,p))
+      return stop?finish(Cancelled,"cancelled"):finish(Failed,"unreadable");
+    before=audit.snapshot();
+    QJsonArray changes;
+    bool conflict=false,deleting=false;
+    auto append=[&](QString path,int action,bool blocked) {
+      conflict|=blocked;
+      deleting|=action==3 || action==4;
+      changes.append(QJsonObject{{"path",path},{"action",QStringList{"ignore","copy-right","copy-left",
+        "delete-right","delete-left"}.value(action)},{"conflict",blocked}});
+    };
+    std::unique_ptr<RemoteBackend> backend;
+    std::unique_ptr<BaselineStore> store;
+    std::unique_ptr<Session> session;
+    PreviewSnapshot preview;
+    if (sides[0].local) {
+      auto profile=sides[1].local?directorySync::Profile::local(p.left,p.right):
+        directorySync::Profile{p.refs[1].section('@',0,0),p.refs[1].section('@',1)};
+      profile.endpoint+="/"+p.scope();
+      const auto key=profile.historyKey(p.left,p.right);
+      if (!sides[1].local) backend=engineBackend(key);
+      store=settingsStore(key);
+      session=std::make_unique<Session>(p.left,p.right,backend.get(),store.get(),
+        [](const QString &,Session::Task task){if (stop) throw std::runtime_error("cancelled"); task();});
+      session->cancelled=[] {return stop!=0;};
+      try { preview=session->compare(options); }
+      catch (const std::exception &e) {
+        const auto msg=QString::fromUtf8(e.what());
+        if (msg.contains("conflict",Qt::CaseInsensitive) || msg.contains("Same timestamp"))
+          return finish(Conflict,"conflict");
+        throw;
+      }
+      for (const auto &item:preview->items)
+        append(QString::fromStdString(item.name),int(item.action),item.action==Action::Unknown);
+      deleting|=preview->historyDeletions>0;
+      info["historyDeletes"]=int(preview->historyDeletions);
+    } else {
+      for (const auto &c:audit.changes) append(c.path,serverSync::loggedAction(c.action),c.conflict);
+    }
+    info["changes"]=changes;
+    info["deletes"]=deleting;
+    const auto seal=serverSync::hash(binding+before+QJsonDocument(info).toJson(QJsonDocument::Compact));
+    info["plan"]=QString::fromLatin1(seal);
+    if (stop) return finish(Cancelled,"cancelled");
+    if (conflict) return finish(Conflict,"conflict");
+    if (!execute) return finish(Ok,"preview");
+    if (approval.toLatin1()!=seal) return finish(Stale,"stale");
+    if (deleting && (!allowDelete || !mirror)) return finish(Conflict,"deletion-blocked");
+    applying=true;
+    bool changed=false;
+    if (session) {
+      if (preview->canApply()) session->apply(preview);
+      changed=!preview->items.empty() || deleting;
+      log.batch(preview->items,true);
+    } else {
+      audit.readOnly=false;
+      audit.saveUnchanged();
+      for (const auto &c:audit.changes) {
+        if (c.action==serverSync::Ignore) continue;
+        if (stop || !audit.apply(c)) throw std::runtime_error("interrupted");
+        log.add(c.path,serverSync::loggedAction(c.action),syncLog::Done);
+        changed=true;
+      }
+    }
+    if (stop) return finish(Cancelled,"cancelled");
+    return finish(Ok,changed?"changed":"unchanged");
+  } catch (...) {
+    if (stop) return finish(Cancelled,"cancelled");
+    if (applying) {
+      serverSync::Comparison after(sides[0],sides[1]);
+      after.readOnly=true;
+      if (!after.compare(direction,false,p) || after.snapshot()!=before)
+        return finish(Partial,"partial");
+    }
+    return finish(Failed,"failed");
+  }
+}
+}
+
+Result syncProfile(const QStringList &args)
+{
+  if (args.size()!=2 && args.size()!=4 && args.size()!=5) return {Usage,"usage",{}};
+  if (args[1].isEmpty() || args[1].startsWith('-') ||
+      (args.size()>2 && (args[2]!="--execute" || args[3].size()!=64)) ||
+      (args.size()==5 && args[4]!="--allow-delete")) return {Usage,"usage",{}};
+  QList<directorySync::NamedPair> found;
+  for (const auto &p:directorySync::namedPairs())
+    if (args[1].startsWith("id:") ? QUuid(args[1].mid(3))==QUuid(p.id)
+                                 : p.name.compare(args[1],Qt::CaseInsensitive)==0) found.append(p);
+  if (found.isEmpty()) return {Missing,"missing",{}};
+  if (found.size()!=1) return {Ambiguous,"ambiguous",{}};
+  const auto &p=found.first();
+  bool valid=false;
+  const int direction=QSettings().value("syncProfiles/"+p.id+"/direction",0).toInt(&valid);
+  if (!valid || direction<0 || direction>2 || !p.valid() || (p.refs[0]!="local" && p.refs[1]=="local")) return {Invalid,"invalid",{}};
+  std::signal(SIGINT,cancel);
+  std::signal(SIGTERM,cancel);
+  engine::setQueueWorker(true);
+  engine::setEndurance({0,0,1000});
+  engine::setPromptCallback([](const auto &,auto &){return false;});
+  engine::setQueryCallback([](const engine::ServerQuery &q){return q.cancelIndex;});
+  engine::setProgressSink([](const auto &){return stop!=0;});
+  Result result{Failed,"failed",{}};
+  try { result=comparePair(p,args.value(3),args.size()==5); }
+  catch (...) { result={Failed,"failed",{}}; }
+  if (!engine::shutdown(3000)) return {Failed,"failed",result.info};
+  return result;
+}
+}
