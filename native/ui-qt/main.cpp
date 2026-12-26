@@ -173,6 +173,7 @@
 #include <QDateTimeEdit>
 #include "bookmarkbar.h"
 #include "directorypairs.h"
+#include "syncbrowse.h"
 #include "serverpair.h"
 #include "serversync.h"
 #include "syncschedule.h"
@@ -847,10 +848,9 @@ int main(int argc, char ** argv)
   left->onHome  = [&] { left->navigate(u8(engine::homeDir())); };
   right->onHome = [&] { right->navigate(right->isRemote() ? remoteHome : u8(engine::homeDir())); };
   // Synchronized browsing: entering/leaving a dir in one panel mirrors to the other.
-  left->onEnterDir  = [&](const QString & n) { if (actSync->isChecked()) right->enterSubdir(n); };
-  left->onLeaveDir  = [&] { if (actSync->isChecked()) right->upOne(); };
-  right->onEnterDir = [&](const QString & n) { if (actSync->isChecked()) left->enterSubdir(n); };
-  right->onLeaveDir = [&] { if (actSync->isChecked()) left->upOne(); };
+  auto *syncBanner=new SyncBrowse(left,right,actSync,central);
+  centralLay->insertWidget(1,syncBanner);
+  QObject::connect(tabBar,&QTabBar::currentChanged,syncBanner,[syncBanner]{syncBanner->reset();});
   QObject::connect(actTree, &QAction::toggled, [&](bool v){ left->setTreeVisible(v); right->setTreeVisible(v); });
   QObject::connect(otherSide,&QAction::triggered,&window,[&] {
     auto *side=active==left ? right : left;
@@ -5964,6 +5964,7 @@ int main(int argc, char ** argv)
           auto * action = pairs->addAction(label,[&,valid,p] {
             if (!valid()) return;
             const auto error=directoryPairs::open(left,right,p);
+            if (error.isEmpty()) syncBanner->reset();
             if (!error.isEmpty()) appMessage(&window,FscText::tr("Directory pair"),error);
           });
           action->setData(p.name);

@@ -725,7 +725,7 @@ public:
     updateNavButtons();
   }
 
-  bool navigate(const QString & pathIn)
+  bool navigate(const QString & pathIn,QString *problem=nullptr)
   {
     if (FRemote && gTransferRunning.load() && !queueNavigation) return false;
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
@@ -739,7 +739,8 @@ public:
     {
       // Restore the session CWD without changing the visible list or history.
       if (FRemote && !FPath.isEmpty() && FPath != path) listRemote(FPath);
-      if (onListError) onListError(u8(listError));
+      if (problem) *problem=u8(listError);
+      else if (onListError) onListError(u8(listError));
       if (!FPath.isEmpty()) return false;
     }
     if (listError.empty() && !FNav && (history->index<0 || history->paths.value(history->index)!=path))   // record history (truncate any forward entries)

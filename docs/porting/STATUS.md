@@ -1890,3 +1890,6 @@ Shift+Tab from the list reaches a per-tab substring filter. Escape clears it. Co
 
 ### FSC-206 — Favorites
 The list toggles a single target. Folders reuse directory bookmarks. File favorites in the Bookmarks menu only select a file. Remote files require the saved profile. tests/bookmarks.py exercises separate SFTP endpoints, local paths, restart, removal and stale or filtered targets.
+
+### FSC-210 — Synchronized browsing
+The pause banner records the expected destination and offers retry, stop or confirmed creation after rechecking the parent. tests/panels.py drives both directions, refusal, nested return, file collisions and SFTP permission errors.

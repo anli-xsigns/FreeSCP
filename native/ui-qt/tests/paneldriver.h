@@ -14,6 +14,54 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first()=="paired") {
+      const auto base=qEnvironmentVariable("SYNC_ROOT")+"/b/right/pair";
+      require(left->navigate(base) && right->navigate("/pair"),"pair");
+      actSync->setChecked(true);
+      auto enter=[&](FilePanel *a,QString name){
+        require(a->navigate(a->path()+"/"+name),"enter paired");
+        a->onEnterDir(name);
+      };
+      auto up=[](FilePanel *a){a->upOne(); a->onLeaveDir();};
+      auto confirm=[&](bool yes) {
+        QTimer::singleShot(0,&window,[yes]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          syncTest::require(box,"confirmation");
+          box->button(yes?QMessageBox::Yes:QMessageBox::No)->click();
+        });
+        syncBanner->create->click();
+      };
+      enter(left,"new");
+      require(syncBanner->isVisible() && syncBanner->status->text().contains("/pair/new") &&
+              right->path()=="/pair" && syncBanner->create->isEnabled(),"expected path");
+      confirm(false);
+      syncBanner->retry->click();
+      require(right->path()=="/pair" && syncBanner->create->isEnabled(),"cancelled");
+      enter(left,"deeper");
+      up(left);
+      require(right->path()=="/pair" && syncBanner->isVisible(),"no skip");
+      up(left);
+      require(right->path()=="/pair" && syncBanner->isHidden(),"restored");
+      enter(left,"new");
+      confirm(true);
+      require(right->path()=="/pair/new" && syncBanner->isHidden(),"remote create");
+      up(left);
+      enter(right,"local");
+      confirm(true);
+      require(left->path()==base+"/local" && syncBanner->isHidden(),"local create");
+      up(right);
+      for (auto name:{"block","denied"}) {
+        enter(left,name);
+        require(syncBanner->isVisible() && !syncBanner->create->isEnabled() &&
+                right->path()=="/pair","conflict or denied");
+        up(left);
+      }
+      enter(left,"denied");
+      syncBanner->stop->click();
+      require(!actSync->isChecked() && syncBanner->isHidden(),"unlink");
+      qInfo("PASS synchronized navigation recovery");
+      return;
+    }
     if (args.first()=="quick") {
       actHidden->setChecked(false);
       const auto root=qEnvironmentVariable("SYNC_ROOT");

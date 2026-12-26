@@ -7785,5 +7785,37 @@ Auswahl:
         <source>Search results</source>
         <translation>Suchergebnisse</translation>
     </message>
+    <message>
+        <source>Synchronized browsing paused. Expected %1 — %2</source>
+        <translation>Synchronisiertes Navigieren unterbrochen. Erwartet wird %1 — %2</translation>
+    </message>
+    <message>
+        <source>Return to the original pair or choose a new pair.</source>
+        <translation>Zum ursprünglichen Paar zurückkehren oder ein neues Paar wählen.</translation>
+    </message>
+    <message>
+        <source>Cannot access directory or connection.</source>
+        <translation>Zugriff auf Ordner oder Verbindung fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>A file already exists at this path.</source>
+        <translation>Unter diesem Pfad existiert bereits eine Datei.</translation>
+    </message>
+    <message>
+        <source>Directory missing.</source>
+        <translation>Ordner fehlt.</translation>
+    </message>
+    <message>
+        <source>Create directory…</source>
+        <translation>Ordner anlegen…</translation>
+    </message>
+    <message>
+        <source>Stop synchronized browsing</source>
+        <translation>Synchronisiertes Navigieren beenden</translation>
+    </message>
+    <message>
+        <source>Create directory %1?</source>
+        <translation>Ordner %1 anlegen?</translation>
+    </message>
 </context>
 </TS>
