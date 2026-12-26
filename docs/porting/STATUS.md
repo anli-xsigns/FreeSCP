@@ -1787,6 +1787,14 @@ The installed build and the selected channel are separate.
 ## First LAN login on macOS (FSC-287)
 [Local network permission wait and isolated reproduction](LAN-ACCESS.md).
 
+## Local starter (FSC-289)
+[Setup and migration](GITHUB-APP.md#stable-sidebar-launcher). Isolated macOS trials
+with signed fixtures covered two link changes, older versions, equal and newer
+builds, normal quit cancellation, changed targets and invalid signatures.
+The accepted Sidebar 2.3.2 pin test covered builds 100, 200 and 300 and
+a Sidebar restart. The subsequent URL comparison fix was checked separately
+in an isolated guest with both spellings of the app directory URL.
+
 ## Version history (FSC-192)
 [Offline notes and compatible intervening builds](UPDATES.md#version-history).
 
