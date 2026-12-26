@@ -180,6 +180,7 @@
 #include "workflows.h"
 #include "sessionlogs.h"
 #include "diagnostics.h"
+#include "crashreports.h"
 #ifdef FREESCP_SYNC_TEST
 #include <sys/resource.h>
 #include <signal.h>
@@ -435,7 +436,9 @@ int main(int argc, char ** argv)
   webhooks::initialize(false);
   sessionLogs::writer().configure(sessionLogs::Options::load());
   engine::setApplicationLog([](const std::string &entry){sessionLogs::writer().write(entry);});
-  engine::installCrashHandler();
+  crashes::Capture crashCapture;
+  const bool captureReady=crashCapture.set(crashes::enabled());
+  engine::logLine("=== session start ===");
   AppCatalog catalog;
   FscText::install(catalog);
 #ifdef Q_OS_MACOS
@@ -5247,9 +5250,8 @@ int main(int argc, char ** argv)
       "<tr><td><b>Free&nbsp;forever</b></td><td>Every feature, for everyone. There is nothing to unlock.</td></tr>"
       "<tr><td><b>Open&nbsp;source</b></td><td>GPLv3 &mdash; the code is at "
       "<a href='https://github.com/oegea/FreeSCP'>github.com/oegea/FreeSCP</a>.</td></tr>"
-      "<tr><td><b>No&nbsp;telemetry</b></td><td>No tracking, no usage data, no account. FreeSCP only talks "
-      "to the servers you connect to, plus a check for a newer version (it sends nothing about you, and "
-      "Preferences can turn it off).</td></tr>"
+      "<tr><td><b>Privacy</b></td><td>No usage tracking. Crash reports are off by default and "
+      "require confirmation before sending. See Help for details. Optional update checks contact GitHub.</td></tr>"
       "</table>"
       "<p style='margin:10px 2px 0'>FreeSCP is built in spare time. If it is useful to you and you would "
       "like to help its development, you can buy me a coffee &mdash; entirely optional.</p>");
@@ -6172,6 +6174,7 @@ int main(int argc, char ** argv)
     auto * mHelp = mb->addMenu(FscText::tr("&Help"));
     mHelp->addAction(FscText::tr("&Support FreeSCP (free, open source, no telemetry)\xE2\x80\xA6"), [&]{ showWelcome(false); });
     mHelp->addAction(FscText::tr("Check for &Updates\xE2\x80\xA6"), [&]{ updates::check(&window, true); });
+    mHelp->addAction(FscText::tr("Crash reports"),[&]{crashes::show(&window,crashCapture);});
     mHelp->addAction(FscText::tr("&About FreeSCP"), showAbout);
   }
 
@@ -7261,6 +7264,9 @@ int main(int argc, char ** argv)
 
   // Offer the Login dialog on startup (like WinSCP), unless launched headless for a smoke test.
   auto startSession = [&, welcomeDue]{
+    if (!scripted && !captureReady) appMessage(&window,FscText::tr("Crash reports"),FscText::tr("Cannot record crash reports."));
+    if (!scripted && crashes::enabled() && !crashes::pending().text.isEmpty())
+      crashes::show(&window,crashCapture);
 #if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
     if (externalLaunch) return;
 #endif

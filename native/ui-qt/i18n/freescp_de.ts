@@ -3527,6 +3527,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verbindung fehlgeschlagen – %1</translation>
     </message>
     <message>
+        <source>Cannot record crash reports.</source>
+        <translation>Absturzberichte können nicht aufgezeichnet werden.</translation>
+    </message>
+    <message>
         <source>Restore Session</source>
         <translation>Sitzung wiederherstellen</translation>
     </message>
@@ -4415,8 +4419,44 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Versionen je Datei  </translation>
     </message>
     <message>
+        <source>Crash reports</source>
+        <translation>Absturzberichte</translation>
+    </message>
+    <message>
+        <source>Off by default. Only fatal signal type and build details are recorded locally. Sending requires confirmation each time. System crash reports are separate.</source>
+        <translation>Standardmäßig aus. FreeSCP speichert nur Signalart und Builddaten lokal. Jeder Versand erfordert Ihre Bestätigung. Systemberichte sind davon unabhängig.</translation>
+    </message>
+    <message>
+        <source>Record future crashes locally</source>
+        <translation>Künftige Abstürze lokal erfassen</translation>
+    </message>
+    <message>
+        <source>Optional HTTPS recipient</source>
+        <translation>Optionaler HTTPS-Empfänger</translation>
+    </message>
+    <message>
         <source>Save settings</source>
         <translation>Einstellungen speichern</translation>
+    </message>
+    <message>
+        <source>No pending crash report.</source>
+        <translation>Kein ausstehender Absturzbericht.</translation>
+    </message>
+    <message>
+        <source>Save locally</source>
+        <translation>Lokal speichern</translation>
+    </message>
+    <message>
+        <source>Send report…</source>
+        <translation>Bericht senden …</translation>
+    </message>
+    <message>
+        <source>Operation failed. No automatic retry.</source>
+        <translation>Vorgang fehlgeschlagen. Keine automatische Wiederholung.</translation>
+    </message>
+    <message>
+        <source>Send this report?</source>
+        <translation>Diesen Bericht senden?</translation>
     </message>
     <message>
         <source>Choose an existing absolute directory without symbolic links.</source>

@@ -1,3 +1,74 @@
+  uiCmd["crash-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const auto phase=args.value(0);
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    const auto report=crashes::pending();
+    if (phase=="off" || phase=="mark") {
+      require(bool(crashCapture.file)==(phase=="mark"),"capture setting");
+      if (crashCapture.file)
+        require(::write(crashCapture.file->handle(),"A",1)==1,"synthetic marker");
+      std::_Exit(86);
+    }
+    if (phase=="enable") {
+      require(!crashes::enabled() && !crashCapture.file,"default off");
+    } else {
+      require(report.text.startsWith("FreeSCP " FREESCP_VERSION) &&
+              report.text.contains("SIGABRT") && !report.text.contains(root) &&
+              !report.text.contains("marker"),"minimal report");
+    }
+    QTimer errors;
+    QObject::connect(&errors,&QTimer::timeout,&window,[&]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box && box->icon()==QMessageBox::Warning) {
+        errors.stop();
+        box->accept();
+      }
+    });
+    QTimer::singleShot(0,&window,[&]{
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      auto button=[&](QString label)->QPushButton* {
+        for (auto *b:d->findChildren<QPushButton*>())
+          if (b->text().remove('&')==label) return b;
+        qFatal("Missing button %s",qPrintable(label));
+      };
+      if (phase=="enable") {
+        d->findChild<QCheckBox*>()->click();
+        button("Save settings")->click();
+        return;
+      }
+      const auto preview=d->findChild<QPlainTextEdit*>()->toPlainText();
+      auto *send=button("Send report…");
+      require(preview==report.text && !send->isEnabled() && button("Save locally")->isEnabled(),"preview");
+      if (phase=="discard") return button("Discard")->click();
+      if (phase=="save") {
+        QFile file(diagnostics::save(root,preview,true));
+        require(file.open(QIODevice::ReadOnly) && file.readAll()==preview.toUtf8(),"local copy");
+        return d->reject();
+      }
+      auto *field=d->findChild<QLineEdit*>();
+      for (auto url:{"http://localhost","https://user:pass@localhost","https://localhost/?token=x"}) {
+        field->setText(url);
+        require(!send->isEnabled(),"unsafe URL");
+      }
+      const auto recipient=qEnvironmentVariable("RECEIVER")+"/"+phase;
+      field->setText(recipient);
+      require(send->isEnabled(),"recipient");
+      QTimer::singleShot(0,d,[&]{
+        auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        require(box && box->text()==recipient+"\n\n"+preview &&
+                box->defaultButton()==box->button(QMessageBox::No),"confirmation");
+        box->button(phase=="cancel"?QMessageBox::No:QMessageBox::Yes)->click();
+      });
+      if (phase=="fail" || phase=="redirect") errors.start(20);
+      send->click();
+      require(!errors.isActive(),"error shown");
+      if (phase!="send") d->reject();
+    });
+    crashes::show(&window,crashCapture);
+    require(crashes::enabled() && crashCapture.file,"enabled");
+    require(crashes::pending().text.isEmpty()==(phase=="enable" || phase=="discard" || phase=="send"),"retention");
+    qInfo("PASS crash reports");
+  };
   uiCmd["diagnostic-test"] = [&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
