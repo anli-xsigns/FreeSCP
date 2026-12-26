@@ -1,5 +1,6 @@
 #pragma once
 #include "enginebridge.h"
+#include "terminalprofiles.h"
 #include "terminallogic.h"
 #include "translations.h"
 #include <QDir>
@@ -7,6 +8,7 @@
 #include <QFontDatabase>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QPainter>
 #include <QMap>
 #include <QRegularExpression>
 #include <cerrno>
@@ -122,6 +124,17 @@ public:
     if (follow && !selection.hasSelection()) {setTextCursor(cursor);ensureCursorVisible();}
   }
 protected:
+  void paintEvent(QPaintEvent *event) override {
+    QPlainTextEdit::paintEvent(event);
+    if (hasFocus() && !textCursor().hasSelection()) {
+      QPainter painter(viewport());
+      auto shape=cursorRect(cursor);
+      shape.setWidth(cursorWidth());
+      QColor color=palette().text().color();
+      color.setAlpha(165);
+      painter.fillRect(shape,color);
+    }
+  }
   void resizeEvent(QResizeEvent *event) override {
     QPlainTextEdit::resizeEvent(event);
     if (resized) resized();
@@ -211,7 +224,7 @@ class Session final: public QWidget {
   }
 public:
   int source=0;
-  QString label;
+  QString label,reference;
   bool detached=false,prompt=false;
   QString workingDirectory;
   QCheckBox *follow=new QCheckBox(FscText::tr("Follow file tab"));
@@ -387,7 +400,18 @@ public:
     pages->setMovable(true);
     pages->setTabsClosable(true);
     layout->addWidget(pages);
-    layout->addWidget(reconnect);
+    auto *actions=new QHBoxLayout;
+    actions->addWidget(reconnect);
+    auto *profiles=new QPushButton(FscText::tr("Terminal profiles…"));
+    actions->addWidget(profiles);
+    layout->addLayout(actions);
+    QObject::connect(profiles,&QPushButton::clicked,this,[this] {
+      QPointer<Session> page=current();
+      if (page && terminalProfiles::edit(this,page->reference) && page) {
+        terminalProfiles::assigned(page->reference).apply(page->screen);
+        page->screen->resized();
+      }
+    });
     QObject::connect(pages,&QTabWidget::tabCloseRequested,this,[this](int index){remove(index);});
     QObject::connect(pages,&QTabWidget::currentChanged,this,[this]{
       auto *page=current();
@@ -399,9 +423,11 @@ public:
       if (page && !page->running() && !page->detached && restart) restart(page);
     });
   }
-  void add(Session *page,int source,const terminallogic::SshTarget &target) {
+  void add(Session *page,int source,const terminallogic::SshTarget &target,const QString &site) {
     page->source=source;
     page->label="SSH · "+QString::fromStdString(target.user+"@"+target.host)+":"+QString::number(target.port);
+    page->reference=terminalProfiles::ref(site,page->label);
+    terminalProfiles::assigned(page->reference).apply(page->screen);
     pages->addTab(page,page->label);
     pages->setCurrentWidget(page);
     page->ended=[this,page](bool clean){mark(page,clean?FscText::tr("Shell closed"):FscText::tr("Disconnected"));};

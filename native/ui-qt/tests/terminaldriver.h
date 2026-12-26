@@ -1,5 +1,34 @@
   uiCmd["terminal-test"] = [&](const QStringList &args) {
     using syncTest::require;
+    auto profileEdit=[&](const QString &ref,const QString &action,const QString &name,int lines,bool commit) {
+      QTimer::singleShot(0,&window,[=] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!action.isEmpty()) d->findChild<QPushButton*>(action)->click();
+        if (!name.isEmpty()) {
+          d->findChild<QLineEdit*>("profileName")->setText(name);
+          d->findChild<QSpinBox*>("lines")->setValue(lines);
+          require(d->findChild<QPlainTextEdit*>()->maximumBlockCount()==lines,"preview");
+        }
+        if (commit) d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        else d->reject();
+      });
+      require(terminalProfiles::edit(&window,ref)==commit,"profile edit");
+    };
+    if (args.contains("profiles")) {
+      const auto first=terminalProfiles::assigned("First"),second=terminalProfiles::assigned("Second");
+      require(first.lines==40 && second.lines==60 && second.name=="Night","restored profiles");
+      sshTerminal::Screen screen;
+      auto fallback=first;
+      fallback.font="FreeSCP-Test-Font-Missing";
+      fallback.apply(&screen);
+      require(screen.font().family()!=fallback.font,"font fallback");
+      screen.display(QByteArray("demo\n").repeated(120));
+      require(screen.document()->blockCount()<=40,"scrollback bound");
+      profileEdit("First","remove",{},0,true);
+      require(terminalProfiles::assigned("First").lines==2000 && terminalProfiles::assigned("Second").lines==60,"delete fallback");
+      qInfo()<<"PASS persistent terminal profiles, missing font, scrollback and deletion";
+      return;
+    }
     engine::ConnectOptions o;
     o.host="127.0.0.1";
     o.user="test";
@@ -97,6 +126,24 @@
     login(1);
     ready();
     auto *two=embedded.data();
+    profileEdit("First","create","Day",40,true);
+    profileEdit("First","copy","Copy",50,true);
+    const auto id=QSettings().value("terminal/assignments").toMap()["First"];
+    auto assignments=QSettings().value("terminal/assignments").toMap();
+    assignments["Second"]=id;
+    const auto profiles=QSettings().value("terminal/profiles").toMap();
+    for (auto it=profiles.begin();it!=profiles.end();++it) {
+      require(it.value().toMap().size()==6,"appearance fields only");
+      if (it.key()!=id.toString()) assignments["First"]=it.key();
+    }
+    QSettings().setValue("terminal/assignments",assignments);
+    profileEdit("Second",{},"Night",60,true);
+    profileEdit("Second",{},"Cancelled",100,false);
+    terminalProfiles::assigned("First").apply(one->screen);
+    terminalProfiles::assigned("Second").apply(two->screen);
+    require(one->screen->maximumBlockCount()==40 && two->screen->maximumBlockCount()==60,"different live profiles");
+    qInfo()<<"PASS profile create duplicate rename preview cancel independent limits";
+
     two->screen->send("p");
     wait([&]{return two->screen->toPlainText().contains("PWD: home");},"independent cwd");
     terminals->pages->setCurrentWidget(one);

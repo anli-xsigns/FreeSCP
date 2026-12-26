@@ -6867,5 +6867,45 @@ Verbindungen mit gespeicherten Passwörtern: %3
         <source>SSH terminals</source>
         <translation>SSH-Terminals</translation>
     </message>
+    <message>
+        <source>Terminal profiles…</source>
+        <translation>Terminalprofile…</translation>
+    </message>
+    <message>
+        <source>Terminal profiles</source>
+        <translation>Terminalprofile</translation>
+    </message>
+    <message>
+        <source>Green on black</source>
+        <translation>Grün auf Schwarz</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>Strich</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Block</translation>
+    </message>
+    <message>
+        <source>Profile for this connection</source>
+        <translation>Profil für diese Verbindung</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Farben</translation>
+    </message>
+    <message>
+        <source>Cursor</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Scrollback lines</source>
+        <translation>Gespeicherte Zeilen</translation>
+    </message>
+    <message>
+        <source>New profile</source>
+        <translation>Neues Profil</translation>
+    </message>
 </context>
 </TS>

@@ -97,6 +97,14 @@ async def run(root):
                 await app.wait()
 
         assert app.returncode==0
+        env.update(WINSCP_UITEST="terminal-test|profiles", SYNC_PASSWORD="", SYNC_PORT="0")
+        restart=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
+        try:
+            assert await asyncio.wait_for(restart.wait(),20)==0
+        finally:
+            if restart.returncode is None:
+                restart.kill()
+                await restart.wait()
         assert {"jump","resize","interrupt"}<=set(events),events
         print("PASS isolated SSH sessions, PTY, jump and secret-free log",events)
 

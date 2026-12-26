@@ -3315,7 +3315,7 @@ int main(int argc, char ** argv)
           if (terminals && terminals->current()!=page && index>=0) terminals->remove(index);
         };
       }
-      terminals->add(embedded,visibleSession(),tg);
+      terminals->add(embedded,visibleSession(),tg,transferSite());
       embedded->navigate=[&,page=embedded] {
         if (page && !busy() && page->source==visibleSession() && right->isRemote() && !right->spaceSession &&
             !page->workingDirectory.isEmpty() && right->path()!=page->workingDirectory)
