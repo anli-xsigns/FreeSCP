@@ -19,6 +19,7 @@ bool resolveSide(const NamedPair &pair,int side,serverSync::Remote &remote)
   const auto id=ref.section('@',0,0).section('/',-1);
   const auto site=lookup("id:"+id);
   engine::ConnectOptions o;
+  if (site.code==Locked && automation::active) automation::active->data["event"]="locked";
   if (site.code!=Ok || !loadUnattendedSite(site.name,o) || o.protocol!=engine::Protocol::Sftp ||
       (o.proxyMethod==5 && !o.proxyProgramApproved)) return false;
   const auto profile=directorySync::Profile::remote(o,protocolName(o.protocol));

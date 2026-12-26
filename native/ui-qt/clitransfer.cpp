@@ -154,6 +154,10 @@ Result transferFiles(const QStringList &args)
       remote.contains('\\') || local.isEmpty() || local.endsWith('/') ||
       local.split('/').contains("..") || QFileInfo(local).fileName()=="." || QFileInfo(local).fileName()=="..") return {Usage,"usage",{}};
   auto profile=lookup(args[1]);
+  if (execute && profile.code==Locked) {
+    automation::Run locked("cli",upload?"upload":"download",QString(),QString());
+    locked.finish("locked");
+  }
   if (profile.code!=Ok) return {profile.code,profile.status,{}};
   const auto absolute=QFileInfo(local).absoluteFilePath();
   const auto from=upload?absolute:remote,to=upload?remote:absolute;
@@ -161,15 +165,16 @@ Result transferFiles(const QStringList &args)
                    {"source",from},{"target",to},{"conflict",overwrite?"overwrite":"fail"},{"bytes",0}};
   if (!execute) return {Ok,"preview",info};
   automation::Run activity("cli",upload?"upload":"download",profile.name,profile.name);
+  activity.data["site"]=QSettings().value("sites/"+profile.name+"/siteId").toString();
   activity.data["from"]=automation::safe(from);
   activity.data["to"]=automation::safe(to);
   activity.data["overwrite"]=overwrite;
   engine::ConnectOptions site;
-  if (!loadUnattendedSite(profile.name,site)) return {Locked,"locked",info};
+  if (!loadUnattendedSite(profile.name,site)) {activity.finish("locked"); return {Locked,"locked",info};}
   site.remoteDir.clear();
   site.localDir.clear();
   site.forwardAgent=false;
-  if (site.proxyMethod==5 && !site.proxyProgramApproved) return {Locked,"locked",info};
+  if (site.proxyMethod==5 && !site.proxyProgramApproved) {activity.finish("locked"); return {Locked,"locked",info};}
   std::signal(SIGINT,interrupt);
   std::signal(SIGTERM,interrupt);
   engine::setEndurance({0,0,1000});

@@ -3189,6 +3189,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
     </message>
     <message>
+        <source>Notification rules</source>
+        <translation>Benachrichtigungsregeln</translation>
+    </message>
+    <message>
         <source>Webhook settings</source>
         <translation>Webhook-Einstellungen</translation>
     </message>
@@ -7388,6 +7392,38 @@ Auswahl:
     <message>
         <source>Mute runs without changes</source>
         <translation>Läufe ohne Änderungen stummschalten</translation>
+    </message>
+    <message>
+        <source>Desktop notification</source>
+        <translation>Desktop-Mitteilung</translation>
+    </message>
+    <message>
+        <source>HTTPS webhook</source>
+        <translation>HTTPS-Webhook</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Ereignis</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ton</translation>
+    </message>
+    <message>
+        <source>Only listed rules send webhooks after saving. Matching destinations receive one event.</source>
+        <translation>Nach dem Speichern senden nur aufgeführte Regeln Webhooks. Jedes passende Ziel erhält das Ereignis einmal.</translation>
+    </message>
+    <message>
+        <source>Add rule</source>
+        <translation>Regel hinzufügen</translation>
+    </message>
+    <message>
+        <source>Update rule</source>
+        <translation>Regel aktualisieren</translation>
+    </message>
+    <message>
+        <source>Select a profile, event and at least one channel.</source>
+        <translation>Wählen Sie ein Profil, ein Ereignis und mindestens einen Kanal aus.</translation>
     </message>
     <message>
         <source>Enable HTTPS webhook</source>

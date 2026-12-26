@@ -149,8 +149,10 @@ inline QString execute(const NamedPair &p,Remote (&sides)[2],const std::function
     if (!plan.compare(int(p.options.direction),p.options.mirrorDeletes() || p.options.useHistory(),p)) return review;
     compared=true;
     for (const auto &c:plan.changes)
-      if (c.conflict || c.action==serverSync::DeleteLeft || c.action==serverSync::DeleteRight)
+      if (c.conflict || c.action==serverSync::DeleteLeft || c.action==serverSync::DeleteRight) {
+        if (automation::active) automation::active->data["event"]="conflict";
         return FscText::tr("Paused. Resolve conflicts or deletions in Synchronize.");
+      }
     for (const auto &c:plan.changes) {
       const bool skip=c.action==serverSync::Ignore;
       const bool ok=skip || (!cancelled() && plan.apply(c));

@@ -1759,3 +1759,6 @@ the selection-specific property pages and persistent splitter.
 
 ## Webhooks (FSC-183)
 [Optional HTTPS notifications](CLI.md#https-webhooks) report delivery independently of job state.
+
+## Notification rules (FSC-184)
+[Per-profile automation alerts](CLI.md#notification-rules) combine matching channels once per event.
