@@ -30,6 +30,15 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>org.freescp.connection</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleURLSchemes</key><array><string>sftp</string><string>ftp</string></array>
+    </dict>
+  </array>
   <key>NSServices</key>
   <array>
     <dict>

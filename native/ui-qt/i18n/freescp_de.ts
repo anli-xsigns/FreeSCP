@@ -2889,6 +2889,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>F10 Beenden</translation>
     </message>
     <message>
+        <source>Unsupported or unsafe connection link.</source>
+        <translation>Nicht unterstützter oder unsicherer Verbindungslink.</translation>
+    </message>
+    <message>
         <source>Cannot list the target directory.</source>
         <translation>Zielverzeichnis kann nicht aufgelistet werden.</translation>
     </message>
@@ -6088,6 +6092,26 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>%1 file</source>
         <translation>%1-Datei</translation>
+    </message>
+    <message>
+        <source>Open connection link</source>
+        <translation>Verbindungslink öffnen</translation>
+    </message>
+    <message>
+        <source>FTP transmits your password and files without encryption.</source>
+        <translation>FTP überträgt Passwort und Dateien unverschlüsselt.</translation>
+    </message>
+    <message>
+        <source>User name</source>
+        <translation>Benutzername</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Verbinden</translation>
     </message>
 </context>
 </TS>

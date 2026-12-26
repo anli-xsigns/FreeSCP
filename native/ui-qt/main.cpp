@@ -127,6 +127,7 @@
 #ifdef Q_OS_MACOS
 #include "macmenu.h"
 #include "macservices.h"
+#include "connectionlinks.h"
 #include "finderupload.h"
 #include "dockprogress.h"
 #endif
@@ -357,7 +358,7 @@ int main(int argc, char ** argv)
   // LaunchServices sets HOME independently. Keep app-launched fixtures in
   // the same disposable profile as directly launched integration tests.
   const auto fixture=qgetenv("SYNC_ROOT");
-  if (qgetenv("WINSCP_UITEST")=="service-test" && fixture=="/private/tmp/fixture/profile" &&
+  if ((qgetenv("WINSCP_UITEST")=="service-test" || qgetenv("WINSCP_UITEST")=="link-test") && fixture=="/private/tmp/fixture/profile" &&
       qgetenv("FREESCP_KEYCHAIN")=="off" && !access("/private/tmp/fixture/profile/.sync-test",F_OK)) {
 
     qputenv("HOME",fixture);
@@ -365,6 +366,9 @@ int main(int argc, char ** argv)
   }
 #endif
   QApplication app(argc, argv);
+#ifdef Q_OS_MACOS
+  connectionLinks::Receiver incomingLinks;
+#endif
 #ifdef FREESCP_SYNC_TEST
   // Scripted tests which locate controls by their English labels must be
   // independent of the host language. Locale tests opt in explicitly.
@@ -5717,22 +5721,45 @@ int main(int argc, char ** argv)
 
 #ifdef Q_OS_MACOS
   QList<QStringList> incomingSelections;
-  bool externalLaunch=false;
+  bool externalLaunch=!incomingLinks.requests.isEmpty();
+  bool handlingRequest=false;
   QTimer serviceTimer;
+  incomingLinks.notify=[&]{
+    externalLaunch=true;
+    serviceTimer.start(250);
+  };
+  if (externalLaunch) serviceTimer.start(250);
   macServices::install(&window,[&](QStringList paths) {
     externalLaunch=true;
     incomingSelections.append(paths);
     serviceTimer.start(250);
   });
   QObject::connect(&serviceTimer,&QTimer::timeout,&window,[&] {
-    if (incomingSelections.isEmpty()) { serviceTimer.stop(); return; }
-    if (busy() || engine::insideEngine() || attempt ||
+    if (handlingRequest) return;
+    if (incomingSelections.isEmpty() && incomingLinks.requests.isEmpty()) { serviceTimer.stop(); return; }
+    if (gTransferRunning.load() || engine::insideEngine() || attempt ||
         tabSwitching || QApplication::activeModalWidget()) return;
-    const auto paths=incomingSelections.takeFirst();
+    serviceTimer.stop();
+    handlingRequest=true;
+    auto nextRequest=qScopeGuard([&]{
+      handlingRequest=false;
+      if (!incomingSelections.isEmpty() || !incomingLinks.requests.isEmpty()) serviceTimer.start(250);
+    });
     if (window.isMinimized()) window.showNormal();
     window.show();
     window.raise();
     window.activateWindow();
+    if (!incomingLinks.requests.isEmpty()) {
+      auto request=incomingLinks.requests.takeFirst();
+      if (!request) {
+        window.statusBar()->showMessage(FscText::tr("Unsupported or unsafe connection link."),12000);
+        return;
+      }
+      if (!engine::credentialsLocked && connectionLinks::confirm(&window,*request) &&
+          !engine::credentialsLocked && !busy()) connectWith(*request);
+      return;
+    }
+    const auto paths=incomingSelections.takeFirst();
     if (!right->isRemote() || !engine::remoteConnected()) doConnect();
     if (!right->isRemote() || !engine::remoteConnected() || curTab<0) return;
     const auto session=visibleSession();
@@ -6470,6 +6497,7 @@ int main(int argc, char ** argv)
 #include "tests/macmenudriver.h"
 #include "tests/dockmenudriver.h"
 #include "tests/servicedriver.h"
+#include "tests/linkdriver.h"
 #include "tests/dockdriver.h"
 #endif
 #include "tests/agentdriver.h"
@@ -6594,6 +6622,9 @@ int main(int argc, char ** argv)
   if (!welcomeDue) QTimer::singleShot(1200, &window, [&]{ updates::check(&window, false); });
 
   int rc = app.exec();
+#ifdef Q_OS_MACOS
+  incomingLinks.notify={};
+#endif
   if (attempt) {
     attempt->cancelled=true;
     if (opening.wait_for(std::chrono::seconds(3))!=std::future_status::ready) std::_Exit(rc);
