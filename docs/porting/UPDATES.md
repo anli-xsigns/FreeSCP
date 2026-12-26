@@ -65,3 +65,11 @@ Set FREESCP_BUILD_CHANNEL and FREESCP_BUILD at configuration time.
 Numbered packages must report the matching channel and build. Asset
 signatures include the full tag. Pending updates are rechecked against
 the saved channel on exit.
+
+## Version history
+
+About → Version history selects the installed version and shows bundled notes
+even offline. A successful update check adds the compatible releases in its
+catalog for this session. Review changes in the update dialog lists the installed
+version and intervening newer builds on the selected channels. Release notes
+are plain text. Only the explicit GitHub button opens a validated fork tag.

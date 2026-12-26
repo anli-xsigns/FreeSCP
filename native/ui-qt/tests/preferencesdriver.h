@@ -1,3 +1,41 @@
+  uiCmd["history-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    updates::setEnabled(false);
+    QSettings().setValue("updates/channel","Beta");
+    const bool de=qgetenv("FREESCP_LANGUAGE").startsWith("de");
+    const QString literal="<img src='https://example.invalid/image'><script>alert(1)</script>";
+    auto view=[&](bool upcoming,int count) {
+      QTimer::singleShot(0,&window,[&]{
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *list=d->findChild<QListWidget*>();
+        auto *notes=d->findChild<QPlainTextEdit*>();
+        require(list && notes && list->count()==count,"history scope");
+        auto text=list->currentItem()->text();
+        if (!upcoming) {
+          require(text.contains(de?"Installiert":"Installed") && text.contains(FSC_BUILD),"selected build");
+          require(notes->toPlainText().contains("portable"),"bundled notes");
+        } else {
+          require(text.contains("99.0.0") && text.contains("Beta") && text.contains("2026-02-04"),"candidate");
+          require(notes->toPlainText()==literal,"inert remote text");
+          list->setCurrentRow(1);
+          require(notes->toPlainText().contains(de?"Keine":"No release"),"missing notes");
+        }
+        d->reject();
+      });
+      updates::history(&window,upcoming);
+      require(!updates::enabled() && releases::channel()==1,"no settings change");
+    };
+    view(false,1);
+    updates::fixtureCatalog(QJsonArray{
+      QJsonObject{{"tag_name","v0.1.0"}},
+      QJsonObject{{"tag_name","v98.0.0"}},
+      QJsonObject{{"tag_name","v99.0.0-beta.11"},{"prerelease",true},{"published_at","2026-02-04T10:05:00Z"},{"body",literal}},
+      QJsonObject{{"tag_name","v99.0.0-dev.12"},{"prerelease",true}},
+      QJsonObject{{"tag_name","invalid"}}});
+    view(false,4);
+    view(true,3);
+    qInfo("PASS history, channels, offline notes and plain text");
+  };
   uiCmd["preferences-test"] = [&](const QStringList &args) {
     using syncTest::require;
     bool initial=args.first()=="initial";

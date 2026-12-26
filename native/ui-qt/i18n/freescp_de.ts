@@ -2377,6 +2377,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Versionsdaten kopieren</translation>
     </message>
     <message>
+        <source>Version history</source>
+        <translation>Versionshistorie</translation>
+    </message>
+    <message>
         <source>Show &amp;hidden files</source>
         <translation>&amp;Versteckte Dateien anzeigen</translation>
     </message>
@@ -6190,8 +6194,32 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Kein signiertes Paket passt zu diesem System.</translation>
     </message>
     <message>
+        <source>Review changes</source>
+        <translation>Änderungen ansehen</translation>
+    </message>
+    <message>
         <source>Update…</source>
         <translation>Update…</translation>
+    </message>
+    <message>
+        <source>Open release on GitHub</source>
+        <translation>Version auf GitHub öffnen</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Installiert</translation>
+    </message>
+    <message>
+        <source>Newer version</source>
+        <translation>Neuere Version</translation>
+    </message>
+    <message>
+        <source>This build includes portable profiles, automation notifications and signed fork updates.</source>
+        <translation>Dieser Build enthält portable Profile, Benachrichtigungen für automatisierte Aufgaben und signierte Updates aus dem Fork.</translation>
+    </message>
+    <message>
+        <source>No release notes available.</source>
+        <translation>Keine Versionshinweise verfügbar.</translation>
     </message>
     <message>
         <source>Installation failed. Check the previous copy and permissions.</source>

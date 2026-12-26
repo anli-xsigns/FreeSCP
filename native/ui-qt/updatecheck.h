@@ -3,12 +3,17 @@
 #define WINSCP_UIQT_UPDATECHECK_H
 
 #include <functional>
+#include <QJsonArray>
 class QWidget;
 
 namespace updates {
+#ifdef FREESCP_SYNC_TEST
+void fixtureCatalog(QJsonArray entries);
+#endif
 
 bool enabled();                 // Preferences switch (default: on)
 void setEnabled(bool on);
+void history(QWidget *parent,bool upcoming=false);
 bool supported();
 bool automatic();
 void setAutomatic(bool on);

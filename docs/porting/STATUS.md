@@ -1786,3 +1786,6 @@ The installed build and the selected channel are separate.
 
 ## First LAN login on macOS (FSC-287)
 [Local network permission wait and isolated reproduction](LAN-ACCESS.md).
+
+## Version history (FSC-192)
+[Offline notes and compatible intervening builds](UPDATES.md#version-history).
