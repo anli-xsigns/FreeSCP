@@ -1,5 +1,8 @@
 #pragma once
 
+#ifdef Q_OS_MACOS
+QString nativeWindowTitle(quintptr view);
+#endif
 namespace tabTest {
 template<class Submit>
 void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStandardItemModel * model, QPushButton * clear, Submit submit, const std::function<void()> & removeFiles)
@@ -798,6 +801,18 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     QTimer::singleShot(300, &animation, &QEventLoop::quit);
     animation.exec();
   };
+  auto checkTitle = [&] {
+#ifdef Q_OS_MACOS
+    const auto expected = tabs->currentIndex() < 0 ? QStringLiteral("FreeSCP")
+        : tabs->tabText(tabs->currentIndex()) + QStringLiteral(" — FreeSCP");
+    require(tabs->window()->windowTitle() == expected, "active tab window title");
+    if (QGuiApplication::platformName() == "cocoa") {
+      auto title = nativeWindowTitle(tabs->window()->winId());
+      qInfo().noquote() << "NSWindow" << title;
+      require(title == expected, "native tab window title");
+    }
+#endif
+  };
   auto rename = [&](int index, QString title, int response = 0) {
     const auto previous = tabs->tabText(index);
     QTimer::singleShot(0, [=] {
@@ -812,6 +827,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
       } else prompt->accept();
     });
     command(index, "Rename Tab…");
+    checkTitle();
     require(tabs->tabText(index) == (response >= 1 && response <= 3 ? previous : title), "rename response");
   };
   if (mode == "status") {
@@ -995,10 +1011,12 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     rename(1, "Again");
     command(1, "Close Tab");
     command(0, "Reopen Closed Tab");
+    checkTitle();
     require(tabs->count() == 3 && tabs->currentIndex() == 2 && tabs->tabText(2) == "Again" &&
             left->path() == root + "/Fast" && right->path() == "/Fast", "restore inactive connection");
     command(0, "Close All Tabs");
     require(!tabs->count() && action->isEnabled(), "last tab closed");
+    checkTitle();
     action->trigger();
     require(tabs->count() == 1 && tabs->tabText(0) == "Again", "active closed last");
     action->trigger();
@@ -1031,6 +1049,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     tabs->setCurrentIndex(0);
     require(QSettings().value("sites/Fast/localDir") == root &&
             QSettings().value("sites/Slow/localDir") == root + "/Slow", "profile identity");
+    tabs->setCurrentIndex(1);
     QTimer::singleShot(0, [] {
       auto * prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
       prompt->setTextValue("");
@@ -1038,6 +1057,15 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     });
     command(1, "Rename Tab…");
     require(tabs->tabText(1) == original, "reset");
+    checkTitle();
+    tabs->setCurrentIndex(1);
+    checkTitle();
+    rename(1, "Forschung & Entwicklung – Zürich 012345678901234567890");
+    tabs->setCurrentIndex(2);
+    checkTitle();
+    rename(2, "Archiv");
+    tabs->setCurrentIndex(1);
+    checkTitle();
     rename(1, "Custom");
     drag(1, 2);
     require(tabs->tabText(2) == "Custom" && engine::activeSessionId() == fast, "move name");

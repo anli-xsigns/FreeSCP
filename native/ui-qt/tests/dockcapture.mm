@@ -27,3 +27,8 @@ bool installFixtureIcon(const QString &path) {
   }];
   return [[NSWorkspace sharedWorkspace] setIcon:custom forFile:path.toNSString() options:0];
 }
+
+QString nativeWindowTitle(quintptr view) {
+  NSView *content = (__bridge NSView *)(reinterpret_cast<void *>(view));
+  return QString::fromNSString(content.window.title ?: @"");
+}

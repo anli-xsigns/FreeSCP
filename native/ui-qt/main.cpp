@@ -720,6 +720,20 @@ int main(int argc, char ** argv)
     }
   };
   auto * tabBar = new SessionTabs;
+#ifdef Q_OS_MACOS
+  auto updateWindowTitle = [tabBar, &window] {
+    const int index = tabBar->currentIndex();
+    const auto name = index < 0 ? QString() : tabBar->tabText(index);
+    window.setWindowTitle(name.isEmpty() ? QStringLiteral("FreeSCP") : name + QStringLiteral(" — FreeSCP"));
+  };
+  QObject::connect(tabBar, &QTabBar::currentChanged, &window, updateWindowTitle);
+#endif
+  auto setTabTitle = [&](int index, const QString &name) {
+    tabBar->setTabText(index, name);
+#ifdef Q_OS_MACOS
+    if (index == tabBar->currentIndex()) updateWindowTitle();
+#endif
+  };
   tabBar->setAccessibleName(FscText::tr("Session tabs"));
   tabBar->setFocusPolicy(Qt::StrongFocus);
   tabBar->setMovable(true);
@@ -3139,10 +3153,7 @@ int main(int argc, char ** argv)
     }
     right->onActivated();
     actDisconnect->setEnabled(true);
-#ifdef Q_OS_MACOS
-    // The Dock automatically lists application windows above the custom menu.
-    window.setWindowTitle(FscText::tr("FreeSCP"));
-#else
+#ifndef Q_OS_MACOS
     window.setWindowTitle(FscText::tr("%1@%2 \xE2\x80\x94 FreeSCP").arg(u8(o.user), u8(o.host)));
 #endif
     QString route = routeSummary(o);
@@ -3250,7 +3261,7 @@ int main(int argc, char ** argv)
       o.remoteDir = s8(entry.rightPath);
       if (!connectWith(o)) return;
     }
-    tabBar->setTabText(curTab, entry.title);
+    setTabTitle(curTab, entry.title);
     tabSessions[curTab].color = entry.color;
     tabBar->refreshIcon(curTab);
     tabBar->update();
@@ -3372,7 +3383,7 @@ int main(int argc, char ** argv)
       }
       if (left->path() != t.left) issues << prefix + "Unavailable directory: " + t.left;
       if (right->path() != t.right) issues << prefix + "Unavailable directory: " + t.right;
-      if (!t.title.isEmpty()) tabBar->setTabText(curTab, t.title);
+      if (!t.title.isEmpty()) setTabTitle(curTab, t.title);
       tabSessions[curTab].color = t.color;
       tabBar->refreshIcon(curTab);
       if (t.pinned) {
@@ -3423,7 +3434,7 @@ int main(int argc, char ** argv)
       const auto title = QInputDialog::getText(&window, FscText::tr("Rename Tab…"),
           FscText::tr("Tab %1. Leave empty to restore the default title.").arg(index+1), QLineEdit::Normal,
           tabBar->tabText(index), &accepted).trimmed();
-      if (accepted) tabBar->setTabText(index, title.isEmpty() ? tabSessions[index].standardTitle : title);
+      if (accepted) setTabTitle(index, title.isEmpty() ? tabSessions[index].standardTitle : title);
     });
     auto * duplicate = menu->addAction(FscText::tr("Duplicate Connection"), [&, index] {
       if (busy() || index >= tabBar->count()) return;
