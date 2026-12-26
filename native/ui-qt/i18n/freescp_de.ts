@@ -668,6 +668,10 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Umbenennen…</translation>
     </message>
     <message>
+        <source>Edit tags…</source>
+        <translation>Tags bearbeiten…</translation>
+    </message>
+    <message>
         <source>Add to Favorites</source>
         <translation>Zu Favoriten hinzufügen</translation>
     </message>
@@ -6128,6 +6132,22 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Connect</source>
         <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>Connection tags</source>
+        <translation>Verbindungs-Tags</translation>
+    </message>
+    <message>
+        <source>Checked tags apply to the selection. A dash keeps mixed assignments. Renaming and deleting affect all connections.</source>
+        <translation>Markierte Tags gelten für die Auswahl. Ein Strich behält gemischte Zuordnungen bei. Umbenennen und Löschen gelten für alle Verbindungen.</translation>
+    </message>
+    <message>
+        <source>Tag name</source>
+        <translation>Tag-Name</translation>
+    </message>
+    <message>
+        <source>Remove this tag from all connections?</source>
+        <translation>Dieses Tag von allen Verbindungen entfernen?</translation>
     </message>
 </context>
 </TS>

@@ -10,6 +10,7 @@
 #include "shortcuts.h"
 #include "logindialog.h"
 #include "folderstyle.h"
+#include "sitetags.h"
 #include "syncdialog.h"
 #include "transferdialog.h"
 #include "uicommon.h"
@@ -922,6 +923,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
     return false;
   const QString folder = savedSiteFolder(from);
   const auto note = s.value("sites/" + name + "/note").toString();
+  const auto tags=siteTags::read(name);
   const bool favorite = s.value("sites/" + name + "/favorite").toBool();
   const auto symbol = tabColor::symbol(from);
   // Copies get their own identity. Editing an existing profile retains its settings.
@@ -931,6 +933,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
   if (!folder.isEmpty()) s.setValue("folder", folder);
   if (!note.isEmpty()) s.setValue("note", note);
+  if (!tags.isEmpty()) s.setValue("tags",tags);
   if (favorite) s.setValue("favorite", true);
   if (!symbol.isEmpty()) s.setValue("symbol", symbol);
   if (!o.tabColor.empty()) s.setValue("tabColor", u8(o.tabColor));
@@ -1027,6 +1030,8 @@ bool renameSite(const QString & from, const QString & to)
   const auto note = s.value("sites/" + from + "/note").toString();
   if (!note.isEmpty()) s.setValue("sites/" + to + "/note", note);
   if (s.value("sites/" + from + "/favorite").toBool()) s.setValue("sites/" + to + "/favorite", true);
+  const auto tags=siteTags::read(from);
+  if (!tags.isEmpty()) s.setValue(siteTags::key(to),tags);
   s.setValue("sites/" + to + "/siteId", u8(o.siteId));
   s.remove("sites/" + from + "/siteId");
   deleteSite(from);
@@ -1349,6 +1354,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
         it->setText(1, state);
         it->setToolTip(0, name + " — " + state);
       }
+      const auto tags=siteTags::read(name);
+      if (!tags.isEmpty()) it->setToolTip(0,"<qt>"+(state.isEmpty()?name:name+" — "+state).toHtmlEscaped()+"<br>"+tags.join(", ").toHtmlEscaped()+"</qt>");
       it->setData(0, Qt::UserRole, name);
       it->setData(0, kSiteTypeRole, kSiteItem);
       it->setData(0, kHostRole, settings.value("sites/" + name + "/host"));
@@ -1677,6 +1684,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   auto * actTransfers = manageMenu->addAction(FscText::tr("Transfer defaults…"));
   auto * actResetHistory = manageMenu->addAction(FscText::tr("Reset sync history…"));
   auto * actRename = manageMenu->addAction(FscText::tr("&Rename\xE2\x80\xA6"));
+  auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
   auto * removeFavorite = manageMenu->addAction(FscText::tr("Remove from Favorites"));
   auto * symbols = manageMenu->addMenu(FscText::tr("Symbol"));
@@ -1763,6 +1771,13 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateActions();
   QObject::connect(sites, &QTreeWidget::itemSelectionChanged, &dlg, updateActions);
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, updateActions);
+  QObject::connect(editTags,&QAction::triggered,&dlg,[&] {
+    const auto selected=sites->selectedSites();
+    if (siteTags::edit(&dlg,selected)) {
+      reloadSites();
+      selectSite(selected.first());
+    }
+  });
   auto favoriteSelection = [&](bool enabled) {
     const auto names = sites->selectedSites();
     if (names.isEmpty()) return;
@@ -1788,6 +1803,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const auto names = sites->selectedSites();
     int favorites = 0;
     for (const auto & name : names) if (QSettings().value("sites/" + name + "/favorite").toBool()) ++favorites;
+    editTags->setVisible(!names.isEmpty());
     addFavorite->setVisible(favorites < names.size());
     removeFavorite->setVisible(favorites > 0);
     symbols->menuAction()->setVisible(!names.isEmpty());
