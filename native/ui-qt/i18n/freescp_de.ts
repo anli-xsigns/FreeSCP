@@ -2145,6 +2145,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Fragt höchstens einmal täglich die neueste Versionsnummer bei GitHub ab. Es werden weder persönliche Daten noch Rechnerdaten übermittelt oder Dateien heruntergeladen.</translation>
     </message>
     <message>
+        <source>Show FreeSCP in the menu bar</source>
+        <translation>FreeSCP in der Menüleiste anzeigen</translation>
+    </message>
+    <message>
+        <source>Show transfer progress in the Dock</source>
+        <translation>Übertragungsfortschritt im Dock anzeigen</translation>
+    </message>
+    <message>
         <source>Environment</source>
         <translation>Umgebung</translation>
     </message>
@@ -2637,8 +2645,28 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Zwei entfernte Ordner…</translation>
     </message>
     <message>
+        <source>New connection…</source>
+        <translation>Neue Verbindung…</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Recent connections</source>
+        <translation>Zuletzt verwendete Verbindungen</translation>
+    </message>
+    <message>
         <source>Workspaces</source>
         <translation>Arbeitsbereiche</translation>
+    </message>
+    <message>
+        <source>Preferences…</source>
+        <translation>Einstellungen…</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Pausiert</translation>
     </message>
     <message>
         <source>Save Workspace…</source>

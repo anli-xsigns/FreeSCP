@@ -124,6 +124,10 @@
 #include "quicklook.h"
 #endif
 #include "queuetotals.h"
+#ifdef Q_OS_MACOS
+#include "macmenu.h"
+#include "dockprogress.h"
+#endif
 #include "queueview.h"
 #include <QTextDocument>
 #include "batchlogin.h"
@@ -866,8 +870,27 @@ int main(int argc, char ** argv)
     return QString::asprintf("%lld:%02lld", (long long)(secs / 60), (long long)(secs % 60));
   };
   transfer::Totals totals;
+  QSet<quint64> running;
+  QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
+  bool queuePaused = false;
+#ifdef Q_OS_MACOS
+  bool showDock=QSettings().value("menu/dockProgress",true).toBool();
+  auto refreshDock=[&] {
+    int active=0;
+    for (auto id:std::as_const(running)) if (!parked.contains(id)) ++active;
+    dockProgress::display(showDock && !totals.empty(),active,totals.percent(),
+                          queuePaused || (!active && !parked.isEmpty()));
+  };
+  macMenu::Status menuBarStatus;
+  bool menuFailed=false;
+#endif
   auto showTotals = [&] {
+#ifdef Q_OS_MACOS
+    menuBarStatus.update(totals,queuePaused,menuFailed);
+    refreshDock();
+#endif
     QString remaining = u8(engine::formatSize(totals.remaining));
+    if (totals.percent()>=0) remaining+=QString(" (%1%)").arg(totals.percent());
     if (totals.unknown) remaining += QString(" + %1 unknown").arg(totals.unknown);
     const auto seconds = totals.secondsLeft();
     summary->setText(FscText::tr("Remaining: %1   Speed: %2   Time left: %3")
@@ -919,8 +942,6 @@ int main(int argc, char ** argv)
   QMultiMap<int, int> availableHandles; // immutable session id -> idle worker handle
   bool poolOpen = false;
   transfer::QueueStore store;
-  QSet<quint64> running;
-  QSet<quint64> parked; // acknowledged pauses retain their path reservations, but not a slot
   auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
   QSet<quint64> suspending;
   bool savingExit = false;
@@ -969,7 +990,6 @@ int main(int argc, char ** argv)
   };
   quint64 nextJob = 0;
   bool draining = false;
-  bool queuePaused = false;
 
   // Cancel only the active workers. Independent pending work keeps its place.
   auto currentCancel = std::make_shared<std::shared_ptr<std::atomic<bool>>>();
@@ -2030,6 +2050,15 @@ int main(int argc, char ** argv)
     lower->setEnabled(!selected.isEmpty() && stepOrder(1, false));
     pauseSelected->setEnabled(pause);
     resumeSelected->setEnabled(resume && !queuePaused);
+#ifdef Q_OS_MACOS
+    menuFailed=false;
+    for (auto i=jobRows.cbegin();i!=jobRows.cend();++i) {
+      const auto state=statusOf(i.key());
+      if (state.startsWith("failed") || state.startsWith("partial")) { menuFailed=true; break; }
+    }
+    menuBarStatus.update(totals,queuePaused,menuFailed);
+    refreshDock();
+#endif
     pauseAll->setEnabled(!queuePaused);
     resumeAll->setEnabled(queuePaused);
     cancelSelected->setEnabled(cancel);
@@ -2751,6 +2780,9 @@ int main(int argc, char ** argv)
     if (o.localDir.empty()) { left->history->paths << left->path(); left->history->index=0; }
     right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)));
     remoteHome = u8(r.currentDir);
+#ifdef Q_OS_MACOS
+    macMenu::remember(u8(o.siteId));
+#endif
     connOpts = o;
     connHost = u8(o.host); connUser = u8(o.user); connPort = o.port;
     connSsh = (o.protocol == engine::Protocol::Sftp || o.protocol == engine::Protocol::Scp);
@@ -5005,6 +5037,16 @@ int main(int argc, char ** argv)
     auto * updHint = new QLabel(FscText::tr("Asks GitHub for the latest version number, at most once a day. Nothing about you "
                                 "or this computer is sent, and nothing is downloaded."));
     updHint->setWordWrap(true); updHint->setStyleSheet("color: gray; margin-left: 22px;");
+#ifdef Q_OS_MACOS
+    auto *showMenu=new QCheckBox(FscText::tr("Show FreeSCP in the menu bar"));
+    showMenu->setObjectName("macMenu");
+    showMenu->setChecked(macMenu::Status::enabled());
+    envLay->addWidget(showMenu);
+    auto *dockOption=new QCheckBox(FscText::tr("Show transfer progress in the Dock"));
+    dockOption->setObjectName("macDockProgress");
+    dockOption->setChecked(showDock);
+    envLay->addWidget(dockOption);
+#endif
     envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(cbOvr);
     envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(updHint); envLay->addStretch(1);
     tabs->addTab(envTab, FscText::tr("Environment"));
@@ -5263,6 +5305,12 @@ int main(int argc, char ** argv)
     QSettings().setValue("comparison/tools",comparisonMap);
     keySettings->save(&window);
     fontSettings->save();
+#ifdef Q_OS_MACOS
+    menuBarStatus.enable(showMenu->isChecked());
+    showDock=dockOption->isChecked();
+    QSettings().setValue("menu/dockProgress",showDock);
+    refreshDock();
+#endif
     iconSizes->save();
     QSettings().setValue("openByExtension",openMap);
     gShowHidden = cbHidden->isChecked(); gConfirmDelete = cbDel->isChecked();
@@ -5649,6 +5697,21 @@ int main(int argc, char ** argv)
   addFKey("properties", FscText::tr("F9 Properties"), doProps);
   addFKey("quit", FscText::tr("F10 Quit"), doQuit);
 
+#ifdef Q_OS_MACOS
+  menuBarStatus.setup(window,appIcon("queue"),doConnect,[&](const QString &id) {
+    if (busy() || engine::credentialsLocked) return;
+    const auto name=workspace::profileName(id);
+    if (name.isEmpty()) return;
+    secrets::askAgain();
+    engine::ConnectOptions o;
+    if (loadSite(name,o) && u8(o.siteId)==id) connectWith(o);
+  },[&](const QString &name) {
+    if (busy() || engine::credentialsLocked || !workspace::names().contains(name)) return;
+    const auto layout=workspace::decode(QSettings().value("workspaces/"+name).toByteArray());
+    if (!layout.isEmpty()) restoreLayout(layout);
+  },[&]{queueDock->show();queueDock->raise();},pauseAll,resumeAll,showPreferences,doQuit);
+  showTotals();
+#endif
   //--- toolbar / shortcuts ------------------------------------------------
   QObject::connect(tbSyncDirs, &QAction::triggered, doSync);
   QObject::connect(tbCompare, &QAction::triggered, doCompareDirs);
@@ -6334,6 +6397,8 @@ int main(int argc, char ** argv)
 #include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
+#include "tests/macmenudriver.h"
+#include "tests/dockdriver.h"
 #endif
 #include "tests/agentdriver.h"
 #include "tests/inactivedriver.h"
