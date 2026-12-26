@@ -1741,3 +1741,6 @@ Same pipeline as 0.6.0 (workflows started by hand on `main`, then the tag).
 The About dialog reports the fork version, numeric build and source revision separately
 from the upstream base. See [login controls and test coverage](LOGIN-CONTROLS.md) for
 the selection-specific property pages and persistent splitter.
+
+## Command line (FSC-178)
+[Headless information and profile checks](CLI.md) run before GUI initialization.
