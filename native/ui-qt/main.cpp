@@ -1176,14 +1176,19 @@ int main(int argc, char ** argv)
   });
   QObject::connect(btnClear, &QPushButton::clicked, [&]{
     btnClear->setEnabled(false);
-    for (int r = queueModel->rowCount() - 1; r >= 0; --r) {
-      QString st = queueModel->item(r, 6)->text();
-      if (st == "done" || st == "skipped" || st.startsWith("failed") ||
+    // Retire consecutive finished jobs in one model notification. Persistent
+    // indexes for the remaining jobs continue to refer to the same identities.
+    int end=queueModel->rowCount();
+    for (int r=end-1;r>=-1;--r) {
+      const auto st=r<0?QString():queueModel->item(r,6)->text();
+      if (st=="done" || st=="skipped" || st.startsWith("failed") ||
           st.startsWith("partial") || st.startsWith("cancelled")) {
-        const auto id = queueModel->item(r, 0)->data().toULongLong();
+        const auto id=queueModel->item(r,0)->data().toULongLong();
         records.remove(id);
         jobRows.remove(id);
-        queueModel->removeRow(r);
+      } else {
+        if (end>r+1) queueModel->removeRows(r+1,end-r-1);
+        end=r;
       }
     }
   });
@@ -7212,6 +7217,7 @@ int main(int argc, char ** argv)
 #include "tests/toolbardriver.h"
 #include "tests/shortcutdriver.h"
 #include "tests/accessdriver.h"
+#include "tests/loadpaneldriver.h"
 #include "tests/connectiontestdriver.h"
 #include "tests/explorerdriver.h"
 #include "tests/preferencesdriver.h"

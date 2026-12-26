@@ -1847,3 +1847,11 @@ accessibility test includes both translated menus, changed and cleared
 shortcuts, preserved multiple selections, failed jobs and Escape. Loopback
 integration suites cover file clipboard operations, FTP session tabs and
 SFTP/FTP server copies and moves.
+
+### FSC-196 — Large lists
+
+The file table now creates presentation cells on demand with a 2048-cell
+cache, sorts indices, batches selection ranges and caches directory totals.
+Selection follows surviving names within the same listing. A superseded
+listing cannot overwrite a newer navigation. Completed queue rows are
+cleared in contiguous groups. See the [load benchmark](LARGE-LISTS.md).
