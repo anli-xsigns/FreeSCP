@@ -36,8 +36,48 @@
         <translation>Ein</translation>
     </message>
     <message>
+        <source>Unlock passwords • Reconnect and schedules paused</source>
+        <translation>Passwörter entsperren • Wiederverbindung und Zeitpläne pausiert</translation>
+    </message>
+    <message>
+        <source>Unlock saved passwords</source>
+        <translation>Gespeicherte Passwörter entsperren</translation>
+    </message>
+    <message>
+        <source>FreeSCP lock password</source>
+        <translation>FreeSCP-Sperrpasswort</translation>
+    </message>
+    <message>
+        <source>Passwords remain locked.</source>
+        <translation>Passwörter bleiben gesperrt.</translation>
+    </message>
+    <message>
+        <source>Automatic password lock</source>
+        <translation>Automatische Passwortsperre</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Minutes without input in FreeSCP</source>
+        <translation>Minuten ohne Eingabe in FreeSCP</translation>
+    </message>
+    <message>
+        <source>Lock when the screen locks</source>
+        <translation>Bei Bildschirmsperre sperren</translation>
+    </message>
+    <message>
+        <source>Set a FreeSCP lock password for system storage (at least 12 characters)</source>
+        <translation>FreeSCP-Sperrpasswort für den Systemspeicher festlegen (mindestens 12 Zeichen)</translation>
+    </message>
+    <message>
+        <source>Repeat lock password</source>
+        <translation>Sperrpasswort wiederholen</translation>
+    </message>
+    <message>
+        <source>Check password length and confirmation.</source>
+        <translation>Passwortlänge und Bestätigung prüfen.</translation>
     </message>
     <message>
         <source>&amp;UTF-8 encoding for filenames:</source>
@@ -164,8 +204,64 @@
         <translation>Direkt verbinden mit</translation>
     </message>
     <message>
+        <source>Remote (SCP shell)</source>
+        <translation>Server (SCP-Shell)</translation>
+    </message>
+    <message>
+        <source>Exit status %1</source>
+        <translation>Rückgabestatus %1</translation>
+    </message>
+    <message>
+        <source>Stopped. Execution may be incomplete. Remaining calls were discarded.</source>
+        <translation>Gestoppt. Die Ausführung kann unvollständig sein. Weitere Aufrufe wurden verworfen.</translation>
+    </message>
+    <message>
+        <source>Confirm command</source>
+        <translation>Befehl bestätigen</translation>
+    </message>
+    <message>
+        <source>Command result</source>
+        <translation>Befehlsergebnis</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Ausführen</translation>
+    </message>
+    <message>
+        <source>Select entries on the configured side. Remote commands require an open SCP shell.</source>
+        <translation>Wähle Einträge auf der konfigurierten Seite aus. Serverbefehle benötigen eine offene SCP-Shell.</translation>
+    </message>
+    <message>
+        <source>Stop after current command</source>
+        <translation>Nach aktuellem Befehl stoppen</translation>
+    </message>
+    <message>
+        <source>Custom commands</source>
+        <translation>Eigene Befehle</translation>
+    </message>
+    <message>
+        <source>Run on</source>
+        <translation>Ausführen auf</translation>
+    </message>
+    <message>
         <source>Absolute program path</source>
         <translation>Absoluter Programmpfad</translation>
+    </message>
+    <message>
+        <source>One argument per line. Use {name} or {path} for each item, {selection} for all paths. Use only trusted programs. Arguments are saved in plain text.</source>
+        <translation>Ein Argument pro Zeile. Verwende {name} oder {path} je Eintrag und {selection} für alle Pfade. Verwende nur vertrauenswürdige Programme. Argumente werden im Klartext gespeichert.</translation>
+    </message>
+    <message>
+        <source>New command</source>
+        <translation>Neuer Befehl</translation>
+    </message>
+    <message>
+        <source>Check the unique name, absolute path and placeholders.</source>
+        <translation>Prüfe den eindeutigen Namen, den absoluten Pfad und die Platzhalter.</translation>
+    </message>
+    <message>
+        <source>Remove this command?</source>
+        <translation>Diesen Befehl entfernen?</translation>
     </message>
     <message>
         <source>Only allow trusted executables. The program receives the host and port as separate arguments and uses standard input and output. No shell is started.</source>
@@ -789,6 +885,22 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation> Eine Anwendung (.app) öffnet die Datei im laufenden Fenster.</translation>
     </message>
     <message>
+        <source>Startup arguments</source>
+        <translation>Startargumente</translation>
+    </message>
+    <message>
+        <source>Start a new instance</source>
+        <translation>Neue Instanz starten</translation>
+    </message>
+    <message>
+        <source>Remote text files: edit with LF and restore CRLF on upload</source>
+        <translation>Server-Textdateien mit LF bearbeiten und CRLF beim Hochladen wiederherstellen</translation>
+    </message>
+    <message>
+        <source>New instances require a macOS application bundle. For other editors, use their startup arguments.</source>
+        <translation>Neue Instanzen erfordern ein macOS-App-Paket. Verwende bei anderen Editoren deren Startargumente.</translation>
+    </message>
+    <message>
         <source>Editor autoselection</source>
         <translation>Automatische Editorwahl</translation>
     </message>
@@ -913,6 +1025,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Die Verbindung ist NICHT verschlüsselt</translation>
     </message>
     <message>
+        <source>Session event</source>
+        <translation>Sitzungsereignis</translation>
+    </message>
+    <message>
         <source>Cancel active</source>
         <translation>Laufende abbrechen</translation>
     </message>
@@ -981,6 +1097,22 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Wieder verbunden</translation>
     </message>
     <message>
+        <source>Reconnected in %1. The previous folder is unavailable.</source>
+        <translation>Wieder verbunden in %1. Der vorherige Ordner ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Reconnect paused. Open this tab to verify the server or sign in.</source>
+        <translation>Wiederverbindung pausiert. Öffnen Sie diesen Tab, um den Server zu prüfen oder sich anzumelden.</translation>
+    </message>
+    <message>
+        <source>Connection lost. Waiting to retry.</source>
+        <translation>Verbindung unterbrochen. Warte auf den nächsten Versuch.</translation>
+    </message>
+    <message>
+        <source>Reconnect time limit reached. Open this tab to retry.</source>
+        <translation>Zeitlimit erreicht. Öffnen Sie diesen Tab für einen neuen Versuch.</translation>
+    </message>
+    <message>
         <source>Transfer in progress… please wait</source>
         <translation>Übertragung läuft… Bitte warten</translation>
     </message>
@@ -997,6 +1129,16 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
 </source>
         <translation>Von vorn beginnen und die ungeprüfte Teildatei behalten?
 </translation>
+    </message>
+    <message>
+        <source>Append</source>
+        <translation>Anhängen</translation>
+    </message>
+    <message>
+        <source>Append the entire source to %1?
+Expected final size: %2 bytes.</source>
+        <translation>Gesamten Quellinhalt an %1 anhängen?
+Erwartete Endgröße: %2 Byte.</translation>
     </message>
     <message>
         <source>Enter a different file name without paths or wildcards.</source>
@@ -1057,6 +1199,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Bookmark bars</source>
         <translation>Lesezeichenleisten</translation>
+    </message>
+    <message>
+        <source>Cannot safely map the selected paths. Check folders, links and name lengths.</source>
+        <translation>Die ausgewählten Pfade lassen sich nicht sicher zuordnen. Prüfe Ordner, Verknüpfungen und Namenslängen.</translation>
     </message>
     <message>
         <source>%1 · Session %2</source>
@@ -1703,6 +1849,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Anwendung · %1</translation>
     </message>
     <message>
+        <source>Cancelled. Schedule paused.</source>
+        <translation>Abgebrochen. Zeitplan pausiert.</translation>
+    </message>
+    <message>
         <source>No directories here</source>
         <translation>Keine Ordner vorhanden</translation>
     </message>
@@ -1775,8 +1925,40 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Von</translation>
     </message>
     <message>
+        <source>Unsupported character</source>
+        <translation>Unzulässiges Zeichen</translation>
+    </message>
+    <message>
+        <source>Trailing space or dot</source>
+        <translation>Leerzeichen oder Punkt am Ende</translation>
+    </message>
+    <message>
+        <source>Reserved device name</source>
+        <translation>Reservierter Gerätename</translation>
+    </message>
+    <message>
+        <source>Name collision</source>
+        <translation>Namenskonflikt</translation>
+    </message>
+    <message>
+        <source>Destination exists</source>
+        <translation>Ziel vorhanden</translation>
+    </message>
+    <message>
+        <source>Review destination names</source>
+        <translation>Zielnamen prüfen</translation>
+    </message>
+    <message>
+        <source>Clear a checkmark to skip an entry and its children. Existing files require conflict review.</source>
+        <translation>Entferne das Häkchen, um einen Eintrag samt Untereinträgen zu überspringen. Vorhandene Dateien erfordern eine Konfliktprüfung.</translation>
+    </message>
+    <message>
         <source>Source</source>
         <translation>Quelle</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Grund</translation>
     </message>
     <message>
         <source>Selection</source>
@@ -1999,6 +2181,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Bei &amp;Stillstand automatisch neu verbinden</translation>
     </message>
     <message>
+        <source>Reconnect inactive tabs</source>
+        <translation>Inaktive Tabs wiederverbinden</translation>
+    </message>
+    <message>
         <source>&amp;Keep reconnecting for:</source>
         <translation>&amp;Verbindungsversuche für:</translation>
     </message>
@@ -2127,6 +2313,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Änderungen an Passwort, Schlüsselbund und Touch ID gelten sofort.</translation>
     </message>
     <message>
+        <source>Automatic password lock…</source>
+        <translation>Automatische Passwortsperre…</translation>
+    </message>
+    <message>
         <source>SSH agent</source>
         <translation>SSH-Agent</translation>
     </message>
@@ -2153,6 +2343,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Open with</source>
         <translation>Öffnen mit</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Verbindung unterbrochen</translation>
     </message>
     <message>
         <source>Global bookmarks</source>
@@ -2395,6 +2589,18 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>&amp;Ordner vergleichen	Shift+F2</translation>
     </message>
     <message>
+        <source>Project workflows</source>
+        <translation>Projektabläufe</translation>
+    </message>
+    <message>
+        <source>Synchronization log</source>
+        <translation>Synchronisationsprotokoll</translation>
+    </message>
+    <message>
+        <source>Synchronization schedules</source>
+        <translation>Synchronisationszeitpläne</translation>
+    </message>
+    <message>
         <source>&amp;Synchronize…	Ctrl+S</source>
         <translation>&amp;Synchronisieren…	Ctrl+S</translation>
     </message>
@@ -2589,6 +2795,14 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Session log</source>
         <translation>Sitzungsprotokoll</translation>
+    </message>
+    <message>
+        <source>Cannot convert this file. Open it in binary mode.</source>
+        <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
+    </message>
+    <message>
+        <source>Session logging</source>
+        <translation>Sitzungsprotokollierung</translation>
     </message>
     <message>
         <source>F2 Rename</source>
@@ -3155,6 +3369,16 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>New name in the same directory</source>
         <translation>Neuer Name im selben Ordner</translation>
+    </message>
+    <message>
+        <source>Not enough verified temporary space.</source>
+        <translation>Nicht genügend bestätigter temporärer Speicherplatz.</translation>
+    </message>
+    <message>
+        <source>Download %1 to a private temporary folder, upload to %2 and verify the copy?
+Temporary space required: %3 bytes.</source>
+        <translation>%1 in einen privaten temporären Ordner herunterladen, nach %2 hochladen und die Kopie prüfen?
+Benötigter temporärer Speicherplatz: %3 Byte.</translation>
     </message>
     <message>
         <source>Skipped entries or symbolic links</source>
@@ -3793,6 +4017,18 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Beim &amp;Start den gesamten Ordner synchronisieren</translation>
     </message>
     <message>
+        <source>Only update existing files</source>
+        <translation>Nur vorhandene Dateien aktualisieren</translation>
+    </message>
+    <message>
+        <source>SFTP in-place updates only. Deletions are off. An interruption can leave a partial file. Exclude rules:</source>
+        <translation>Direkte SFTP-Aktualisierung ohne Löschungen. Bei einer Unterbrechung kann eine unvollständige Datei zurückbleiben. Ausschlussregeln</translation>
+    </message>
+    <message>
+        <source>Updating only existing files requires SFTP.</source>
+        <translation>Nur vorhandene Dateien zu aktualisieren erfordert SFTP.</translation>
+    </message>
+    <message>
         <source>Not watching.</source>
         <translation>Überwachung aus.</translation>
     </message>
@@ -3809,6 +4045,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Der lokale Ordner „%1“ ist nicht vorhanden.</translation>
     </message>
     <message>
+        <source>Check the SFTP connection, absolute target path and exclusion rules.</source>
+        <translation>Prüfen Sie die SFTP-Verbindung, den absoluten Zielpfad und die Ausschlussregeln.</translation>
+    </message>
+    <message>
         <source>The remote directory &quot;%1&quot; cannot be opened:
 
 %2</source>
@@ -3819,6 +4059,18 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Stopping after the current synchronization…</source>
         <translation>Wird nach der aktuellen Synchronisierung angehalten…</translation>
+    </message>
+    <message>
+        <source>Updating existing SFTP files…</source>
+        <translation>Vorhandene SFTP-Dateien werden aktualisiert…</translation>
+    </message>
+    <message>
+        <source>Skipped or failed: %1 — %2</source>
+        <translation>Übersprungen oder fehlgeschlagen – %1 – %2</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 aktualisiert</translation>
     </message>
     <message>
         <source>Synchronizing…</source>
@@ -3863,6 +4115,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Cannot verify this partial file. Choose a different name or skip it.</source>
         <translation>Teildatei nicht überprüfbar. Wählen Sie einen anderen Namen oder überspringen Sie die Datei.</translation>
+    </message>
+    <message>
+        <source>Resume from byte %1 only after comparing the prefix. Verification reads the remote file.</source>
+        <translation>Erst nach Vergleich des Dateianfangs ab Byte %1 fortsetzen. Zur Prüfung wird die Serverdatei gelesen.</translation>
     </message>
     <message>
         <source>Destination</source>
@@ -4325,12 +4581,20 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Passwort konnte nicht gespeichert werden in </translation>
     </message>
     <message>
+        <source>Unlock saved passwords first.</source>
+        <translation>Zuerst gespeicherte Passwörter entsperren.</translation>
+    </message>
+    <message>
         <source>The master password cannot be empty.</source>
         <translation>Das Masterpasswort darf nicht leer sein.</translation>
     </message>
     <message>
         <source>The current master password is wrong.</source>
         <translation>Das aktuelle Masterpasswort ist falsch.</translation>
+    </message>
+    <message>
+        <source>Disable automatic locking before removing the master password.</source>
+        <translation>Vor dem Entfernen des Masterpassworts die automatische Sperre deaktivieren.</translation>
     </message>
     <message>
         <source>Change master password</source>
@@ -4712,8 +4976,8 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>&amp;Ausschließen:</translation>
     </message>
     <message>
-        <source>Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/</source>
-        <translation>Namen auf allen Ebenen, getrennt mit ;  –  .DS_Store; *.tmp; node_modules/</translation>
+        <source>Separate rules with ;  —  *.log; node_modules/; ./src/cache/</source>
+        <translation>Regeln mit ; trennen  —  *.log; node_modules/; ./src/cache/</translation>
     </message>
     <message>
         <source>Delete files missing on the source</source>
@@ -4750,6 +5014,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Save sync history</source>
         <translation>Synchronisierungsverlauf speichern</translation>
+    </message>
+    <message>
+        <source>Continue without changes</source>
+        <translation>Ohne Änderungen fortfahren</translation>
     </message>
     <message>
         <source>Synchronize — %1 change(s)</source>
@@ -4906,6 +5174,14 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Lower case</source>
         <translation>Kleinbuchstaben</translation>
+    </message>
+    <message>
+        <source>Review copy names for</source>
+        <translation>Kopiernamen prüfen für</translation>
+    </message>
+    <message>
+        <source>Replacement</source>
+        <translation>Ersatzzeichen</translation>
     </message>
     <message>
         <source>File &amp;name modification:</source>
@@ -5422,6 +5698,334 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>The server did not confirm the requested permissions.</source>
         <translation>Der Server hat die angeforderten Berechtigungen nicht bestätigt.</translation>
+    </message>
+    <message>
+        <source>Two servers</source>
+        <translation>Zwei Server</translation>
+    </message>
+    <message>
+        <source>Local folders</source>
+        <translation>Lokale Ordner</translation>
+    </message>
+    <message>
+        <source>Local and server</source>
+        <translation>Lokal und Server</translation>
+    </message>
+    <message>
+        <source>Synchronization profiles</source>
+        <translation>Synchronisationsprofile</translation>
+    </message>
+    <message>
+        <source>Load</source>
+        <translation>Laden</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Speichern unter…</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>Duplizieren…</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Löschen…</translation>
+    </message>
+    <message>
+        <source>Open the original connections in the saved order first.</source>
+        <translation>Öffnen Sie zuerst die ursprünglichen Verbindungen in der gespeicherten Reihenfolge.</translation>
+    </message>
+    <message>
+        <source>Delete only the selected profile? Files and connections will be kept.</source>
+        <translation>Nur das ausgewählte Profil löschen? Dateien und Verbindungen bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>Profile name</source>
+        <translation>Profilname</translation>
+    </message>
+    <message>
+        <source>Check the folders and exclusions and choose a unique profile name.</source>
+        <translation>Prüfen Sie Ordner und Ausschlüsse und wählen Sie einen eindeutigen Profilnamen.</translation>
+    </message>
+    <message>
+        <source>Check both folder paths first.</source>
+        <translation>Prüfen Sie zuerst beide Ordnerpfade.</translation>
+    </message>
+    <message>
+        <source>Could not read all folders for the sample.</source>
+        <translation>Für die Stichprobe konnten nicht alle Ordner gelesen werden.</translation>
+    </message>
+    <message>
+        <source>No matching examples in the sample.</source>
+        <translation>Keine passenden Beispiele in der Stichprobe.</translation>
+    </message>
+    <message>
+        <source>Filter sets…</source>
+        <translation>Filtersätze…</translation>
+    </message>
+    <message>
+        <source>Filter sets</source>
+        <translation>Filtersätze</translation>
+    </message>
+    <message>
+        <source>New filter set</source>
+        <translation>Neuer Filtersatz</translation>
+    </message>
+    <message>
+        <source>Filter set name</source>
+        <translation>Name des Filtersatzes</translation>
+    </message>
+    <message>
+        <source>One rule per line. Use *.log for names, node_modules/ for folders and ./src/cache/ for a relative path.</source>
+        <translation>Eine Regel pro Zeile. Verwenden Sie *.log für Namen, node_modules/ für Ordner und ./src/cache/ für einen relativen Pfad.</translation>
+    </message>
+    <message>
+        <source>Examples</source>
+        <translation>Beispiele</translation>
+    </message>
+    <message>
+        <source>Save and use</source>
+        <translation>Speichern und verwenden</translation>
+    </message>
+    <message>
+        <source>Used by %1</source>
+        <translation>Verwendet von %1</translation>
+    </message>
+    <message>
+        <source>Line %1: invalid rule “%2”. Use one name per line or start a relative path with ./ and avoid .. and wildcards in parent folders.</source>
+        <translation>Ungültige Regel „%2“ in Zeile %1. Verwenden Sie einen Namen pro Zeile oder beginnen Sie relative Pfade mit ./ und vermeiden Sie .. und Platzhalter in übergeordneten Ordnern.</translation>
+    </message>
+    <message>
+        <source>Choose a unique filter set name.</source>
+        <translation>Wählen Sie einen eindeutigen Namen für den Filtersatz.</translation>
+    </message>
+    <message>
+        <source>Remove this set? Profiles keep copies of its rules.</source>
+        <translation>Filtersatz entfernen? Die Regeln bleiben als Kopien in den Profilen erhalten.</translation>
+    </message>
+    <message>
+        <source>Save these rules for the listed profiles?</source>
+        <translation>Diese Regeln für die aufgeführten Profile speichern?</translation>
+    </message>
+    <message>
+        <source>Could not save the filter set.</source>
+        <translation>Der Filtersatz konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Paused. Review the folders and connection before enabling again.</source>
+        <translation>Pausiert. Vor dem erneuten Aktivieren Ordner und Verbindung prüfen.</translation>
+    </message>
+    <message>
+        <source>Paused. Resolve conflicts or deletions in Synchronize.</source>
+        <translation>Pausiert. Konflikte oder Löschungen unter „Synchronisieren“ prüfen.</translation>
+    </message>
+    <message>
+        <source>Missed. No automatic catch-up.</source>
+        <translation>Termin verpasst. Kein automatisches Nachholen.</translation>
+    </message>
+    <message>
+        <source>Running or interrupted. Check before resuming.</source>
+        <translation>Läuft oder wurde unterbrochen. Vor dem Fortsetzen prüfen.</translation>
+    </message>
+    <message>
+        <source>Paused. Check the connection, identity, paths and rules.</source>
+        <translation>Pausiert. Verbindung, Identität, Pfade und Regeln prüfen.</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation>Abgeschlossen</translation>
+    </message>
+    <message>
+        <source>Skipped</source>
+        <translation>Übersprungen</translation>
+    </message>
+    <message>
+        <source>Excluded</source>
+        <translation>Ausgeschlossen</translation>
+    </message>
+    <message>
+        <source>Incomplete comparison</source>
+        <translation>Vergleich unvollständig</translation>
+    </message>
+    <message>
+        <source>History update failed</source>
+        <translation>Aktualisierung der Vergleichsbasis fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Batch interrupted. Check the target.</source>
+        <translation>Abgleich unterbrochen. Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>Transfer or verification failed</source>
+        <translation>Übertragung oder Prüfung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>All profiles</source>
+        <translation>Alle Profile</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Dateiname</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Ende</translation>
+    </message>
+    <message>
+        <source>Trigger</source>
+        <translation>Auslöser</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Schedule</source>
+        <translation>Zeitplan</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>Manuell</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Überwachung</translation>
+    </message>
+    <message>
+        <source>Maximum runs</source>
+        <translation>Maximale Anzahl der Läufe</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>Auswahl entfernen</translation>
+    </message>
+    <message>
+        <source>Clear log</source>
+        <translation>Protokoll leeren</translation>
+    </message>
+    <message>
+        <source>Remove log entries permanently?</source>
+        <translation>Protokolleinträge endgültig entfernen?</translation>
+    </message>
+    <message>
+        <source>Save a synchronization profile first.</source>
+        <translation>Speichere zuerst ein Synchronisationsprofil.</translation>
+    </message>
+    <message>
+        <source>Interval in minutes</source>
+        <translation>Intervall in Minuten</translation>
+    </message>
+    <message>
+        <source>Daily</source>
+        <translation>Täglich</translation>
+    </message>
+    <message>
+        <source>Selected weekdays</source>
+        <translation>Ausgewählte Wochentage</translation>
+    </message>
+    <message>
+        <source>Enable while FreeSCP is open</source>
+        <translation>Aktivieren, solange FreeSCP geöffnet ist</translation>
+    </message>
+    <message>
+        <source>Next slot (%1)   %2</source>
+        <translation>Nächster Termin (%1)   %2</translation>
+    </message>
+    <message>
+        <source>Exclusions   %1</source>
+        <translation>Ausschlüsse   %1</translation>
+    </message>
+    <message>
+        <source>Deletions require review.</source>
+        <translation>Löschungen erfordern eine Prüfung.</translation>
+    </message>
+    <message>
+        <source>No deletions.</source>
+        <translation>Keine Löschungen.</translation>
+    </message>
+    <message>
+        <source>Uses local folders or open SFTP sessions. Files may be staged locally.</source>
+        <translation>Verwendet lokale Ordner oder offene SFTP-Sitzungen. Dateien können lokal zwischengespeichert werden.</translation>
+    </message>
+    <message>
+        <source>A transfer is running.</source>
+        <translation>Eine Übertragung läuft.</translation>
+    </message>
+    <message>
+        <source>Check both folders and open the original SFTP sessions.</source>
+        <translation>Prüfe beide Ordner und öffne die ursprünglichen SFTP-Sitzungen.</translation>
+    </message>
+    <message>
+        <source>Allow automatic file transfers for this profile?</source>
+        <translation>Automatische Dateiübertragungen für dieses Profil erlauben?</translation>
+    </message>
+    <message>
+        <source>Could not save schedule.</source>
+        <translation>Zeitplan konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Missing or changed reference</source>
+        <translation>Verweis fehlt oder wurde geändert</translation>
+    </message>
+    <message>
+        <source>Commands use the current folder on their side. Open a folder pair first to set the paths.</source>
+        <translation>Befehle verwenden den aktuellen Ordner ihrer Seite. Öffne zuerst ein Verzeichnispaar, um die Pfade festzulegen.</translation>
+    </message>
+    <message>
+        <source>Add step</source>
+        <translation>Schritt hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove step</source>
+        <translation>Schritt entfernen</translation>
+    </message>
+    <message>
+        <source>New workflow</source>
+        <translation>Neuer Ablauf</translation>
+    </message>
+    <message>
+        <source>Choose a unique name and add at least one step.</source>
+        <translation>Wähle einen eindeutigen Namen und füge mindestens einen Schritt hinzu.</translation>
+    </message>
+    <message>
+        <source>Delete this workflow?</source>
+        <translation>Diesen Ablauf löschen?</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Nicht gestartet</translation>
+    </message>
+    <message>
+        <source>Cannot write private session logs. Logging stopped. Choose a writable folder.</source>
+        <translation>Private Sitzungsprotokolle können nicht geschrieben werden. Protokollierung angehalten. Wähle einen beschreibbaren Ordner.</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Diagnostic</source>
+        <translation>Diagnose</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Detailgrad</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Maximum KiB per file</source>
+        <translation>Maximale KiB je Datei</translation>
+    </message>
+    <message>
+        <source>Files including current</source>
+        <translation>Dateien einschließlich aktueller Datei</translation>
+    </message>
+    <message>
+        <source>%1 file</source>
+        <translation>%1-Datei</translation>
     </message>
 </context>
 </TS>

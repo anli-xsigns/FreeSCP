@@ -18,7 +18,8 @@ struct Stamp
   std::int64_t size = 0;
   std::int64_t mtimeMs = 0;
   bool isDir = false;
-  bool operator==(const Stamp & o) const { return size == o.size && mtimeMs == o.mtimeMs && isDir == o.isDir; }
+  std::uint64_t inode = 0;
+  bool operator==(const Stamp & o) const { return inode == o.inode && size == o.size && mtimeMs == o.mtimeMs && isDir == o.isDir; }
 };
 // relative path with "/" separators ("a.txt", "sub/b.txt") -> what was seen
 typedef std::map<std::string, Stamp> Snapshot;

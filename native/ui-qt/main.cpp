@@ -101,6 +101,7 @@
 #include <functional>
 #include <thread>
 #include <atomic>
+#include <future>
 #include <deque>
 
 #include "enginebridge.h"
@@ -144,6 +145,12 @@
 #include "directorypairs.h"
 #include "serverpair.h"
 #include "serversync.h"
+#include "syncschedule.h"
+#include "customcommands.h"
+#include "workflows.h"
+#include "sessionlogs.h"
+#include "destinationnames.h"
+#include "appendfile.h"
 #ifdef Q_OS_MACOS
 #include "finderdrag.h"
 #include <QTemporaryDir>
@@ -171,6 +178,7 @@
 #include "preferencesearch.h"
 #include "preferencefile.h"
 #include "secrets.h"
+#include "credentiallock.h"
 
 #ifndef FREESCP_VERSION
 #define FREESCP_VERSION "dev"
@@ -196,6 +204,9 @@ static std::vector<exteditor::Editor> loadEditors()
     exteditor::Editor e;
     e.kind = qBound(0, s.value("kind", 0).toInt(), 2);
     e.command = s.value("command").toString().toStdString();
+    e.arguments=s.value("arguments").toString().toStdString();
+    e.separate=s.value("separate",false).toBool();
+    e.text=s.value("textMode",false).toBool();
     e.mask = s.value("mask", "*.*").toString().toStdString();
     list.push_back(e);
   }
@@ -212,6 +223,9 @@ static void saveEditors(const std::vector<exteditor::Editor> & list)
     s.setArrayIndex(i);
     s.setValue("kind", list[i].kind);
     s.setValue("command", QString::fromStdString(list[i].command));
+    s.setValue("arguments",QString::fromStdString(list[i].arguments));
+    s.setValue("separate",list[i].separate);
+    s.setValue("textMode",list[i].text);
     s.setValue("mask", QString::fromStdString(list[i].mask));
   }
   s.endArray();
@@ -246,7 +260,19 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
                               );
   cmdHint->setWordWrap(true); cmdHint->setStyleSheet("color: gray;");
   edGrid->addWidget(cmdHint, 3, 0, 1, 3);
-  edGrid->addWidget(rbAssoc, 4, 0, 1, 3);
+  auto *arguments=new QLineEdit(QString::fromStdString(e.arguments));
+  arguments->setPlaceholderText(FscText::tr("Startup arguments"));
+  auto *separate=new QCheckBox(FscText::tr("Start a new instance"));
+  auto *textMode=new QCheckBox(FscText::tr("Remote text files: edit with LF and restore CRLF on upload"));
+  auto *instanceHint=new QLabel(FscText::tr("New instances require a macOS application bundle. For other editors, use their startup arguments."));
+  instanceHint->setWordWrap(true);
+  separate->setChecked(e.separate);
+  textMode->setChecked(e.text);
+  edGrid->addWidget(arguments,4,0,1,3);
+  edGrid->addWidget(separate,5,0,1,3);
+  edGrid->addWidget(instanceHint,6,0,1,3);
+  edGrid->addWidget(textMode,7,0,1,3);
+  edGrid->addWidget(rbAssoc, 8, 0, 1, 3);
   edGrid->setColumnStretch(2, 1);
   (e.kind == exteditor::External ? rbExternal : e.kind == exteditor::Associated ? rbAssoc : rbInternal)->setChecked(true);
   auto * maskBox = new QGroupBox(FscText::tr("Editor autoselection"));
@@ -259,7 +285,21 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
   lay->addWidget(edBox); lay->addWidget(maskBox);
   auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   lay->addWidget(bb);
-  auto sync = [=] { cmd->setEnabled(rbExternal->isChecked()); browse->setEnabled(rbExternal->isChecked()); };
+  auto sync = [=] {
+    const bool external=rbExternal->isChecked();
+    cmd->setEnabled(external);
+    browse->setEnabled(external);
+    arguments->setEnabled(external);
+    textMode->setEnabled(external);
+#ifdef __APPLE__
+    const bool app=exteditor::bundle(cmd->text().toStdString(),true);
+#else
+    const bool app=false;
+#endif
+    separate->setEnabled(external && app);
+    instanceHint->setVisible(external && !app);
+  };
+  QObject::connect(cmd,&QLineEdit::textChanged,&d,sync);
   sync();
   for (QRadioButton * r : { rbInternal, rbExternal, rbAssoc }) QObject::connect(r, &QRadioButton::toggled, &d, sync);
   QObject::connect(browse, &QPushButton::clicked, &d, [&d, cmd] {
@@ -283,6 +323,9 @@ static bool editEditorDialog(QWidget * parent, exteditor::Editor & e, bool addin
   e.kind = rbExternal->isChecked() ? exteditor::External : rbAssoc->isChecked() ? exteditor::Associated : exteditor::Internal;
   e.command = (e.kind == exteditor::External) ? cmd->text().trimmed().toStdString() : std::string();
   e.mask = mask->text().trimmed().toStdString();
+  e.arguments=arguments->text().toStdString();
+  e.separate=separate->isEnabled() && separate->isChecked();
+  e.text=textMode->isEnabled() && textMode->isChecked();
   return true;
 }
 // Runs fn now - or, when called while the engine is busy on this thread (inside its GUI pump: a
@@ -306,7 +349,6 @@ static bool gCompareBySize = false;
 
 int main(int argc, char ** argv)
 {
-  engine::installCrashHandler();   // dump a backtrace to the log on a hard crash (BEFORE anything else)
   QApplication app(argc, argv);
 #ifdef FREESCP_SYNC_TEST
   // Scripted tests which locate controls by their English labels must be
@@ -323,6 +365,9 @@ int main(int argc, char ** argv)
                                         : qgetenv("QT_QPA_PLATFORM") == "offscreen" ? QString("WinSCP-native-port-test")
                                                                                     : QString("WinSCP-native-port"));
   app.setApplicationName("WinSCP");
+  sessionLogs::writer().configure(sessionLogs::Options::load());
+  engine::setApplicationLog([](const std::string &entry){sessionLogs::writer().write(entry);});
+  engine::installCrashHandler();
   AppCatalog catalog;
   FscText::install(catalog);
 #ifdef Q_OS_MACOS
@@ -374,6 +419,7 @@ int main(int argc, char ** argv)
   engine::setTransferSettings(loadTransferSettings());   // text/binary, timestamps, masks, resume, speed limit
 
   QMainWindow window;
+  CredentialLock credentialLock(window.statusBar());
   // Scripted-UI commands (WINSCP_UITEST); each feature registers the ones that exercise it.
   std::map<QString, std::function<void(const QStringList &)>> uiCmd;
   window.setWindowTitle(FscText::tr("FreeSCP"));
@@ -442,6 +488,12 @@ int main(int argc, char ** argv)
     bool tls = false, explicitTls = true;
   };
   static quint64 nextTab = 0;
+  struct ReopenPlan {
+    QElapsedTimer elapsed;
+    qint64 due = 0;
+    bool paused = false;
+    bool dismissed = false;
+  };
   struct TabInfo {
     int session;
     QString standardTitle;
@@ -455,6 +507,8 @@ int main(int argc, char ** argv)
     quint64 identity = ++nextTab;
     FilePanel::History localHistory = std::make_shared<FilePanel::Navigation>();
     FilePanel::History otherHistory = std::make_shared<FilePanel::Navigation>();
+    ReopenPlan retry;
+    bool directoryChanged = false;
   };
   class SessionTabs final : public QTabBar {
   public:
@@ -525,6 +579,14 @@ int main(int argc, char ** argv)
         if (eligible(i)) {
           paint.setPen(QPen(palette().highlight().color(), 2));
           paint.drawRoundedRect(tabRect(i).adjusted(2,2,-2,-2), 4, 4);
+        }
+        if (metadata[i].retry.paused || metadata[i].directoryChanged) {
+          paint.setPen(Qt::NoPen);
+          paint.setBrush(QColor("#C65700"));
+          const auto dot=tabRect(i).bottomLeft()+QPoint(8,-8);
+          paint.drawEllipse(dot,6,6);
+          paint.setPen(Qt::white);
+          paint.drawText(QRect(dot-QPoint(6,7),QSize(12,14)),Qt::AlignCenter,"!");
         }
         if (metadata[i].color.isEmpty()) continue;
         auto strip = tabRect(i).adjusted(5, 1, -5, 0);
@@ -710,7 +772,25 @@ int main(int argc, char ** argv)
   logDock->setWidget(logView);
   window.addDockWidget(Qt::BottomDockWidgetArea, logDock);
   logDock->hide();
-  auto log = [&](const QString & s) { logView->appendPlainText(s); engine::logLine("[ui] " + s8(s)); };
+  auto log = [&](const QString & s) {
+    if (!sessionLogs::writer().level()) return;
+    QString category;
+    for (auto tag:{"Connecting","Connected","Disconnected","Connection cancelled","Reconnected",
+                   "Reconnect FAILED:","FAILED:","Error listing directory","The connection to the server was lost",
+                   "Opened terminal","Editing","[keep up to date]"})
+      if (s.startsWith(tag)) { category=tag; break; }
+    if (category.isEmpty()) category=FscText::tr("Session event");
+    logView->appendPlainText(category);
+    engine::logLine("[ui] "+s8(category));
+  };
+  QTimer logCheck;
+  bool logWarningShown=false;
+  QObject::connect(&logCheck,&QTimer::timeout,&window,[&] {
+    const auto failed=sessionLogs::writer().error();
+    if (failed && !logWarningShown) window.statusBar()->showMessage(sessionLogs::warning(),30000);
+    logWarningShown=failed;
+  });
+  logCheck.start(2000);
 
   // The GUI receives absolute progress samples from transfer workers.
   auto * queueDock = new QDockWidget(FscText::tr("Transfer queue"), &window);
@@ -974,7 +1054,7 @@ int main(int argc, char ** argv)
   // until OK). The session reopens in the same tab, back in the directory the panel was showing.
   static bool reconnecting = false;
   auto offerReconnect = [&](const QString & reason, const QString & dir = QString()) -> bool {
-    if (reconnecting || gTransferRunning.load() || !engine::sessionLost()) return false;
+    if (engine::credentialsLocked || reconnecting || gTransferRunning.load() || !engine::sessionLost()) return false;
     reconnecting = true;
     engine::acknowledgeLost();                 // offered once: the upkeep timer does not offer it again
     bool ok = false;
@@ -991,7 +1071,9 @@ int main(int argc, char ** argv)
       q.buttons = QStringList{ "Reconnect", "OK" };
       q.cancelIndex = 1;
       const bool keepTrying = (gReopenTimeoutMs == 0) || (since.elapsed() < gReopenTimeoutMs);
-      if (gReopenAutoIdleMs > 0 && keepTrying) { q.timeoutMs = gReopenAutoIdleMs; q.timeoutIndex = 0; }
+      const int visible=tabBar->currentIndex();
+      const bool manual=visible>=0 && visible<int(tabSessions.size()) && tabSessions[visible].retry.paused;
+      if (!manual && gReopenAutoIdleMs > 0 && keepTrying) { q.timeoutMs = gReopenAutoIdleMs; q.timeoutIndex = 0; }
       else q.defaultIndex = 1;   // no countdown: Enter leaves the session disconnected
       const int answer = askQuery(&window, q);   // -3: the countdown ran out = "Reconnect" pressed by itself
       if ((answer != 0) && !(answer == -3 && q.timeoutIndex == 0)) { window.statusBar()->showMessage(FscText::tr("Disconnected")); break; }
@@ -1000,7 +1082,7 @@ int main(int argc, char ** argv)
       if (cr.ok)
       {
         log("Reconnected. Remote directory: " + u8(cr.currentDir));
-        if (tabBar->currentIndex() >= 0) { tabSessions.at(tabBar->currentIndex()).lost = false; tabBar->refreshIcon(tabBar->currentIndex()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
+        if (tabBar->currentIndex() >= 0) { tabSessions.at(tabBar->currentIndex()).retry={}; tabSessions.at(tabBar->currentIndex()).lost = false; tabBar->refreshIcon(tabBar->currentIndex()); tabBar->setTabToolTip(tabBar->currentIndex(), QString()); }
         readSessionStatus(); refreshPanelRoles();
         right->navigate(where.isEmpty() ? u8(cr.currentDir) : where);
         window.statusBar()->showMessage(FscText::tr("Reconnected"));
@@ -1019,6 +1101,21 @@ int main(int argc, char ** argv)
   // from its idle handler): keepalives, and noticing a connection that was closed meanwhile. A lost
   // active session gets the Reconnect error at once; a lost session in another tab is marked and
   // offered again when its tab is opened. WINSCP_IDLE_MS changes the period (tests).
+  static bool tabSwitching = false;
+  bool reopenInactive = QSettings().value("endurance/inactiveTabs", false).toBool();
+  struct InactiveAttempt {
+    int id;
+    QString directory;
+    std::atomic<bool> cancelled{false};
+    bool attention = false;
+    engine::ConnectResult result;
+    std::shared_ptr<engine::PendingSession> pending;
+  };
+  std::shared_ptr<InactiveAttempt> attempt;
+  std::future<void> opening;
+  auto stopInactive = [&](int id) {
+    if (attempt && attempt->id == id) attempt->cancelled = true;
+  };
   auto * idleTimer = new QTimer(&window);
   QObject::connect(idleTimer, &QTimer::timeout, &window, [&] {
     if (engine::insideEngine() || gTransferRunning.load() || reconnecting || QApplication::activeModalWidget() != nullptr) return;
@@ -1032,10 +1129,87 @@ int main(int argc, char ** argv)
       if (index >= 0 && index < tabBar->count())
       {
         tabSessions.at(index).lost = true;
+        tabSessions.at(index).retry = {};
+        tabSessions.at(index).directoryChanged = false;
         tabBar->refreshIcon(index);
         tabBar->setTabToolTip(index, "The connection to the server was lost." + (l.reason.empty() ? QString() : "\n" + u8(l.reason)));
         log(QString("Session %1: the connection to the server was lost.").arg(tabBar->tabText(index)));
       }
+    }
+  });
+  // A single private login can run at a time. Only this UI callback may
+  // publish its result. Tab order and engine indices may change in flight.
+  QObject::connect(idleTimer, &QTimer::timeout, &window, [&] {
+    const auto blocked = [&](int id) {
+      for (auto it=records.cbegin(); it!=records.cend(); ++it) {
+        if (!pendingTransfers.contains(it.key()) && !running.contains(it.key())) continue;
+        if (it->session==id || it->relay.from==id || it->relay.to==id) return true;
+      }
+      return false;
+    };
+    if (attempt && (!reopenInactive || !gReopenAutoIdleMs || blocked(attempt->id)))
+      attempt->cancelled = true;
+    if (engine::insideEngine() || gTransferRunning.load() || reconnecting ||
+        QApplication::activeModalWidget() || tabSwitching) return;
+    auto pause = [&](int i, const QString &hint) {
+      tabSessions[i].retry.paused=true;
+      tabBar->setTabToolTip(i,hint);
+      tabBar->update();
+    };
+    if (attempt && opening.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+      auto done=std::move(attempt);
+      try { opening.get(); } catch (...) { done->attention=true; }
+      for (int i=0; i<int(tabSessions.size()); ++i) {
+        auto &tab=tabSessions[i];
+        if (done->cancelled || i==tabBar->currentIndex() || !tab.lost ||
+            tab.sessionId!=done->id || blocked(tab.sessionId)) continue;
+        if (done->pending && engine::replaceLostSession(done->id,done->pending)) {
+          tab.lost=false;
+          tab.retry={};
+          auto paths=tabBar->tabData(i).toStringList();
+          const auto actual=u8(done->result.currentDir);
+          tab.directoryChanged=!done->directory.isEmpty() && done->directory!=actual;
+          if (!paths.isEmpty()) { paths[0]=actual; tabBar->setTabData(i,paths); }
+          tabBar->setTabToolTip(i, tab.directoryChanged ?
+              FscText::tr("Reconnected in %1. The previous folder is unavailable.").arg(actual) : QString());
+          tabBar->refreshIcon(i);
+          tabBar->update();
+        } else if (done->attention || !transfer::transient(u8(done->result.error))) {
+          pause(i,FscText::tr("Reconnect paused. Open this tab to verify the server or sign in."));
+        } else {
+          tab.retry.due=tab.retry.elapsed.elapsed()+gReopenAutoIdleMs;
+          tabBar->setTabToolTip(i,FscText::tr("Connection lost. Waiting to retry."));
+        }
+      }
+    }
+    if (engine::credentialsLocked || !reopenInactive || !gReopenAutoIdleMs) return;
+    for (int i=0; i<int(tabSessions.size()); ++i) {
+      auto &tab=tabSessions[i];
+      if (!tab.lost || !tab.sessionId || tab.retry.paused || tab.retry.dismissed ||
+          tabBar->currentIndex()==i) continue;
+      if (blocked(tab.sessionId)) {
+        tab.retry={}; // the queue owns recovery until it releases this session
+        continue;
+      }
+      auto &plan=tab.retry;
+      if (!plan.elapsed.isValid()) {
+        plan.elapsed.start();
+        plan.due=gReopenAutoIdleMs;
+      }
+      if (attempt && attempt->id==tab.sessionId) continue;
+      if (gReopenTimeoutMs && plan.elapsed.elapsed()>=gReopenTimeoutMs) {
+        pause(i,FscText::tr("Reconnect time limit reached. Open this tab to retry."));
+        continue;
+      }
+      if (attempt || plan.elapsed.elapsed()<plan.due) continue;
+      attempt=std::make_shared<InactiveAttempt>();
+      attempt->id=tab.sessionId;
+      attempt->directory=tabBar->tabData(i).toStringList().value(0);
+      tabBar->setTabToolTip(i,FscText::tr("Reconnecting…"));
+      opening=std::async(std::launch::async,[job=attempt] {
+        job->pending=engine::reopenInactive(job->id,s8(job->directory),
+            [&] { return job->cancelled.load(); },job->result,job->attention);
+      });
     }
   });
   idleTimer->start(qEnvironmentVariableIsEmpty("WINSCP_IDLE_MS") ? 1000 : qMax(50, qEnvironmentVariableIntValue("WINSCP_IDLE_MS")));
@@ -1076,11 +1250,24 @@ int main(int argc, char ** argv)
     window.close();
   });
   QHash<quint64, std::function<QString(QString)>> deliveries;
-  QHash<QString,QByteArray> watchedVersion;
+  QHash<QString,QByteArray> watchedVersion,watchedRemoteVersion;
+  QHash<QString,bool> watchedCRLF;
+  auto convertEditorText=[](const QString &path,bool outgoing,bool &crlf) {
+    QFile input(path);
+    if (!input.open(QIODevice::ReadOnly)) return false;
+    auto bytes=input.readAll();
+    if (input.error()!=QFileDevice::NoError || bytes.contains('\0')) return false;
+    input.close();
+    if (!outgoing) crlf=bytes.contains("\r\n");
+    bytes.replace("\r\n","\n");
+    if (outgoing && crlf) bytes.replace("\n","\r\n");
+    QSaveFile output(path);
+    return output.open(QIODevice::WriteOnly) && output.write(bytes)==bytes.size() && output.commit();
+  };
   struct EditorUpload {
     std::shared_ptr<QTemporaryDir> stage;
     QString path;
-    QByteArray digest;
+    QByteArray digest,remoteDigest;
   };
   QHash<quint64,EditorUpload> editUploads;
   QHash<quint64,std::shared_ptr<versions::Backup>> backups;
@@ -1096,7 +1283,7 @@ int main(int argc, char ** argv)
     if (editUploads.contains(id)) {
       const auto copy=editUploads.take(id);
       const auto path=records.value(id).source;
-      if (status=="done") watchedVersion[path]=copy.digest;
+      if (status=="done") { watchedVersion[path]=copy.digest; watchedRemoteVersion[path]=copy.remoteDigest; }
       else if (editguard::preserve(&window,copy.path).isEmpty()) copy.stage->setAutoRemove(false);
     }
     if (auto deliver = deliveries.take(id)) status = deliver(status);
@@ -1158,6 +1345,7 @@ int main(int argc, char ** argv)
         for (int i = 0; i < int(tabSessions.size()); ++i)
           if (tabSessions[i].session == engine::activeSession()) tab = i;
         if (tab >= 0) {
+          tabSessions[tab].retry={};
           tabSessions[tab].lost = false;
           tabBar->refreshIcon(tab);
           tabBar->setTabToolTip(tab, {});
@@ -1167,7 +1355,7 @@ int main(int argc, char ** argv)
     if (job.restored && (job.download || job.upload) &&
         (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected()))
       return QString("failed: original session unavailable");
-    if (job.restored || job.retries || job.pasted) {
+    if (job.restored || job.retries || job.pasted || (job.settings.namePolicy && !job.move && !job.folder && !job.editor && !job.relay.to && !job.promised)) {
       bool unchanged = false;
       const QFileInfo source(job.source);
       if (job.download) {
@@ -1210,7 +1398,7 @@ int main(int argc, char ** argv)
 
   // Reserve the connection before asking. A later login prompt must not
   // separate consent from the final comparison.
-  auto checkOverwrite = [&](transfer::Job & job, bool & prompted) {
+  auto checkOverwrite = [&](transfer::Job & job, bool & prompted, bool exclusive) {
     using transfer::Decision;
     if (job.editor) {
       const auto path=job.source;
@@ -1224,7 +1412,7 @@ int main(int argc, char ** argv)
       if (hash.size()!=64 || hash!=editguard::version(path,false)) return QString("failed: working copy changed");
       if (hash==watchedVersion.value(path)) return QString("skipped");
       prompted=true;
-      const auto action=editguard::decide(&window,job.destination,job.session,watchedVersion.value(path),job.editorExpected);
+      const auto action=editguard::decide(&window,job.destination,job.session,watchedRemoteVersion.value(path,watchedVersion.value(path)),job.editorExpected);
       if (action==editguard::Action::Copy) editguard::preserve(&window,snapshot);
       if (action==editguard::Action::Reload && hash==editguard::version(path,false)) {
         engine::TransferSettings binary;
@@ -1237,20 +1425,33 @@ int main(int argc, char ** argv)
         QSaveFile output(path);
         if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) return QString("failed: reload");
         auto bytes=input.readAll();
+        const auto remoteDigest=editguard::digest(bytes);
+        const bool crlf=bytes.contains("\r\n");
+        if (watchedCRLF.contains(path)) {
+          if (bytes.contains('\0')) return QString("failed: binary data in text mode");
+          bytes.replace("\r\n","\n");
+        }
         if (input.error()!=QFileDevice::NoError || output.write(bytes)!=bytes.size() ||
             hash!=editguard::version(path,false) || !output.commit()) return QString("failed: reload");
         watchedVersion[path]=editguard::digest(bytes);
+        watchedRemoteVersion[path]=remoteDigest;
+        if (watchedCRLF.contains(path)) watchedCRLF[path]=crlf;
       }
       if (action!=editguard::Action::Write) return QString("skipped");
       if (job.cancelled->load() || job.pause->pending() || !records.contains(job.id)) return QString("cancelled");
-      editUploads.insert(job.id,EditorUpload{temp,snapshot,hash});
+      if (watchedCRLF.contains(path) && !convertEditorText(snapshot,true,watchedCRLF[path]))
+        return QString("failed: text conversion refused");
+      const auto remoteDigest=editguard::version(snapshot,false);
+      if (remoteDigest.size()!=64) return QString("failed: cannot verify text conversion");
+      editUploads.insert(job.id,EditorUpload{temp,snapshot,hash,remoteDigest});
       job.source=snapshot;
       return QString();
     }
     // Nested files have no per-file prefix check. Do not let the engine
     // append to an arbitrary pre-existing partial inside a directory.
     if (job.folder) job.settings.resume = 2;
-    const bool ask = job.confirm || job.retries || job.restored;
+    job.ftpOffset=0;
+    const bool ask = job.confirm || job.retries || job.restored || job.manualRetry;
     bool changed = false, partialReviewed = false;
     for (;;) {
       std::string error;
@@ -1273,8 +1474,13 @@ int main(int argc, char ** argv)
       const auto shown = partial ? transfer::inspectPath(job.destination + ".filepart", job.upload, error) : target;
       if (!error.empty()) return "failed: " + u8(error);
       const bool blocked = source.folder != shown.folder || source.link || shown.link;
+      const bool canAppend=exclusive && !partial && !blocked && !source.folder && !job.relay.to &&
+        !job.move && !job.promised && !job.folder && job.settings.mode==0 && source.size==job.size &&
+        source.size>=0 && shown.size>=0 && shown.size<=std::numeric_limits<qint64>::max()-source.size &&
+        (!job.upload || engine::editorSftp());
       const bool reliable = !partial && source.comparable() && target.comparable();
-      const bool resumable = partial && transfer::verifiedPrefix(job, source, shown);
+      const bool ftpCandidate=!partial && !blocked && job.modified && source.size==job.size && job.ftpCandidate(shown.size,source.size);
+      const bool resumable = ftpCandidate || (partial && transfer::verifiedPrefix(job, source, shown));
       if (partial && job.retries && !resumable) return QString("failed: unverified partial file");
       auto & rule = source.folder ? job.rules->folders : job.rules->files;
       auto choice = changed || blocked ? Decision::Ask : rule;
@@ -1289,6 +1495,7 @@ int main(int argc, char ** argv)
         if (!ask && !changed && !job.settings.newerOnly && choice == Decision::Ask)
           choice = blocked ? Decision::Cancel : Decision::Overwrite;
       }
+      if (ftpCandidate) choice=Decision::Ask;
       bool apply = false;
       const bool individual = choice == Decision::Ask;
       if (individual) {
@@ -1311,7 +1518,21 @@ int main(int argc, char ** argv)
         choice = transfer::compareFiles(&window, source, shown, job.source,
             partial ? job.destination + ".filepart" : job.destination,
             connection, job.upload, job.download, number,
-            qMax(previous, number) + remaining, changed, partial, resumable, apply);
+            qMax(previous, number) + remaining, changed, partial, resumable, apply, canAppend);
+      }
+      QByteArray appendVersion;
+      if (choice==Decision::Append) {
+        if (!canAppend) return QString("cancelled");
+        appendVersion=editguard::version(job.destination,job.upload);
+        if (appendVersion.size()!=64) return QString("failed: target not verified");
+        QMessageBox box(QMessageBox::Question,FscText::tr("Append"),
+          FscText::tr("Append the entire source to %1?\nExpected final size: %2 bytes.").arg(job.destination).arg(source.size+shown.size),
+          QMessageBox::Yes|QMessageBox::Cancel,&window);
+        box.setObjectName("appendConfirmation");
+        box.setTextFormat(Qt::PlainText);
+        box.setDefaultButton(QMessageBox::Cancel);
+        if (box.exec()!=QMessageBox::Yes) return QString("cancelled");
+        apply=false;
       }
       if (choice == Decision::Cancel || job.cancelled->load()) return QString("cancelled");
       if (choice == Decision::Skip || (choice == Decision::Newer && reliable && source.wall <= target.wall)) {
@@ -1372,7 +1593,14 @@ int main(int argc, char ** argv)
       const auto latest = transfer::inspectPath(job.destination, job.upload, error);
       if (!error.empty()) return "failed: " + u8(error);
       if (target.sameAs(latest) && source.sameAs(refreshed)) {
-        if (choice == Decision::Resume) {
+        if (choice==Decision::Append) {
+          if (appendVersion!=editguard::version(job.destination,job.upload)) { changed=true; continue; }
+          job.appendExpected=appendVersion;
+          job.appendSize=shown.size;
+        } else if (choice==Decision::Resume && ftpCandidate) {
+          job.ftpOffset=shown.size;
+          apply=false;
+        } else if (choice == Decision::Resume) {
           const auto current = transfer::inspectPath(job.destination + ".filepart", job.upload, error);
           if (!error.empty() || !resumable || !shown.sameAs(current) ||
               (individual && !transfer::verifiedPrefix(job, refreshed, current)))
@@ -1571,11 +1799,15 @@ int main(int argc, char ** argv)
           continue;
         }
         bool prompted = false;
-        const auto decision = checkOverwrite(job, prompted);
+        const auto decision = checkOverwrite(job, prompted,!background && occupied.isEmpty());
         if (!decision.isEmpty() || job.cancelled->load() || !records.contains(id) || job.pause->pending()) {
           if (handle) availableHandles.insert(job.session, handle);
           if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
           continue;
+        }
+        if (!job.appendExpected.isEmpty() && handle) {
+          availableHandles.insert(job.session,handle);
+          handle=0;
         }
         auto backup=std::make_shared<versions::Backup>(job.upload);
         if (backup->enabled() && !job.promised && !(job.relay.to && job.download)) {
@@ -1668,7 +1900,7 @@ int main(int argc, char ** argv)
           if (handle) engine::setProgressSinkVia(handle, progress); else engine::setProgressSink(progress);
           engine::setQueueWorker(true, job.rate.get());
           std::string editError;
-          const auto status = job.editor ?
+          const auto status = !job.appendExpected.isEmpty() ? transfer::appendFile(job,checkpoint) : job.editor ?
               (editguard::upload(job.source,job.destination,job.editorExpected,editError,checkpoint) ?
                  QString("done") : QString("failed: ")+u8(editError)) : job.execute(handle, checkpoint);
           engine::setQueueWorker(false);
@@ -2063,8 +2295,30 @@ int main(int argc, char ** argv)
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
     if ((download || upload) && !editor) session = boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
+    QStringList sources=paths;
+    QMap<QString,destinationNames::Item> mapped;
+    if (settings.namePolicy && !editor && !relay && !deliver && !move) {
+      if (busy() || ((download || upload) && engine::activeSessionId()!=session)) return;
+      destinationNames::Plan plan{settings,download,upload};
+      plan.reserve(paths,directory);
+      QList<destinationNames::Item> items;
+      const auto failure=[&] {
+        appMessage(&window,FscText::tr("Review destination names"),
+          FscText::tr("Cannot safely map the selected paths. Check folders, links and name lengths."));
+      };
+      for (const auto &path:paths)
+        if (!plan.scan(path,directory)) { failure(); return; }
+      if (!plan.review(&window,items)) return;
+      if (busy() || ((download || upload) && engine::activeSessionId()!=session) ||
+          !plan.createFolders(items)) { failure(); return; }
+      sources.clear();
+      for (const auto &entry:items) if (!entry.folder) {
+        sources<<entry.source;
+        mapped.insert(entry.source,entry);
+      }
+    }
     Jobs jobs;
-    for (const auto & path : paths) {
+    for (const auto & path : sources) {
       const QFileInfo file(path);
       auto name = file.fileName();
       if (name.isEmpty() || name == "." || name == "..") continue;
@@ -2072,7 +2326,7 @@ int main(int argc, char ** argv)
         if (settings.fileNameCase == 1) name = name.toUpper();
         if (settings.fileNameCase == 2) name = name.toLower();
       }
-      const auto dest = u8(engine::joinPath(s8(directory), s8(name)));
+      const auto dest = mapped.contains(path)?mapped.value(path).target:u8(engine::joinPath(s8(directory), s8(name)));
       const QString op = editor ? "Edit-upload" : move ? "Move" : download ? "Download" : upload ? "Upload" : "Copy";
       const quint64 id = ++nextJob;
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, gConfirmOverwrite, settings});
@@ -2097,6 +2351,16 @@ int main(int argc, char ** argv)
         folder = file.isDir();
         if (!folder && file.exists()) size = file.size();
         if (file.isFile() && !file.isSymLink()) jobs.back().modified = file.lastModified().toMSecsSinceEpoch();
+      }
+      if (mapped.contains(path)) {
+        auto &job=jobs.back();
+        const auto entry=mapped.value(path);
+        const auto leaf=QFileInfo(dest).fileName();
+        job.settings.fileNameCase=0;
+        job.confirm=true;
+        if (leaf!=file.fileName()) job.settings.targetName=leaf.toStdString();
+        size=entry.size;
+        if (download) job.modified=entry.modified?entry.modified+25569LL*86400LL:0;
       }
       if (relay) {
         auto & job = jobs.back();
@@ -2262,7 +2526,6 @@ int main(int argc, char ** argv)
 
   //--- session tabs -------------------------------------------------------
   static int curTab = -1;        // previously-active tab (for save-on-switch)
-  static bool tabSwitching = false;
   QObject::connect(tabBar, &QTabBar::tabMoved, [&](int from, int to) {
     const auto session = tabSessions.at(from);
     tabSessions.erase(tabSessions.begin() + from);
@@ -2317,6 +2580,10 @@ int main(int argc, char ** argv)
       readSessionStatus(); refreshPanelRoles();
       return;
     }
+    stopInactive(tabSessions[i].sessionId);
+    if (tabSessions[i].directoryChanged) tabBar->setTabToolTip(i,{});
+    tabSessions[i].directoryChanged=false;
+    tabBar->update();
     engine::switchSession(session);
     right->setRemote(tabSessions[i].standardTitle);
     if (engine::sessionLost())
@@ -2325,9 +2592,15 @@ int main(int argc, char ** argv)
       // tab's own directory - listing it now would only fail
       if (st.size() >= 2 && !st[1].isEmpty()) left->navigate(st[1]);
       curTab = i;
+      tabSessions[i].retry.dismissed=true;
       readSessionStatus(); refreshPanelRoles();
       const QString dir = st.value(0);
-      QTimer::singleShot(0, &window, [&, dir] { afterEngine(&window, [&, dir] { offerReconnect(QString(), dir); }); });
+      const int id=tabSessions[i].sessionId;
+      QTimer::singleShot(0, &window, [&, dir, id] { afterEngine(&window, [&, dir, id] {
+        const int current=tabBar->currentIndex();
+        if (current>=0 && tabSessions.at(current).sessionId==id && engine::activeSessionId()==id)
+          offerReconnect(QString(), dir);
+      }); });
       return;
     }
     if (st.size() >= 1 && !st[0].isEmpty()) right->navigate(st[0]);
@@ -2440,6 +2713,7 @@ int main(int argc, char ** argv)
       else if (box.clickedButton() != run) return;
     }
     QScopedValueRollback<bool> guard(tabSwitching, true);
+    for (int id : sessions) stopInactive(id);
     backgroundSessions.unite(sessions);
     const auto historyStart = closedTabs.size();
     const int activeTab = curTab;
@@ -2859,7 +3133,10 @@ int main(int argc, char ** argv)
       }
       sessionOpened(options, result);
     }, [&](const QString & name, const QString & reason) {
-      log(name + " — " + reason);
+      if (sessionLogs::writer().level()) {
+        const auto label=syncLog::clean(name);
+        logView->appendPlainText(label+" — "+(reason.startsWith("Cancel") ? FscText::tr("Cancelled"):FscText::tr("Failed")));
+      }
       logDock->show();
       window.statusBar()->showMessage(name + " — " + reason);
     });
@@ -3576,6 +3853,23 @@ int main(int argc, char ** argv)
         return;
       }
     }
+    if (!move && panel->isRemote() && sel.size()==1 && curTab>=0 && curTab<int(tabSessions.size()) &&
+        tabSessions[curTab].endpoint.protocol==engine::Protocol::Ftp &&
+        !engine::remoteCapable(engine::Capability::RemoteCopy)) {
+      const auto session=visibleSession();
+      const auto source=QDir(panel->path()).filePath(sel.first());
+      QString directory=panel->path(),proposed=FscText::tr("%1 copy").arg(sel.first());
+      if (!showRemoteCopyDialog(&window,false,{source},directory,proposed) ||
+          session!=visibleSession() || session!=engine::activeSessionId() || busy()) return;
+      gTransferRunning=true;
+      const auto result=duplicateTree(&window,source,resolveTarget(panel,directory),proposed,true,true);
+      gTransferRunning=false;
+      panel->refresh();
+      dispatch();
+      if (!result.isEmpty()) appMessage(&window,FscText::tr("Incomplete duplicate"),result);
+      else window.statusBar()->showMessage(FscText::tr("Duplicated %1").arg(source));
+      return;
+    }
     if (panel->isRemote() && !engine::remoteCapable(move ? engine::Capability::RemoteMove : engine::Capability::RemoteCopy))
     { appMessage(&window, move ? "Move" : "Duplicate", move ? "The server does not support moving files." : "The server does not support duplicating files."); return; }
     QString targetDir = panel->path(), newName = sel.size() == 1 ? sel.first() : QString();
@@ -3598,7 +3892,7 @@ int main(int argc, char ** argv)
 
   // The file to hand to another application: a remote file is downloaded to its own temporary
   // directory and watched - every save uploads it again. "" when the download failed (reported).
-  auto fileForOutside = [&](const QString & f, const QString & what) -> QString {
+  auto fileForOutside = [&](const QString & f, const QString & what,bool text=false) -> QString {
     if (!active->isRemote()) return QDir(active->path()).filePath(f);
     const auto directory=active->path();
     const int session=engine::activeSessionId();
@@ -3612,6 +3906,13 @@ int main(int argc, char ** argv)
     { appMessage(&window, what, "Could not download: " + u8(err)); return QString(); }
     const QString localPath = tmp + "/" + f;
     // watch the temp copy: any save (this app's editor or an external one) re-uploads it
+    if (text) {
+      watchedRemoteVersion[localPath]=editguard::version(localPath,false);
+      if (watchedRemoteVersion[localPath].size()!=64 || !convertEditorText(localPath,false,watchedCRLF[localPath])) {
+        appMessage(&window,what,FscText::tr("Cannot convert this file. Open it in binary mode."));
+        return {};
+      }
+    }
     watchedVersion[localPath]=editguard::version(localPath,false);
     if (watchedVersion[localPath].size()!=64) return {};
     (*watchRemoteDir)[localPath] = directory;
@@ -3763,7 +4064,7 @@ int main(int argc, char ** argv)
   };
   // F4 with an external editor or the associated application (Preferences > Editors).
   auto editOutside = [&](const QString & f, const exteditor::Editor & e) {
-    const QString localPath = fileForOutside(f, "Edit");
+    const QString localPath = fileForOutside(f, "Edit",e.kind==exteditor::External && e.text);
     if (localPath.isEmpty()) return;
     const QString how = active->isRemote() ? " (uploaded again on every save)" : QString();
     if (e.kind == exteditor::Associated)
@@ -3779,7 +4080,11 @@ int main(int argc, char ** argv)
     const bool mac = false;
 #endif
     std::string program, err; std::vector<std::string> args;
-    if (!exteditor::commandFor(e.command, s8(localPath), mac, program, args, &err)) { appMessage(&window, FscText::tr("Edit"), u8(err)); return; }
+    if (e.separate && !exteditor::bundle(e.command,mac)) {
+      appMessage(&window,FscText::tr("Edit"),FscText::tr("New instances require a macOS application bundle. For other editors, use their startup arguments."));
+      return;
+    }
+    if (!exteditor::launch(e, s8(localPath), mac, program, args, &err)) { appMessage(&window, FscText::tr("Edit"), u8(err)); return; }
     QStringList qargs; for (const std::string & a : args) qargs << u8(a);
     if (uiScripted()) { fprintf(stderr, "[exteditor] external %s [%s]\n", program.c_str(), qargs.join("|").toUtf8().constData()); fflush(stderr); }
     if (!QProcess::startDetached(u8(program), qargs))
@@ -3935,6 +4240,61 @@ int main(int argc, char ** argv)
   };
   auto doQuit = [&] { window.close(); };
 
+  auto workflowContext=[&] {
+    const auto data=tabBar->tabData(curTab).toStringList();
+    const auto scope=bookmarkScope(right);
+    const auto session=engine::activeSessionId();
+    const auto connection=workflows::digest({scope,data.value(2),data.value(3)});
+    return workflows::Context{scope,connection,tabBar->tabText(curTab),{data.value(2),data.value(3)},
+      session,left,right,[&,session,scope,connection] {
+        const auto current=tabBar->tabData(curTab).toStringList();
+        return !scope.isEmpty() && scope==bookmarkScope(right) && engine::activeSessionId()==session &&
+          engine::remoteConnected() && !left->isRemote() && right->isRemote() &&
+          workflows::digest({scope,current.value(2),current.value(3)})==connection;
+      }};
+  };
+  scheduled::Scheduler scheduler;
+  scheduler.resolve=[&](const directorySync::NamedPair &p,int side,serverSync::Remote &remote) {
+    bool found=false;
+    for (int i=0;i<int(tabSessions.size());++i) {
+      const auto &t=tabSessions[i];
+      if (t.session<0 || t.lost) continue;
+      const auto fields=tabBar->tabData(i).toStringList();
+      const auto identity=transfer::endpointId(t.endpoint);
+      const auto ref=p.refs[0]=="local" ? fields.value(2)+"@"+fields.value(3) : t.siteId+"@"+identity;
+      if (ref!=p.refs[side]) continue;
+      if (found) return false;
+      remote.session=t.sessionId;
+      remote.siteId=t.siteId;
+      remote.identity=identity;
+      found=true;
+    }
+    return found;
+  };
+  scheduler.report=[&](const QString &message){ log(message); window.statusBar()->showMessage(message,15000); };
+  scheduler.run=[&](const directorySync::NamedPair &p,serverSync::Remote (&sides)[2]) {
+    QProgressDialog progress(p.name,FscText::tr("Cancel"),0,0,&window);
+    progress.setWindowModality(Qt::ApplicationModal);
+    progress.setAttribute(Qt::WA_ShowWithoutActivating);
+    progress.show();
+    QElapsedTimer pump;
+    pump.start();
+    const auto error=scheduled::execute(p,sides,[&] {
+      if (pump.elapsed()>=40) { pump.restart(); QApplication::processEvents(); }
+      return progress.wasCanceled();
+    });
+    return progress.wasCanceled()?FscText::tr("Cancelled. Schedule paused."):error;
+  };
+  QTimer scheduleTimer;
+  QObject::connect(&scheduleTimer,&QTimer::timeout,&window,[&] {
+    if (gTransferRunning.load() || scheduling || draining || reconnecting || attempt ||
+        engine::insideEngine() || QApplication::activeModalWidget()) return;
+    gTransferRunning=true;
+    const auto release=qScopeGuard([&] { gTransferRunning=false; });
+    scheduler.tick();
+  });
+  scheduleTimer.start(15000);
+
   auto doSync = [&] {
     if (busy()) return;
     auto * lp = left->isRemote() ? right : left;
@@ -3942,7 +4302,7 @@ int main(int argc, char ** argv)
     const auto tab = tabBar->tabData(curTab).toStringList();
     const auto profile = rp->isRemote() ? directorySync::Profile{tab.value(2), tab.value(3)}
                                         : directorySync::Profile::local(lp->path(), rp->path());
-    directorySync::showDialog(&window, lp->path(), rp->path(), !rp->isRemote(), profile, tabBar->tabText(curTab));
+    directorySync::showDialog(&window, lp->path(), rp->path(), !rp->isRemote(), profile, tabBar->tabText(curTab), bookmarkScope(rp));
     lp->refresh();
     rp->refresh();
   };
@@ -3956,6 +4316,9 @@ int main(int argc, char ** argv)
     if (busy()) return;
     KeepUpToDateContext ctx;
     ctx.localDir = lp->path(); ctx.remoteDir = rp->path();
+    const auto refs=tabBar->tabData(curTab).toStringList();
+    ctx.profileKey=refs.value(2);
+    ctx.endpoint=refs.value(3);
     ctx.acquire = [&]() -> bool { if (gTransferRunning.load()) return false; gTransferRunning = true; return true; };
     ctx.release = [&] { gTransferRunning = false; dispatch(); };
     ctx.log = [&](const QString & l) { log(l); };
@@ -4348,7 +4711,7 @@ int main(int argc, char ** argv)
         if (tab < 0) return;
         const auto * pane = pairView->panel(i);
         if (!pane->path().startsWith('/')) return;
-        sides[i] = {pairView->id(i),pane->label(),pane->path(),transfer::endpointId(tabSessions[tab].endpoint)};
+        sides[i] = {pairView->id(i),pane->label(),pane->path(),transfer::endpointId(tabSessions[tab].endpoint),tabSessions[tab].siteId};
       }
       if (sides[0].identity == sides[1].identity) {
         const auto a = QDir::cleanPath(sides[0].root) + "/";
@@ -4724,6 +5087,12 @@ int main(int argc, char ** argv)
     };
     addPair(cbXfer, spXfer, "&Reconnect after:");
     addPair(cbIdle, spIdle, "Reco&nnect after:");
+    auto *cbInactive=new QCheckBox(FscText::tr("Reconnect inactive tabs"));
+    cbInactive->setObjectName("reopenInactiveTabs");
+    cbInactive->setChecked(reopenInactive);
+    cbInactive->setEnabled(cbIdle->isChecked());
+    QObject::connect(cbIdle,&QCheckBox::toggled,cbInactive,&QCheckBox::setEnabled);
+    enGrid->addWidget(cbInactive,row++,0,1,3);
     addPair(cbStall, spStall, "Re&connect after:");
     { auto * l = new QLabel(FscText::tr("&Keep reconnecting for:")); l->setBuddy(spKeep);
       enGrid->addWidget(l, row, 0, Qt::AlignRight); enGrid->addWidget(spKeep, row, 1); enGrid->addWidget(new QLabel(FscText::tr("seconds")), row++, 2); }
@@ -4877,6 +5246,9 @@ int main(int argc, char ** argv)
     auto * secBtnRow = new QHBoxLayout; secBtnRow->addWidget(secBtn); secBtnRow->addStretch(1);
     auto *notice=new QLabel(FscText::tr("Password, Keychain and Touch ID changes take effect immediately."));
     notice->setWordWrap(true);
+    auto *locking=new QPushButton(FscText::tr("Automatic password lock…"));
+    QObject::connect(locking,&QPushButton::clicked,&d,[&]{credentialLock.configure(&d);});
+    secLay->addWidget(locking);
     secLay->addWidget(notice);
     secLay->addWidget(secState); secLay->addWidget(secKeychain); secLay->addWidget(secTouchId);
     secLay->addLayout(secBtnRow); secLay->addSpacing(8); secLay->addWidget(secHint);
@@ -4951,6 +5323,16 @@ int main(int argc, char ** argv)
     gEndurance.reopenAuto = cbXfer->isChecked() ? spXfer->value() * 1000 : 0;
     gEndurance.reopenAutoStall = cbStall->isChecked() ? spStall->value() * 1000 : 0;
     gReopenAutoIdleMs = cbIdle->isChecked() ? spIdle->value() * 1000 : 0;
+    reopenInactive=cbInactive->isChecked();
+    s.setValue("endurance/inactiveTabs",reopenInactive);
+    if (attempt && (!reopenInactive || !gReopenAutoIdleMs)) attempt->cancelled=true;
+    for (int i=0; i<int(tabSessions.size()); ++i) {
+      auto &tab=tabSessions[i];
+      if (!tab.retry.paused && !tab.retry.dismissed) {
+        tab.retry={};
+        if (tab.lost) tabBar->setTabToolTip(i,FscText::tr("Connection lost"));
+      }
+    }
     gReopenTimeoutMs = spKeep->value() * 1000;
     gEndurance.reopenTimeout = gReopenTimeoutMs;
     engine::setEndurance(gEndurance);
@@ -5155,6 +5537,27 @@ int main(int argc, char ** argv)
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
+    mCommands->addAction(FscText::tr("Project workflows"),[&] {
+      if (busy() || attempt) return;
+      auto ctx=workflowContext();
+      if (!ctx.current()) { appMessage(&window,FscText::tr("Project workflows"),FscText::tr("Connect with a saved profile first.")); return; }
+      gTransferRunning=true;
+      const auto release=qScopeGuard([&]{ gTransferRunning=false; dispatch(); });
+      workflows::manage(&window,ctx);
+    });
+    mCommands->addAction(FscText::tr("Custom commands"),[&] {
+      if (busy() || attempt || !active) return;
+      const bool remote=active->isRemote();
+      commands::Target target{active->path(),remote ? tabBar->tabText(curTab) : QString(),
+        active->selectedItems(),remote ? engine::activeSessionId() : 0,remote};
+      gTransferRunning=true;
+      const auto release=qScopeGuard([&]{gTransferRunning=false; dispatch();});
+      commands::manage(&window,target);
+    });
+    mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
+    mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
+      if (!busy() && !attempt) scheduled::configure(&window,scheduler);
+    });
     bothPanels << mCommands->addAction(appIcon("sync"), FscText::tr("&Synchronize\xE2\x80\xA6\tCtrl+S"), doSync);
     bothPanels << mCommands->addAction(appIcon("upload"), FscText::tr("&Keep Remote Directory up to Date\xE2\x80\xA6\tCtrl+U"), doKeepUpToDate);
     actSync->setText(FscText::tr("Synchronize &Browsing")); actSync->setIconText(FscText::tr("Sync browsing"));
@@ -5265,8 +5668,12 @@ int main(int argc, char ** argv)
     shortcuts::bind("queue",FscText::tr("Transfer queue"),queueAction);
     window.addAction(queueAction);
     mOptions->addAction(appIcon("log"), FscText::tr("Session &Log\tCtrl+L"), [&]{ logDock->setVisible(!logDock->isVisible()); });
+    mOptions->addAction(FscText::tr("Session logging"),[&] {
+      sessionLogs::configure(&window);
+      if (!sessionLogs::writer().level()) logView->clear();
+    });
     mOptions->addAction(FscText::tr("Open &Diagnostics Log File"), [&]{
-      const QString p = u8(engine::logPath());
+      const QString p = sessionLogs::writer().path();
       window.statusBar()->showMessage(FscText::tr("Diagnostics log: ") + p);
 #ifdef Q_OS_MACOS
       QProcess::startDetached("open", { "-R", p });   // reveal in Finder
@@ -5559,6 +5966,7 @@ int main(int argc, char ** argv)
     if (curTab >= 0 && curTab < tabBar->count())
       rememberTab(curTab, left->path());
     QSettings s;
+    if (engine::credentialsLocked) return;
     if (normalSession && workspace::restoreEnabled()) {
       workspace::Layout layout;
       int skipped = 0;
@@ -5579,7 +5987,7 @@ int main(int argc, char ** argv)
   window.statusBar()->showMessage(FscText::tr("Ready"));
   window.show();
   explorer->setChecked(QSettings().value("win/explorer",false).toBool());
-  secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
+  if (!engine::credentialsLocked) secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
 
   // Dev affordances (scripted runs).
   auto optionsFromEnv = [&](engine::ConnectOptions & o) {
@@ -6026,6 +6434,19 @@ int main(int argc, char ** argv)
 #include "tests/servercopydriver.h"
 #include "tests/servermovedriver.h"
 #include "tests/serversyncdriver.h"
+#include "tests/syncprofiledriver.h"
+#include "tests/syncfilterdriver.h"
+#include "tests/existingdriver.h"
+#include "tests/scheduledriver.h"
+#include "tests/commanddriver.h"
+#include "tests/workflowdriver.h"
+#include "tests/ftprestartdriver.h"
+#include "tests/externaloptionsdriver.h"
+#include "tests/sessionlogdriver.h"
+#include "tests/namesdriver.h"
+#include "tests/systemtypedriver.h"
+#include "tests/credentialdriver.h"
+#include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
@@ -6055,6 +6476,7 @@ int main(int argc, char ** argv)
 #include "tests/finderdriver.h"
 #endif
 #include "tests/agentdriver.h"
+#include "tests/inactivedriver.h"
 #include "tests/hostdriver.h"
 #include "tests/s3driver.h"
 #include "tests/acldriver.h"
@@ -6135,6 +6557,7 @@ int main(int argc, char ** argv)
       QSettings().setValue("ui/welcomeShown", true);
     }
     if (!qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") || !qEnvironmentVariableIsEmpty("WINSCP_UITEST")) return;
+    if (engine::credentialsLocked) return;
     if (normalSession && workspace::restoreEnabled()) {
       QSettings settings;
       const auto layout = workspace::decode(settings.value("lastSession/layout").toByteArray());
@@ -6168,6 +6591,12 @@ int main(int argc, char ** argv)
   if (!welcomeDue) QTimer::singleShot(1200, &window, [&]{ updates::check(&window, false); });
 
   int rc = app.exec();
+  if (attempt) {
+    attempt->cancelled=true;
+    if (opening.wait_for(std::chrono::seconds(3))!=std::future_status::ready) std::_Exit(rc);
+    try { opening.get(); } catch (...) {}
+    attempt.reset();
+  }
 #ifdef __APPLE__
   endQuick();
 #endif

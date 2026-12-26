@@ -75,8 +75,8 @@ inline void run(FilePanel * left, FilePanel * right,
   QTimer::singleShot(0, qApp, [&] {
     auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
     require(d && d->windowTitle() == "Synchronize", "missing sync dialog");
-    auto * mode = d->findChild<QComboBox *>();
-    auto * masks = d->findChild<QLineEdit *>();
+    auto * mode = d->findChild<QComboBox *>("syncDirection");
+    auto * masks = d->findChild<QLineEdit *>("syncExclude");
     auto * table = d->findChild<QTableView *>();
     auto * buttons = d->findChild<QDialogButtonBox *>();
     QCheckBox * del = nullptr, * track = nullptr;

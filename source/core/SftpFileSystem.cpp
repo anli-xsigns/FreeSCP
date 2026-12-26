@@ -3777,6 +3777,9 @@ void __fastcall TSFTPFileSystem::ReadSymlink(TRemoteFile * SymlinkFile,
     UnixExtractFileName(SymlinkFile->LinkTo));
 }
 //---------------------------------------------------------------------------
+#ifndef _WIN32
+#include <winscp/ExistingSftp.inc>
+#endif
 void __fastcall TSFTPFileSystem::ReadFile(const UnicodeString FileName,
   TRemoteFile *& File)
 {

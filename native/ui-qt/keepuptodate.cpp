@@ -1,3 +1,4 @@
+#include "synclog.h"
 //---------------------------------------------------------------------------
 // keepuptodate.cpp — see keepuptodate.h.
 //
@@ -34,11 +35,20 @@
 
 #include "enginebridge.h"
 #include "keeplogic.h"
+#include "syncsettings.h"
+#include "syncexclusions.h"
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <atomic>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "uicommon.h"
 
 namespace {
 
-keeplogic::Snapshot takeSnapshot(const QString & root, bool subdirs, int * entries)
+keeplogic::Snapshot takeSnapshot(const QString & root, bool subdirs, int * entries, bool existing=false)
 {
   keeplogic::Snapshot snap;
   const QDir base(root);
@@ -49,6 +59,10 @@ keeplogic::Snapshot takeSnapshot(const QString & root, bool subdirs, int * entri
     it.next();
     const QFileInfo fi = it.fileInfo();
     keeplogic::Stamp st;
+    if (existing) {
+      struct stat info{};
+      if (::lstat(QFile::encodeName(fi.filePath()).constData(),&info)==0) st.inode=info.st_ino;
+    }
     st.isDir = fi.isDir() && !fi.isSymLink();
     st.size = st.isDir ? 0 : fi.size();
     st.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
@@ -89,6 +103,36 @@ public:
     FSubdirs->setChecked(s.value("keepuptodate/subdirs", true).toBool());
     FInitial = new QCheckBox(FscText::tr("Synchronize the whole directory when &starting")); FInitial->setObjectName("initial");
     FInitial->setChecked(s.value("keepuptodate/initial", false).toBool());
+    FExisting=new QCheckBox(FscText::tr("Only update existing files"));
+    FExisting->setObjectName("existingOnly");
+    FExisting->setEnabled(engine::editorSftp());
+    FMasks=new QLineEdit;
+    FMasks->setObjectName("existingMasks");
+    FMasks->setPlaceholderText(FscText::tr("No exclusions"));
+    auto *info=new QLabel;
+    info->setWordWrap(true);
+    auto update=[this,info] {
+      const bool enabled=FExisting->isChecked();
+      FDelete->setEnabled(!enabled && !FWatching);
+      FMasks->setVisible(enabled);
+      info->setVisible(enabled || !FExisting->isEnabled());
+      info->setText(enabled ? FscText::tr("SFTP in-place updates only. Deletions are off. An interruption can leave a partial file. Exclude rules:")
+                            : FscText::tr("Updating only existing files requires SFTP."));
+    };
+    connect(FExisting,&QCheckBox::toggled,this,update);
+    auto restore=[this] {
+      QSettings s;
+      const auto key=pairKey();
+      FExisting->setChecked(FExisting->isEnabled() && s.value(key+"/enabled",false).toBool());
+      FMasks->setText(s.value(key+"/exclude",directorySync::loadOptions(FCtx.profileKey).exclusions.join("; ")).toString());
+    };
+    connect(FLocal,&QLineEdit::textChanged,this,restore);
+    connect(FRemote,&QLineEdit::textChanged,this,restore);
+    restore();
+    update();
+    ol->addWidget(FExisting);
+    ol->addWidget(info);
+    ol->addWidget(FMasks);
     ol->addWidget(FDelete); ol->addWidget(FSubdirs); ol->addWidget(FInitial);
     lay->addWidget(opts);
 
@@ -105,6 +149,8 @@ public:
     btns->addStretch(1); btns->addWidget(FStart); btns->addWidget(FStop); btns->addWidget(FClose);
     lay->addLayout(btns);
 
+    FStart->setObjectName("watchStart");
+    FStop->setObjectName("watchStop");
     FTimer = new QTimer(this);
     connect(FTimer, &QTimer::timeout, this, [this] { poll(); });
     connect(FStart, &QPushButton::clicked, this, [this] { start(); });
@@ -125,6 +171,11 @@ public:
     if (FRoot.isEmpty() || !QFileInfo(FRoot).isDir())
     { appMessage(this, windowTitle(), FscText::tr("The local directory \"%1\" does not exist.").arg(FLocal->text())); return; }
     if (FRemoteRoot.isEmpty()) { appMessage(this, windowTitle(), "Enter the remote directory."); return; }
+    if (FExisting->isChecked() && (!engine::editorSftp() || !FRemoteRoot.startsWith('/') ||
+        !FOptions.setExclusions(FMasks->text()))) {
+      appMessage(this,windowTitle(),FscText::tr("Check the SFTP connection, absolute target path and exclusion rules."));
+      return;
+    }
     // the remote directory must exist and be readable before anything is deleted or uploaded on its account
     if (!FCtx.acquire || !FCtx.acquire()) { appMessage(this, windowTitle(), "Another operation is running. Try again when it has finished."); return; }
     std::string err;
@@ -135,25 +186,37 @@ public:
     QSettings s;
     s.setValue("keepuptodate/delete", FDelete->isChecked()); s.setValue("keepuptodate/subdirs", FSubdirs->isChecked());
     s.setValue("keepuptodate/initial", FInitial->isChecked());
+    s.setValue(pairKey()+"/enabled",FExisting->isChecked());
+    if (FExisting->isChecked()) s.setValue(pairKey()+"/exclude",FMasks->text());
+    FSession=engine::activeSessionId();
+    FCancel=false;
+    FPending.clear();
+    FRetry.clear();
     FWatching = true; FStopping = false;
-    for (QWidget * w : std::initializer_list<QWidget *>{ FLocal, FRemote, FDelete, FSubdirs, FInitial, FStart }) w->setEnabled(false);
+    for (QWidget * w : std::initializer_list<QWidget *>{ FLocal, FRemote, FDelete, FSubdirs, FInitial, FStart, FExisting, FMasks }) w->setEnabled(false);
     FStop->setEnabled(true);
     int n = 0;
-    FSnapshot = takeSnapshot(FRoot, FSubdirs->isChecked(), &n);
+    FSnapshot = takeSnapshot(FRoot, FSubdirs->isChecked(), &n, FExisting->isChecked());
     line(QString("Watching %1 (%2 entries) -> %3").arg(FRoot).arg(n).arg(FRemoteRoot));
     setStatus();
     FTimer->start(1000);
-    if (FInitial->isChecked()) synchronize(std::vector<std::string>{ std::string() });
+    if (FInitial->isChecked()) {
+      if (FExisting->isChecked()) updateFiles(FSnapshot);
+      else synchronize(std::vector<std::string>{ std::string() });
+    }
   }
 
   void stop()
   {
     if (!FWatching) return;
     FTimer->stop();
+    FCancel=true;
     if (FBusy) { FStopping = true; FStatus->setText(FscText::tr("Stopping after the current synchronization\xE2\x80\xA6")); FStop->setEnabled(false); return; }
     FWatching = false; FStopping = false;
-    for (QWidget * w : std::initializer_list<QWidget *>{ FLocal, FRemote, FDelete, FSubdirs, FInitial, FStart }) w->setEnabled(true);
+    for (QWidget * w : std::initializer_list<QWidget *>{ FLocal, FRemote, FDelete, FSubdirs, FInitial, FStart, FExisting, FMasks }) w->setEnabled(true);
     FStop->setEnabled(false);
+    FDelete->setEnabled(!FExisting->isChecked());
+    FExisting->setEnabled(engine::editorSftp());
     line("Stopped.");
     setStatus();
     if (FCloseWhenStopped) accept();
@@ -191,11 +254,25 @@ private:
 
   void poll()
   {
-    if (!FWatching || FBusy) return;
+    if (!FWatching || FBusy || FStopping) return;
     if (!QFileInfo(FRoot).isDir()) { line("The local directory is gone."); ++FErrors; stop(); return; }
     QElapsedTimer t; t.start();
-    keeplogic::Snapshot now = takeSnapshot(FRoot, FSubdirs->isChecked(), nullptr);
+    keeplogic::Snapshot now = takeSnapshot(FRoot, FSubdirs->isChecked(), nullptr, FExisting->isChecked());
     FTimer->setInterval(qBound(1000, int(t.elapsed()) * 20, 30000));     // a big tree is scanned less often
+    if (FExisting->isChecked()) {
+      if (now==FSnapshot) { FPending.clear(); return; }
+      if (now!=FPending) { FPending=now; return; }
+      keeplogic::Snapshot changed;
+      for (const auto &[name,stamp] : now) {
+        auto old=FSnapshot.find(name);
+        if (old==FSnapshot.end() || !(old->second==stamp)) changed.emplace(name,stamp);
+      }
+      if (changed.empty() || updateFiles(changed)) {
+        FSnapshot=std::move(now);
+        FPending.clear();
+      }
+      return;
+    }
     std::vector<std::string> roots = keeplogic::changedRoots(FSnapshot, now);
     if (!roots.empty())
     {
@@ -231,6 +308,76 @@ private:
     synchronize(roots);
   }
 
+  QString pairKey() const {
+    const QJsonArray parts{FCtx.profileKey,FCtx.endpoint,QDir::cleanPath(FLocal->text().trimmed()),
+                           QDir::cleanPath(FRemote->text().trimmed())};
+    return "keepuptodate/existing/"+QString::fromLatin1(QCryptographicHash::hash(
+      QJsonDocument(parts).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+  }
+
+  bool updateFiles(const keeplogic::Snapshot &files) {
+    if (!FCtx.acquire || !FCtx.acquire()) return false;
+    FBusy=true;
+    FStatus->setText(FscText::tr("Updating existing SFTP files…"));
+    const directorySync::Exclusions exclude(FOptions.exclusions);
+    std::thread([this,files,exclude] {
+      syncLog::Run record(syncLog::Watch,FRoot,FRemoteRoot);
+      QStringList lines;
+      int done=0,errors=0;
+      for (const auto &[name,stamp] : files) {
+        if (FCancel) { record.add(u8(name),1,syncLog::Cancelled); continue; }
+        if (stamp.isDir) continue;
+        const auto path=u8(name);
+        const auto parts=path.split('/');
+        bool skip=false;
+        QString prefix;
+        for (int i=0;i<parts.size();++i) {
+          prefix+=(i?"/":"")+parts[i];
+          if (!exclude.rule(prefix,i+1<parts.size()).isEmpty()) { skip=true; break; }
+        }
+        if (skip) { record.add(path,1,syncLog::Excluded); continue; }
+        const auto source=QDir(FRoot).filePath(path);
+        const auto target=QDir(FRemoteRoot).filePath(path);
+        int fd=::open(QFile::encodeName(FRoot).constData(),O_DIRECTORY|O_NOFOLLOW|O_RDONLY|O_CLOEXEC);
+        for (int i=0;i<parts.size() && fd>=0;++i) {
+          const int next=::openat(fd,QFile::encodeName(parts[i]).constData(),O_NOFOLLOW|O_RDONLY|O_NONBLOCK|O_CLOEXEC|
+                                  (i+1<parts.size()?O_DIRECTORY:0));
+          ::close(fd);
+          fd=next;
+        }
+        struct stat info{};
+        bool changed=false;
+        std::string error;
+        if (fd<0 || ::fstat(fd,&info)!=0 || !S_ISREG(info.st_mode) || info.st_ino!=stamp.inode ||
+            info.st_size!=stamp.size || QFileInfo(source).lastModified().toMSecsSinceEpoch()!=stamp.mtimeMs)
+          error="Local file changed or is not a regular file";
+        else if (!FCancel && !engine::updateExisting(FSession,s8(target),fd,stamp.size,changed,error) && error.empty())
+          error="Target unavailable";
+        if (fd>=0) ::close(fd);
+        record.add(path,1,!error.empty()?syncLog::Failed:changed?syncLog::Done:
+                   FCancel?syncLog::Cancelled:syncLog::Skipped);
+        if (!error.empty()) {
+          ++errors;
+          lines<<FscText::tr("Skipped or failed: %1 — %2").arg(path,u8(error).section('\n',0,0));
+        } else if (changed) {
+          ++done;
+          lines<<FscText::tr("Updated %1").arg(path);
+        }
+      }
+      record.save();
+      QMetaObject::invokeMethod(this,[this,lines,done,errors] {
+        if (FCtx.release) FCtx.release();
+        for (const auto &item : lines) line(item);
+        FDone+=done;
+        FErrors+=errors;
+        FBusy=false;
+        setStatus();
+        if (FStopping) stop();
+      },Qt::QueuedConnection);
+    }).detach();
+    return true;
+  }
+
   void synchronize(const std::vector<std::string> & roots)
   {
     if (!FCtx.acquire || !FCtx.acquire()) { line("Another operation is running: will retry."); FRetry = roots; FRetryTimer.start(); return; }
@@ -241,6 +388,7 @@ private:
     struct Result { QStringList lines; int done = 0, errors = 0; std::vector<std::string> failed; };
     auto result = std::make_shared<Result>();
     std::thread([this, roots, local, remote, del, subdirs, result] {
+      syncLog::Run record(syncLog::Watch,u8(local),u8(remote));
       for (const std::string & rel : roots)
       {
         const std::string l = rel.empty() ? local : local + "/" + rel;
@@ -268,17 +416,18 @@ private:
               child = anc; anc = keeplogic::parentOf(anc);
             }
             std::string upErr;
-            if (found && engine::uploadToRemote(local + "/" + child, ancRemote, &upErr)) { result->lines << "Upload  " + u8(child) + "/"; ++result->done; }
-            else { result->lines << "Error in " + where + ": " + u8(found ? upErr : probe).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); }
+            if (found && engine::uploadToRemote(local + "/" + child, ancRemote, &upErr)) { record.add(u8(child),1,syncLog::Done); result->lines << "Upload  " + u8(child) + "/"; ++result->done; }
+            else { record.add(u8(child),1,syncLog::Failed); result->lines << "Error in " + where + ": " + u8(found ? upErr : probe).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); }
             continue;
           }
         }
         const std::vector<engine::SyncItem> items = engine::synchronizeCollect(l, r, 0, del, &err, subdirs);
-        if (!err.empty()) { result->lines << "Error in " + (where.isEmpty() ? QString("the directory") : where) + ": " + u8(err).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); engine::synchronizeRelease(); continue; }
+        if (!err.empty()) { record.add(where,0,syncLog::Listing); result->lines << "Error in " + (where.isEmpty() ? QString("the directory") : where) + ": " + u8(err).section('\n', 0, 0); ++result->errors; result->failed.push_back(rel); engine::synchronizeRelease(); continue; }
         if (!items.empty())
         {
           std::string applyErr;
           const bool ok = engine::synchronizeApply(&applyErr);
+          record.batch(items,ok,where);
           for (const engine::SyncItem & it : items)
             result->lines << QString("%1  %2%3%4").arg(QString::fromUtf8(actionLabel(it.action, false)), where, u8(it.name), it.isDir ? "/" : "");
           if (ok) result->done += static_cast<int>(items.size());
@@ -286,6 +435,7 @@ private:
         }
         engine::synchronizeRelease();
       }
+      record.save();
       QMetaObject::invokeMethod(this, [this, result] {
         if (FCtx.release) FCtx.release();
         for (const QString & l : result->lines) line(l);
@@ -299,7 +449,11 @@ private:
   }
 
   KeepUpToDateContext FCtx;
-  QLineEdit * FLocal, * FRemote;
+  QLineEdit * FLocal, * FRemote, *FMasks;
+  QCheckBox *FExisting;
+  std::atomic<bool> FCancel{false};
+  int FSession=0;
+  directorySync::Options FOptions;
   QCheckBox * FDelete, * FSubdirs, * FInitial;
   QListWidget * FLog;
   QLabel * FStatus;

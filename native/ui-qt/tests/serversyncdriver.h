@@ -36,6 +36,19 @@
       auto choice = [&](QString path) { return static_cast<QComboBox *>(rows->cellWidget(row(path),2)); };
       using namespace serverSync;
       require(!remove->isChecked(),"delete opt in");
+      auto *masks=d->findChild<QLineEdit*>("serverExclusions");
+      masks->setText("tree/");
+      auto *list=d->findChild<QComboBox*>("syncProfiles");
+      auto *bar=static_cast<directorySync::ProfileBar*>(list->parentWidget());
+      auto pair=bar->current();
+      require(pair.refs[0]!=pair.refs[1] && pair.refs[0]!="local" &&
+              directorySync::savePair(pair,"Remote pair"),"two server references");
+      masks->clear();
+      bar->load(directorySync::namedPairs().first());
+      require(masks->text()=="tree/" && !d->findChild<QPushButton*>("apply")->isEnabled(),"server profile");
+      compare(0);
+      for (int r=0;r<rows->rowCount();++r) require(!rows->item(r,0)->text().startsWith("tree"),"server exclusion");
+      masks->clear();
       compare(0);
       require(choice("conflict")->currentData()==ToRight && choice("reverse")->currentData()==Ignore,"forward");
       compare(1);
@@ -103,4 +116,12 @@
       click("stop");
     });
     pairView->synchronize();
+    bool deleted=false;
+    for (const auto &id:syncLog::ids()) {
+      for (auto entry:syncLog::read(id)["rows"].toArray()) {
+        const auto row=entry.toArray();
+        deleted|=row.at(0)=="extra" && row.at(1).toInt()==3 && row.at(2).toInt()==syncLog::Done;
+      }
+    }
+    require(deleted,"logged deletion");
   };

@@ -1,6 +1,11 @@
 #pragma once
 #include "transfermetadata.h"
+#include "synclog.h"
+#include "syncfilters.h"
+#include "syncexclusions.h"
 #include "translations.h"
+#include <filesystem>
+#include <QSaveFile>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -17,9 +22,12 @@
 #include <QVBoxLayout>
 
 namespace serverSync {
-struct Remote { int session; QString label, root, identity; };
+struct Remote { int session; QString label, root, identity, siteId; bool local=false; };
 using Tree = QMap<QString,QByteArray>;
 enum Action { Ignore, ToRight, ToLeft, DeleteLeft, DeleteRight };
+inline int loggedAction(Action a) {
+  return a==DeleteLeft ? 4 : a==DeleteRight ? 3 : int(a);
+}
 struct Change {
   QString path;
   QByteArray values[2];
@@ -34,10 +42,12 @@ inline QByteArray hash(const QByteArray & data) {
 class Comparison {
   Remote sides[2];
   QString group;
+  directorySync::Exclusions exclusions;
   Tree trees[2];
   QSettings settings;
   static QString key(const QString & path) { return QString::fromLatin1(hash(path.toUtf8())); }
   bool select(int i) const {
+    if (sides[i].local) return true;
     const auto id = sides[i].session;
     const int index = engine::sessionIndex(id);
     if (index < 0 || !engine::connectedSession(index)) return false;
@@ -57,8 +67,11 @@ class Comparison {
     std::string error;
     engine::TransferSettings binary;
     binary.resume = 2;
-    if (!engine::downloadFromRemote(full(i,path).toStdString(),dir.toStdString(),&error,false,&binary)) return false;
-    QFile file(QDir(dir).filePath(QFileInfo(path).fileName()));
+    const auto staged=QDir(dir).filePath(QFileInfo(path).fileName());
+    if (sides[i].local) {
+      if (!folder.isEmpty() && !QFile::copy(full(i,path),staged)) return false;
+    } else if (!engine::downloadFromRemote(full(i,path).toStdString(),dir.toStdString(),&error,false,&binary)) return false;
+    QFile file(sides[i].local && folder.isEmpty()?full(i,path):staged);
     QCryptographicHash digest(QCryptographicHash::Sha256);
     if (!file.open(QIODevice::ReadOnly) || !digest.addData(&file) || file.error() != QFile::NoError) return false;
     result = digest.result().toHex();
@@ -67,12 +80,31 @@ class Comparison {
   bool scan(int i, const QString & prefix) {
     if (!select(i) || prefix.count('/') > 128) return false;
     std::string error;
+    if (sides[i].local) {
+      namespace fs=std::filesystem;
+      std::error_code ec;
+      fs::directory_iterator it(full(i,prefix).toStdString(),ec);
+      for (; !ec && it!=fs::directory_iterator{}; it.increment(ec)) {
+        const auto raw=it->path().filename().string();
+        const auto name=QString::fromStdString(raw);
+        const auto path=prefix+name;
+        const auto type=it->symlink_status(ec);
+        if (ec || !valid(name) || name.toStdString()!=raw || cancelled()) return false;
+        if (!exclusions.rule(path,fs::is_directory(type)).isEmpty()) continue;
+        if (fs::is_directory(type)) {
+          trees[i][path]="dir";
+          if (!scan(i,path+"/")) return false;
+        } else if (!fs::is_regular_file(type) || !read(i,path,trees[i][path])) return false;
+      }
+      return !ec;
+    }
     const auto entries = engine::listRemoteDir(full(i,prefix).toStdString(), &error, true);
     if (!error.empty()) return false;
     for (const auto & e : entries) {
       if (e.isParent) continue;
       const auto name = QString::fromStdString(e.name);
       const auto path = prefix + name;
+      if (!exclusions.rule(path,e.isDir).isEmpty()) continue;
       if (e.isLink || !valid(name) || trees[i].contains(path) || cancelled()) return false;
       if (e.isDir) {
         trees[i][path] = "dir";
@@ -89,12 +121,12 @@ class Comparison {
     parts.removeLast();
     for (const auto & part : parts) {
       parent = QDir(parent).filePath(part);
-      const auto entry = transfer::inspectPath(parent,true,error);
+      const auto entry = transfer::inspectPath(parent,!sides[i].local,error);
       if (!error.empty() || entry.link) return false;
       if (!entry.exists) return expected.isEmpty() && !needParent;
       if (!entry.folder) return false;
     }
-    auto meta = transfer::inspectPath(full(i,path),true,error);
+    auto meta = transfer::inspectPath(full(i,path),!sides[i].local,error);
     if (!error.empty() || meta.link) return false;
     if (!meta.exists) return expected.isEmpty();
     if (meta.folder) return expected == "dir";
@@ -108,11 +140,27 @@ class Comparison {
 public:
   std::function<bool()> cancelled = [] { return false; };
   QList<Change> changes;
+  bool scheduled = false;
   bool complete = false;
-  Comparison(Remote a, Remote b) : sides{a,b} {
-    group = "serverSync/" + key(a.identity + "\n" + a.root + "\n" + b.identity + "\n" + b.root) + "/";
-  }
+  Comparison(Remote a, Remote b) : sides{a,b} {}
   bool compare(int direction, bool remove) {
+    directorySync::NamedPair pair{sides[0].root,sides[1].root,
+      {sides[0].siteId+"@"+sides[0].identity,sides[1].siteId+"@"+sides[1].identity},{},{},{}};
+    pair.options.direction=directorySync::Direction(direction);
+    pair.options.deleteOneWay=remove;
+    return compare(direction,remove,pair);
+  }
+  bool compare(int direction, bool remove, const directorySync::NamedPair &pair) {
+    sides[0].root=pair.left;
+    sides[1].root=pair.right;
+    if (!pair.valid()) return false;
+    const auto left=QDir::cleanPath(pair.left)+"/", right=QDir::cleanPath(pair.right)+"/";
+    if (sides[0].identity==sides[1].identity && (left=="//" || right=="//" ||
+        left.startsWith(right,Qt::CaseInsensitive) || right.startsWith(left,Qt::CaseInsensitive))) return false;
+    exclusions=directorySync::Exclusions(pair.options.exclusions);
+    const auto fingerprint=QJsonDocument(QJsonArray{pair.left,pair.right,pair.scope()}).toJson(QJsonDocument::Compact);
+    group="serverSync/"+QString::fromLatin1(hash(fingerprint))+"/";
+    if (scheduled) group.prepend("scheduled/");
     complete = false;
     changes.clear();
     for (int i : {0,1}) {
@@ -142,6 +190,11 @@ public:
       } else if (a == base) c.action = !b.isEmpty() ? ToLeft : remove ? DeleteLeft : Ignore;
       else if (b == base) c.action = !a.isEmpty() ? ToRight : remove ? DeleteRight : Ignore;
       else c.conflict = true;
+      if (scheduled && direction!=2 && c.action!=Ignore) {
+        const auto &target=direction==0 ? b : a;
+        // Never replace a file changed independently, including before the first run.
+        if (target!=base) c.conflict=true;
+      }
       if (c.action == DeleteLeft || c.action == DeleteRight) deletions.prepend(c);
       else changes.append(c);
     }
@@ -159,7 +212,23 @@ public:
         !current(target,c.path,c.values[target],{},true) || cancelled()) return false;
     std::string error;
     const auto destination = full(target,c.path);
-    if (remove) {
+    if (scheduled && (remove || c.conflict)) return false;
+    if (sides[target].local) {
+      if (remove) return false;
+      if (c.values[source]=="dir") {
+        if (!QDir().mkdir(destination)) return false;
+      } else {
+        QFile input(temp.filePath(QFileInfo(c.path).fileName()));
+        QSaveFile out(destination);
+        if (!input.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly)) return false;
+        while (!input.atEnd()) {
+          const auto bytes=input.read(256*1024);
+          if (bytes.isEmpty() || cancelled() || out.write(bytes)!=bytes.size()) return false;
+        }
+        if (input.error()!=QFile::NoError || cancelled() ||
+            !current(target,c.path,c.values[target],{},true) || !out.commit()) return false;
+      }
+    } else if (remove) {
       if (!c.values[source].isEmpty() || c.values[target].isEmpty()) return false;
       const bool folder = c.values[target] == "dir";
       if (folder) {
@@ -190,6 +259,17 @@ public:
 
 class Preview : public QDialog {
   Comparison plan;
+  directorySync::NamedPair pair;
+  directorySync::ProfileBar *profiles;
+  directorySync::FilterButton *filters;
+  QLineEdit *exclude=new QLineEdit;
+  directorySync::NamedPair current() const {
+    auto p=pair;
+    p.options.direction=directorySync::Direction(direction->currentIndex());
+    p.options.deleteOneWay=remove->isChecked();
+    if (!p.options.setExclusions(exclude->text())) p.left.clear();
+    return filters->snapshot(p);
+  }
   QTableWidget * rows = new QTableWidget;
   QComboBox * direction = new QComboBox;
   QCheckBox * remove = new QCheckBox(FscText::tr("Allow deletions"));
@@ -211,14 +291,14 @@ class Preview : public QDialog {
   void busy(bool value) {
     working = value;
     stop = false;
-    for (auto * w : QList<QWidget *>{rows,direction,remove,compare}) w->setEnabled(!value);
+    for (auto * w : QList<QWidget *>{rows,direction,remove,compare,exclude,profiles,filters}) w->setEnabled(!value);
     cancel->setText(value ? FscText::tr("Stop") : FscText::tr("Close"));
     apply->setEnabled(false);
   }
   void preview() {
     reset();
     busy(true);
-    const bool ok = plan.compare(direction->currentIndex(),remove->isChecked());
+    const bool ok = plan.compare(direction->currentIndex(),remove->isChecked(),current());
     busy(false);
     if (!ok) {
       status->setText(FscText::tr("Incomplete comparison. No changes allowed."));
@@ -265,6 +345,11 @@ class Preview : public QDialog {
         FscText::tr("Permanently delete %1 selected entries?").arg(deletes),
         QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel) != QMessageBox::Yes)) return;
     busy(true);
+    syncLog::Run record(syncLog::Manual,pair.left,pair.right,direction->currentIndex(),pair.name);
+    for (int i=0;i<plan.changes.size();++i) {
+      const auto &c=plan.changes[i];
+      if (!selected.contains(i)) record.add(c.path,loggedAction(c.action),c.conflict?syncLog::Conflict:syncLog::Skipped);
+    }
     int completed = 0;
     for (int r : selected) {
       if (plan.cancelled()) break;
@@ -272,9 +357,15 @@ class Preview : public QDialog {
         rows->item(r,3)->setText(stop ? FscText::tr("Stopped") : FscText::tr("Review again"));
         break;
       }
+      record.add(plan.changes[r].path,loggedAction(plan.changes[r].action),syncLog::Done);
       rows->item(r,3)->setText(FscText::tr("Done"));
       ++completed;
     }
+    for (int i=completed;i<selected.size();++i) {
+      const auto &c=plan.changes[selected[i]];
+      record.add(c.path,loggedAction(c.action),stop?syncLog::Cancelled:i==completed?syncLog::Failed:syncLog::Skipped);
+    }
+    record.save();
     busy(false);
     status->setText(completed == selected.size() ? FscText::tr("Selected actions completed. Compare again to refresh.") :
         FscText::tr("Stopped or changed since preview. Compare again and confirm remaining actions."));
@@ -286,13 +377,35 @@ public:
     setWindowTitle(FscText::tr("Synchronize servers"));
     resize(910,530);
     auto * layout = new QVBoxLayout(this);
-    for (const auto & line : {FscText::tr("Left") + " · " + left.label + " · " + left.root,
-                             FscText::tr("Right") + " · " + right.label + " · " + right.root}) {
-      auto * text = new QLabel;
-      text->setTextFormat(Qt::PlainText);
-      text->setText(line);
-      layout->addWidget(text);
-    }
+    pair={left.root,right.root,{left.siteId+"@"+left.identity,right.siteId+"@"+right.identity},{},{},{}};
+    auto *targets=new QLabel;
+    targets->setTextFormat(Qt::PlainText);
+    targets->setWordWrap(true);
+    auto describe=[this,targets,a=left.label,b=right.label] {
+      targets->setText(FscText::tr("Left")+" · "+a+" · "+pair.left+"\n"+
+                       FscText::tr("Right")+" · "+b+" · "+pair.right);
+    };
+    describe();
+    layout->addWidget(targets);
+    exclude->setObjectName("serverExclusions");
+    exclude->setPlaceholderText(FscText::tr("No exclusions"));
+    layout->addWidget(exclude);
+    connect(exclude,&QLineEdit::textChanged,this,&Preview::reset);
+    profiles=new directorySync::ProfileBar(this);
+    filters=new directorySync::FilterButton(exclude,profiles,left.session,right.session);
+    filters->invalidate=[this] { reset(); };
+    layout->addWidget(filters);
+    profiles->current=[this] { return current(); };
+    profiles->load=[this,describe](const directorySync::NamedPair &p) {
+      reset();
+      pair=p;
+      describe();
+      direction->setCurrentIndex(int(p.options.direction));
+      remove->setChecked(p.options.deleteOneWay);
+      exclude->setText(p.options.exclusions.join("; "));
+      filters->restore(p);
+    };
+    layout->addWidget(profiles);
     auto * options = new QHBoxLayout;
     direction->setObjectName("direction");
     direction->addItems({FscText::tr("Left to right"), FscText::tr("Right to left"), FscText::tr("Both directions")});

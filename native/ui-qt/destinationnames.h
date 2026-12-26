@@ -1,0 +1,180 @@
+#pragma once
+#include "transferjob.h"
+#include "transfermetadata.h"
+#include "translations.h"
+#include <QApplication>
+#include <QScopeGuard>
+#include <QDialogButtonBox>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QMessageBox>
+#include <QRegularExpression>
+#include <QVBoxLayout>
+#include <QLabel>
+
+namespace destinationNames {
+using Settings=engine::TransferSettings;
+inline QString key(QString path) {return path.normalized(QString::NormalizationForm_C).toCaseFolded();}
+inline QString convert(QString name,const Settings &settings,QStringList &reasons) {
+  const bool windows=settings.namePolicy==1;
+  const auto replacement=settings.nameReplacement?'-':'_';
+  if (settings.fileNameCase==1) name=name.toUpper();
+  if (settings.fileNameCase==2) name=name.toLower();
+  const QString invalid=windows?"<>:\"/\\|?*":":/";
+  const auto before=name;
+  for (int i=0;i<name.size();++i)
+    if (invalid.contains(name[i]) || (windows && name[i].unicode()<32)) name[i]=replacement;
+  if (name!=before) reasons<<FscText::tr("Unsupported character");
+  if (windows) {
+    if (name.endsWith('.') || name.endsWith(' ')) {
+      reasons<<FscText::tr("Trailing space or dot");
+      for (int i=name.size()-1;i>=0 && (name[i]=='.' || name[i]==' ');--i) name[i]=replacement;
+    }
+    static const QRegularExpression device("^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\\$|CONOUT\\$)$",
+      QRegularExpression::CaseInsensitiveOption);
+    if (device.match(name.section('.',0,0).trimmed()).hasMatch()) {
+      reasons<<FscText::tr("Reserved device name");
+      name.prepend(replacement);
+    }
+  }
+  return name;
+}
+struct Item {
+  QString source,target,reason;
+  bool folder=false,exists=false;
+  int parent=-1;
+  qint64 size=0,modified=0;
+};
+struct Plan {
+  Settings settings;
+  bool download,upload;
+  QList<Item> rows;
+  QSet<QString> assigned,reserved;
+  void reserve(const QStringList &paths,const QString &directory) {
+    for (const auto &path:paths) {
+      const auto name=QFileInfo(path).fileName();
+      QStringList reasons;
+      if (name==convert(name,settings,reasons)) reserved.insert(key(QDir(directory).filePath(name)));
+    }
+  }
+  bool scan(const QString &path,QString directory,int parent=-1,int depth=0) {
+    if (depth>128 || rows.size()>=50000) return false;
+    const QFileInfo info(path);
+    auto original=info.fileName();
+    if (original.isEmpty() || original=="." || original==".." || original.contains('/') ||
+        original.contains('\0') || original.contains('\r') || original.contains('\n')) return false;
+    std::string error;
+    const auto source=transfer::inspectPath(path,download,error);
+    if (!error.empty() || !source.exists || source.link || (!download && !info.isFile() && !info.isDir())) return false;
+    const auto stamp=download?source.wall:info.lastModified().toMSecsSinceEpoch();
+    transfer::Job filter;
+    filter.settings=settings;
+    filter.download=download;
+    if (!filter.included(path,source.folder,source.size,download && stamp?stamp+25569LL*86400LL:stamp,error)) return error.empty();
+    QStringList reasons;
+    const auto proposed=convert(original,settings,reasons);
+    QString name=proposed;
+    const auto taken=[&](const QString &candidate) {
+      const auto pathKey=key(QDir(directory).filePath(candidate));
+      return assigned.contains(pathKey) || (candidate!=original && reserved.contains(pathKey));
+    };
+    if (taken(name)) {
+      reasons<<FscText::tr("Name collision");
+      int n=2;
+      do { name=proposed+" ("+QString::number(n++)+")"; }
+      while (taken(name));
+    }
+    if (name.isEmpty() || name=="." || name==".." || name.contains('/') || name.toUtf8().size()>255 ||
+        ((download || upload) && name!=original && !transfer::validTargetName(name))) return false;
+    const auto target=QDir(directory).filePath(name);
+    if (download==upload && (key(target)==key(path) || key(target).startsWith(key(path)+"/"))) return false;
+    assigned.insert(key(target));
+    bool exists=false;
+    if (parent<0 || rows[parent].exists) {
+      auto dest=transfer::inspectPath(target,upload,error);
+      if (!error.empty() || dest.link || (dest.exists && dest.folder!=source.folder)) return false;
+      exists=dest.exists;
+      if (exists) reasons<<FscText::tr("Destination exists");
+    }
+    const int index=rows.size();
+    rows.append(Item{path,target,reasons.join(", "),source.folder,exists,parent,source.size,stamp});
+    if (source.folder) {
+      QStringList children;
+      if (download) {
+        const auto entries=engine::listRemoteDir(path.toStdString(),&error,true);
+        if (!error.empty()) return false;
+        for (const auto &e:entries) {
+          if (e.isParent) continue;
+          const auto child=QString::fromStdString(e.name);
+          if (child.contains('/') || child=="." || child==".." || child.isEmpty()) return false;
+          children<<QDir(path).filePath(child);
+        }
+      } else {
+        namespace fs=std::filesystem;
+        std::error_code ec;
+        fs::directory_iterator it(path.toStdString(),ec);
+        for (;!ec && it!=fs::directory_iterator();it.increment(ec)) {
+          const auto raw=it->path().string();
+          const auto child=QString::fromStdString(raw);
+          if (child.toStdString()!=raw) return false;
+          children<<child;
+        }
+        if (ec) return false;
+      }
+      reserve(children,target);
+      children.sort();
+      for (const auto &child:children) if (!scan(child,target,index,depth+1)) return false;
+    }
+    return true;
+  }
+  bool review(QWidget *parent,QList<Item> &selected) const {
+    QDialog dialog(parent);
+    dialog.setWindowTitle(FscText::tr("Review destination names"));
+    dialog.resize(900,500);
+    QVBoxLayout layout(&dialog);
+    layout.addWidget(new QLabel(FscText::tr("Clear a checkmark to skip an entry and its children. Existing files require conflict review.")));
+    QTableWidget table(rows.size(),3);
+    table.setObjectName("destinationNames");
+    table.setHorizontalHeaderLabels({FscText::tr("Source"),FscText::tr("Destination"),FscText::tr("Reason")});
+    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    for (int i=0;i<rows.size();++i) {
+      const auto &item=rows[i];
+      auto *from=new QTableWidgetItem(item.source);
+      from->setCheckState(Qt::Checked);
+      table.setItem(i,0,from);
+      table.setItem(i,1,new QTableWidgetItem(item.target));
+      table.setItem(i,2,new QTableWidgetItem(item.reason));
+    }
+    layout.addWidget(&table);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    layout.addWidget(&buttons);
+    QObject::connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+    QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    if (!dialog.exec()) return false;
+    QSet<int> skip;
+    for (int i=0;i<rows.size();++i) {
+      if (skip.contains(rows[i].parent) || table.item(i,0)->checkState()!=Qt::Checked) skip.insert(i);
+      else selected.append(rows[i]);
+    }
+    return true;
+  }
+  bool createFolders(const QList<Item> &items) const {
+    const auto prior=upload?engine::remoteCurrentDir():std::string();
+    const auto restore=qScopeGuard([&]{if (upload) engine::listRemoteDir(prior);});
+    for (const auto &item:items) {
+      if (!item.folder) continue;
+      std::string error;
+      const auto target=transfer::inspectPath(item.target,upload,error);
+      if (!error.empty() || target.link || target.exists!=item.exists || (target.exists && !target.folder)) return false;
+      if (target.exists) continue;
+      const QFileInfo info(item.target);
+      if (upload) {
+        engine::listRemoteDir(info.path().toStdString(),&error);
+        if (!error.empty() || !engine::remoteMakeDir(info.fileName().toStdString(),&error)) return false;
+      } else if (!QDir().mkdir(item.target)) return false;
+    }
+    return true;
+  }
+};
+}

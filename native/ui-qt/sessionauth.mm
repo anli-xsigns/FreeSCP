@@ -39,3 +39,16 @@ bool authenticate(QString *error)
   }
 }
 }
+
+#include "screenlock.h"
+#include <QPointer>
+void watchScreenLock(QObject *owner,std::function<void()> notify)
+{
+  auto center=[NSDistributedNotificationCenter defaultCenter];
+  QPointer<QObject> guard(owner);
+  id token=[center addObserverForName:@"com.apple.screenIsLocked" object:nil
+    queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *) {
+      if (guard) notify();
+    }];
+  QObject::connect(owner,&QObject::destroyed,[center,token]{ [center removeObserver:token]; });
+}

@@ -23,6 +23,7 @@
 #include <memory>
 
 namespace engine {
+inline std::atomic<bool> credentialsLocked{false};
 
 struct DirEntry
 {
@@ -48,6 +49,7 @@ std::string banner();
 //--- diagnostics log ---
 // Append a line to the diagnostics log (logPath(): a private per-user directory), flushed immediately.
 void logLine(const std::string & msg);
+void setApplicationLog(std::function<void(const std::string &)> sink);
 // Path of the diagnostics log file (for showing the user / opening it).
 std::string logPath();
 // Install signal handlers that dump a backtrace to the log on a hard crash. Call once at startup.
@@ -223,6 +225,7 @@ struct TransferProgress
 // Pass an empty std::function to clear. Fired on the thread running the transfer.
 // Bound retries in the queue scheduler instead of nesting the engine countdown.
 void setQueueWorker(bool enabled, const std::atomic<unsigned long> * rate = nullptr);
+void setScheduledSync(bool active);
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb);
 // A question the engine asks while a session is being opened: the server's identity (an SSH host key
 // that is not cached or does not match, a TLS certificate that is not trusted) and the few other
@@ -260,6 +263,10 @@ struct LoginCallbacks
 };
 struct PendingSession;
 std::shared_ptr<PendingSession> openSession(const ConnectOptions &, LoginCallbacks &, ConnectResult &);
+// Prepare off-thread using the original verified identity. Publish by immutable id.
+std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &directory,
+    const std::function<bool()> &cancelled, ConnectResult &result, bool &attention);
+bool replaceLostSession(int id, const std::shared_ptr<PendingSession> &pending);
 bool activateSession(const std::shared_ptr<PendingSession> &);
 
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb);
@@ -289,6 +296,8 @@ struct TransferSettings
   bool preserveTime = true;        // keep the source file's modification time
   bool setRights = false;          // upload: set these permissions on uploaded files...
   std::string rightsOctal = "644"; //   (directories also get x where r is set)
+  int namePolicy=0; // 0 unchanged, 1 Windows, 2 macOS Finder
+  int nameReplacement=0; // underscore or dash
   int fileNameCase = 0;            // 0 = no change, 1 = UPPER CASE, 2 = lower case
   int resume = 1;                  // transfer to a temporary ".filepart" and resume an interrupted transfer:
                                    //   0 = all files, 1 = files above resumeThresholdKB, 2 = never
@@ -299,6 +308,8 @@ struct TransferSettings
   bool excludeHidden = false;      // skip hidden (dot) files
   std::string targetName;          // literal top-level rename for one queue item only
 };
+bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,
+               const TransferSettings &settings,std::int64_t offset,std::string &error);
 void setTransferSettings(const TransferSettings & settings);
 TransferSettings transferSettings();
 // The engine's default text-file mask (shown when the user has not set one).
@@ -327,6 +338,7 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
 bool editorSftp();
+bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error);
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error);
 bool serverSha256Supported();
 std::string serverSha256(const std::string &path);
@@ -384,6 +396,12 @@ bool remoteMoveTo(const std::string & nameUtf8, const std::string & targetDirUtf
 enum class Capability { ChangeMode, ChangeOwner, ChangeGroup, SymbolicLink, HardLink, RemoteCopy, RemoteMove,
                         SpaceAvailable, Rename, AnyCommand, ChangeTime };
 bool remoteCapable(Capability capability);
+bool commandAvailable(int session);
+struct CommandResult {
+  int code=-1;
+  std::string output,errors;
+};
+CommandResult runCommand(int session,const std::string &directory,const std::vector<std::string> &argv);
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).
 // Read-only, non-following block accounting on an existing SCP shell.

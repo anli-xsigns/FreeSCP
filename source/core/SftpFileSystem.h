@@ -24,6 +24,9 @@ friend class TSFTPCalculateFilesChecksumQueue;
 friend class TSFTPBusy;
 public:
   __fastcall TSFTPFileSystem(TTerminal * ATerminal, TSecureShell * SecureShell);
+#ifndef _WIN32
+  bool NativeUpdateExisting(const UnicodeString &path, int fd, __int64 length);
+#endif
   virtual __fastcall ~TSFTPFileSystem();
 
   virtual void __fastcall Open();

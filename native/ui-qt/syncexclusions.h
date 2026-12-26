@@ -7,25 +7,30 @@
 
 namespace directorySync {
 struct Exclusions {
-  QList<QRegularExpression> names, folders;
+  struct Rule { QString source; QRegularExpression pattern; bool folder, relative; };
+  QList<Rule> rules;
   explicit Exclusions(const QStringList & masks = {})
   {
-    for (QString mask : masks) {
-      const bool folder = mask.endsWith('/');
+    for (const auto &source : masks) {
+      auto mask=source;
+      const bool folder=mask.endsWith('/');
       if (folder) mask.chop(1);
+      const bool relative=mask.startsWith("./");
+      if (relative) mask.remove(0,2);
       QRegularExpression re(QRegularExpression::wildcardToRegularExpression(mask),
                             QRegularExpression::CaseInsensitiveOption);
       if (!re.isValid()) throw std::runtime_error("Invalid exclusion pattern.");
-      (folder ? folders : names).append(re);
+      rules.append({source,re,folder,relative});
     }
   }
-  bool matches(const std::filesystem::path & path, bool dir) const
-  {
-    if (names.isEmpty() && (!dir || folders.isEmpty())) return false;
-    const auto name = QFile::decodeName(path.filename().c_str());
-    for (const auto & re : names) if (re.match(name).hasMatch()) return true;
-    if (dir) for (const auto & re : folders) if (re.match(name).hasMatch()) return true;
-    return false;
+  QString rule(const QString &path, bool dir) const {
+    const auto name=path.section('/',-1);
+    for (const auto &r : rules)
+      if ((!r.folder || dir) && r.pattern.match(r.relative ? path : name).hasMatch()) return r.source;
+    return {};
+  }
+  bool matches(const std::filesystem::path &path, bool dir) const {
+    return !rules.isEmpty() && !rule(QFile::decodeName(path.c_str()),dir).isEmpty();
   }
 };
 } // namespace directorySync

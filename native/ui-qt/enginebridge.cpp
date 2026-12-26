@@ -1,3 +1,4 @@
+#include "../filezilla/compat/transferpause.h"
 //---------------------------------------------------------------------------
 // enginebridge.cpp — the ONLY UI TU compiled with engine flags (-fshort-wchar -fms-extensions).
 // Calls the ported engine/rtlcompat and converts UnicodeString <-> UTF-8 std::string.
@@ -19,6 +20,7 @@ extern std::unique_ptr<TCriticalSection> PuttyStorageSection;
 #include "RemoteFiles.h"
 #include "FileSystems.h"
 #include "S3FileSystem.h"
+#include "SftpFileSystem.h"
 #include "Exceptions.h"
 #include "TextsCore.h"        // TUNNEL_INSTRUCTION2 (recognizing prompts asked by the tunnel)
 #include "Cryptography.h"     // AES256EncyptWithMAC & co. (master password)
@@ -62,6 +64,7 @@ UnicodeString FromU8(const std::string & s) { return UTF8ToString(RawByteString(
 //--- diagnostics log (flushes every line so the last entry survives a crash) -----------------
 std::mutex g_logMtx;
 FILE * g_logFp = nullptr;
+std::function<void(const std::string &)> applicationLog;
 
 // The diagnostics logs live in a private per-user directory, never in the shared /tmp: they carry
 // user and host names and server messages, and a fixed name in /tmp can be pre-created or linked by
@@ -118,6 +121,7 @@ std::string SessionLogPath() { return LogDir() + "/freescp-session.log"; }
 void LogLine(const std::string & s)
 {
   std::lock_guard<std::mutex> lk(g_logMtx);
+  if (applicationLog) { applicationLog(s); return; }
   if (g_logFp == nullptr) g_logFp = OpenPrivateLog(DiagnosticsLogPath());
   if (g_logFp == nullptr) return;
   char ts[32]; time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm);
@@ -209,6 +213,7 @@ bool RecoverWithYes(const std::string & query)
 }
 // Questions asked while a session opens (engine::ServerQuery): the server's identity above all.
 // Connect runs on the caller (UI) thread, so the GUI can show a modal dialog from here.
+thread_local bool scheduledSync=false;
 std::function<int(const engine::ServerQuery &)> g_queryCb;
 // True while the UI runs inside an engine call on its thread: the GUI pump, a question or an
 // authentication prompt the engine asks. Nothing may call the engine then (engine::insideEngine).
@@ -261,6 +266,12 @@ unsigned int NoUserTimedAnswer(unsigned int Answers, const TQueryParams * Params
 unsigned int AskServerQuery(const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers,
                             const TQueryParams * Params, TQueryType Type, bool Interactive)
 {
+  if (scheduledSync) {
+    if (Answers & qaCancel) return qaCancel;
+    if (Answers & qaAbort) return qaAbort;
+    if (Answers & qaNo) return qaNo;
+    throw Exception(L"Scheduled transfer requires attention");
+  }
   const bool Identity = IsIdentityQuery(Params);
   const bool Timed = (Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr));
   if (!Interactive || (!workerLogin && !g_queryCb))
@@ -739,6 +750,10 @@ std::string banner()
   return "WinSCP — native port (engine RTL + platform layer; local FS via ported FindFirst)";
 }
 
+void setApplicationLog(std::function<void(const std::string &)> sink) {
+  std::lock_guard<std::mutex> lk(g_logMtx);
+  applicationLog=std::move(sink);
+}
 void logLine(const std::string & msg) { LogLine(msg); }
 std::string logPath() { return DiagnosticsLogPath(); }
 void installCrashHandler()
@@ -1051,6 +1066,11 @@ struct PendingSession { std::unique_ptr<Sess> session; };
 
 static ConnectResult prepareSession(const ConnectOptions & requested, PendingSession & pending)
 {
+  if (credentialsLocked) {
+    ConnectResult denied;
+    denied.error="Unlock saved passwords before connecting.";
+    return denied;
+  }
   auto o = requested;
   if (o.kerberos) {
     ConnectResult failure;
@@ -1092,7 +1112,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->params.o = o;
     // Optional full SSH/SFTP protocol log (heavy — every packet). Off by default; set
     // WINSCP_SESSIONLOG=1 to capture <log dir>/freescp-session.log for diagnosing protocol issues.
-    if (o.kerberos) Configuration->Logging = false;
+    if (applicationLog || o.kerberos) Configuration->Logging = false;
     else if (!workerLogin && getenv("WINSCP_SESSIONLOG") && EnsurePrivateLogDir())
     {
       if (FILE * Fp = OpenPrivateLog(SessionLogPath())) fclose(Fp);   // created 0600; the engine appends
@@ -1105,7 +1125,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
 
     self->data.reset(new TSessionData(L""));
     ConfigureSessionData(self->data.get(), o, self->tempKeys);
-    if (!workerLogin && g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
+    if (g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
     {
       PinVerifiedKeys(self->data.get(), *g_reconnectPin);
       self->params.hostKey = g_reconnectPin->hostKey;
@@ -1116,6 +1136,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnPromptUser =
       [self](TTerminal *, TPromptKind Kind, UnicodeString Name, UnicodeString Instructions, TStrings * Prompts, TStrings * Results, bool & Result, void *)
       {
+        if (scheduledSync) { Result=false; return; }
         if (Results == nullptr) { Result = true; return; }
         const bool forTunnel = IsTunnelPrompt(self->data.get(), Instructions);
         LogLine("  OnPromptUser kind=" + std::to_string((int)Kind) + " prompts=" + std::to_string(Results->Count) + (forTunnel ? " (tunnel)" : ""));
@@ -1161,7 +1182,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->term->OnQueryUser =
       [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
-        if (exclusiveNaming) {
+        if (exclusiveNaming || scheduledSync || (credentialsLocked && (Answers & qaRetry))) {
           g_userDeclined=true;
           g_lastTransferError=ToU8(Query);
           Answer=(Answers & qaAbort) ? qaAbort : (Answers & qaNo) ? qaNo : (Answers & qaSkip) ? qaSkip : qaCancel;
@@ -1171,7 +1192,10 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
         if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr)))
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
           // UI thread, else as nobody answering WinSCP's dialog
+        {
           Answer = AskServerQuery(Query, MoreMessages, Answers, Params, Type, std::this_thread::get_id() == g_pumpThread);
+          if (credentialsLocked && Answer==qaRetry) Answer=(Answers & qaAbort) ? qaAbort : qaCancel;
+        }
         else if (Type == qtError)
         {
           // qaYes here is a recoverable action (e.g. "Delete & recreate" to overwrite a file the
@@ -1244,6 +1268,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     g_connecting = true;
     openingTerminal = self->term.get();
     winscp_forwarding_reply(false);
+    if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     self->term->Open();
     // The open main channel owns the permission now. A cloned command
     // terminal or internal background reconnect must not inherit it.
@@ -1294,6 +1319,53 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
   batch.forwardAgent=false;
   result = prepareSession(batch, *pending);
   return result.ok ? pending : nullptr;
+}
+
+std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &directory,
+    const std::function<bool()> &cancelled, ConnectResult &result, bool &attention)
+{
+  ConnParams pin;
+  {
+    ENGINE_LOCK;
+    const int index = sessionIndex(id);
+    if (index < 0 || !g_sess[index]->params.valid ||
+        g_sess[index]->term->Active || cancelled()) return {};
+    pin = g_sess[index]->params;
+  }
+  if (pin.interactive) { attention = true; return {}; }
+  LoginCallbacks callbacks;
+  callbacks.cancelled = cancelled;
+  callbacks.query = [&](const ServerQuery &q) { attention = true; return q.cancelIndex; };
+  callbacks.prompt = [&](const PromptRequest &, std::vector<std::string> &) {
+    attention = true;
+    return false;
+  };
+  struct Reset { ~Reset() { g_reconnectPin = nullptr; } } reset;
+  g_reconnectPin = &pin;
+  auto pending = openSession(pin.o, callbacks, result);
+  if (!pending || attention || cancelled()) return {};
+  auto &terminal = pending->session->term;
+  if (!directory.empty() && directory != result.currentDir) {
+    try {
+      terminal->ChangeDirectory(FromU8(directory));
+      terminal->ReadCurrentDirectory();
+    } catch (...) {
+      if (!terminal->Active) { result.ok = false; result.error = "connection lost"; return {}; }
+    }
+    result.currentDir = ToU8(terminal->CurrentDirectory);
+  }
+  return pending;
+}
+
+bool replaceLostSession(int id, const std::shared_ptr<PendingSession> &pending)
+{
+  ENGINE_LOCK;
+  const int index = sessionIndex(id);
+  if (!pending || !pending->session || !pending->session->term->Active ||
+      index < 0 || g_sess[index]->term->Active) return false;
+  pending->session->id = id;
+  g_sess[index] = std::move(pending->session);
+  return true;
 }
 
 bool activateSession(const std::shared_ptr<PendingSession> & pending)
@@ -1424,6 +1496,7 @@ void setQueueWorker(bool enabled, const std::atomic<unsigned long> * rate) {
   queueWorker = enabled;
   queueRate = rate;
 }
+void setScheduledSync(bool active) { scheduledSync=active; }
 void setProgressSink(const std::function<bool(const TransferProgress &)> & cb) { g_progressCb = cb; }
 void setQueryCallback(const std::function<int(const ServerQuery &)> & cb) { g_queryCb = cb; g_queryThread = std::this_thread::get_id(); }
 void setGuiPump(const std::function<void()> & pump)
@@ -1619,6 +1692,7 @@ bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol 
 
 static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
+    if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     auto c = std::make_unique<ParConn>();
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;
@@ -1880,6 +1954,21 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
   catch (...) { if (error) *error = "unknown error"; LogLine("  download: unknown exception"); return false; }
 }
 
+bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,
+               const TransferSettings &settings,std::int64_t offset,std::string &error)
+{
+  ENGINE_LOCK;
+  if (offset<=0 || settings.mode!=0 || session!=activeSessionId() || !remoteConnected() ||
+      g_lastParams.o.protocol!=Protocol::Ftp || ftpTransfer::restart.load()) return false;
+  struct Reset { ~Reset() { ftpTransfer::restart=0; ftpTransfer::accepted=false; } } reset;
+  ftpTransfer::accepted=false;
+  ftpTransfer::restart=offset;
+  const bool ok=upload ? uploadToRemote(source,directory,&error,false,&settings) :
+                         downloadFromRemote(source,directory,&error,false,&settings);
+  if (!ftpTransfer::accepted.load()) { error="FTP REST not accepted"; return false; }
+  return ok;
+}
+
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
 {
   ENGINE_LOCK;
@@ -1925,6 +2014,24 @@ bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolu
 bool editorSftp() {
   ENGINE_LOCK;
   return remoteConnected() && g_terminal->FSProtocol==cfsSFTP;
+}
+
+bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error)
+{
+  ENGINE_LOCK;
+  try {
+    if (session!=activeSessionId() || !editorSftp() || !g_terminal->IsCapable[fcRename] ||
+        target.empty() || target.front()!='/' || std::filesystem::path(target).lexically_normal()!=target) {
+      error="Original SFTP session or safe target unavailable";
+      return false;
+    }
+    auto *fs=dynamic_cast<TSFTPFileSystem*>(g_terminal->GetFileSystemForCapability(fcRename));
+    if (!fs) { error="SFTP unavailable"; return false; }
+    changed=fs->NativeUpdateExisting(FromU8(target),fd,size);
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+  catch (...) { error="Cannot verify or update this target"; }
+  return false;
 }
 
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {
@@ -2418,6 +2525,49 @@ bool storageBlocks(const std::string & root, const std::function<void(const std:
   } catch (...) { return false; }
 }
 
+bool commandAvailable(int session)
+{
+  ENGINE_LOCK;
+  return session>0 && session==activeSessionId() && remoteConnected() &&
+    g_lastParams.o.protocol==Protocol::Scp && remoteCapable(Capability::AnyCommand);
+}
+
+CommandResult runCommand(int session,const std::string &directory,const std::vector<std::string> &argv)
+{
+  ENGINE_LOCK;
+  CommandResult result;
+  auto valid=[](const std::string &s) {
+    return s.find_first_of("\r\n")==std::string::npos && s.find('\0')==std::string::npos;
+  };
+  if (argv.empty() || argv.front().empty() || argv.front().front()!='/' || directory.empty() ||
+      directory.front()!='/' || !valid(directory) || !commandAvailable(session)) return result;
+  auto quote=[](const std::string &s) {
+    std::string out="'";
+    for (char c:s) {
+      if (c=='\'') out+="'\\''";
+      else out+=c;
+    }
+    return out+"'";
+  };
+  std::string line="(cd "+quote(directory)+" && exec";
+  for (const auto &s:argv) {
+    if (!valid(s)) return result;
+    line+=" "+quote(s);
+  }
+  line+=" </dev/null)";
+  try {
+    g_terminal->AnyCommand(FromU8(line),[&](const UnicodeString &value,TCaptureOutputType type) {
+      const auto data=ToU8(value);
+      if (type==cotExitCode) result.code=std::stoi(data);
+      else {
+        auto &stream=type==cotError ? result.errors : result.output;
+        if (stream.size()<65536) stream+=data.substr(0,65536-stream.size())+"\n";
+      }
+    });
+  } catch (...) { /* The SCP backend also throws for a captured nonzero exit code. */ }
+  return result;
+}
+
 bool remoteSpaceAvailable(const std::string & pathUtf8, SpaceInfo & info, std::string * error)
 {
   ENGINE_LOCK;
@@ -2493,7 +2643,7 @@ SessionInformation sessionInformation()
 //=== directory synchronization =============================================
 namespace {
 TSynchronizeChecklist * g_checklist = nullptr;
-std::string syncMask;
+std::string syncMask, syncLocalRoot, syncRemoteRoot;
 }
 
 std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std::string & remoteDir,
@@ -2520,6 +2670,9 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
       syncMask += syncMask.find('|') == std::string::npos ? " | " : "; ";
       syncMask += exclusions;
       cp.IncludeFileMask.Masks = FromU8(syncMask);
+      syncLocalRoot=localDir;
+      syncRemoteRoot=remoteDir;
+      cp.IncludeFileMask.SetRoots(FromU8(localDir),FromU8(remoteDir));
     }
     struct ResetRetry { ~ResetRetry() { winscp::retryDirection = {}; } } resetRetry;
     if (g_terminal->FSProtocol == cfsSCP && retry && retry->pending()) {
@@ -2764,7 +2917,10 @@ bool synchronizeApply(std::string * error, ScpRetry * retry)
   try
   {
     TCopyParamType cp; FillCopyParam(cp);
-    if (!syncMask.empty()) cp.IncludeFileMask.Masks = FromU8(syncMask);
+    if (!syncMask.empty()) {
+      cp.IncludeFileMask.Masks = FromU8(syncMask);
+      cp.IncludeFileMask.SetRoots(FromU8(syncLocalRoot),FromU8(syncRemoteRoot));
+    }
     g_lastTransferError.clear();
     struct ResetActive { ~ResetActive() { activeRetry = nullptr; } } resetActive;
     if (g_terminal->FSProtocol == cfsSCP && retry) activeRetry = retry;
@@ -2778,7 +2934,7 @@ bool synchronizeApply(std::string * error, ScpRetry * retry)
   catch (...) { if (error) *error = "unknown error"; return false; }
 }
 
-void synchronizeRelease() { delete g_checklist; g_checklist = nullptr; syncMask.clear(); }
+void synchronizeRelease() { delete g_checklist; g_checklist = nullptr; syncMask.clear(); syncLocalRoot.clear(); syncRemoteRoot.clear(); }
 
 //=== find files / directory sizes ===========================================
 bool remoteFind(const std::string & dir, const std::string & mask,

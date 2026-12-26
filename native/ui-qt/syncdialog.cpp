@@ -1,6 +1,9 @@
+#include "synclog.h"
 #include "translations.h"
 #include "syncpreviewmodel.h"
 #include "syncdialog.h"
+#include "syncfilters.h"
+#include "directorypairsettings.h"
 #include "syncdialogmodel.h"
 #include <QSignalBlocker>
 #include "syncadapters.h"
@@ -35,19 +38,29 @@ bool confirmReset(QWidget * parent, const QString & key, const QString & scope)
   return true;
 }
 
-void showDialog(QWidget * parent, const QString & leftPath, const QString & rightPath,
-                bool local, const Profile & profile, const QString & label)
+QString showDialog(QWidget * parent, const QString & leftPath, const QString & rightPath,
+                bool local, const Profile & profile, const QString & label, const QString &bookmarks,const NamedPair *fixed)
 {
+  QString evidence;
   QDialog dlg(parent);
   dlg.setWindowTitle(FscText::tr("Synchronize"));
   dlg.resize(600, 420);
-  const auto & key = profile.key;
+  auto key = profile.key;
+  const QStringList refs{"local",local ? "local" : profile.key+"@"+profile.endpoint};
+  QString first=leftPath, second=rightPath, loaded;
+  auto *leftLabel=new QLabel(first);
+  auto *rightLabel=new QLabel(second);
+  for (auto *l : {leftLabel,rightLabel}) {
+    l->setTextFormat(Qt::PlainText);
+    l->setWordWrap(true);
+  }
   const auto pairKey = key.isEmpty() ? QString() : profile.historyKey(leftPath, rightPath);
-  auto remote = local ? nullptr : engineBackend(pairKey);
-  auto store = settingsStore(pairKey);
-  DialogModel model(loadOptions(key), local, store != nullptr);
+  std::unique_ptr<RemoteBackend> remote;
+  std::unique_ptr<BaselineStore> store;
+  DialogModel model(loadOptions(key), local, !pairKey.isEmpty());
   const auto & options = model.options();
-  Session session(leftPath, rightPath, remote.get(), store.get(), [&](const QString & title, Session::Task task) {
+  std::unique_ptr<Session> session;
+  auto runner = [&](const QString & title, Session::Task task) {
     QProgressDialog progress(title, QString(), 0, 0, &dlg);
     progress.setCancelButton(nullptr);
     progress.setWindowModality(Qt::ApplicationModal);
@@ -57,12 +70,17 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     while (work.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
       QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     work.get();
-  });
+  };
 
   auto * v = new QVBoxLayout(&dlg);
   auto * form = new QFormLayout;
-  form->addRow(local ? FscText::tr("Left:") : FscText::tr("Local:"), new QLabel(leftPath));
-  form->addRow(local ? FscText::tr("Right:") : FscText::tr("Remote:"), new QLabel(rightPath));
+  if (!local) {
+    auto *connection=new QLabel(label);
+    connection->setTextFormat(Qt::PlainText);
+    form->addRow(FscText::tr("Connection"),connection);
+  }
+  form->addRow(local ? FscText::tr("Left:") : FscText::tr("Local:"), leftLabel);
+  form->addRow(local ? FscText::tr("Right:") : FscText::tr("Remote:"), rightLabel);
   auto * dir = new QComboBox; dir->addItems({ FscText::tr("Local \xE2\x86\x92 Remote (upload)"), FscText::tr("Remote \xE2\x86\x92 Local (download)"), FscText::tr("Both directions") });
   if (local) {
     dir->setItemText(0, FscText::tr("Left → Right"));
@@ -70,11 +88,13 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   }
   dir->setCurrentIndex(int(options.direction));
   form->addRow(FscText::tr("Direction:"), dir);
+  dir->setObjectName("syncDirection");
   auto * exclude = new QLineEdit(options.exclusions.join("; "));
+  exclude->setObjectName("syncExclude");
   exclude->setClearButtonEnabled(true);
   exclude->setPlaceholderText(FscText::tr("No exclusions"));
   form->addRow(FscText::tr("&Exclude:"), exclude);
-  auto * hint = new QLabel(FscText::tr("Names at any depth, separated by ;  —  .DS_Store; *.tmp; node_modules/"));
+  auto * hint = new QLabel(FscText::tr("Separate rules with ;  —  *.log; node_modules/; ./src/cache/"));
   hint->setWordWrap(true);
   form->addRow("", hint);
   auto * cbDel = new QCheckBox(FscText::tr("Delete files missing on the source"));
@@ -89,6 +109,18 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   auto * deletionHint = new QLabel(FscText::tr("With exclusions, remote sync keeps entire target-only folders to protect their contents."));
   deletionHint->setWordWrap(true);
   form->addRow("", deletionHint);
+  auto *profiles=new ProfileBar(&dlg);
+  auto *filters=new FilterButton(exclude,profiles,0,local ? 0 : engine::activeSessionId());
+  form->addRow("",filters);
+  profiles->current=[&] {
+    NamedPair p{first,second,refs,options,loaded,{}};
+    if (!model.valid()) p.left.clear();
+    return filters->snapshot(p);
+  };
+  auto historyKey=[&] {
+    if (loaded.isEmpty()) return pairKey;
+    return Profile{key,profile.endpoint+"/"+profiles->current().scope()}.historyKey(first,second);
+  };
   auto updateControls = [&] {
     const QSignalBlocker block(cbDel);
     cbDel->setEnabled(!model.both());
@@ -97,7 +129,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     bothHint->setVisible(model.both());
     deletionHint->setVisible(model.showFolderWarning());
     if (!model.both()) return;
-    switch (model.hint(store && store->contains())) {
+    switch (model.hint(!historyKey().isEmpty() && QSettings().contains(historyKey()))) {
       case DialogModel::Hint::CopyMissing:
         bothHint->setText(FscText::tr("One-sided files are copied to the other side, including previously deleted files."));
         break;
@@ -110,6 +142,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
     }
   };
   updateControls();
+  v->addWidget(profiles);
   v->addLayout(form);
   auto * list = new QTableView;
   auto * previewModel = new PreviewModel(local, [](std::int64_t size) {
@@ -128,7 +161,7 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   v->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   auto resetPreview = [&] {
-    session.discard();
+    session.reset();
     bApply->setText(FscText::tr("Synchronize"));
     bApply->setEnabled(false);
     previewModel->setPreview({});
@@ -160,10 +193,50 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
   });
   QObject::connect(exclude, &QLineEdit::textChanged, &dlg, [&](const QString & text) {
     model.setExclusions(text);
-    resetPreview();
+    optionsChanged();
     deletionHint->setVisible(model.showFolderWarning());
   });
 
+  filters->invalidate=optionsChanged;
+  profiles->load=[&](const NamedPair &p) {
+    resetPreview();
+    loaded=p.id;
+    first=p.left;
+    second=p.right;
+    key=local ? Profile::local(first,second).key : profile.key;
+    leftLabel->setText(first);
+    rightLabel->setText(second);
+    dir->setCurrentIndex(int(p.options.direction));
+    exclude->setText(p.options.exclusions.join("; "));
+    filters->restore(p);
+    track->setChecked(p.options.trackDeletes);
+    model.setDirection(Direction::Upload);
+    model.setDeleteOneWay(p.options.deleteOneWay);
+    model.setDirection(p.options.direction);
+    model.setTrackDeletes(p.options.trackDeletes);
+    model.setExclusions(exclude->text());
+    updateControls();
+    bReset->setEnabled(Profile::hasHistory(key));
+  };
+  if (!local && !bookmarks.isEmpty()) {
+    const auto entries=directoryPairs::read(bookmarks);
+    if (!entries.isEmpty()) {
+      auto *pairs=new QComboBox;
+      pairs->setObjectName("syncDirectoryPairs");
+      pairs->addItem(FscText::tr("Directory pairs"));
+      for (const auto &p : entries) pairs->addItem(p.name);
+      form->addRow(pairs);
+      QObject::connect(pairs,&QComboBox::activated,&dlg,[&,entries,pairs](int i) {
+        if (i<=0 || !model.valid()) return;
+        const auto &item=entries.at(i-1);
+        NamedPair p{item.local,item.remote,refs,options,"bookmark",{}};
+        if (p.valid()) { profiles->load(p); profiles->findChild<QComboBox*>("syncProfiles")->setCurrentIndex(0); }
+        pairs->setCurrentIndex(0);
+      });
+    }
+  }
+  bCompare->setObjectName("syncCompare");
+  bApply->setObjectName("syncApply");
   QObject::connect(bCompare, &QPushButton::clicked, &dlg, [&] {
     resetPreview();
     if (!model.valid()) {
@@ -171,16 +244,22 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       return;
     }
     try {
-      const auto preview = session.compare(options);
+      const auto history=historyKey();
+      remote=local ? nullptr : engineBackend(history);
+      store=settingsStore(history);
+      session=std::make_unique<Session>(first,second,remote.get(),store.get(),runner);
+      const auto preview = session->compare(options);
       previewModel->setPreview(preview);
-      saveOptions(key, options);
+      if (loaded.isEmpty()) saveOptions(key, options);
       const auto button = DialogModel::button(*preview);
       if (button == DialogModel::Button::SaveHistory) bApply->setText(FscText::tr("Save sync history"));
-      bApply->setEnabled(button != DialogModel::Button::Disabled);
+      bApply->setEnabled(button != DialogModel::Button::Disabled || fixed);
+      if (fixed && !preview->canApply()) bApply->setText(FscText::tr("Continue without changes"));
       dlg.setWindowTitle(FscText::tr("Synchronize \xE2\x80\x94 %1 change(s)").arg(previewModel->rowCount()));
     } catch (const std::exception & error) {
       resetPreview();
       appMessage(&dlg, FscText::tr("Synchronize"), QString::fromUtf8(error.what()));
+      if (fixed) dlg.reject();
     }
   });
   QObject::connect(bApply, &QPushButton::clicked, &dlg, [&] {
@@ -194,7 +273,21 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       if (confirmation == DialogModel::Confirmation::Mirror && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
           FscText::tr("Apply the preview with deletion enabled?"), QMessageBox::Yes | QMessageBox::Cancel,
           QMessageBox::Cancel) != QMessageBox::Yes) return;
-      session.apply(preview);
+      syncLog::Run record(syncLog::Manual,first,second,int(options.direction),loaded.isEmpty()?QString():QSettings().value("syncProfiles/"+loaded+"/name").toString());
+      try {
+        if (!fixed || preview->canApply()) session->apply(preview);
+        record.batch(preview->items,true);
+      } catch (const HistoryUpdateError &) {
+        record.batch(preview->items,true);
+        record.result=syncLog::History;
+        evidence=record.save();
+        throw;
+      } catch (...) {
+        record.batch(preview->items,false);
+        evidence=record.save();
+        throw;
+      }
+      evidence=record.save();
       dlg.accept();
     } catch (const HistoryUpdateError & error) {
       const bool historyOnly = previewModel->rowCount() == 0;
@@ -209,9 +302,19 @@ void showDialog(QWidget * parent, const QString & leftPath, const QString & righ
       updateControls();
       bReset->setEnabled(Profile::hasHistory(key));
       appMessage(&dlg, FscText::tr("Synchronize"), QString::fromUtf8(error.what()));
+      if (fixed) dlg.reject();
     }
   });
+  if (fixed) {
+    if (!fixed->valid() || fixed->refs!=refs || fixed->left!=first || fixed->right!=second) return {};
+    profiles->load(*fixed);
+    profiles->setEnabled(false);
+    filters->setEnabled(false);
+    for (auto *w:QList<QWidget*>{dir,exclude,cbDel,track,bReset}) w->setEnabled(false);
+    dlg.setWindowTitle(FscText::tr("Synchronize")+"  "+fixed->name);
+  }
   dlg.exec();
-  if (model.valid()) saveOptions(key, options);
+  if (loaded.isEmpty() && model.valid()) saveOptions(key, options);
+  return evidence;
 }
 } // namespace directorySync

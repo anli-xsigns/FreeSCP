@@ -13,6 +13,7 @@ class QWidget;
 struct KeepUpToDateContext
 {
   QString localDir, remoteDir;            // proposed (the panels' directories)
+  QString profileKey, endpoint;
   // Take / give back the engine for one synchronization (the main window's "a transfer is running"
   // gate). acquire() returns false if the engine is busy.
   std::function<bool()> acquire;
