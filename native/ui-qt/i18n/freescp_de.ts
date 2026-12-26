@@ -3263,6 +3263,16 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Neuer Name im selben Ordner</translation>
     </message>
     <message>
+        <source>Not enough verified temporary space.</source>
+        <translation>Nicht genügend bestätigter temporärer Speicherplatz.</translation>
+    </message>
+    <message>
+        <source>Download %1 to a private temporary folder, upload to %2 and verify the copy?
+Temporary space required: %3 bytes.</source>
+        <translation>%1 in einen privaten temporären Ordner herunterladen, nach %2 hochladen und die Kopie prüfen?
+Benötigter temporärer Speicherplatz: %3 Byte.</translation>
+    </message>
+    <message>
         <source>Skipped entries or symbolic links</source>
         <translation>Übersprungene Einträge oder symbolische Verknüpfungen</translation>
     </message>

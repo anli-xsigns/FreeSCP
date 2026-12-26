@@ -54,6 +54,12 @@ def run(root, mode):
                 print(line,flush=True)
             return super().pre_process_command(line,cmd,arg)
 
+        def ftp_STOR(self,file,mode="w"):
+            if file.endswith("copy-denied"):
+                self.respond("552 quota limit")
+                return
+            return super().ftp_STOR(file,mode)
+
         def ftp_REST(self,line):
             if audit[-2].endswith("denied"):
                 self.respond("502 REST refused")
@@ -75,7 +81,7 @@ def run(root, mode):
     thread=threading.Thread(target=serve,daemon=True)
     thread.start()
     try:
-        env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),
+        env=dict(PATH="/usr/bin:/bin",TMPDIR=str(root),HOME=str(root),CFFIXED_USER_HOME=str(root),
                  SYNC_PORT=str(server.socket.getsockname()[1]),SYNC_ROOT=str(root),FREESCP_KEYCHAIN="off",
                  QT_QPA_PLATFORM="offscreen",WINSCP_QUERY_ANSWER="Yes",WINSCP_UITEST="ftp-restart-test|"+mode)
         subprocess.run([sys.argv[1]],env=env,check=True,timeout=55)
@@ -84,11 +90,15 @@ def run(root, mode):
         thread.join(2)
         server.close_all()
     assert "overlap" not in audit and drops and audit.count("REST 65536")==4, audit
-    assert not any("APPE " in cmd or ("STOR " in cmd and cmd.endswith(("denied","bad"))) for cmd in audit)
+    assert not any("APPE " in cmd or ("STOR " in cmd and cmd.endswith((" denied"," bad"))) for cmd in audit)
     for name in ("up","down","again"):
         assert (src/name).read_bytes()==(dst/name).read_bytes()==data
     assert (dst/"bad").read_bytes()==bytes(65536)
     assert (dst/"denied").read_bytes()==data[:65536]
+    assert (dst/"copy").read_bytes()==data and not (dst/"copy-denied").exists()
+    assert not list(root.glob("freescp-duplicate-*"))
+    assert audit.count("STOR copy")==1
+    print("PASS",mode,"verified duplicate, declined, skipped, quota, space and cleanup")
     print("PASS",mode,"REST, full bytes, mismatch, refusal, interruption, retry, one session at a time")
 
 

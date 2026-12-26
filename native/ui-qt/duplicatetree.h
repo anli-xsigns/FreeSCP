@@ -8,10 +8,13 @@
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QStorageInfo>
+#include <QCryptographicHash>
 
 // Work one entry at a time. Recursive protocol commands can follow directory
 // links and cannot apply the user's conflict decision to individual children.
-inline QString duplicateTree(QWidget *parent, QString source, QString directory, QString name, bool remote) {
+inline QString duplicateTree(QWidget *parent, QString source, QString directory, QString name, bool remote,
+                             bool singleFtp=false, qint64 available=-1) {
   using namespace transfer;
   const auto unsafe = FscText::tr("Invalid or overlapping paths, symbolic link or unavailable directory.");
   const auto cancelled = FscText::tr("Cancelled. Any files already copied remain at the destination.");
@@ -39,9 +42,10 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
     return key(dest).startsWith(key(source)) || key(source).startsWith(key(dest));
   };
   if (!validTargetName(name) || source.isEmpty() || source == "/" || overlaps(QDir(directory).filePath(name)) ||
-      !safeParent(source) || !safeParent(directory)) return unsafe;
+      !safeParent(singleFtp?QFileInfo(source).path():source) || !safeParent(directory)) return unsafe;
   const bool direct = remote && engine::remoteCapable(engine::Capability::RemoteCopy);
-  if (remote && !direct && QMessageBox::question(parent, FscText::tr("Duplicate"),
+  if (singleFtp && (direct || !remote)) return unsafe;
+  if (!singleFtp && remote && !direct && QMessageBox::question(parent, FscText::tr("Duplicate"),
       FscText::tr("Copy via a private temporary folder on this computer? Files will be downloaded and uploaded individually."),
       QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return cancelled;
   QProgressDialog progress(source, FscText::tr("Stop"), 0, 0, parent);
@@ -53,7 +57,7 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
     return progress.wasCanceled() || !connected();
   };
   struct Item { QString from, to; bool directory; };
-  QList<Item> pending{{source, QDir(directory).filePath(name), true}};
+  QList<Item> pending{{source, QDir(directory).filePath(name), !singleFtp}};
   QStringList skipped;
   auto failed = [&](QString path) {
     return FscText::tr("Incomplete copy at %1.").arg(path) + "\n" + QString::fromStdString(error);
@@ -103,6 +107,19 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
     if (!unchanged()) return failed(to);
     const auto dir = QFileInfo(to).path().toStdString();
     const auto leaf = QFileInfo(to).fileName().toStdString();
+    if (singleFtp) {
+      const QStorageInfo storage(QDir::tempPath());
+      const auto free=available>=0?available:storage.bytesAvailable();
+      if (src.size<0 || free<0 || src.size>free) return FscText::tr("Not enough verified temporary space.");
+      QMessageBox box(QMessageBox::Question,FscText::tr("Duplicate"),
+          FscText::tr("Download %1 to a private temporary folder, upload to %2 and verify the copy?\nTemporary space required: %3 bytes.")
+            .arg(from,to).arg(src.size),QMessageBox::Yes|QMessageBox::Cancel,parent);
+      box.setTextFormat(Qt::PlainText);
+      box.setObjectName("ftpDuplicate");
+      box.setDefaultButton(QMessageBox::Cancel);
+      if (box.exec()!=QMessageBox::Yes || stopped()) return cancelled;
+      if (!unchanged()) return failed(to);
+    }
     versions::Backup backup(remote);
     if (!src.folder && !backup.take(to)) return failed(to);
     if (src.folder) {
@@ -150,13 +167,31 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
       engine::TransferSettings binary;
       binary.mode = 0;
       binary.resume = 2;
+      if (singleFtp) engine::setProgressSink([&](const auto &){return stopped();});
+      const auto clear=qScopeGuard([&]{if (singleFtp) engine::setProgressSink(nullptr);});
       if (!temp.isValid() || !engine::downloadFromRemote(from.toStdString(), temp.path().toStdString(),
                                                          &error, false, &binary)) return failed(from);
       const QFileInfo file(temp.filePath(QFileInfo(from).fileName()));
       if (stopped()) return cancelled;
+      auto digest=[](const QString &path) {
+        QFile input(path);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!input.open(QIODevice::ReadOnly) || !hash.addData(&input) || input.error()!=QFileDevice::NoError)
+          return QByteArray();
+        return hash.result();
+      };
+      const auto expected=singleFtp?digest(file.filePath()):QByteArray();
+      if (singleFtp && (expected.isEmpty() || stopped())) return failed(from);
       binary.targetName = leaf;
       if (!file.isFile() || file.isSymLink() || file.size() != src.size || !unchanged() ||
           !engine::uploadToRemote(file.filePath().toStdString(), dir, &error, false, &binary)) return failed(to);
+      if (singleFtp) {
+        binary.targetName.clear();
+        if (stopped() || !QFile::remove(file.filePath()) ||
+            !engine::downloadFromRemote(to.toStdString(),temp.path().toStdString(),&error,false,&binary) ||
+            stopped() || digest(temp.filePath(QFileInfo(to).fileName()))!=expected ||
+            !src.sameAs(inspectPath(from,true,error)) || !error.empty()) return failed(to);
+      }
     }
     backup.finish();
   }

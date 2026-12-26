@@ -44,5 +44,34 @@
       }
       require((name=="bad" || name=="denied")?status.startsWith("failed"):status=="done","resume outcome");
     }
+    auto duplicate=[&](QString name,qint64 available=-1) {
+      return duplicateTree(&window,"/up","/",name,true,true,available);
+    };
+    require(!duplicate("up").isEmpty(),"same path");
+    require(duplicate("too-small",10).contains("space"),"low space");
+    bool accept=false;
+    int prompts=0;
+    QTimer timer;
+    QObject::connect(&timer,&QTimer::timeout,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      if (d->objectName()=="ftpDuplicate") {
+        auto *box=qobject_cast<QMessageBox*>(d);
+        require(box->text().contains("524288") && box->text().contains("/copy"),"target and space");
+        ++prompts;
+        box->button(accept?QMessageBox::Yes:QMessageBox::Cancel)->click();
+      } else if (d->objectName()=="overwrite") d->findChild<QPushButton*>("skipButton")->click();
+    });
+    timer.start(20);
+    require(!duplicate("copy").isEmpty(),"declined");
+    accept=true;
+    auto result=duplicate("copy");
+    qInfo()<<"copy"<<result;
+    require(result.isEmpty(),"verified single file");
+    require(!duplicate("copy").isEmpty(),"skip");
+    require(!duplicate("copy-denied").isEmpty(),"refusal");
+    timer.stop();
+    require(prompts==3,"three confirmations");
+    qInfo()<<"PASS duplicate"<<args.first();
     qInfo()<<"PASS restart"<<args.first();
   };

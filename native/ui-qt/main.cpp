@@ -3696,6 +3696,23 @@ int main(int argc, char ** argv)
         return;
       }
     }
+    if (!move && panel->isRemote() && sel.size()==1 && curTab>=0 && curTab<int(tabSessions.size()) &&
+        tabSessions[curTab].endpoint.protocol==engine::Protocol::Ftp &&
+        !engine::remoteCapable(engine::Capability::RemoteCopy)) {
+      const auto session=visibleSession();
+      const auto source=QDir(panel->path()).filePath(sel.first());
+      QString directory=panel->path(),proposed=FscText::tr("%1 copy").arg(sel.first());
+      if (!showRemoteCopyDialog(&window,false,{source},directory,proposed) ||
+          session!=visibleSession() || session!=engine::activeSessionId() || busy()) return;
+      gTransferRunning=true;
+      const auto result=duplicateTree(&window,source,resolveTarget(panel,directory),proposed,true,true);
+      gTransferRunning=false;
+      panel->refresh();
+      dispatch();
+      if (!result.isEmpty()) appMessage(&window,FscText::tr("Incomplete duplicate"),result);
+      else window.statusBar()->showMessage(FscText::tr("Duplicated %1").arg(source));
+      return;
+    }
     if (panel->isRemote() && !engine::remoteCapable(move ? engine::Capability::RemoteMove : engine::Capability::RemoteCopy))
     { appMessage(&window, move ? "Move" : "Duplicate", move ? "The server does not support moving files." : "The server does not support duplicating files."); return; }
     QString targetDir = panel->path(), newName = sel.size() == 1 ? sel.first() : QString();
