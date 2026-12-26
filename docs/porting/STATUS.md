@@ -1896,3 +1896,8 @@ The pause banner records the expected destination and offers retry, stop or conf
 
 ### FSC-211 — Directory completion
 The path editor reuses the loaded listing or requests one level after a short pause. Arrows choose, Tab replaces the segment, Enter visits and Escape dismisses before cancelling. tests/bookmarks.py covers Unicode, whitespace, delayed SFTP, superseded edits and denied access.
+
+### FSC-212 — Breadcrumb transfers
+Drag an internal selection onto a labelled segment (including root) to copy, or hold Shift to move. The outlined segment and tooltip identify the destination. The dialog locks that path. Listing changes invalidate the drop. Server pairs reuse the verified relay and normal deletion rules.
+Offscreen tests/servercopy.py drives simulated Qt events for local cancellation and copy, root uploads with multiple files and a move between two SFTP endpoints. tests/servermove.py checks interrupted and changed transfers. This covers internal drops, not native Finder integration.
+The navigation group passed all 42 non-sync CTests on macOS plus focused Linux regression tests.

@@ -3583,7 +3583,7 @@ int main(int argc, char ** argv)
   // WinSCP-style Copy/Move dialog: shows the count + an editable target directory. Returns the target
   // (empty = cancelled). If the user changes the target, the dest panel is navigated there first so
   // the transfer + the post-transfer refresh both target it.
-  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected) -> QString {
+  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected,bool fixed=false) -> QString {
     TransferChoice choice;
     choice.site = transferSite();
     QDialog d(&window); d.setWindowTitle(op);
@@ -3596,7 +3596,7 @@ int main(int argc, char ** argv)
       label->setObjectName("destinationEndpoint");
       lay->addWidget(label);
     }
-    auto * edit = new QLineEdit(defTarget); edit->setMinimumWidth(380); edit->selectAll();
+    auto * edit = new QLineEdit(defTarget); edit->setReadOnly(fixed); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
     choice.addControls(&d, lay);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -4197,6 +4197,31 @@ int main(int argc, char ** argv)
       appMessage(&window, move ? "Move" : "Duplicate",
                  QString("%1 of %2 item(s) could not be %3.\n\n%4").arg(names.size() - ok).arg(names.size()).arg(move ? "moved" : "duplicated", lastErr.trimmed()));
     return ok == names.size();
+  };
+  for (auto *dst:{left,right}) dst->dropAt=[&,dst](FilePanel *src,QStringList names,
+                                                     QString dest,bool move,FilePanel::DropCheck valid) {
+    if (busy()) return;
+    const auto session=visibleSession();
+    engine::TransferSettings settings;
+    auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),names.size(),dest,settings,true);
+    if (target!=dest || session!=visibleSession() || busy() || !valid()) return;
+    if (src==dst && src->isRemote()) {
+      if (!move && names.size()==1 && src->entryNamed(names.first())->isDir) {
+        const auto result=duplicateTree(&window,QDir(src->path()).filePath(names.first()),dest,names.first(),true);
+        if (!result.isEmpty()) appMessage(&window,FscText::tr("Duplicate"),result);
+        src->refresh();
+        return;
+      }
+      if (!engine::remoteCapable(move?engine::Capability::RemoteMove:engine::Capability::RemoteCopy)) {
+        appMessage(&window,FscText::tr("Error"),FscText::tr("Operation not supported by the server."));
+        return;
+      }
+      copyOrMoveWithin(src,move,names,dest,{});
+      return;
+    }
+    QStringList paths;
+    for (const auto &name:names) paths<<QDir(src->path()).filePath(name);
+    submit(paths,dest,src->isRemote(),dst->isRemote(),move,false,0,&settings);
   };
   auto doCopyOrMoveWithin = [&](bool move) {
     if (busy()) return;
@@ -4909,7 +4934,7 @@ int main(int argc, char ** argv)
     return -1;
   };
   auto copyToServer = [&](FilePanel * panel, const QStringList & names, int targetId,
-                          int sourceId = 0, const QString & targetPath = {}, bool moving = false) {
+                          int sourceId = 0, const QString & targetPath = {}, bool moving = false, FilePanel::DropCheck valid = {}) {
     if (busy() || curTab < 0) return;
     const bool remote = panel->isRemote();
     const int owner = sourceId ? sessionTab(sourceId) : curTab;
@@ -4960,6 +4985,7 @@ int main(int argc, char ** argv)
     form->addRow(FscText::tr("To"), list);
     auto * path = new QLineEdit;
     path->setObjectName("targetDirectory");
+    if (valid) path->setReadOnly(true);
     form->addRow(FscText::tr("Destination folder"), path);
     auto * summary = addText(FscText::tr("Upload settings"), {});
     if (moving) addText(FscText::tr("Move"), FscText::tr("Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again."));
@@ -5038,7 +5064,7 @@ int main(int argc, char ** argv)
       }
       d.accept();
     });
-    if (d.exec() != QDialog::Accepted || panel->path() != sourceDirectory ||
+    if (d.exec() != QDialog::Accepted || (valid && (directory!=targetPath || !valid())) || panel->path() != sourceDirectory ||
         (sourceId ? sessionTab(sourceId) != owner : visibleSession() != relay.from)) return;
     if (remote) {
       QMap<QString, engine::DirEntry> copied;
@@ -5093,8 +5119,8 @@ int main(int argc, char ** argv)
     pairView = new ServerPair(&window, endpoints, [&](int id) {
       const int tab = sessionTab(id);
       return tab < 0 ? -1 : tabSessions[tab].session;
-    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move) {
-      copyToServer(from, names, to, source, path, move);
+    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move, FilePanel::DropCheck valid) {
+      copyToServer(from, names, to, source, path, move,valid);
     });
     pairView->compareFiles = [&] {
       if (!pairView || busy()) return;

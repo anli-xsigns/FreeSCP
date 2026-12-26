@@ -184,6 +184,16 @@ public:
 #ifdef FREESCP_SYNC_TEST
   std::function<void()> testDrag;
 #endif
+  using DropCheck=std::function<bool()>;
+  std::function<void(FilePanel*,QStringList,QString,bool,DropCheck)> dropAt;
+  quint64 dragStartVersion=0;
+  bool accessibleFolder(const QString &dir) {
+    if (!FRemote) return QFileInfo(dir).isDir() && QDir(dir).isReadable();
+    std::string error;
+    if (sessionList) sessionList(dir,&error);
+    else engine::listRemoteDir(s8(dir),&error,true);
+    return error.empty();
+  }
   QStringList dragItems() const { return FDragItems; }
   std::function<void(bool)> onDragging;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from
@@ -389,6 +399,39 @@ public:
     }
     // --- path caption ---
     FCaption = new PathCaption;
+    FCaption->dropFolder=[this](QString dest,bool move,bool commit) {
+      auto *src=s_dragSource;
+      if (!dropAt || !src || src->window()!=window() || gTransferRunning.load() ||
+          src->dragStartVersion!=src->listingRequest || src->FDragItems.isEmpty() ||
+          (sessionList && (src==this || spaceSession==src->spaceSession))) return false;
+      const bool same=src==this || (!src->isRemote() && !isRemote());
+      if (same && dest==src->path()) return false;
+      for (const auto &name:src->FDragItems) {
+        if (!src->entryNamed(name)) return false;
+        if (same) {
+          const auto path=QDir(src->path()).filePath(name);
+          if (dest==path || dest.startsWith(path+"/")) return false;
+          if (!FRemote) {
+            const auto real=QFileInfo(path).canonicalFilePath();
+            const auto parent=QFileInfo(dest).canonicalFilePath();
+            if (real.isEmpty() || parent.isEmpty() || real==parent || parent.startsWith(real+"/") ||
+                QFileInfo(dest)==QFileInfo(src->path())) return false;
+          }
+        }
+      }
+      if (commit) {
+        QPointer<FilePanel> source(src);
+        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest] {
+          auto current=[&]{ return source && source->isVisible() && isVisible() &&
+            !gTransferRunning.load() && from==source->listingRequest && to==listingRequest; };
+          return current() && accessibleFolder(dest) && current();
+        };
+        QTimer::singleShot(0,this,[this,source,names=src->FDragItems,dest,move,valid] {
+          if (valid()) dropAt(source,names,dest,move,valid);
+        });
+      }
+      return true;
+    };
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
     FCaption->onError = [this](const QString & message) { if (onListError) onListError(message); };
     FCaption->onChildren = [this](const QString & path,bool & ok) {
@@ -1236,6 +1279,7 @@ protected:
           if (FDragItems.isEmpty()) FDragItems = selectedItems();
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
+          dragStartVersion=listingRequest;
           s_dragSource = this;
           if (onDragging) onDragging(true);
 #ifdef FREESCP_SYNC_TEST

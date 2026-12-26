@@ -7,8 +7,11 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPointer>
 #include <QTimer>
 #include <QMenu>
+#include <QDropEvent>
+#include <QToolTip>
 #include <QToolButton>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -30,11 +33,19 @@ class PathCaption : public QStackedWidget
   QString path;
   QList<Part> parts;
   QStringList hidden;
-  int hover = -1;
+  int hover = -1, dropIndex = -1;
+  quint64 dragRevision=0;
+  bool tracking=false;
+  void clearDrop() {
+    tracking=false;
+    dropIndex=-1;
+    QToolTip::hideText();
+    bar->update();
+  }
   int offset = 0, limit = 0;
   bool active = false;
   quint64 revision = 0;
-  QListWidget *matches=new QListWidget(this);
+  QPointer<QListWidget> matches=new QListWidget(this);
   QTimer delay;
   quint64 request=0;
   QString level;
@@ -239,7 +250,8 @@ public:
   std::function<void(const QString &)> onNavigate, onError;
   std::function<void()> onClicked;
   std::function<QStringList(const QString &,bool &)> onChildren;
-  void invalidate() { ++revision; dismiss(); level.clear(); children.clear(); }
+  std::function<bool(const QString &,bool,bool)> dropFolder;
+  void invalidate() { if (tracking) clearDrop(); ++revision; dismiss(); level.clear(); children.clear(); }
 
   explicit PathCaption(QWidget * parent = nullptr) : QStackedWidget(parent)
   {
@@ -253,6 +265,7 @@ public:
     connect(edit,&QLineEdit::textChanged,this,update);
     connect(edit,&QLineEdit::cursorPositionChanged,this,update);
     connect(matches,&QListWidget::itemClicked,this,[this]{completeSegment();});
+    bar->setAcceptDrops(true);
     bar->setMouseTracking(true);
     bar->setFocusPolicy(Qt::StrongFocus);
     bar->installEventFilter(this);
@@ -267,6 +280,7 @@ public:
     });
   }
 
+  ~PathCaption() override { delete matches.data(); }
   void setPath(const QString & p) { invalidate(); if (path!=p) offset=0; path = p; bar->setToolTip(path); bar->setAccessibleName(path); layoutPath(); }
   void setActive(bool a) { active = a; bar->update(); }
   void startEdit() { edit->setText(path); setCurrentWidget(edit); edit->setFocus(); edit->selectAll(); }
@@ -277,6 +291,33 @@ public:
 protected:
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==bar && ev->type()==QEvent::DragLeave) clearDrop();
+    if (obj==bar && (ev->type()==QEvent::DragEnter || ev->type()==QEvent::DragMove || ev->type()==QEvent::Drop)) {
+      auto *e=static_cast<QDropEvent*>(ev);
+      if (ev->type()==QEvent::DragEnter) { tracking=true; dragRevision=revision; }
+      const bool commit=ev->type()==QEvent::Drop;
+      const auto pos=e->position().toPoint();
+      const int i=hit(pos);
+      const auto dest=parts.value(i).path;
+      const bool move=e->modifiers().testFlag(Qt::ShiftModifier);
+      if (tracking && dragRevision==revision && !dest.isEmpty() && pos.x()<=parts[i].rect.right()-arrow &&
+          dropFolder && dropFolder(dest,move,commit)) {
+        dropIndex=i;
+        bar->update();
+        // The transfer engine owns deletion. Never ask the native drag source to unlink.
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+        if (!commit) QToolTip::showText(bar->mapToGlobal(pos),
+            (move?FscText::tr("Move"):FscText::tr("Copy"))+" → "+dest,bar);
+      } else {
+        e->ignore();
+        dropIndex=-1;
+        bar->update();
+        QToolTip::hideText();
+      }
+      if (commit) clearDrop();
+      return true;
+    }
     if (ev->type() == QEvent::ContextMenu) {
       if (onClicked) onClicked();
       context(obj == edit, static_cast<QContextMenuEvent *>(ev)->globalPos());
@@ -343,6 +384,7 @@ protected:
       painter.setPen(palette().color(active ? QPalette::HighlightedText : QPalette::WindowText));
       for (int i = 0; i < parts.size(); ++i) {
         const auto & p = parts[i];
+        if (i==dropIndex) painter.drawRect(p.rect.adjusted(1,1,-arrow,-2));
         auto f = bar->font(); f.setUnderline(i == hover); painter.setFont(f);
         auto label = p.rect;
         if (!p.path.isEmpty()) {

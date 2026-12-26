@@ -2373,6 +2373,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Neuer Name für %1</translation>
     </message>
     <message>
+        <source>Operation not supported by the server.</source>
+        <translation>Der Server unterstützt diesen Vorgang nicht.</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
