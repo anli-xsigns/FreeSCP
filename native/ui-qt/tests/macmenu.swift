@@ -50,6 +50,43 @@ func select(_ names: String...) {
         press(current)
     }
 }
+if CommandLine.arguments.last=="background" {
+    guard FileManager.default.currentDirectoryPath=="/private/tmp/fixture" else {exit(15)}
+    wait("hidden")
+    guard items().isEmpty else {exit(11)}
+    NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.finder").first!.activate(options:.activateAllWindows)
+    sleep(1)
+    let dock=NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.dock").first!
+    let list=children(AXUIElementCreateApplication(dock.processIdentifier)).first!
+    let names=children(list).map{attr($0,"AXTitle") as? String ?? ""}
+    print("dock",names)
+    guard let i=names.firstIndex(where:{["FreeSCP","FinderTest","winscp-qt"].contains($0)}) else {exit(12)}
+    press(children(list)[i])
+    wait("quitTest")
+    usleep(500000)
+    guard attr(app,"AXFrontmost") as? Bool == true else {exit(14)}
+    for down in [true,false] {
+        let event=CGEvent(keyboardEventSource:nil,virtualKey:12,keyDown:down)!
+        event.flags = .maskCommand
+        event.post(tap:.cghidEventTap)
+    }
+    sleep(1)
+    func findButton(_ item:AXUIElement,_ depth:Int=0)->AXUIElement? {
+        if depth>5 {return nil}
+        if attr(item,"AXTitle") as? String=="Keep working" {return item}
+        if depth>0 && (attr(item,"AXRole") as? String)=="AXTable" {return nil}
+        for c in children(item) { if let button=findButton(c,depth+1) {return button} }
+        return nil
+    }
+    guard let dialog=(attr(app,"AXWindows") as? [AXUIElement] ?? []).first,
+          let button=findButton(dialog) else {exit(16)}
+    press(button)
+    print("PASS native Keep working button")
+    wait("menuRestore")
+    select("Show FreeSCP")
+    print("PASS real Dock and menu actions")
+    exit(0)
+}
 wait("ready")
 select("Pause all")
 wait("paused")

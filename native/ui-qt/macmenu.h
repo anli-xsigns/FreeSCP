@@ -46,6 +46,7 @@ public:
     status=menu.addAction("FreeSCP");
     status->setEnabled(false);
     auto destinations=[&](QMenu &target) {
+      target.addAction(FscText::tr("Show FreeSCP"),present([]{}));
       target.addAction(FscText::tr("New connection…"),present(login));
       auto *favorites=target.addMenu(FscText::tr("Favorites"));
       auto *recent=target.addMenu(FscText::tr("Recent connections"));

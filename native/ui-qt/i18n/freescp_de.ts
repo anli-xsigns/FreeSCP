@@ -2365,6 +2365,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>FreeSCP in der Menüleiste anzeigen</translation>
     </message>
     <message>
+        <source>Keep FreeSCP running when the main window closes</source>
+        <translation>FreeSCP nach Schließen des Hauptfensters weiterlaufen lassen</translation>
+    </message>
+    <message>
         <source>Show transfer progress in the Dock</source>
         <translation>Übertragungsfortschritt im Dock anzeigen</translation>
     </message>
@@ -2931,6 +2935,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Two remote folders…</source>
         <translation>Zwei entfernte Ordner…</translation>
+    </message>
+    <message>
+        <source>Show FreeSCP</source>
+        <translation>FreeSCP anzeigen</translation>
     </message>
     <message>
         <source>New connection…</source>
