@@ -212,6 +212,23 @@ Only releases from anli-xsigns/FreeSCP are eligible for updates. Automated
 release checks do not authorize publication. A .NET assembly and a dedicated
 Nautilus extension remain outside the current drafts.
 
+## Phase 18 — Usability and navigation (drafts awaiting approval)
+
+| ID | Scope |
+|---|---|
+| FSC-202 | Consistent context menus and dialogs |
+| FSC-203 | Global search for sites, commands and settings |
+| FSC-204 | Independent inline filters for file panels |
+| FSC-205 | Named searches and reusable panel filters |
+| FSC-206 | File and directory favorites |
+| FSC-207 | Recent files and directories by connection |
+| FSC-208 | Restore selection on directory return |
+| FSC-209 | Restore per-directory scroll position |
+| FSC-210 | Handle missing paths during synchronized browsing |
+| FSC-211 | Directory completion in the editable path bar |
+| FSC-212 | Copy or move by dropping on breadcrumb segments |
+| FSC-213 | Per-directory column and view settings |
+
 ## Current differences from WinSCP
 - Updates: a notice that a newer version exists (0.3.1), with a link to the releases page. No
   in-app download or automatic install (WinSCP has both).
