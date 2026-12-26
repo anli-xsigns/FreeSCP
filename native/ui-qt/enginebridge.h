@@ -304,6 +304,8 @@ struct TransferSettings
   bool excludeHidden = false;      // skip hidden (dot) files
   std::string targetName;          // literal top-level rename for one queue item only
 };
+bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,
+               const TransferSettings &settings,std::int64_t offset,std::string &error);
 void setTransferSettings(const TransferSettings & settings);
 TransferSettings transferSettings();
 // The engine's default text-file mask (shown when the user has not set one).

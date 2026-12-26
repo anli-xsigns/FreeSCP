@@ -3989,6 +3989,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Teildatei nicht überprüfbar. Wählen Sie einen anderen Namen oder überspringen Sie die Datei.</translation>
     </message>
     <message>
+        <source>Resume from byte %1 only after comparing the prefix. Verification reads the remote file.</source>
+        <translation>Erst nach Vergleich des Dateianfangs ab Byte %1 fortsetzen. Zur Prüfung wird die Serverdatei gelesen.</translation>
+    </message>
+    <message>
         <source>Destination</source>
         <translation>Ziel</translation>
     </message>

@@ -13,6 +13,7 @@
 #include <thread>
 #include <chrono>
 #include <QSaveFile>
+#include <QCryptographicHash>
 #include <QTemporaryDir>
 #include <filesystem>
 
@@ -91,6 +92,7 @@ struct Job {
   int retries = 0;
   qint64 retryAt = 0, firstFailure = 0, modified = 0;
   bool sftp = false;
+  qint64 ftpOffset=0;
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
   bool promised = false, pasted = false;
@@ -215,9 +217,75 @@ struct Job {
     }
   }
 
+  bool ftpCandidate(qint64 length,qint64 total) const {
+    return pause->ftp && !folder && !move && !editor && !relay.to && (upload!=download) &&
+      settings.mode==0 && !settings.fileNameCase && settings.targetName.empty() &&
+      QFileInfo(source).fileName()==QFileInfo(destination).fileName() &&
+      length>0 && length<total;
+  }
+  QString resumeVerified(const std::function<bool()> &checkpoint) const {
+    if (!ftpCandidate(ftpOffset,size) || session!=engine::activeSessionId()) return "failed: FTP target changed";
+    const auto local=upload?source:destination;
+    const auto remote=upload?destination:source;
+    auto digest=[&](const QString &path,qint64 length) {
+      QFile f(path);
+      if (QFileInfo(path).isSymLink() || !QFileInfo(path).isFile() || !f.open(QIODevice::ReadOnly)) return QByteArray();
+      QCryptographicHash hash(QCryptographicHash::Sha256);
+      while (length>0) {
+        if (checkpoint()) return QByteArray();
+        const auto block=f.read(qMin<qint64>(length,256*1024));
+        if (block.isEmpty()) return QByteArray();
+        hash.addData(block);
+        length-=block.size();
+      }
+      return hash.result();
+    };
+    auto remoteCopy=[&](QTemporaryDir &dir) {
+      engine::TransferSettings binary;
+      binary.resume=2;
+      std::string error;
+      if (!dir.isValid() || !engine::downloadFromRemote(remote.toStdString(),dir.path().toStdString(),&error,false,&binary))
+        return QString();
+      return dir.filePath(QFileInfo(remote).fileName());
+    };
+    auto unchanged=[&] {
+      if (!modified) return false;
+      if (upload) return QFileInfo(source).lastModified().toMSecsSinceEpoch()==modified;
+      std::string error;
+      const QFileInfo info(source);
+      for (const auto &e:engine::listRemoteDir(info.path().toStdString(),&error,true))
+        if (QString::fromStdString(e.name)==info.fileName())
+          return error.empty() && !e.isLink && !e.isDir && e.mtimeSecs==modified && e.size==size;
+      return false;
+    };
+    if (!unchanged()) return "failed: FTP source changed";
+    QTemporaryDir before;
+    const auto copy=remoteCopy(before);
+    const auto original=upload?local:copy;
+    const auto part=upload?copy:local;
+    const auto expected=digest(original,size);
+    const auto prefix=digest(part,ftpOffset);
+    if (copy.isEmpty() || prefix.isEmpty() || expected.isEmpty() || QFileInfo(original).size()!=size ||
+        QFileInfo(part).size()!=ftpOffset || prefix!=digest(original,ftpOffset) || !unchanged() ||
+        checkpoint()) return "failed: FTP partial file or source changed";
+    std::string error;
+    if (!engine::resumeFtp(session,upload,source.toStdString(),QFileInfo(destination).path().toStdString(),
+                           settings,ftpOffset,error))
+      return "failed: "+QString::fromStdString(error.empty()?"FTP restart incomplete":error);
+    QTemporaryDir after;
+    const auto final=upload?remoteCopy(after):local;
+    if (final.isEmpty() || QFileInfo(final).size()!=size || digest(final,size)!=expected ||
+        (upload && digest(local,size)!=expected)) return "failed: FTP content verification failed";
+    return "done";
+  }
+
   QString execute(int handle, const std::function<bool()> & checkpoint) const {
     const auto & cancel = *cancelled;
     if (checkpoint()) return "cancelled";
+    if (ftpOffset>0) {
+      const auto result=resumeVerified(checkpoint);
+      return cancel.load()?QString("cancelled"):result;
+    }
     const auto src = source.toStdString();
     const auto dir = QFileInfo(destination).path().toStdString();
     std::string error;

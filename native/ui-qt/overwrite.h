@@ -51,6 +51,7 @@ inline Decision compareFiles(QWidget * parent, const Metadata & source, const Me
   if (partial) layout->addWidget(label(canResume
       ? FscText::tr("The partial file matches the beginning of the source.")
       : FscText::tr("Cannot verify this partial file. Choose a different name or skip it.")));
+  if (canResume && !partial) layout->addWidget(label(FscText::tr("Resume from byte %1 only after comparing the prefix. Verification reads the remote file.").arg(target.size)));
   auto * body = new QWidget;
   auto * grid = new QGridLayout(body);
   grid->setColumnStretch(1, 1);

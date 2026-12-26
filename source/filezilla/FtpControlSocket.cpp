@@ -1,5 +1,8 @@
 //---------------------------------------------------------------------------
 #include "FileZillaPCH.h"
+#ifndef _WIN32
+#include "transferpause.h"
+#endif
 #include "FtpControlSocket.h"
 #include "MainThread.h"
 #include "TransferSocket.h"
@@ -3276,6 +3279,16 @@ void CFtpControlSocket::FileTransfer(t_transferfile *transferfile/*=0*/,BOOL bFi
       nReplyError=CheckOverwriteFile();
       break;
     case FILETRANSFER_TYPE:
+#ifndef _WIN32
+      if (ftpTransfer::restart.load()>0)
+      {
+        if (pData->transferfile.nType==1 || ftpTransfer::accepted.load()) { nReplyError=FZ_REPLY_ERROR; break; }
+        pData->transferdata.bResume=TRUE;
+        m_Operation.nOpState=FILETRANSFER_PORTPASV;
+        if (code!=2) nReplyError=FZ_REPLY_ERROR;
+        break;
+      }
+#endif
       if (code!=2 && code!=3)
         nReplyError = FZ_REPLY_ERROR;
       m_Operation.nOpState = !pData->transferfile.get && pData->transferdata.bResume ? FILETRANSFER_OPTS_REST : FILETRANSFER_PORTPASV;
@@ -3403,6 +3416,13 @@ void CFtpControlSocket::FileTransfer(t_transferfile *transferfile/*=0*/,BOOL bFi
       m_Operation.nOpState = FILETRANSFER_PORTPASV;
       break;
     case FILETRANSFER_REST:
+#ifndef _WIN32
+      if (ftpTransfer::restart.load()>0)
+      {
+        if (GetReply().Left(3)!=L"350") { nReplyError=FZ_REPLY_ERROR; break; }
+        ftpTransfer::accepted=true;
+      }
+#endif
       { //Resume
         if (code==3 || code==2)
         {
@@ -3803,12 +3823,26 @@ void CFtpControlSocket::FileTransfer(t_transferfile *transferfile/*=0*/,BOOL bFi
         pData->transferfile.get ?
           GetLength64(*m_pDataFile) :
           pData->transferdata.transfersize-pData->transferdata.transferleft;
+#ifndef _WIN32
+      if (ftpTransfer::restart.load()>0 && transferoffset!=ftpTransfer::restart.load())
+      {
+        ResetOperation(FZ_REPLY_ERROR);
+        return;
+      }
+#endif
       command.Format(L"REST %I64d", transferoffset);
       if (!Send(command))
         bError=TRUE;
     }
     break;
   case FILETRANSFER_RETRSTOR:
+#ifndef _WIN32
+    if (ftpTransfer::restart.load()>0 && !ftpTransfer::accepted.load())
+    {
+      ResetOperation(FZ_REPLY_ERROR);
+      return;
+    }
+#endif
     // send RETR/STOR command to server
     if (!m_pTransferSocket)
     {

@@ -1332,7 +1332,8 @@ int main(int argc, char ** argv)
     // Nested files have no per-file prefix check. Do not let the engine
     // append to an arbitrary pre-existing partial inside a directory.
     if (job.folder) job.settings.resume = 2;
-    const bool ask = job.confirm || job.retries || job.restored;
+    job.ftpOffset=0;
+    const bool ask = job.confirm || job.retries || job.restored || job.manualRetry;
     bool changed = false, partialReviewed = false;
     for (;;) {
       std::string error;
@@ -1356,7 +1357,8 @@ int main(int argc, char ** argv)
       if (!error.empty()) return "failed: " + u8(error);
       const bool blocked = source.folder != shown.folder || source.link || shown.link;
       const bool reliable = !partial && source.comparable() && target.comparable();
-      const bool resumable = partial && transfer::verifiedPrefix(job, source, shown);
+      const bool ftpCandidate=!partial && !blocked && job.modified && source.size==job.size && job.ftpCandidate(shown.size,source.size);
+      const bool resumable = ftpCandidate || (partial && transfer::verifiedPrefix(job, source, shown));
       if (partial && job.retries && !resumable) return QString("failed: unverified partial file");
       auto & rule = source.folder ? job.rules->folders : job.rules->files;
       auto choice = changed || blocked ? Decision::Ask : rule;
@@ -1371,6 +1373,7 @@ int main(int argc, char ** argv)
         if (!ask && !changed && !job.settings.newerOnly && choice == Decision::Ask)
           choice = blocked ? Decision::Cancel : Decision::Overwrite;
       }
+      if (ftpCandidate) choice=Decision::Ask;
       bool apply = false;
       const bool individual = choice == Decision::Ask;
       if (individual) {
@@ -1454,7 +1457,10 @@ int main(int argc, char ** argv)
       const auto latest = transfer::inspectPath(job.destination, job.upload, error);
       if (!error.empty()) return "failed: " + u8(error);
       if (target.sameAs(latest) && source.sameAs(refreshed)) {
-        if (choice == Decision::Resume) {
+        if (choice==Decision::Resume && ftpCandidate) {
+          job.ftpOffset=shown.size;
+          apply=false;
+        } else if (choice == Decision::Resume) {
           const auto current = transfer::inspectPath(job.destination + ".filepart", job.upload, error);
           if (!error.empty() || !resumable || !shown.sameAs(current) ||
               (individual && !transfer::verifiedPrefix(job, refreshed, current)))
@@ -6112,6 +6118,7 @@ int main(int argc, char ** argv)
 #include "tests/scheduledriver.h"
 #include "tests/commanddriver.h"
 #include "tests/workflowdriver.h"
+#include "tests/ftprestartdriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"

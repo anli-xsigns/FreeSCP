@@ -1,3 +1,4 @@
+#include "../filezilla/compat/transferpause.h"
 //---------------------------------------------------------------------------
 // enginebridge.cpp — the ONLY UI TU compiled with engine flags (-fshort-wchar -fms-extensions).
 // Calls the ported engine/rtlcompat and converts UnicodeString <-> UTF-8 std::string.
@@ -1935,6 +1936,21 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
   }
   catch (Exception & E) { std::string m = g_lastTransferError.empty() ? ExceptionToU8(E) : g_lastTransferError; if (error) *error = m; LogLine("  download: EXCEPTION: " + m); return false; }
   catch (...) { if (error) *error = "unknown error"; LogLine("  download: unknown exception"); return false; }
+}
+
+bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,
+               const TransferSettings &settings,std::int64_t offset,std::string &error)
+{
+  ENGINE_LOCK;
+  if (offset<=0 || settings.mode!=0 || session!=activeSessionId() || !remoteConnected() ||
+      g_lastParams.o.protocol!=Protocol::Ftp || ftpTransfer::restart.load()) return false;
+  struct Reset { ~Reset() { ftpTransfer::restart=0; ftpTransfer::accepted=false; } } reset;
+  ftpTransfer::accepted=false;
+  ftpTransfer::restart=offset;
+  const bool ok=upload ? uploadToRemote(source,directory,&error,false,&settings) :
+                         downloadFromRemote(source,directory,&error,false,&settings);
+  if (!ftpTransfer::accepted.load()) { error="FTP REST not accepted"; return false; }
+  return ok;
 }
 
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
