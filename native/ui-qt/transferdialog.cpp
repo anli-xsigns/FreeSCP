@@ -33,6 +33,7 @@ QString transferSummary(const engine::TransferSettings & x)
   else if (x.mode == 2) parts << FscText::tr("Automatic text/binary");
   if (!x.preserveTime) parts << FscText::tr("no timestamp");
   if (x.setRights) parts << FscText::tr("permissions ") + u8(x.rightsOctal);
+  if (x.namePolicy) parts << FscText::tr("Review destination names");
   if (x.fileNameCase == 1) parts << FscText::tr("UPPER CASE names");
   else if (x.fileNameCase == 2) parts << FscText::tr("lower case names");
   if (!x.fileMask.empty()) parts << FscText::tr("mask: ") + u8(x.fileMask);
@@ -55,6 +56,8 @@ static engine::TransferSettings readSettings(const QString & group)
   x.preserveTime = s.value("preserveTime", x.preserveTime).toBool();
   x.setRights = s.value("setRights", x.setRights).toBool();
   x.rightsOctal = s8(s.value("rights", u8(x.rightsOctal)).toString());
+  x.namePolicy=qBound(0,s.value("namePolicy",0).toInt(),2);
+  x.nameReplacement=qBound(0,s.value("nameReplacement",0).toInt(),1);
   x.fileNameCase = qBound(0, s.value("fileNameCase", x.fileNameCase).toInt(), 2);
   x.resume = qBound(0, s.value("resume", x.resume).toInt(), 2);
   x.resumeThresholdKB = s.value("resumeThresholdKB", (qlonglong)x.resumeThresholdKB).toLongLong();
@@ -79,6 +82,8 @@ static void writeSettings(QSettings & s, const QString & group, const engine::Tr
   s.setValue("setRights", x.setRights);
   s.setValue("rights", u8(x.rightsOctal));
   s.setValue("fileNameCase", x.fileNameCase);
+  s.setValue("namePolicy",x.namePolicy);
+  s.setValue("nameReplacement",x.nameReplacement);
   s.setValue("resume", x.resume);
   s.setValue("resumeThresholdKB", (qlonglong)x.resumeThresholdKB);
   s.setValue("speedLimitKB", x.speedLimitKB);
@@ -142,6 +147,15 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   auto * cbTime = new QCheckBox(FscText::tr("&Preserve timestamp")); cbTime->setChecked(settings.preserveTime);
   auto * nameCase = new QComboBox; nameCase->addItems({ FscText::tr("No change"), FscText::tr("Upper case"), FscText::tr("Lower case") });
   nameCase->setCurrentIndex(qBound(0, settings.fileNameCase, 2));
+  auto *policy=new QComboBox;
+  policy->setObjectName("namePolicy");
+  policy->addItems({FscText::tr("No change"),"Windows","macOS Finder"});
+  policy->setCurrentIndex(settings.namePolicy);
+  auto *replacement=new QComboBox;
+  replacement->addItems({"_","-"});
+  replacement->setCurrentIndex(settings.nameReplacement);
+  commonLay->addRow(FscText::tr("Review copy names for"),policy);
+  commonLay->addRow(FscText::tr("Replacement"),replacement);
   commonLay->addRow(cbTime);
   commonLay->addRow(FscText::tr("File &name modification:"), nameCase);
   row->addWidget(commonBox, 1);
@@ -205,6 +219,8 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
     x.setRights = cbRights->isChecked();
     x.rightsOctal = s8(rights->text().trimmed());
     x.fileNameCase = nameCase->currentIndex();
+    x.namePolicy=policy->currentIndex();
+    x.nameReplacement=replacement->currentIndex();
     x.resume = resume->currentIndex();
     x.resumeThresholdKB = threshold->value();
     x.speedLimitKB = speed->value();
@@ -220,7 +236,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   QObject::connect(bb->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &d, [&] {
     engine::TransferSettings def;
     rbBinary->setChecked(true); textMask->clear(); cbTime->setChecked(def.preserveTime);
-    cbRights->setChecked(def.setRights); rights->setText(u8(def.rightsOctal)); nameCase->setCurrentIndex(0);
+    cbRights->setChecked(def.setRights); rights->setText(u8(def.rightsOctal)); nameCase->setCurrentIndex(0); policy->setCurrentIndex(0); replacement->setCurrentIndex(0);
     fileMask->clear(); cbHidden->setChecked(false); cbNewer->setChecked(false);
     resume->setCurrentIndex(def.resume); threshold->setValue((int)def.resumeThresholdKB); speed->setValue(0);
     sync();

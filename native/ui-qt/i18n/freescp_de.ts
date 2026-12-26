@@ -1161,6 +1161,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Lesezeichenleisten</translation>
     </message>
     <message>
+        <source>Cannot safely map the selected paths. Check folders, links and name lengths.</source>
+        <translation>Die ausgewählten Pfade lassen sich nicht sicher zuordnen. Prüfe Ordner, Verknüpfungen und Namenslängen.</translation>
+    </message>
+    <message>
         <source>%1 · Session %2</source>
         <translation>%1 · Sitzung %2</translation>
     </message>
@@ -1881,8 +1885,40 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Von</translation>
     </message>
     <message>
+        <source>Unsupported character</source>
+        <translation>Unzulässiges Zeichen</translation>
+    </message>
+    <message>
+        <source>Trailing space or dot</source>
+        <translation>Leerzeichen oder Punkt am Ende</translation>
+    </message>
+    <message>
+        <source>Reserved device name</source>
+        <translation>Reservierter Gerätename</translation>
+    </message>
+    <message>
+        <source>Name collision</source>
+        <translation>Namenskonflikt</translation>
+    </message>
+    <message>
+        <source>Destination exists</source>
+        <translation>Ziel vorhanden</translation>
+    </message>
+    <message>
+        <source>Review destination names</source>
+        <translation>Zielnamen prüfen</translation>
+    </message>
+    <message>
+        <source>Clear a checkmark to skip an entry and its children. Existing files require conflict review.</source>
+        <translation>Entferne das Häkchen, um einen Eintrag samt Untereinträgen zu überspringen. Vorhandene Dateien erfordern eine Konfliktprüfung.</translation>
+    </message>
+    <message>
         <source>Source</source>
         <translation>Quelle</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Grund</translation>
     </message>
     <message>
         <source>Selection</source>
@@ -5086,6 +5122,14 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Lower case</source>
         <translation>Kleinbuchstaben</translation>
+    </message>
+    <message>
+        <source>Review copy names for</source>
+        <translation>Kopiernamen prüfen für</translation>
+    </message>
+    <message>
+        <source>Replacement</source>
+        <translation>Ersatzzeichen</translation>
     </message>
     <message>
         <source>File &amp;name modification:</source>
