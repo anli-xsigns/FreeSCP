@@ -5630,6 +5630,22 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Beendet</translation>
     </message>
     <message>
+        <source>Removed</source>
+        <translation>Entfallen</translation>
+    </message>
+    <message>
+        <source>Compare measurements</source>
+        <translation>Messstände vergleichen</translation>
+    </message>
+    <message>
+        <source>Largest decrease first</source>
+        <translation>Größter Rückgang zuerst</translation>
+    </message>
+    <message>
+        <source>Change (B)</source>
+        <translation>Änderung (B)</translation>
+    </message>
+    <message>
         <source>Storage history</source>
         <translation>Speicherverlauf</translation>
     </message>

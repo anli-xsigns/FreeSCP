@@ -10,6 +10,38 @@
       require(list.size()==2 && list.first().toObject()["complete"].toBool(),"retained newest");
       require(list.first().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==102 &&
         list.last().toObject()["entries"].toArray().first().toObject()["total"].toInteger()==101,"immutable values");
+      storage::Scan a;
+      a.root="/";
+      a.entries["/"].folder=true;
+      a.entries["/"].total=100;
+      a.entries["/a"].total=80;
+      a.entries["/gone"].total=20;
+      a.entries["/zero"].total=0;
+      auto b=a;
+      b.entries["/"].total=125;
+      b.entries["/a"].total=60;
+      b.entries.remove("/gone");
+      b.entries["/new"].total=55;
+      b.entries["/zero"].total=10;
+      const auto before=storage::snapshot("first",a);
+      auto after=storage::snapshot("first",b);
+      require(storage::changes(before,storage::snapshot("other",b),true).isEmpty(),"target guard");
+      const auto rows=storage::changes(before,after,true);
+      require(rows.size()==5 && rows[0].state=="New" && rows[1].delta==25 && rows[1].percent=="+25 %" &&
+        rows[2].percent=="—" && rows[3].percent=="-25 %" && rows[4].state=="Removed","growth sorting and percentages");
+      require(storage::changes(before,after,false).first().delta==-20,"decrease sorting");
+      after["complete"]=false;
+      require(!storage::changes(before,after,true).last().known,"missing in partial scan");
+      QTimer::singleShot(0,&window,[]{
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto combos=d->findChildren<QComboBox*>();
+        require(combos.size()==2 && combos[0]->currentText()!=combos[1]->currentText(),"two times");
+        d->findChild<QCheckBox*>()->click();
+        require(d->findChild<QTableWidget*>()->rowCount()>0,"offline comparison");
+        d->reject();
+      });
+      storage::compareHistory(&window,list,0);
+      qInfo()<<"PASS offline growth, shrinkage, unknown, zero and root difference";
       QTimer::singleShot(0,&window,[] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
         require(d && d->findChildren<QComboBox*>().first()->count()==4 &&
