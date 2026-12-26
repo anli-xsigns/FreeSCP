@@ -184,6 +184,16 @@ public:
 #ifdef FREESCP_SYNC_TEST
   std::function<void()> testDrag;
 #endif
+  using DropCheck=std::function<bool()>;
+  std::function<void(FilePanel*,QStringList,QString,bool,DropCheck)> dropAt;
+  quint64 dragStartVersion=0;
+  bool accessibleFolder(const QString &dir) {
+    if (!FRemote) return QFileInfo(dir).isDir() && QDir(dir).isReadable();
+    std::string error;
+    if (sessionList) sessionList(dir,&error);
+    else engine::listRemoteDir(s8(dir),&error,true);
+    return error.empty();
+  }
   QStringList dragItems() const { return FDragItems; }
   std::function<void(bool)> onDragging;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from
@@ -389,12 +399,45 @@ public:
     }
     // --- path caption ---
     FCaption = new PathCaption;
+    FCaption->dropFolder=[this](QString dest,bool move,bool commit) {
+      auto *src=s_dragSource;
+      if (!dropAt || !src || src->window()!=window() || gTransferRunning.load() ||
+          src->dragStartVersion!=src->listingRequest || src->FDragItems.isEmpty() ||
+          (sessionList && (src==this || spaceSession==src->spaceSession))) return false;
+      const bool same=src==this || (!src->isRemote() && !isRemote());
+      if (same && dest==src->path()) return false;
+      for (const auto &name:src->FDragItems) {
+        if (!src->entryNamed(name)) return false;
+        if (same) {
+          const auto path=QDir(src->path()).filePath(name);
+          if (dest==path || dest.startsWith(path+"/")) return false;
+          if (!FRemote) {
+            const auto real=QFileInfo(path).canonicalFilePath();
+            const auto parent=QFileInfo(dest).canonicalFilePath();
+            if (real.isEmpty() || parent.isEmpty() || real==parent || parent.startsWith(real+"/") ||
+                QFileInfo(dest)==QFileInfo(src->path())) return false;
+          }
+        }
+      }
+      if (commit) {
+        QPointer<FilePanel> source(src);
+        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest] {
+          auto current=[&]{ return source && source->isVisible() && isVisible() &&
+            !gTransferRunning.load() && from==source->listingRequest && to==listingRequest; };
+          return current() && accessibleFolder(dest) && current();
+        };
+        QTimer::singleShot(0,this,[this,source,names=src->FDragItems,dest,move,valid] {
+          if (valid()) dropAt(source,names,dest,move,valid);
+        });
+      }
+      return true;
+    };
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
     FCaption->onError = [this](const QString & message) { if (onListError) onListError(message); };
     FCaption->onChildren = [this](const QString & path,bool & ok) {
       std::string error;
       if (FRemote && (engine::insideEngine() || (gTransferRunning.load() && !queueNavigation))) return QStringList{};
-      const auto entries = FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
+      const auto entries = path==FPath ? FAll : FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
                                    : engine::listLocalDir(s8(path));
       ok = error.empty() && (FRemote || (QFileInfo(path).isDir() && QFileInfo(path).isReadable()));
       QStringList names;
@@ -477,7 +520,28 @@ public:
     layout->addWidget(nav);
     layout->addWidget(ops);
     layout->addWidget(FCaption);
+    auto *filterRow=new QHBoxLayout;
+    quick->setObjectName("quickFilter");
+    quick->setPlaceholderText(FscText::tr("Filter files and folders"));
+    quick->setAccessibleName(quick->placeholderText());
+    quick->setClearButtonEnabled(true);
+    quick->installEventFilter(this);
+    hits->setObjectName("quickHits");
+    filterRow->addWidget(quick,1);
+    filterRow->addWidget(hits);
+    layout->addLayout(filterRow);
     layout->addWidget(split, 1);
+    QWidget::setTabOrder(quick,FView);
+    connect(quick,&QLineEdit::returnPressed,this,[this]{FView->setFocus();});
+    connect(quick,&QLineEdit::textChanged,this,[this](const QString &value){
+      const auto selected=selectedItems();
+      history->quick=value;
+      history->quickPath=FPath;
+      applyFilters();
+      selectNames(selected);
+      updateStatus();
+      if (onStatusChanged) onStatusChanged();
+    });
     layout->addWidget(status);
 
     QObject::connect(FView, &QTableView::doubleClicked,
@@ -677,6 +741,7 @@ public:
   struct Navigation {
     storage::Scan analysis;
     QStringList paths;
+    QString quick,quickPath;
     int index = -1;
     quint64 revision = 0;
   };
@@ -703,7 +768,7 @@ public:
     updateNavButtons();
   }
 
-  bool navigate(const QString & pathIn)
+  bool navigate(const QString & pathIn,QString *problem=nullptr)
   {
     if (FRemote && gTransferRunning.load() && !queueNavigation) return false;
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
@@ -717,7 +782,8 @@ public:
     {
       // Restore the session CWD without changing the visible list or history.
       if (FRemote && !FPath.isEmpty() && FPath != path) listRemote(FPath);
-      if (onListError) onListError(u8(listError));
+      if (problem) *problem=u8(listError);
+      else if (onListError) onListError(u8(listError));
       if (!FPath.isEmpty()) return false;
     }
     if (listError.empty() && !FNav && (history->index<0 || history->paths.value(history->index)!=path))   // record history (truncate any forward entries)
@@ -728,6 +794,11 @@ public:
     }
     const bool changedPath=FPath!=path;
     FPath = path;
+    if (history->quickPath!=path) history->quick.clear();
+    {
+      const QSignalBlocker block(quick);
+      quick->setText(history->quick);
+    }
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
@@ -1149,11 +1220,21 @@ public:
 protected:
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==quick) {
+      if (ev->type()==QEvent::FocusIn) activateSelf();
+      if (ev->type()==QEvent::KeyPress && static_cast<QKeyEvent*>(ev)->key()==Qt::Key_Escape) {
+        quick->clear();
+        FView->setFocus();
+        return true;
+      }
+      return false;
+    }
     if (ev->type() == QEvent::FocusIn && onActivated) onActivated();
     if (ev->type() == QEvent::KeyPress)
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
       if (obj == FView && FView->hasFocus()) {
+        if (ke->key()==Qt::Key_Escape && !quick->text().isEmpty()) { quick->clear(); return true; }
         if (onClipboardCopy && (shortcuts::matches("copyFiles",ke,QKeySequence::Copy) || shortcuts::matches("cutFiles",ke,QKeySequence::Cut))) {
           if (!ke->isAutoRepeat()) onClipboardCopy(shortcuts::matches("cutFiles",ke,QKeySequence::Cut));
           return true;
@@ -1198,6 +1279,7 @@ protected:
           if (FDragItems.isEmpty()) FDragItems = selectedItems();
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
+          dragStartVersion=listingRequest;
           s_dragSource = this;
           if (onDragging) onDragging(true);
 #ifdef FREESCP_SYNC_TEST
@@ -1368,11 +1450,14 @@ private:
       const engine::DirEntry & e = FAll[i];
       if (hiddenEntry(e) && !gShowHidden) { ++FHiddenCount; continue; }
       if (!e.isParent && !match[i]) { ++FFilteredCount; continue; }
+      if (!e.isParent && !history->quick.isEmpty() &&
+          !u8(e.name).contains(history->quick,Qt::CaseInsensitive)) continue;
       visibleOrder.push_back(i);
     }
     sortEntries();
     FDirs = 0; FFiles = 0;
     for (const auto & e : FEntries) { if (e.isParent) continue; if (e.isDir) ++FDirs; else ++FFiles; }
+    hits->setText(FscText::tr("Matches: %1").arg(FFiles+FDirs));
     renderEntries();
   }
 
@@ -1409,6 +1494,8 @@ private:
   }
   void updateNavButtons() { FBackBtn->setEnabled(history->index > 0); FFwdBtn->setEnabled(history->index + 1 < history->paths.size()); }
 
+  QLineEdit *quick=new QLineEdit;
+  QLabel *hits=new QLabel;
   PathCaption * FCaption;
   QComboBox * FDirCombo;
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;

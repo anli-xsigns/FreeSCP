@@ -173,6 +173,7 @@
 #include <QDateTimeEdit>
 #include "bookmarkbar.h"
 #include "directorypairs.h"
+#include "syncbrowse.h"
 #include "serverpair.h"
 #include "serversync.h"
 #include "syncschedule.h"
@@ -847,10 +848,9 @@ int main(int argc, char ** argv)
   left->onHome  = [&] { left->navigate(u8(engine::homeDir())); };
   right->onHome = [&] { right->navigate(right->isRemote() ? remoteHome : u8(engine::homeDir())); };
   // Synchronized browsing: entering/leaving a dir in one panel mirrors to the other.
-  left->onEnterDir  = [&](const QString & n) { if (actSync->isChecked()) right->enterSubdir(n); };
-  left->onLeaveDir  = [&] { if (actSync->isChecked()) right->upOne(); };
-  right->onEnterDir = [&](const QString & n) { if (actSync->isChecked()) left->enterSubdir(n); };
-  right->onLeaveDir = [&] { if (actSync->isChecked()) left->upOne(); };
+  auto *syncBanner=new SyncBrowse(left,right,actSync,central);
+  centralLay->insertWidget(1,syncBanner);
+  QObject::connect(tabBar,&QTabBar::currentChanged,syncBanner,[syncBanner]{syncBanner->reset();});
   QObject::connect(actTree, &QAction::toggled, [&](bool v){ left->setTreeVisible(v); right->setTreeVisible(v); });
   QObject::connect(otherSide,&QAction::triggered,&window,[&] {
     auto *side=active==left ? right : left;
@@ -3583,7 +3583,7 @@ int main(int argc, char ** argv)
   // WinSCP-style Copy/Move dialog: shows the count + an editable target directory. Returns the target
   // (empty = cancelled). If the user changes the target, the dest panel is navigated there first so
   // the transfer + the post-transfer refresh both target it.
-  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected) -> QString {
+  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected,bool fixed=false) -> QString {
     TransferChoice choice;
     choice.site = transferSite();
     QDialog d(&window); d.setWindowTitle(op);
@@ -3596,7 +3596,7 @@ int main(int argc, char ** argv)
       label->setObjectName("destinationEndpoint");
       lay->addWidget(label);
     }
-    auto * edit = new QLineEdit(defTarget); edit->setMinimumWidth(380); edit->selectAll();
+    auto * edit = new QLineEdit(defTarget); edit->setReadOnly(fixed); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
     choice.addControls(&d, lay);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -4197,6 +4197,31 @@ int main(int argc, char ** argv)
       appMessage(&window, move ? "Move" : "Duplicate",
                  QString("%1 of %2 item(s) could not be %3.\n\n%4").arg(names.size() - ok).arg(names.size()).arg(move ? "moved" : "duplicated", lastErr.trimmed()));
     return ok == names.size();
+  };
+  for (auto *dst:{left,right}) dst->dropAt=[&,dst](FilePanel *src,QStringList names,
+                                                     QString dest,bool move,FilePanel::DropCheck valid) {
+    if (busy()) return;
+    const auto session=visibleSession();
+    engine::TransferSettings settings;
+    auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),names.size(),dest,settings,true);
+    if (target!=dest || session!=visibleSession() || busy() || !valid()) return;
+    if (src==dst && src->isRemote()) {
+      if (!move && names.size()==1 && src->entryNamed(names.first())->isDir) {
+        const auto result=duplicateTree(&window,QDir(src->path()).filePath(names.first()),dest,names.first(),true);
+        if (!result.isEmpty()) appMessage(&window,FscText::tr("Duplicate"),result);
+        src->refresh();
+        return;
+      }
+      if (!engine::remoteCapable(move?engine::Capability::RemoteMove:engine::Capability::RemoteCopy)) {
+        appMessage(&window,FscText::tr("Error"),FscText::tr("Operation not supported by the server."));
+        return;
+      }
+      copyOrMoveWithin(src,move,names,dest,{});
+      return;
+    }
+    QStringList paths;
+    for (const auto &name:names) paths<<QDir(src->path()).filePath(name);
+    submit(paths,dest,src->isRemote(),dst->isRemote(),move,false,0,&settings);
   };
   auto doCopyOrMoveWithin = [&](bool move) {
     if (busy()) return;
@@ -4909,7 +4934,7 @@ int main(int argc, char ** argv)
     return -1;
   };
   auto copyToServer = [&](FilePanel * panel, const QStringList & names, int targetId,
-                          int sourceId = 0, const QString & targetPath = {}, bool moving = false) {
+                          int sourceId = 0, const QString & targetPath = {}, bool moving = false, FilePanel::DropCheck valid = {}) {
     if (busy() || curTab < 0) return;
     const bool remote = panel->isRemote();
     const int owner = sourceId ? sessionTab(sourceId) : curTab;
@@ -4960,6 +4985,7 @@ int main(int argc, char ** argv)
     form->addRow(FscText::tr("To"), list);
     auto * path = new QLineEdit;
     path->setObjectName("targetDirectory");
+    if (valid) path->setReadOnly(true);
     form->addRow(FscText::tr("Destination folder"), path);
     auto * summary = addText(FscText::tr("Upload settings"), {});
     if (moving) addText(FscText::tr("Move"), FscText::tr("Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again."));
@@ -5038,7 +5064,7 @@ int main(int argc, char ** argv)
       }
       d.accept();
     });
-    if (d.exec() != QDialog::Accepted || panel->path() != sourceDirectory ||
+    if (d.exec() != QDialog::Accepted || (valid && (directory!=targetPath || !valid())) || panel->path() != sourceDirectory ||
         (sourceId ? sessionTab(sourceId) != owner : visibleSession() != relay.from)) return;
     if (remote) {
       QMap<QString, engine::DirEntry> copied;
@@ -5093,8 +5119,8 @@ int main(int argc, char ** argv)
     pairView = new ServerPair(&window, endpoints, [&](int id) {
       const int tab = sessionTab(id);
       return tab < 0 ? -1 : tabSessions[tab].session;
-    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move) {
-      copyToServer(from, names, to, source, path, move);
+    }, [&](FilePanel * from, const QStringList & names, int to, int source, const QString & path, bool move, FilePanel::DropCheck valid) {
+      copyToServer(from, names, to, source, path, move,valid);
     });
     pairView->compareFiles = [&] {
       if (!pairView || busy()) return;
@@ -5226,6 +5252,48 @@ int main(int argc, char ** argv)
 
   // Right-click context menu on each panel (WinSCP-style).
   std::function<void()> ctxOpen, ctxEdit, ctxMove, ctxNewFile;   // set below, once those operations exist
+  auto fileScope = [&](FilePanel *pane) {
+    return pane->isRemote() ? bookmarkScope(pane) : QString("local");
+  };
+  auto favoriteError = [&] {
+    appMessage(&window,FscText::tr("Favorites"),
+               FscText::tr("Target unavailable or filtered out. For remote favorites, connect using the saved profile."));
+  };
+  auto favoriteAction = [&](QMenu *menu,FilePanel *pane) {
+    const auto names=pane->selectedItems();
+    const bool file=!pane->selectedFiles().isEmpty();
+    const auto path=u8(engine::joinPath(s8(pane->path()),s8(names.value(0))));
+    const auto scope=bookmarkScope(pane);
+    const auto key=file ? "files/"+fileScope(pane) :
+      (bookmarkList().contains(path) ? QString() : scope);
+    const bool remove=bookmarkList(key).contains(path);
+    auto *action=menu->addAction(remove ? FscText::tr("Remove favorite") : FscText::tr("Add favorite"),
+      [&,pane,path,scope,key,remove] {
+        if (bookmarkScope(pane)!=scope || (pane->isRemote() && scope.isEmpty())) return favoriteError();
+        auto paths=bookmarkList(key);
+        if (remove) paths.removeAll(path);
+        else if (!paths.contains(path)) paths.append(path);
+        setBookmarkList(paths,key);
+        updateBookmarks();
+      });
+    action->setEnabled(names.size()==1);
+    return action;
+  };
+  auto visitFile = [&](FilePanel *pane,const QString &scope,const QString &path) {
+    const auto split=path.lastIndexOf('/');
+    const auto name=path.mid(split+1);
+    if (scope.isEmpty() || fileScope(pane)!=scope || split<0) return false;
+    pane->onActivated();
+    if (!pane->navigate(path.left(qMax(1,int(split)))) || scope!=fileScope(pane)) return false;
+    for (const auto &entry:pane->entries()) {
+      if (!entry.isDir && u8(entry.name)==name) {
+        pane->selectNames({name});
+        pane->view()->setFocus();
+        return true;
+      }
+    }
+    return false;
+  };
   auto installContextMenu = [&](FilePanel * panel) {
     panel->view()->setContextMenuPolicy(Qt::CustomContextMenu);
     QObject::connect(panel->view(), &QWidget::customContextMenuRequested, [&, panel](const QPoint & pos) {
@@ -5278,6 +5346,7 @@ int main(int argc, char ** argv)
           storage::under(panel->history->analysis.root,selectedFolder(panel)));
       menu.addSeparator();
       add("properties", shortcuts::contextLabel(FscText::tr("&Properties\tF9"),"main-properties"), doProps, any);
+      favoriteAction(&menu,panel);
       menu.exec(view->viewport()->mapToGlobal(pos));
       if (view->isVisible() && !QApplication::activeModalWidget()) view->setFocus(Qt::OtherFocusReason);
     });
@@ -5921,6 +5990,7 @@ int main(int argc, char ** argv)
           auto * action = pairs->addAction(label,[&,valid,p] {
             if (!valid()) return;
             const auto error=directoryPairs::open(left,right,p);
+            if (error.isEmpty()) syncBanner->reset();
             if (!error.isEmpty()) appMessage(&window,FscText::tr("Directory pair"),error);
           });
           action->setData(p.name);
@@ -5952,6 +6022,26 @@ int main(int argc, char ** argv)
         };
         section(FscText::tr("Global bookmarks"),{});
         if (!profile.isEmpty()) section(FscText::tr("Profile: %1").arg(workspace::profileName(transferSite())),profile);
+        const auto scope=fileScope(pn);
+        bm->addSection(FscText::tr("File favorites"));
+        if (scope.isEmpty()) {
+          bm->addAction(FscText::tr("Connect using a saved profile"))->setEnabled(false);
+          return;
+        }
+        const auto key="files/"+scope;
+        const auto files=bookmarkList(key);
+        if (files.isEmpty()) bm->addAction(FscText::tr("(no bookmarks)"))->setEnabled(false);
+        for (const auto &path:files) {
+          auto *entry=bm->addMenu(QString(path).replace("&","&&"));
+          entry->addAction(FscText::tr("Select file"),[&,pn,path,scope] {
+            if (!visitFile(pn,scope,path)) favoriteError();
+          });
+          entry->addAction(FscText::tr("Remove favorite"),[key,path] {
+            auto paths=bookmarkList(key);
+            paths.removeAll(path);
+            setBookmarkList(paths,key);
+          });
+        }
       });
       m->addSeparator();
       m->addAction(appIcon("filter"), FscText::tr("&Filter\xE2\x80\xA6\tCtrl+Alt+I"), on(doFilter));

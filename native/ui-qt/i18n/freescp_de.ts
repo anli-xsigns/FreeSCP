@@ -2373,6 +2373,22 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Neuer Name für %1</translation>
     </message>
     <message>
+        <source>Operation not supported by the server.</source>
+        <translation>Der Server unterstützt diesen Vorgang nicht.</translation>
+    </message>
+    <message>
+        <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
+        <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
+    </message>
+    <message>
+        <source>Remove favorite</source>
+        <translation>Favorit entfernen</translation>
+    </message>
+    <message>
+        <source>Add favorite</source>
+        <translation>Favorit hinzufügen</translation>
+    </message>
+    <message>
         <source>Operating system: %1</source>
         <translation>Betriebssystem: %1</translation>
     </message>
@@ -2811,6 +2827,18 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>&amp;Remove current directory</source>
         <translation>Aktuellen Ordner &amp;entfernen</translation>
+    </message>
+    <message>
+        <source>File favorites</source>
+        <translation>Dateifavoriten</translation>
+    </message>
+    <message>
+        <source>Connect using a saved profile</source>
+        <translation>Mit einem gespeicherten Profil verbinden</translation>
+    </message>
+    <message>
+        <source>Select file</source>
+        <translation>Datei markieren</translation>
     </message>
     <message>
         <source>&amp;Filter…	Ctrl+Alt+I</source>
@@ -4351,6 +4379,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Rechte Dateiliste</translation>
     </message>
     <message>
+        <source>Filter files and folders</source>
+        <translation>Dateien und Ordner filtern</translation>
+    </message>
+    <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
         <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
     </message>
@@ -4425,6 +4457,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Group</source>
         <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Matches: %1</source>
+        <translation>Treffer: %1</translation>
     </message>
     <message>
         <source>Not available</source>
@@ -7752,6 +7788,38 @@ Auswahl:
     <message>
         <source>Search results</source>
         <translation>Suchergebnisse</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing paused. Expected %1 — %2</source>
+        <translation>Synchronisiertes Navigieren unterbrochen. Erwartet wird %1 — %2</translation>
+    </message>
+    <message>
+        <source>Return to the original pair or choose a new pair.</source>
+        <translation>Zum ursprünglichen Paar zurückkehren oder ein neues Paar wählen.</translation>
+    </message>
+    <message>
+        <source>Cannot access directory or connection.</source>
+        <translation>Zugriff auf Ordner oder Verbindung fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>A file already exists at this path.</source>
+        <translation>Unter diesem Pfad existiert bereits eine Datei.</translation>
+    </message>
+    <message>
+        <source>Directory missing.</source>
+        <translation>Ordner fehlt.</translation>
+    </message>
+    <message>
+        <source>Create directory…</source>
+        <translation>Ordner anlegen…</translation>
+    </message>
+    <message>
+        <source>Stop synchronized browsing</source>
+        <translation>Synchronisiertes Navigieren beenden</translation>
+    </message>
+    <message>
+        <source>Create directory %1?</source>
+        <translation>Ordner %1 anlegen?</translation>
     </message>
 </context>
 </TS>

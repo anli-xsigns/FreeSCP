@@ -9,12 +9,14 @@
     QSettings settings;
     if (first) {
       settings.setValue("bookmarks",QStringList{"/global"});
-      require(saveSite("First",options) && saveSite("Second",options),"save profiles");
+      require(saveSite("First",options),"first profile");
+      options.port=qgetenv("TEST_PORTS").split(',').last().toInt();
+      require(saveSite("Second",options),"second profile");
     }
     auto open = [&](QString name) {
       engine::ConnectOptions o;
       require(loadSite(name,o),"load");
-      o.password=qgetenv("TEST_PASS").split(',').first().toStdString();
+      o.password=qgetenv("TEST_PASS").split(',').at(name=="Second" && o.port!=qgetenv("TEST_PORTS").split(',').first().toInt()?1:0).toStdString();
       require(connectWith(o) && !bookmarkScope(right).isEmpty(),"connect saved");
       right->onActivated();
     };
@@ -95,6 +97,35 @@
       require(!strip->isHidden(),"show");
       auto * pairs=window.findChild<QMenu *>("pairsRight");
       auto local=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+      for (auto *pane:{right,left}) {
+        if (pane==left && i) continue;
+        auto base=pane==left?local:QString();
+        require(pane->navigate(base+"/"),"favorites root");
+        QMenu context;
+        const auto key="files/"+fileScope(pane);
+        const auto file=base+"/plain";
+        pane->selectNames({"plain"});
+        if (first) {
+          require(bookmarkList(key).isEmpty(),"no other server favorites");
+          favoriteAction(&context,pane)->trigger();
+        }
+        require(bookmarkList(key)==QStringList{file},"saved favorite");
+        require(pane->navigate(base+"/common") && visitFile(pane,fileScope(pane),file) &&
+          pane->selectedItems()==QStringList{"plain"},"select only");
+        if (!first) {
+          favoriteAction(&context,pane)->trigger();
+          require(bookmarkList(key).isEmpty() && visitFile(pane,fileScope(pane),file),"remove only");
+        }
+        require(!visitFile(pane,fileScope(pane),base+"/missing") &&
+                !visitFile(pane,"disconnected",file),"unavailable favorites");
+        pane->selectNames({"Projects"});
+        favoriteAction(&context,pane)->trigger();
+        require(bookmarkList(bookmarkScope(pane)).contains(base+"/Projects"),"folder bookmark");
+        favoriteAction(&context,pane)->trigger();
+        require(!bookmarkList(bookmarkScope(pane)).contains(base+"/Projects"),"remove folder");
+      }
+      right->onActivated();
+      qInfo("PASS favorites");
       if (!i) {
         if (first) {
           left->navigate(local+"/global");
@@ -140,6 +171,58 @@
           const auto deep = projects+"/A/Images";
           pane->navigate(deep);
           auto * caption = dynamic_cast<PathCaption *>(pane->findChild<QStackedWidget *>());
+          if (QApplication::platformName()=="offscreen") QApplication::setActiveWindow(&window);
+          auto wait=[](int ms){QEventLoop loop; QTimer::singleShot(ms,&loop,&QEventLoop::quit); loop.exec();};
+          caption->startEdit();
+          auto *input=caption->findChild<QLineEdit*>();
+          auto press=[&](int key){
+            QKeyEvent ev(QEvent::KeyPress,key,Qt::NoModifier);
+            QApplication::sendEvent(input,&ev);
+          };
+          auto visible=[&]() -> QListWidget* {
+            for (auto *list:window.findChildren<QListWidget*>("folderSuggestions"))
+              if (list->isVisible()) return list;
+            return nullptr;
+          };
+          const auto slow=root+"/slow/Gr";
+          input->setText(slow+"/Leaf");
+          input->setCursorPosition(slow.size());
+          wait(760);
+          require(visible() && visible()->count()==2,"matching folders");
+          press(Qt::Key_Down);
+          require(visible()->currentRow()==1,"arrow");
+          if (visible()->currentItem()->text()!="Grün & gelb") press(Qt::Key_Up);
+          press(Qt::Key_Tab);
+          require(input->text()==root+"/slow/Grün & gelb/Leaf","complete middle segment");
+          press(Qt::Key_Return);
+          require(pane->path()==input->text(),"confirmed path");
+          caption->startEdit();
+          input->setText(slow);
+          wait(760);
+          require(visible(),"suggest again");
+          press(Qt::Key_Escape);
+          require(!visible() && caption->editing(),"dismiss first");
+          press(Qt::Key_Escape);
+          require(!caption->editing(),"cancel second");
+          caption->startEdit();
+          input->setText(root+"/denied/Test");
+          wait(300);
+          require(!visible() && caption->editing(),"free editing");
+          auto list=caption->onChildren;
+          bool superseded=false;
+          caption->onChildren=[&](const QString &level,bool &ok) {
+            input->setText(root+"/missing/zzz");
+            superseded=true;
+            return list(level,ok);
+          };
+          caption->invalidate();
+          input->setText(slow);
+          wait(760);
+          caption->onChildren=list;
+          require(superseded && !visible(),"stale reply");
+          press(Qt::Key_Escape);
+          pane->navigate(deep);
+          qInfo("PASS path completion");
           auto * bar = caption->currentWidget();
           caption->setFixedWidth(1800);
           QApplication::processEvents();

@@ -1884,3 +1884,20 @@ The quicksearch CTest runs in English and German. The optional SFTP path
 in tests/quicksearch.py --sftp uses a temporary server. Tests include
 colliding labels, hidden private data, a lock while the search is open,
 disabled commands, conflicting shortcuts and cancellation of a rename.
+
+### FSC-204 — Quick filter
+Shift+Tab from the list reaches a per-tab substring filter. Escape clears it. Counts, masks, hidden entries, selection and navigation are exercised by tests/panels.py on local and SFTP listings, including a server audit during typing.
+
+### FSC-206 — Favorites
+The list toggles a single target. Folders reuse directory bookmarks. File favorites in the Bookmarks menu only select a file. Remote files require the saved profile. tests/bookmarks.py exercises separate SFTP endpoints, local paths, restart, removal and stale or filtered targets.
+
+### FSC-210 — Synchronized browsing
+The pause banner records the expected destination and offers retry, stop or confirmed creation after rechecking the parent. tests/panels.py drives both directions, refusal, nested return, file collisions and SFTP permission errors.
+
+### FSC-211 — Directory completion
+The path editor reuses the loaded listing or requests one level after a short pause. Arrows choose, Tab replaces the segment, Enter visits and Escape dismisses before cancelling. tests/bookmarks.py covers Unicode, whitespace, delayed SFTP, superseded edits and denied access.
+
+### FSC-212 — Breadcrumb transfers
+Drag an internal selection onto a labelled segment (including root) to copy, or hold Shift to move. The outlined segment and tooltip identify the destination. The dialog locks that path. Listing changes invalidate the drop. Server pairs reuse the verified relay and normal deletion rules.
+Offscreen tests/servercopy.py drives simulated Qt events for local cancellation and copy, root uploads with multiple files and a move between two SFTP endpoints. tests/servermove.py checks interrupted and changed transfers. This covers internal drops, not native Finder integration.
+The navigation group passed all 42 non-sync CTests on macOS plus focused Linux regression tests.

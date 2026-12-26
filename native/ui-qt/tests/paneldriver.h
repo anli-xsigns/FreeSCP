@@ -14,6 +14,98 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first()=="paired") {
+      const auto base=qEnvironmentVariable("SYNC_ROOT")+"/b/right/pair";
+      require(left->navigate(base) && right->navigate("/pair"),"pair");
+      actSync->setChecked(true);
+      auto enter=[&](FilePanel *a,QString name){
+        require(a->navigate(a->path()+"/"+name),"enter paired");
+        a->onEnterDir(name);
+      };
+      auto up=[](FilePanel *a){a->upOne(); a->onLeaveDir();};
+      auto confirm=[&](bool yes) {
+        QTimer::singleShot(0,&window,[yes]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          syncTest::require(box,"confirmation");
+          box->button(yes?QMessageBox::Yes:QMessageBox::No)->click();
+        });
+        syncBanner->create->click();
+      };
+      enter(left,"new");
+      require(syncBanner->isVisible() && syncBanner->status->text().contains("/pair/new") &&
+              right->path()=="/pair" && syncBanner->create->isEnabled(),"expected path");
+      confirm(false);
+      syncBanner->retry->click();
+      require(right->path()=="/pair" && syncBanner->create->isEnabled(),"cancelled");
+      enter(left,"deeper");
+      up(left);
+      require(right->path()=="/pair" && syncBanner->isVisible(),"no skip");
+      up(left);
+      require(right->path()=="/pair" && syncBanner->isHidden(),"restored");
+      enter(left,"new");
+      confirm(true);
+      require(right->path()=="/pair/new" && syncBanner->isHidden(),"remote create");
+      up(left);
+      enter(right,"local");
+      confirm(true);
+      require(left->path()==base+"/local" && syncBanner->isHidden(),"local create");
+      up(right);
+      for (auto name:{"block","denied"}) {
+        enter(left,name);
+        require(syncBanner->isVisible() && !syncBanner->create->isEnabled() &&
+                right->path()=="/pair","conflict or denied");
+        up(left);
+      }
+      enter(left,"denied");
+      syncBanner->stop->click();
+      require(!actSync->isChecked() && syncBanner->isHidden(),"unlink");
+      qInfo("PASS synchronized navigation recovery");
+      return;
+    }
+    if (args.first()=="quick") {
+      actHidden->setChecked(false);
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      for (auto *panel:{left,right}) {
+        const auto base=panel->isRemote()?QString("/quick"):root+"/a/right/quick";
+        require(panel->navigate(base),"enter");
+        auto *field=panel->findChild<QLineEdit*>("quickFilter");
+        auto *count=panel->findChild<QLabel*>("quickHits");
+        require(field && field->isVisible() && count,"filter row");
+        const auto other=panel==left?right:left;
+        const auto before=other->entries().size();
+        const auto requests=root+"/.filter";
+        QFile marker(requests);
+        require(marker.open(QIODevice::WriteOnly),"audit");
+        marker.close();
+        panel->selectNames({"Alpha.txt","beta.txt"});
+        field->setFocus();
+        field->setText("lPH");
+        require(panel->selectedItems()==QStringList{"Alpha.txt"} && count->text().endsWith("3") &&
+                panel->entries().size()==4 && panel->entries()[0].isParent,"partial name and folder");
+        require(panel->setFilter("*.txt") && count->text().endsWith("2"),"combined mask");
+        field->setText("missing");
+        require(panel->entries().size()==1 && panel->selectedItems().isEmpty(),"no invisible targets");
+        QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QApplication::sendEvent(field,&escape);
+        require(field->text().isEmpty() && panel->filter()=="*.txt" &&
+                other->entries().size()==before,"escape and isolation");
+        panel->setFilter({});
+        field->setText("lph");
+        QApplication::processEvents();
+        marker.remove();
+        if (panel==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(field->text().isEmpty(),"other tab");
+          tabBar->setCurrentIndex(tabs[0]);
+          require(field->text()=="lph","restored tab");
+        }
+        panel->setFilter("*.txt");
+        require(panel->navigate(base+"/Alpha dir") && field->text().isEmpty() &&
+                panel->filter()=="*.txt","directory reset");
+      }
+      qInfo("PASS quick filters");
+      return;
+    }
     auto menu = [&](FilePanel * pane, int index, bool hidden, bool trigger) {
       auto * header = pane->view()->horizontalHeader();
       const int n = pane->isRemote() ? 7 : 5;

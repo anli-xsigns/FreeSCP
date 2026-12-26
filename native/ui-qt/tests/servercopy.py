@@ -22,6 +22,8 @@ async def run(root):
     files = {"data": os.urandom(321012), "tree/sub/Grüße hier": os.urandom(5321), "empty": b""}
     for name, payload in files.items():
         (a / "right" / name).write_bytes(payload)
+    (a / "right/same").mkdir(exist_ok=True)
+    (a / "right/same/crumb").write_bytes(b"crumb")
     (a / "right/cancel").write_bytes(b"source")
     (c / "right/ftp.bin").write_bytes(b"ftp payload")
     (a / "right/drop").write_bytes(os.urandom(1048576))
@@ -71,6 +73,9 @@ async def run(root):
         for name, data in files.items():
             assert (folder / name).read_bytes() == data
         assert (folder / "tree/sub/leer").is_dir()
+    assert (root/"child").read_bytes()==(root/"local-dir/child").read_bytes()==b"child"
+    assert (a/"right/child").read_bytes()==b"child" and (a/"right/local.bin").read_bytes()==b"local"
+    assert (b/"right/same/crumb").read_bytes()==b"crumb" and not (a/"right/same/crumb").exists()
     assert (a / "right/received/ftp.bin").read_bytes() == (c / "right/ftp.bin").read_bytes()
     assert not (b / "right/received/cancel").exists()
     assert (a / "right/cancel").read_bytes() == b"source"
