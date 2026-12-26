@@ -63,7 +63,8 @@ bool showOpenDirectoryDialog(QWidget * parent, const QString & current, const QS
 
 // Server and Protocol Information. `space(path, info, error)` is called for the "Space available" page.
 void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & info, const QString & path,
-                           const std::function<bool(const QString &, engine::SpaceInfo &, QString *)> & space);
+                           const std::function<bool(const QString &, engine::SpaceInfo &, QString *)> & space,
+                           int session,const QString &target);
 // The same information as plain text (Copy to Clipboard, and the scripted checks).
 QString sessionInfoText(const engine::SessionInformation & info);
 

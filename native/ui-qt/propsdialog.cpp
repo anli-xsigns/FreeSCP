@@ -1,3 +1,4 @@
+#include "serverresources.h"
 //---------------------------------------------------------------------------
 // propsdialog.cpp — see propsdialog.h.
 //---------------------------------------------------------------------------
@@ -525,7 +526,8 @@ QString sessionInfoText(const engine::SessionInformation & info)
 }
 
 void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & info, const QString & path,
-                           const std::function<bool(const QString &, engine::SpaceInfo &, QString *)> & space)
+                           const std::function<bool(const QString &, engine::SpaceInfo &, QString *)> & space,
+                           int session,const QString &target)
 {
   QDialog d(parent); d.setWindowTitle(FscText::tr("Server and Protocol Information")); d.resize(560, 460);
   auto * lay = new QVBoxLayout(&d);
@@ -575,6 +577,8 @@ void showSessionInfoDialog(QWidget * parent, const engine::SessionInformation & 
   QObject::connect(pathEdit, &QLineEdit::returnPressed, &d, fill);
   int spaceTab = tabs->addTab(spacePage, FscText::tr("Space available"));
   QObject::connect(tabs, &QTabWidget::currentChanged, &d, [&, spaceTab](int i) { if (i == spaceTab && spaceTable->topLevelItemCount() == 0) fill(); });
+
+  tabs->addTab(new serverResources::Page(session,target),FscText::tr("Resources"));
 
   auto * bb = new QDialogButtonBox(QDialogButtonBox::Close);
   auto * copy = bb->addButton(FscText::tr("Copy to Clip&board"), QDialogButtonBox::ActionRole);
