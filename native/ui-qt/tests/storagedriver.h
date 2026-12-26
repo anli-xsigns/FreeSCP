@@ -83,6 +83,55 @@
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
     require(connectWith(o),"test connection");
+    if (args.first()=="update") {
+      const QString root="/updates";
+      const auto local=qEnvironmentVariable("SYNC_ROOT")+"/change";
+      right->navigate(root);
+      auto &scan=right->history->analysis;
+      storage::Progress state;
+      scan=storage::measure(root,true,false,state);
+      require(scan.entries.value(root).total==30,"initial data");
+      const auto saved=storage::snapshot("server",scan);
+      const auto before=scan.listings;
+      gConfirmOverwrite=false;
+      submit({local},root+"/a",false,true,false);
+      uiCmd.at("waitidle")({});
+      require(scan.entries.value(root).total==50 && scan.entries.value(root+"/a").total==50 &&
+        !scan.entries.value(root).stale && scan.listings==before+1,"queued overwrite and targeted listing");
+      const auto path=root+"/a/change";
+      scan.change(path,false,true,50);
+      scan.change(path,false,true,50);
+      require(scan.entries.value(root).total==50,"idempotent");
+      storage::reconcile(scan,true);
+      require(storage::rank(scan).rows.first().value==50 && saved["entries"].toArray().first().toObject()["total"].toInteger()==30,
+        "live ranking and immutable history");
+      transfer::Job job;
+      job.relay.from=engine::activeSessionId();
+      job.relay.to=job.relay.from+100;
+      job.relay.move=true;
+      job.relay.source=path;
+      storageJob(job,"partial: Copied, source not removed");
+      require(scan.entries.contains(path),"partial source retained");
+      storageJob(job,"done");
+      require(!scan.entries.contains(path) && scan.entries[root].total==0,"confirmed source removal");
+      const auto base=qEnvironmentVariable("SYNC_ROOT")+"/move-fixture";
+      left->navigate(base);
+      auto &disk=left->history->analysis;
+      disk=storage::measure(base,false,false,state);
+      require(copyOrMoveWithin(left,true,{"middle"},base+"/nested","middle") && disk.entries[base].total==100 &&
+        disk.entries[base+"/nested"].total==90 && !disk.entries[base].stale,"within-tree move");
+      require(copyOrMoveWithin(left,false,{".small"},base+"/nested","copy") && disk.entries[base].total==110,"copy");
+      disk.change(base+"/nested/copy",false,false);
+      require(disk.entries[base].stale,"uncertain event");
+      storage::reconcile(disk,false);
+      require(!disk.entries[base].stale && disk.entries[base].total==110,"recheck one branch");
+      storage::Scan empty;
+      empty.change(path,false,true,1);
+      storage::reconcile(empty,true);
+      require(empty.listings==0 && empty.pending.isEmpty(),"no implicit scan");
+      qInfo()<<"PASS queued upload, overwrite, repeated completion, confirmed move, copy, stale repair, inactive";
+      return;
+    }
     if (shell) {
       storage::Progress state;
       auto test=storage::measure("/home/test",true,true,state);
@@ -93,7 +142,11 @@
       require(!ranked.rows.isEmpty() && ranked.missing.isEmpty(),"SSH ranking");
       for (const auto &entry:ranked.rows)
         require(entry.value==test.entries.value(entry.path).own && !entry.path.endsWith("/link"),"SSH disk units and link");
-      auto prior=test.entries.value(test.root).total;
+      const auto prior=test.entries.value(test.root).total;
+      test.change("/home/test/data/middle",false,true,30);
+      require(test.entries[test.root].stale,"hardlink pending block recheck");
+      storage::reconcile(test,true);
+      require(!test.entries[test.root].stale && test.entries[test.root].total==prior,"rechecked single hardlink");
       test.erase("/home/test/data/middle");
       test.aggregate();
       require(test.entries.value(test.root).total==prior,"hardlink remains");

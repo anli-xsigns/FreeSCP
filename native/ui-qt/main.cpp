@@ -1288,6 +1288,35 @@ int main(int argc, char ** argv)
   };
   QHash<quint64,EditorUpload> editUploads;
   QHash<quint64,std::shared_ptr<versions::Backup>> backups;
+  auto visibleSession = [&] {
+    const int index = tabBar->currentIndex();
+    return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
+  };
+  auto storageJob=[&](const transfer::Job &job,const QString &status) {
+    if (status=="skipped") return;
+    const bool done=status=="done";
+    const auto bytes=done && job.settings.mode==0 && job.appendExpected.isEmpty() && !job.folder?job.size:qint64(-1);
+    auto change=[&](int session,const QString &path,bool removal) {
+      if (path.isEmpty()) return;
+      QSet<storage::Scan*> scans;
+      for (auto &tab:tabSessions) {
+        if (!session) scans.insert(&tab.localHistory->analysis);
+        if ((!session && tab.session<0) || (session && tab.sessionId==session))
+          scans.insert(&tab.otherHistory->analysis);
+      }
+      for (auto *pane:{left,right})
+        if ((!session && !pane->isRemote()) || (session && pane->isRemote() &&
+            (pane->spaceSession?pane->spaceSession:visibleSession())==session)) scans.insert(&pane->history->analysis);
+      for (auto *scan:scans) if (scan && !scan->root.isEmpty()) scan->change(path,removal,done,bytes);
+    };
+    if (job.relay.to) {
+      if (job.upload) change(job.relay.to,job.relay.destination,false);
+      if (job.relay.move && done) change(job.relay.from,job.relay.source,true);
+    } else {
+      change(job.upload?job.session:0,job.destination,false);
+      if (job.move) change(job.download?job.session:0,job.source,true);
+    }
+  };
   auto finishJob = [&](quint64 id, QString status) {
     if (auto backup=backups.take(id); backup && status=="done") {
       const auto &completed=records[id];
@@ -1304,6 +1333,7 @@ int main(int argc, char ** argv)
       else if (editguard::preserve(&window,copy.path).isEmpty()) copy.stage->setAutoRemove(false);
     }
     if (auto deliver = deliveries.take(id)) status = deliver(status);
+    storageJob(records[id],status);
     if (records[id].promised) records[id].staging.reset();
     const int row = rowOf(id);
     pendingTransfers.removeOne(id);
@@ -1948,6 +1978,7 @@ int main(int argc, char ** argv)
     scheduleCleanup();
     if (pendingActivation) return;
     auto refreshPanel = [](FilePanel * panel) {
+      storage::reconcile(panel->history->analysis,panel->isRemote());
       const auto selected = panel->selectedItems();
       panel->refresh();
       if (!selected.isEmpty()) panel->selectNames(selected);
@@ -2268,10 +2299,6 @@ int main(int argc, char ** argv)
     for (auto * action : selectionActions) if (action->isEnabled()) menu->addAction(action);
     menu->popup(queueView->viewport()->mapToGlobal(point));
   });
-  auto visibleSession = [&] {
-    const int index = tabBar->currentIndex();
-    return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
-  };
   auto transferSite = [&]() -> QString {
     const int i = tabBar->currentIndex();
     return i >= 0 && i < int(tabSessions.size()) && tabSessions[i].session >= 0 ? tabSessions[i].siteId : QString();
@@ -3889,6 +3916,7 @@ int main(int argc, char ** argv)
     const QString tdir = resolveTarget(panel, targetDir);      // "archive" = a directory below this one, never "/"
     for (const QString & n : names)
     {
+      const int before=ok;
       const QString nn = (names.size() == 1 && !newName.isEmpty()) ? newName : n;
       if (panel->isRemote())
       {
@@ -3903,7 +3931,13 @@ int main(int argc, char ** argv)
         QString err;
         if (localCopyOrMove(panel->path() + "/" + n, tdir + (tdir.endsWith('/') ? "" : "/") + nn, move, &err)) ++ok; else lastErr = err;
       }
+      auto &scan=panel->history->analysis;
+      const auto from=storage::child(panel->path(),n);
+      const auto target=storage::child(tdir,nn);
+      if (move && from!=target) scan.change(from,true,ok>before);
+      scan.change(target,false,ok>before);
     }
+    storage::reconcile(panel->history->analysis,panel->isRemote());
     left->refresh(); right->refresh();
     const QString verb = move ? "Moved" : "Duplicated";
     window.statusBar()->showMessage(FscText::tr("%1 %2 of %3 item(s)").arg(verb).arg(ok).arg(names.size()));

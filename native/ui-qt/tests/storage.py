@@ -24,6 +24,7 @@ async def run(root, protocol):
     (special / "link").symlink_to("../data")
     import shutil
     shutil.copytree(tree, root / "local", symlinks=True)
+    shutil.copytree(tree / "data", root / "move-fixture")
     (tree / "partial/denied").mkdir(parents=True)
     (tree / "partial/denied/file").write_bytes(b"denied")
     (tree / "deletion/mixed").mkdir(parents=True)
@@ -32,6 +33,10 @@ async def run(root, protocol):
     (tree / "deletion/untouched").mkdir()
     (tree / "slow").mkdir()
     (tree / "slow/file").write_bytes(b"test")
+    for sub in ("a", "untouched"):
+        (tree / "updates" / sub).mkdir(parents=True)
+    (tree/"updates/a/change").write_bytes(b"a"*30)
+    (root/"change").write_bytes(b"b"*50)
     async with backend(protocol, root) as server:
         server.storage_fixture = True
         if protocol == "sftp":
@@ -81,6 +86,21 @@ async def run(root, protocol):
             assert (tree / "deletion/mixed").is_dir() and not list((tree / "deletion/mixed").iterdir())
         assert not any(op in ("upload", "download") for op, path in server.operations)
         print("PASS", protocol, "metadata only", server.operations[:6])
+        if protocol=="sftp":
+            server.operations.clear()
+            env.update(WINSCP_UITEST="storage-test|update",SYNC_PORT=str(server.port),SYNC_PASSWORD=server.password)
+            app=await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+            try:
+                assert await asyncio.wait_for(app.wait(),50)==0
+            finally:
+                if app.returncode is None:
+                    app.kill()
+                    await app.wait()
+            visits=[name for op,name in server.operations if op=="list"]
+            print("update listings",visits)
+            assert visits.count(b"/updates/untouched")==1
+            assert (tree/"updates/a/change").read_bytes()==b"b"*50
+            print("PASS upload and isolated rechecks")
 
 
 for mode in sys.argv[2:] or ["sftp", "scp"]:
