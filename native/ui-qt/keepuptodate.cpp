@@ -28,6 +28,10 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QTimer>
+#include <QThread>
+#include <QPointer>
+#include <QApplication>
+#include <QMessageBox>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <memory>
@@ -149,6 +153,20 @@ public:
     btns->addStretch(1); btns->addWidget(FStart); btns->addWidget(FStop); btns->addWidget(FClose);
     lay->addLayout(btns);
 
+    FHide=new QPushButton(FscText::tr("Keep running"));
+    FHide->setObjectName("watchHide");
+    FPause=new QPushButton(FscText::tr("Pause"));
+    FPause->setObjectName("watchPause");
+    for (auto *button:{FPause,FHide}) {
+      btns->insertWidget(1,button);
+      button->setEnabled(false);
+    }
+    connect(FHide,&QPushButton::clicked,this,[this]{ done(2); });
+    connect(FPause,&QPushButton::clicked,this,[this]{
+      FPaused=!FPaused;
+      FPause->setText(FPaused?FscText::tr("Resume"):FscText::tr("Pause"));
+      setStatus();
+    });
     FStart->setObjectName("watchStart");
     FStop->setObjectName("watchStop");
     FTimer = new QTimer(this);
@@ -189,11 +207,14 @@ public:
     s.setValue(pairKey()+"/enabled",FExisting->isChecked());
     if (FExisting->isChecked()) s.setValue(pairKey()+"/exclude",FMasks->text());
     FSession=engine::activeSessionId();
+    FWaiting=false;
     FCancel=false;
     FPending.clear();
     FRetry.clear();
     FWatching = true; FStopping = false;
     for (QWidget * w : std::initializer_list<QWidget *>{ FLocal, FRemote, FDelete, FSubdirs, FInitial, FStart, FExisting, FMasks }) w->setEnabled(false);
+    FPause->setEnabled(true);
+    FHide->setEnabled(true);
     FStop->setEnabled(true);
     int n = 0;
     FSnapshot = takeSnapshot(FRoot, FSubdirs->isChecked(), &n, FExisting->isChecked());
@@ -209,6 +230,10 @@ public:
   void stop()
   {
     if (!FWatching) return;
+    FPaused=false;
+    FPause->setEnabled(false);
+    FPause->setText(FscText::tr("Pause"));
+    FHide->setEnabled(false);
     FTimer->stop();
     FCancel=true;
     if (FBusy) { FStopping = true; FStatus->setText(FscText::tr("Stopping after the current synchronization\xE2\x80\xA6")); FStop->setEnabled(false); return; }
@@ -220,6 +245,13 @@ public:
     line("Stopped.");
     setStatus();
     if (FCloseWhenStopped) accept();
+  }
+
+  bool watching() const {return FWatching;}
+  int session() const {return FSession;}
+  QString description() const {
+    return FscText::tr("%1 → %2 · %3 errors").arg(FRoot,FRemoteRoot).arg(FErrors)
+      +(FPaused?FscText::tr(" (paused)"):FWaiting?FscText::tr(" (waiting for original session)"):QString());
   }
 
   // scripted runs
@@ -248,13 +280,21 @@ private:
   }
   void setStatus()
   {
+    if (FPaused) {FStatus->setText(description());return;}
     FStatus->setText(!FWatching ? QString("Not watching.")
                      : QString("Watching for changes\xE2\x80\xA6  %1 change(s) synchronized, %2 error(s).").arg(FDone).arg(FErrors));
   }
 
   void poll()
   {
-    if (!FWatching || FBusy || FStopping) return;
+    if (!FWatching || FBusy || FStopping || FPaused || engine::credentialsLocked) return;
+    if (QApplication::activeModalWidget() && QApplication::activeModalWidget()!=this) return;
+    if (engine::insideEngine()) return;
+    FWaiting=engine::activeSessionId()!=FSession;
+    if (FWaiting || !engine::remoteConnected()) {
+      if (!FWaiting || engine::sessionIndex(FSession)<0) { ++FErrors; line(FscText::tr("Watch session disconnected")); stop(); }
+      return;
+    }
     if (!QFileInfo(FRoot).isDir()) { line("The local directory is gone."); ++FErrors; stop(); return; }
     QElapsedTimer t; t.start();
     keeplogic::Snapshot now = takeSnapshot(FRoot, FSubdirs->isChecked(), nullptr, FExisting->isChecked());
@@ -457,7 +497,8 @@ private:
   QCheckBox * FDelete, * FSubdirs, * FInitial;
   QListWidget * FLog;
   QLabel * FStatus;
-  QPushButton * FStart, * FStop, * FClose;
+  QPushButton * FStart, * FStop, * FClose, *FHide, *FPause;
+  bool FPaused=false,FWaiting=false;
   QTimer * FTimer;
   QString FRoot, FRemoteRoot;
   keeplogic::Snapshot FSnapshot, FPending;
@@ -467,11 +508,55 @@ private:
   int FDone = 0, FErrors = 0;
 };
 
+QList<QPointer<KeepDialog>> watchers;
+void present(KeepDialog *d) {
+  d->exec();
+  if (!d->watching()) {
+    watchers.removeAll(d);
+    d->deleteLater();
+  }
+}
 } // namespace
+
+QStringList activeWatches() {
+  QStringList info;
+  for (const auto &d:watchers) if (d && d->watching()) info<<d->description();
+  return info;
+}
+bool reopenWatch(int session) {
+  for (auto d:watchers) if (d && d->watching() && d->session()==session) {
+    present(d);
+    return true;
+  }
+  return false;
+}
+void stopWatches() {
+  const auto current=watchers;
+  for (auto d:current) if (d && d->watching()) d->stop();
+  while (!activeWatches().isEmpty()) {
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents,30);
+    QThread::msleep(10);
+  }
+}
+bool reviewWatches(QWidget *parent) {
+  auto info=activeWatches();
+  if (info.isEmpty()) return true;
+  QMessageBox box(QMessageBox::Question,FscText::tr("Stop active watches before quitting?"),QString(),
+                  QMessageBox::Yes|QMessageBox::Cancel,parent);
+  box.setTextFormat(Qt::PlainText);
+  box.setText(info.join('\n'));
+  box.setDefaultButton(QMessageBox::Cancel);
+  if (box.exec()!=QMessageBox::Yes) return false;
+  stopWatches();
+  return true;
+}
 
 void showKeepUpToDateDialog(QWidget * parent, const KeepUpToDateContext & context)
 {
-  KeepDialog d(parent, context);
+  if (reopenWatch(engine::activeSessionId())) return;
+  watchers.removeIf([](auto d){if (d && !d->watching()) d->deleteLater(); return !d || !d->watching();});
+  auto &d=*new KeepDialog(parent,context);
+  watchers.append(&d);
   const QString dir = qEnvironmentVariable("WINSCP_DIALOG_SHOTS");
   bool okMs = false; const int ms = qEnvironmentVariable("WINSCP_KEEP_MS").toInt(&okMs);
   if (okMs && ms > 0)
@@ -479,14 +564,14 @@ void showKeepUpToDateDialog(QWidget * parent, const KeepUpToDateContext & contex
     QTimer::singleShot(30, &d, [&d] { applyDialogPresets(d, "keepuptodate"); });
     d.startSoonAndStopAfter(ms);
     if (!dir.isEmpty()) QTimer::singleShot(qMax(300, ms - 300), &d, [&d, dir] { d.grab().save(dir + "/keepuptodate.png"); });
-    d.exec();
+    present(&d);
     for (const QString & l : d.logLines()) fprintf(stdout, "[keep] %s\n", l.toUtf8().constData());
     fflush(stdout);
     return;
   }
   if (!dir.isEmpty() || uiScripted())      // a scripted run without WINSCP_KEEP_MS: render and close
   {
-    QTimer::singleShot(250, &d, [&d, dir] { if (!dir.isEmpty()) d.grab().save(dir + "/keepuptodate.png"); d.close(); });
+    QTimer::singleShot(250, &d, [&d, dir] { if (!d.isVisible()) return; if (!dir.isEmpty()) d.grab().save(dir + "/keepuptodate.png"); d.close(); });
   }
-  d.exec();
+  present(&d);
 }

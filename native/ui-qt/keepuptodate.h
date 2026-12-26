@@ -6,6 +6,7 @@
 #define WINSCP_UIQT_KEEPUPTODATE_H
 
 #include <QString>
+#include <QStringList>
 #include <functional>
 
 class QWidget;
@@ -21,7 +22,11 @@ struct KeepUpToDateContext
   std::function<void(const QString &)> log;   // session log line
 };
 
-// Shows the dialog; returns when it is closed (watching has stopped by then).
+QStringList activeWatches();
+void stopWatches();
+bool reviewWatches(QWidget *parent);
+bool reopenWatch(int session);
+// "Keep running" leaves the owned watcher alive until stop or application exit.
 // Scripted runs: WINSCP_KEEP_MS=<n> starts watching at once and stops and closes after n ms.
 void showKeepUpToDateDialog(QWidget * parent, const KeepUpToDateContext & context);
 
