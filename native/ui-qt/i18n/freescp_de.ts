@@ -1517,6 +1517,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Lokaler Tab</translation>
     </message>
     <message>
+        <source>This proxy configuration is not supported by the integrated terminal.</source>
+        <translation>Das integrierte Terminal unterstützt diese Proxy-Konfiguration nicht.</translation>
+    </message>
+    <message>
         <source>Open Terminal needs an active SFTP/SCP session</source>
         <translation>Das Terminal benötigt eine aktive SFTP- oder SCP-Sitzung</translation>
     </message>
@@ -1531,6 +1535,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>The selected agent key is unavailable.</source>
         <translation>Der ausgewählte Agentenschlüssel ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>SSH terminal</source>
+        <translation>SSH-Terminal</translation>
+    </message>
+    <message>
+        <source>Could not start SSH.</source>
+        <translation>SSH konnte nicht gestartet werden.</translation>
     </message>
     <message>
         <source>Cannot create the terminal script.</source>
@@ -2803,6 +2815,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>&amp;Find Files…	Ctrl+Alt+F</source>
         <translation>Dateien &amp;suchen…	Ctrl+Alt+F</translation>
+    </message>
+    <message>
+        <source>Integrated SSH terminal</source>
+        <translation>Integriertes SSH-Terminal</translation>
     </message>
     <message>
         <source>Open &amp;Terminal	Ctrl+T</source>
@@ -6810,6 +6826,18 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Empty</source>
         <translation>Leer</translation>
+    </message>
+    <message>
+        <source>Input interrupted</source>
+        <translation>Eingabe unterbrochen</translation>
+    </message>
+    <message>
+        <source>Shell closed</source>
+        <translation>Shell geschlossen</translation>
+    </message>
+    <message>
+        <source>Connection lost, cancelled or shell unavailable</source>
+        <translation>Verbindung verloren, abgebrochen oder Shell nicht verfügbar</translation>
     </message>
 </context>
 </TS>

@@ -139,6 +139,7 @@
 #include <QTextDocument>
 #include "batchlogin.h"
 #include "terminallogic.h"
+#include "sshterminal.h"
 #include "transferdialog.h"
 #include "finddialog.h"
 #include "diffview.h"
@@ -3228,7 +3229,13 @@ int main(int argc, char ** argv)
 
   // Open a system terminal with an ssh command to the current server (the "open in PuTTY" of Windows),
   // logging in the way the session did: same host, port, user, private key and jump host.
-  auto doOpenTerminal = [&] {
+  QPointer<sshTerminal::Session> embedded;
+  auto openTerminal = [&](bool internal) {
+    if (engine::credentialsLocked) return;
+    if (internal && connOpts.proxyMethod!=0) {
+      appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("This proxy configuration is not supported by the integrated terminal."));
+      return;
+    }
     if (!engine::remoteConnected() || !connSsh)
     { window.statusBar()->showMessage(FscText::tr("Open Terminal needs an active SFTP/SCP session")); return; }
     auto sq = [](const QString & v) { return u8(terminallogic::shellQuote(s8(v))); };
@@ -3286,6 +3293,22 @@ int main(int argc, char ** argv)
                  "cannot be passed safely to ssh, so no terminal was opened.");
       return;
     }
+    if (internal) {
+      if (embedded) { embedded->close(); delete embedded.data(); }
+      embedded=new sshTerminal::Session;
+      embedded->setParent(&window,Qt::Window);
+      embedded->setAttribute(Qt::WA_DeleteOnClose);
+      embedded->setWindowTitle(FscText::tr("SSH terminal"));
+      embedded->resize(840,520);
+      if (!embedded->start(tg,temps,connOpts.useAgent)) {
+        delete embedded.data();
+        appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("Could not start SSH."));
+        return;
+      }
+      embedded->show();
+      embedded->screen->setFocus();
+      return;
+    }
     // A throwaway script: it removes itself and, once ssh ends (or the window closes), any converted key.
     QTemporaryFile script(QDir::tempPath() + "/freescp-ssh-XXXXXX.command");
     script.setAutoRemove(false);
@@ -3315,6 +3338,9 @@ int main(int argc, char ** argv)
     log("Opened terminal: " + sshCmd);
     window.statusBar()->showMessage(FscText::tr("Opened terminal: ") + sshCmd);
   };
+
+  auto doOpenTerminal=[&]{openTerminal(false);};
+  auto integratedTerminal=[&]{openTerminal(true);};
 
   // Transfer settings (WinSCP's Transfer Settings dialog): they apply to every transfer and
   // synchronization from now on and are remembered.
@@ -5732,6 +5758,7 @@ int main(int argc, char ** argv)
     mCommands->addAction(actSync);
     mCommands->addAction(appIcon("find"), FscText::tr("&Find Files\xE2\x80\xA6\tCtrl+Alt+F"), [&]{ doFind(QString()); });
     mCommands->addSeparator();
+    mCommands->addAction(appIcon("terminal"),FscText::tr("Integrated SSH terminal"),integratedTerminal);
     mCommands->addAction(appIcon("terminal"), FscText::tr("Open &Terminal\tCtrl+T"), doOpenTerminal);
 
     auto * mTabs = mb->addMenu(FscText::tr("&Tabs"));
@@ -6637,6 +6664,7 @@ int main(int argc, char ** argv)
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"
+#include "tests/terminaldriver.h"
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
 #include "tests/previewdriver.h"

@@ -53,6 +53,11 @@ foreach(lib winscpcore winscp_harness puttycore puttyplatform)
     target_link_options(winscp-qt PRIVATE "SHELL:-Wl,--whole-archive $<TARGET_FILE:${lib}> -Wl,--no-whole-archive")
   endif()
 endforeach()
+add_library(terminalpty STATIC terminalpty.cpp)
+target_link_libraries(winscp-qt PRIVATE terminalpty)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_libraries(terminalpty PUBLIC util)
+endif()
 target_link_libraries(winscp-qt PRIVATE
   Qt6::Widgets Qt6::Network Qt6::Xml enginebridge
   winscpcore winscp_harness puttycore puttyplatform rtlcompat
