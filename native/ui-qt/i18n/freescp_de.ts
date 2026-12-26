@@ -3181,6 +3181,46 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Wählen Sie vor dem erneuten Verbinden den ursprünglichen Dateitab aus.</translation>
     </message>
     <message>
+        <source>Start at login…</source>
+        <translation>Bei Anmeldung starten…</translation>
+    </message>
+    <message>
+        <source>Start at login</source>
+        <translation>Bei Anmeldung starten</translation>
+    </message>
+    <message>
+        <source>Start minimized, including when opened manually</source>
+        <translation>Minimiert starten, auch beim manuellen Öffnen</translation>
+    </message>
+    <message>
+        <source>Enable login item</source>
+        <translation>Anmeldeobjekt aktivieren</translation>
+    </message>
+    <message>
+        <source>Disable login item</source>
+        <translation>Anmeldeobjekt deaktivieren</translation>
+    </message>
+    <message>
+        <source>FreeSCP starts at login.</source>
+        <translation>FreeSCP startet bei der Anmeldung.</translation>
+    </message>
+    <message>
+        <source>FreeSCP does not start at login.</source>
+        <translation>FreeSCP startet nicht bei der Anmeldung.</translation>
+    </message>
+    <message>
+        <source>Disabled or awaiting approval in System Settings → Login Items.</source>
+        <translation>Deaktiviert oder ausstehende Freigabe unter Systemeinstellungen → Anmeldeobjekte.</translation>
+    </message>
+    <message>
+        <source>Install FreeSCP in Applications on macOS 13 or later to use login items.</source>
+        <translation>Installiere FreeSCP unter macOS 13 oder neuer im Programme-Ordner, um Anmeldeobjekte zu verwenden.</translation>
+    </message>
+    <message>
+        <source>macOS could not change the login item.</source>
+        <translation>macOS konnte das Anmeldeobjekt nicht ändern.</translation>
+    </message>
+    <message>
         <source>Skipped because the target exists or the source is unavailable:
 %1</source>
         <translation>Übersprungen, weil das Ziel existiert oder die Quelle nicht verfügbar ist:
