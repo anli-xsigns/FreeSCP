@@ -112,8 +112,32 @@
         <translation>Sekunden &amp;zwischen den Signalen:</translation>
     </message>
     <message>
+        <source>Upload from Finder</source>
+        <translation>Aus dem Finder hochladen</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>Remote directory</source>
+        <translation>Entferntes Verzeichnis</translation>
+    </message>
+    <message>
+        <source>Skipped (unreadable or unsafe): %1</source>
+        <translation>Übersprungen (nicht lesbar oder unsicher): %1</translation>
+    </message>
+    <message>
+        <source>Choose one source per name. Existing files and folders are skipped.</source>
+        <translation>Je Name eine Quelle auswählen. Vorhandene Dateien und Ordner werden übersprungen.</translation>
+    </message>
+    <message>
+        <source>Enter an absolute remote directory.</source>
+        <translation>Absoluten Pfad zum entfernten Verzeichnis eingeben.</translation>
+    </message>
+    <message>
+        <source>Select only one file or folder with each name.</source>
+        <translation>Für jeden Namen nur eine Datei oder einen Ordner auswählen.</translation>
     </message>
     <message>
         <source>Detect the time difference automatically</source>
@@ -2863,6 +2887,20 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>F10 Quit</source>
         <translation>F10 Beenden</translation>
+    </message>
+    <message>
+        <source>Unsupported or unsafe connection link.</source>
+        <translation>Nicht unterstützter oder unsicherer Verbindungslink.</translation>
+    </message>
+    <message>
+        <source>Cannot list the target directory.</source>
+        <translation>Zielverzeichnis kann nicht aufgelistet werden.</translation>
+    </message>
+    <message>
+        <source>Skipped because the target exists or the source is unavailable:
+%1</source>
+        <translation>Übersprungen, weil das Ziel existiert oder die Quelle nicht verfügbar ist:
+%1</translation>
     </message>
     <message>
         <source>Refresh</source>
@@ -6054,6 +6092,26 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>%1 file</source>
         <translation>%1-Datei</translation>
+    </message>
+    <message>
+        <source>Open connection link</source>
+        <translation>Verbindungslink öffnen</translation>
+    </message>
+    <message>
+        <source>FTP transmits your password and files without encryption.</source>
+        <translation>FTP überträgt Passwort und Dateien unverschlüsselt.</translation>
+    </message>
+    <message>
+        <source>User name</source>
+        <translation>Benutzername</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Verbinden</translation>
     </message>
 </context>
 </TS>
