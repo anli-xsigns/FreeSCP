@@ -684,6 +684,10 @@ Nicht gespeichert: %1</translation>
         <translation>Intelligente Ordner</translation>
     </message>
     <message>
+        <source>Connection templates</source>
+        <translation>Verbindungsvorlagen</translation>
+    </message>
+    <message>
         <source>Edit connections</source>
         <translation>Verbindungen bearbeiten</translation>
     </message>
@@ -6300,6 +6304,30 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Delete only this view and keep all connections?</source>
         <translation>Nur diese Ansicht löschen und alle Verbindungen behalten?</translation>
+    </message>
+    <message>
+        <source>From connection…</source>
+        <translation>Aus Verbindung…</translation>
+    </message>
+    <message>
+        <source>Use for new connection</source>
+        <translation>Für neue Verbindung verwenden</translation>
+    </message>
+    <message>
+        <source>The transfer preset is missing. Edit the template first.</source>
+        <translation>Die Übertragungsvorlage fehlt. Bearbeiten Sie zuerst die Verbindungsvorlage.</translation>
+    </message>
+    <message>
+        <source>Template name</source>
+        <translation>Vorlagenname</translation>
+    </message>
+    <message>
+        <source>A template with this name already exists.</source>
+        <translation>Eine Vorlage mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Delete this template?</source>
+        <translation>Diese Vorlage löschen?</translation>
     </message>
 </context>
 </TS>

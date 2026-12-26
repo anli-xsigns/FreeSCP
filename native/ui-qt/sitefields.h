@@ -12,7 +12,7 @@
 namespace siteFields {
 inline QString transferKey(const QString &id) { return "transferProfiles/"+id+"/selection"; }
 inline QStringList keys() { return {"protocol","port","localDir","remoteDir","tags","preset"}; }
-inline QStringList protocols() { return {"SFTP","SCP","FTP","WebDAV","Amazon S3"}; }
+inline QStringList protocols() { return {"SFTP","SCP","FTP","WebDAV (HTTP)","Amazon S3 (HTTPS)","FTP (TLS explicit)","FTP (TLS implicit)","WebDAV (HTTPS)"}; }
 inline QStringList labels() {
   return {FscText::tr("Protocol"),FscText::tr("Port"),FscText::tr("Local start folder"),
           FscText::tr("Remote start folder"),FscText::tr("Tags"),FscText::tr("Transfer preset")};
@@ -24,7 +24,11 @@ inline Fields read(QString name) {
   QSettings s;
   const auto base="sites/"+name+"/";
   const auto id=s.value(base+"siteId").toString();
-  return {{"protocol",s.value(base+"protocol",0).toInt()},{"port",s.value(base+"port",22).toInt()},
+  int protocol=s.value(base+"protocol",0).toInt();
+  const bool tls=s.value(base+"tls",protocol==3 && s.value(base+"port").toInt()==443).toBool();
+  if (tls && protocol==2) protocol=s.value(base+"ftpExplicitTls",true).toBool()?5:6;
+  else if (tls && protocol==3) protocol=7;
+  return {{"protocol",protocol},{"port",s.value(base+"port",22).toInt()},
           {"localDir",s.value(base+"localDir").toString()},{"remoteDir",s.value(base+"remoteDir").toString()},
           {"tags",siteTags::read(name)},{"preset",QUuid(id).isNull()?QString():s.value(transferKey(id)).toString()}};
 }
@@ -42,7 +46,7 @@ inline void write(const QString &name,const Fields &fields) {
   QSettings s;
   const auto base="sites/"+name+"/";
   for (auto it=fields.cbegin();it!=fields.cend();++it) {
-    if (!keys().contains(it.key())) continue;
+    if (!keys().contains(it.key()) || it.key()=="protocol") continue;
     if (it.key()=="preset") {
       auto id=s.value(base+"siteId").toString();
       if (QUuid(id).isNull()) {
@@ -136,6 +140,8 @@ inline bool edit(QWidget *parent,QStringList names,Fields *draft=nullptr) {
         if (families.size()>1) error->setText(FscText::tr("Change ports separately for incompatible protocols."));
       } else if (key.endsWith("Dir") && !value.toString().isEmpty() && !QDir::isAbsolutePath(value.toString())) {
         error->setText(FscText::tr("Use absolute start folders or leave them empty."));
+      } else if (key=="tags" && draft && !text[key]->isModified()) {
+        value=original.first().value(key,QStringList{});
       } else if (key=="tags") {
         QStringList tags;
         QSet<QString> used;

@@ -19,6 +19,7 @@
 #include <QTest>
 #include <QDialogButtonBox>
 #include <QTimer>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QCheckBox>
 #include <QListWidget>
@@ -187,6 +188,59 @@ static void exercise(bool reopen)
           if (b->text().startsWith("&Save")) { b->click(); return; }
         qFatal("save button");
       };
+    auto templates=[&](bool remove) {
+      select("A/Kunde/Visible");
+      QTimer::singleShot(0,[remove] {
+        auto *box=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *list=box->findChild<QComboBox*>("templates");
+        auto *table=box->findChild<QTableWidget*>();
+        CHECK(list && table);
+        auto press=[&](QString action) {
+          auto *b=box->findChild<QPushButton*>("template_"+action);
+          CHECK(b && b->isEnabled());
+          b->click();
+        };
+        auto name=[](QString title) {
+          QTimer::singleShot(0,[title] {
+            auto *prompt=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            CHECK(prompt);
+            prompt->setTextValue(title);
+            prompt->accept();
+          });
+        };
+        if (remove) {
+          CHECK(list->count()==2);
+          while (list->count()) {
+            QTimer::singleShot(0,[] {
+              auto *q=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+              CHECK(q);
+              q->button(QMessageBox::Yes)->click();
+            });
+            press("delete");
+          }
+          box->reject();
+          return;
+        }
+        QTimer::singleShot(0,[name] {
+          auto *edit=QApplication::activeModalWidget();
+          CHECK(edit->findChild<QCheckBox*>("change_port")->isChecked());
+          name("Base");
+          edit->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        press("from");
+        CHECK(list->count()==1 && table->rowCount()==6);
+        name(" base ");
+        press("copy");
+        CHECK(list->count()==1);
+        name("Draft");
+        press("copy");
+        name("Example");
+        press("rename");
+        CHECK(list->count()==2 && list->currentText()=="Example");
+        box->accept();
+      });
+      favorite("Connection templates");
+    };
     if (!reopen) {
       select("B/Kunde/Other");
       QSettings().setValue("sites/Other/unknown", "protected");
@@ -354,6 +408,15 @@ static void exercise(bool reopen)
       bulk(2);
       CHECK(history.value("sites/Visible/pass")=="keychain:");
       CHECK(history.value("sites/Visible/trustMarker")=="private");
+      history.setValue("sites/Visible/s3Token","token-marker");
+      templates(false);
+      CHECK(!history.contains("sites/FromTemplate/host"));
+      CHECK(dlg->findChild<QLineEdit*>("loginPassword")->text().isEmpty());
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==9922);
+      dlg->findChild<QLineEdit*>("loginHost")->setText("copy.invalid");
+      save("FromTemplate",true);
+      CHECK(!history.contains("sites/FromTemplate/host"));
+      save("FromTemplate",false);
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -389,6 +452,17 @@ static void exercise(bool reopen)
         CHECK(QSettings().value("sites/"+site+"/localDir")=="/private/tmp");
       }
       CHECK(QSettings().value("sites/Visible/keyFile")=="untouched");
+      QSettings snapshot;
+      for (const auto &key:snapshot.allKeys()) {
+        if (!key.startsWith("siteTemplates/") && !key.startsWith("sites/FromTemplate/")) continue;
+        const auto value=snapshot.value(key).toString();
+        CHECK(value!="keychain:" && value!="untouched" && value!="private" && value!="token-marker");
+      }
+      templates(true);
+      CHECK(snapshot.value("sites/FromTemplate/port")==9922);
+      CHECK(snapshot.value("sites/FromTemplate/host")=="copy.invalid");
+      CHECK(snapshot.value("sites/FromTemplate/tags").toStringList().contains("Shared"));
+      qInfo("PASS templates, collision, copy, rename, no secrets, draft, cancel, restart and deletion");
       qInfo("PASS explicit site edits, repeated selection, mixed protocol rejection, cancel, restart");
       CHECK(find("Servers/Renamed") && !find("Servers/Other") && !find("Servers/NewProfile"));
       select("Servers/Renamed");

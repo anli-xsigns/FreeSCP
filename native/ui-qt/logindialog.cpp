@@ -11,7 +11,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "smartfolders.h"
-#include "sitefields.h"
+#include "sitetemplates.h"
 #include "recentsites.h"
 #include "connectiontest.h"
 #include "syncdialog.h"
@@ -1623,6 +1623,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // Selection only loads connection metadata. Keep untouched fields in their
   // original store, even if the user edits another field while it is locked.
   QString sourceSite;
+  siteFields::Fields draft;
   bool advancedEdited = false;
   auto unchangedFields = [&] {
     QStringList keys;
@@ -1694,6 +1695,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
 
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *) {
+    draft.clear();
     sourceSite.clear();
     advancedEdited = false;
     engine::ConnectOptions o;
@@ -1732,6 +1734,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       sites->setCurrentItem(newSite);
     }
   });
+  auto *templates=manageMenu->addAction(FscText::tr("Connection templates"));
   auto *bulkEdit=manageMenu->addAction(FscText::tr("Edit connections"));
   auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
   auto * addFavorite = manageMenu->addAction(FscText::tr("Add to Favorites"));
@@ -1830,6 +1833,27 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     recentSites::store({});
     reloadSites();
     sites->setCurrentItem(newSite);
+  });
+  QObject::connect(templates,&QAction::triggered,&dlg,[&] {
+    const auto fields=siteTemplates::choose(&dlg,sites->selectedSites().size()==1?currentSiteName():QString());
+    if (fields.isEmpty()) return;
+    sites->setCurrentItem(newSite,0,QItemSelectionModel::ClearAndSelect);
+    sourceSite.clear();
+    notes->clear();
+    advancedEdited=false;
+    engine::ConnectOptions o;
+    const int choice=fields.value("protocol",0).toInt();
+    o.protocol=choice==7?engine::Protocol::WebDav:choice==5 || choice==6?engine::Protocol::Ftp:
+               kProtocols[qBound(0,choice,4)];
+    o.tls=choice>=4;
+    o.ftpExplicitTls=choice!=6;
+    o.port=fields.value("port",defaultPort(o.protocol,o.tls,o.ftpExplicitTls)).toInt();
+    o.localDir=s8(fields.value("localDir").toString());
+    o.remoteDir=s8(fields.value("remoteDir").toString());
+    setForm(o);
+    draft=fields;
+    formEdited=true;
+    host->setFocus();
   });
   QObject::connect(bulkEdit,&QAction::triggered,&dlg,[&] {
     const auto selected=sites->selectedSites();
@@ -2101,7 +2125,16 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     QString name = QInputDialog::getText(&dlg, FscText::tr("Save session"), FscText::tr("Site name:"), QLineEdit::Normal, def, &okIn).trimmed();
     if (!okIn || name.isEmpty()) return;
     name.replace('/', '_');                  // '/' would nest the QSettings group
+    if (!draft.isEmpty() && savedSiteNames().contains(name,Qt::CaseInsensitive)) {
+      appMessage(&dlg,FscText::tr("Save session"),FscText::tr("A site named \"%1\" already exists.").arg(name));
+      return;
+    }
     if (!saveForm(name)) { appMessage(&dlg, FscText::tr("Save session"), FscText::tr("The site could not be saved. Check the password store and settings.")); return; }
+    if (!draft.isEmpty()) {
+      siteFields::Fields extra;
+      for (const auto &key:{"tags","preset"}) if (draft.contains(key)) extra.insert(key,draft.value(key));
+      siteFields::write(name,extra);
+    }
     setSavedSiteFolder(name, currentFolder());
     reloadSites();
     selectSite(name);
