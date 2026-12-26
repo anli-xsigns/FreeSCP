@@ -116,7 +116,7 @@ inline int run(int argc,char **argv)
   }
   if (args==QStringList{"--version"})
     return report(Ok,"version","FreeSCP " FREESCP_VERSION " (" FSC_BUILD ", " FSC_REVISION ")",
-                  {{"version",FREESCP_VERSION},{"build",FSC_BUILD},{"revision",FSC_REVISION}});
+                  {{"version",FREESCP_VERSION},{"build",FSC_BUILD},{"revision",FSC_REVISION},{"channel",FSC_CHANNEL}});
   if (args.size()==2 && args.first()=="--check-profile" && !args.last().startsWith('-')) {
     const auto match=lookup(args.last());
     return report(match.code,match.status);

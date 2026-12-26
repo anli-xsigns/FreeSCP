@@ -84,6 +84,7 @@
 #include <QPointer>
 #include <QSaveFile>
 #include "updatecheck.h"
+#include "releasecatalog.h"
 #include <QDesktopServices>
 #include <QUrl>
 #include <QDir>
@@ -5247,6 +5248,8 @@ int main(int argc, char ** argv)
       "FreeSCP", "Fork: anli-xsigns/FreeSCP",
       "Version: "+QCoreApplication::applicationVersion(),
       "Build: " FSC_BUILD, "Commit: "+revision,
+      FscText::tr("Installed channel: %1").arg(FSC_CHANNEL),
+      FscText::tr("Update channel: %1").arg(releases::channels.at(releases::channel())),
       FscText::tr("Base version: %1").arg(FSC_BASE),
       FscText::tr("Operating system: %1").arg(QSysInfo::prettyProductName()),
       FscText::tr("Architecture: %1").arg(QSysInfo::buildCpuArchitecture())};
@@ -5367,6 +5370,24 @@ int main(int argc, char ** argv)
     cbSession->setChecked(workspace::restoreEnabled());
     envLay->addWidget(cbSession);
     auto * cbUpd = new QCheckBox(FscText::tr("Check for new &versions at startup")); cbUpd->setChecked(updates::enabled());
+    auto *channel=new QComboBox;
+    channel->setObjectName("updateChannel");
+    channel->addItems(releases::channels);
+    channel->setCurrentIndex(releases::channel());
+    auto *effect=new QLabel;
+    effect->setObjectName("channelEffect");
+    effect->setWordWrap(true);
+    auto previewChannel=[=] {
+      const auto selected=channel->currentIndex();
+      effect->setText(QStringList{FscText::tr("Stable releases only. No downgrade."),
+        FscText::tr("Stable and Beta releases, including prereleases."),
+        FscText::tr("All releases, including experimental Dev builds.")}.at(selected));
+    };
+    QObject::connect(channel,&QComboBox::currentIndexChanged,envTab,previewChannel);
+    previewChannel();
+    envLay->addWidget(new QLabel(FscText::tr("Update channel")));
+    envLay->addWidget(channel);
+    envLay->addWidget(effect);
     auto *autoInstall=new QCheckBox(FscText::tr("Install verified fork updates on safe exit"));
     autoInstall->setChecked(updates::automatic());
     autoInstall->setEnabled(updates::supported());
@@ -5671,6 +5692,7 @@ int main(int argc, char ** argv)
     workspace::setRestoreEnabled(cbSession->isChecked());
     updates::setEnabled(cbUpd->isChecked());
     updates::setAutomatic(autoInstall->isChecked());
+    QSettings().setValue("updates/channel",channel->currentText());
     actHidden->setChecked(gShowHidden);
     QSettings s;
     s.setValue("ssh/agentSocket", agEdit->text().trimmed());

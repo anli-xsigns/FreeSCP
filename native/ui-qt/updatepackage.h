@@ -1,6 +1,6 @@
 #pragma once
 #include "buildinfo.h"
-#include "versioncmp.h"
+#include "releasecatalog.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -31,20 +31,19 @@ struct Asset {
   QUrl url;
   qint64 size=0;
   QByteArray signature;
+  releases::Entry row;
 };
 inline Asset select(const QJsonObject &release) {
   const auto tag=release["tag_name"].toString();
-  const auto version=tag.startsWith('v')?tag.mid(1):tag;
-  if (release["draft"].toBool() || release["prerelease"].toBool() ||
-      !QRegularExpression(R"(\A[0-9]{1,6}(\.[0-9]{1,6}){2}\z)").match(version).hasMatch() ||
-      !versionIsNewer(version.toStdString(),FREESCP_VERSION)) return {};
+  const auto row=releases::parse(release);
+  if (!releases::eligible(row,releases::channel())) return {};
   const auto expected=origin+"/download/"+tag+"/"+filename();
   for (const auto &entry:release["assets"].toArray()) {
     const auto o=entry.toObject();
     const auto sig=QByteArray::fromBase64(o["label"].toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
     const auto n=o["size"].toInteger();
     if (o["name"]==filename() && o["browser_download_url"]==expected && sig.size()==64 &&
-        n>0 && n<=512*1024*1024) return {version,QUrl(expected),n,sig};
+        n>0 && n<=512*1024*1024) return {row.version,QUrl(expected),n,sig,row};
   }
   return {};
 }
@@ -86,14 +85,16 @@ inline bool swapPaths(QString a,QString b) {
   return renameat2(AT_FDCWD,QFile::encodeName(a),AT_FDCWD,QFile::encodeName(b),RENAME_EXCHANGE)==0;
 #endif
 }
-inline bool probe(QString path,QString version) {
+inline bool probe(QString path,QString version,qint64 build=0,int tier=0) {
 #ifdef Q_OS_MACOS
   path+="/Contents/MacOS/winscp-qt";
 #endif
   QProcess p;
   p.start(path,{"--version","--json"});
   if (!p.waitForFinished(15000) || p.exitStatus()!=QProcess::NormalExit || p.exitCode()!=0) return false;
-  return QJsonDocument::fromJson(p.readAllStandardOutput()).object()["version"]==version;
+  const auto data=QJsonDocument::fromJson(p.readAllStandardOutput()).object();
+  return data["version"]==version && (!build ||
+    (data["build"].toString().toLongLong()==build && data["channel"]==releases::channels.at(tier)));
 }
 inline bool prepare(QString file,QString candidate) {
 #ifdef Q_OS_MACOS
@@ -115,14 +116,14 @@ inline bool install(QString current,const Asset &asset,QString file,const QByteA
   QTemporaryDir stage(QFileInfo(current).absolutePath()+"/.freescp-XXXXXX");
   if (!stage.isValid()) return false;
   const auto candidate=stage.filePath("FreeSCP.app");
-  if (!prepare(file,candidate) || !probe(candidate,asset.version)) return false;
+  if (!prepare(file,candidate) || !probe(candidate,asset.version,asset.row.build,asset.row.tier)) return false;
   // Put the candidate at a known recovery path before the atomic exchange.
   if (!QDir().rename(candidate,backup)) return false;
   if (!swapPaths(current,backup)) {
     QDir().rename(backup,candidate);
     return false;
   }
-  if (probe(current,asset.version)) return true;
+  if (probe(current,asset.version,asset.row.build,asset.row.tier)) return true;
   if (swapPaths(current,backup)) QDir().rename(backup,candidate);
   return false;
 }

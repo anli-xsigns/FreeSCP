@@ -32,10 +32,10 @@
 
 namespace {
 
-const char * const kLatestUrl   = "https://api.github.com/repos/anli-xsigns/FreeSCP/releases/latest";
+const char * const kLatestUrl   = "https://api.github.com/repos/anli-xsigns/FreeSCP/releases?per_page=100";
 const char * const kReleasesUrl = "https://github.com/anli-xsigns/FreeSCP/releases";
 const qint64 kDaySecs = 24 * 60 * 60;
-const qint64 kMaxReply = 512 * 1024;   // the real answer is a few KB; anything bigger is not it
+const qint64 kMaxReply = 4 * 1024 * 1024;
 const int kTimeoutMs = 10000;
 
 QString fixture() {
@@ -146,7 +146,7 @@ void showAvailable(QWidget * parent, const QString & latest,const updatePackage:
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
   QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   if (execDialog(d, "update") != QDialog::Accepted) return;
-  if (install) { download(parent,asset,false);return; }
+  if (install) { if (releases::eligible(asset.row,releases::channel())) download(parent,asset,false);return; }
   if (uiScripted()) { fprintf(stderr, "[update] open %s\n", kReleasesUrl); return; }   // no browser in test runs
   QDesktopServices::openUrl(QUrl(QString::fromLatin1(kReleasesUrl)));
 }
@@ -165,6 +165,7 @@ bool automatic() {return supported() && QSettings().value("updates/install",fals
 void setAutomatic(bool on) {if (supported()) QSettings().setValue("updates/install",on);}
 void applyOnExit() {
   auto d=std::move(pending);
+  if (d && !releases::eligible(d->asset.row,releases::channel())) return;
   if (!d || !d->ready || !supported() || (d->automatic && (!enabled() || !automatic()))) return;
   if (!updatePackage::probe(updatePackage::target(),FREESCP_VERSION) ||
       !updatePackage::install(updatePackage::target(),d->asset,d->file.fileName(),QByteArray::fromHex(FSC_UPDATE_KEY)))
@@ -228,24 +229,18 @@ void check(QWidget * parent, bool manual)
   QObject::connect(reply, &QNetworkReply::finished, qApp, [reply, guard, manual] {
     if (g_reply == reply) g_reply = nullptr;
     reply->deleteLater();
-    QString latest;
-    updatePackage::Asset asset;
-    if (reply->error() == QNetworkReply::NoError)
-    {
-      const QByteArray data = reply->read(kMaxReply + 1);
-      if (data.size() <= kMaxReply)
-      {
-        const auto release=QJsonDocument::fromJson(data).object();
-        asset=updatePackage::select(release);
-        const QJsonValue tag=release.value("tag_name");
-        // only a plain version tag ("v1.2.3") is believed; anything else is treated as no answer
-        static const QRegularExpression plain(QStringLiteral("\\Av?[0-9]{1,6}(\\.[0-9]{1,6}){0,3}\\z"));
-        if (tag.isString() && plain.match(tag.toString()).hasMatch()) latest = tag.toString();
+    releases::Entry row;
+    if (reply->error()==QNetworkReply::NoError && reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isNull()) {
+      const auto data=reply->read(kMaxReply+1);
+      if (data.size()<=kMaxReply) {
+        const auto doc=QJsonDocument::fromJson(data);
+        row=releases::latest(doc.isArray()?doc.array():QJsonArray{doc.object()},releases::channel());
       }
     }
-    if (latest.startsWith('v') || latest.startsWith('V')) latest.remove(0, 1);
-    const bool known = !versionParts(latest.toStdString()).empty();
-    const bool newer = known && versionIsNewer(latest.toStdString(), FREESCP_VERSION);
+    const auto latest=row.label();
+    const auto asset=updatePackage::select(row.source);
+    const bool known=row.valid();
+    const bool newer=releases::eligible(row,releases::channel());
     if (uiScripted())   // test runs assert on this line; a normal run prints nothing
       fprintf(stderr, "[update] latest=%s current=%s newer=%d%s\n", known ? latest.toUtf8().constData() : "?",
               FREESCP_VERSION, newer ? 1 : 0, known ? "" : " (check failed)");
