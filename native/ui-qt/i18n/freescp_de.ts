@@ -1377,8 +1377,36 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Fehler beim Auflisten des Ordners</translation>
     </message>
     <message>
+        <source>Event sounds</source>
+        <translation>Signaltöne</translation>
+    </message>
+    <message>
         <source>Error</source>
         <translation>Fehler</translation>
+    </message>
+    <message>
+        <source>Completion</source>
+        <translation>Abschluss</translation>
+    </message>
+    <message>
+        <source>Watched changes</source>
+        <translation>Überwachte Änderungen</translation>
+    </message>
+    <message>
+        <source>Silent</source>
+        <translation>Lautlos</translation>
+    </message>
+    <message>
+        <source>Chime</source>
+        <translation>Klang</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>Warnung</translation>
+    </message>
+    <message>
+        <source>At most one sound per event type every three seconds.</source>
+        <translation>Pro Ereignisart erklingt höchstens ein Ton in drei Sekunden.</translation>
     </message>
     <message>
         <source>Not uploaded: </source>

@@ -166,6 +166,7 @@
 #include "serversync.h"
 #include "syncschedule.h"
 #include "syncalerts.h"
+#include "eventsounds.h"
 #include "customcommands.h"
 #include "workflows.h"
 #include "sessionlogs.h"
@@ -918,8 +919,12 @@ int main(int argc, char ** argv)
   syncAlerts::Desktop desktop;
   desktop.open=openSyncRun;
 #endif
+  eventSounds::Player sounds;
   syncLog::finished=[&](QString id) {
-    const auto a=syncAlerts::summarize(syncLog::read(id));
+    const auto run=syncLog::read(id);
+    const auto a=syncAlerts::summarize(run);
+    if (a.key=="error") sounds.signal(eventSounds::Failure);
+    else if (a.key=="success") sounds.signal(run["source"].toInt()==syncLog::Watch?eventSounds::Change:eventSounds::Success);
     if (!a.enabled()) return;
     window.statusBar()->showMessage(a.title+" — "+a.body,15000);
     if (app.applicationState()==Qt::ApplicationActive) return;
@@ -947,6 +952,7 @@ int main(int argc, char ** argv)
 #endif
   auto reportResult = [&](quint64 id, const QString & status) {
     auto summary = noticesByJob.finish(id, status);
+    if (summary && summary->send(false,true,true)) sounds.signal(summary->failed?eventSounds::Failure:eventSounds::Success);
 #ifdef Q_OS_MACOS
     if (summary && summary->send(app.applicationState() == Qt::ApplicationActive, notifySuccess, notifyError))
       notices::post(*summary);
@@ -5882,6 +5888,7 @@ int main(int argc, char ** argv)
       const auto release=qScopeGuard([&]{gTransferRunning=false; dispatch();});
       commands::manage(&window,target);
     });
+    mCommands->addAction(FscText::tr("Event sounds"),[&] {sounds.settings(&window);});
     mCommands->addAction(FscText::tr("Synchronization notifications"),[&] { syncAlerts::configure(&window); });
     mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
