@@ -4579,8 +4579,32 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Element</translation>
     </message>
     <message>
+        <source>A folder template is missing. Review the inherited settings.</source>
+        <translation>Eine Ordnervorlage fehlt. Prüfen Sie die geerbten Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Folder defaults</source>
+        <translation>Ordnervorgaben</translation>
+    </message>
+    <message>
+        <source>Inherit</source>
+        <translation>Erben</translation>
+    </message>
+    <message>
+        <source>Missing template</source>
+        <translation>Fehlende Vorlage</translation>
+    </message>
+    <message>
+        <source>Override individual fields…</source>
+        <translation>Einzelne Felder überschreiben…</translation>
+    </message>
+    <message>
         <source>Value</source>
         <translation>Wert</translation>
+    </message>
+    <message>
+        <source>Application default</source>
+        <translation>Programmvorgabe</translation>
     </message>
     <message>
         <source>Additional information:</source>

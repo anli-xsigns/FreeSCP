@@ -1,5 +1,6 @@
 // Test the real login dialog with a temporary profile and no system keychain backend.
 #include "keychain.h"
+#include "folderdefaults.h"
 #include "logindialog.h"
 #include "recentsites.h"
 #include <QApplication>
@@ -417,6 +418,28 @@ static void exercise(bool reopen)
       save("FromTemplate",true);
       CHECK(!history.contains("sites/FromTemplate/host"));
       save("FromTemplate",false);
+      const auto templateId=siteTemplates::load().firstKey();
+      folderDefaults::save("A",{{"template",templateId},{"port",2222},{"remoteDir","/parent"}});
+      folderDefaults::save("A/Kunde",{{"port",2223},{"localDir","/child"}});
+      select("A/Kunde");
+      const auto child=folderDefaults::resolve("A/Kunde/Sub");
+      CHECK(child.values.value("port")==2223 && child.values.value("remoteDir")=="/parent");
+      CHECK(child.values.value("localDir")=="/child" && child.values.value("tags").toStringList().contains("Shared"));
+      CHECK(child.origins.value("localDir")=="A/Kunde" && child.origins.value("remoteDir")=="A");
+      auto *spin=dlg->findChild<QSpinBox*>("loginPort");
+      CHECK(spin->value()==2223);
+      spin->setValue(3333);
+      select("A");
+      CHECK(spin->value()==3333);
+      QTimer::singleShot(0,[] {
+        auto *manager=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        manager->accept();
+      });
+      favorite("Connection templates");
+      CHECK(spin->value()==9922);
+      spin->setValue(4444);
+      select("A/Kunde");
+      CHECK(spin->value()==4444);
       CHECK(renameSite("Other", "Renamed"));
     }
     select("A/Kunde/Visible");
@@ -458,7 +481,27 @@ static void exercise(bool reopen)
         const auto value=snapshot.value(key).toString();
         CHECK(value!="keychain:" && value!="untouched" && value!="private" && value!="token-marker");
       }
+      select("A/Kunde");
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==2223);
+      QTimer::singleShot(0,[] {
+        auto *manager=QApplication::activeModalWidget();
+        auto *table=manager->findChild<QTableWidget*>();
+        CHECK(table && table->item(1,1)->text()=="2223" && table->item(1,2)->text()=="A/Kunde");
+        auto *buttons=manager->findChild<QDialogButtonBox*>();
+        buttons->button(QDialogButtonBox::Reset)->click();
+        CHECK(table->item(1,1)->text()=="2222" && table->item(1,2)->text()=="A");
+        buttons->button(QDialogButtonBox::Ok)->click();
+      });
+      favorite("Folder defaults");
+      CHECK(dlg->findChild<QSpinBox*>("loginPort")->value()==2222);
       templates(true);
+      select("A/Kunde");
+      CHECK(folderDefaults::resolve("A/Kunde").missing);
+      bool warned=false;
+      for (auto *label:dlg->findChildren<QLabel*>())
+        if (label->isVisible() && label->text()==folderDefaults::warning()) warned=true;
+      CHECK(warned && snapshot.value("sites/Visible/port")==9922);
+      qInfo("PASS folder inheritance, origins, manual overrides, reset, missing template and restart");
       CHECK(snapshot.value("sites/FromTemplate/port")==9922);
       CHECK(snapshot.value("sites/FromTemplate/host")=="copy.invalid");
       CHECK(snapshot.value("sites/FromTemplate/tags").toStringList().contains("Shared"));

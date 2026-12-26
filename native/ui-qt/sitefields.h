@@ -58,7 +58,7 @@ inline void write(const QString &name,const Fields &fields) {
   }
 }
 
-inline bool edit(QWidget *parent,QStringList names,Fields *draft=nullptr) {
+inline bool edit(QWidget *parent,QStringList names,Fields *draft=nullptr,bool folder=false) {
   names.removeDuplicates();
   if (!draft && names.size()<2) return false;
   const auto presets=loadTransferPresets();
@@ -78,6 +78,7 @@ inline bool edit(QWidget *parent,QStringList names,Fields *draft=nullptr) {
   QMap<QString,QComboBox*> combos;
   for (int i=draft?0:1;i<fields.size();++i) {
     const auto key=fields[i];
+    if (folder && (key=="protocol" || key=="preset")) continue;
     const auto first=original.first().value(key);
     bool mixed=false;
     for (const auto &profile:original) if (profile.value(key)!=first) mixed=true;
@@ -165,7 +166,7 @@ inline bool edit(QWidget *parent,QStringList names,Fields *draft=nullptr) {
         }
       }
     }
-    buttons->button(QDialogButtonBox::Ok)->setEnabled(!changes.isEmpty() && error->text().isEmpty());
+    buttons->button(QDialogButtonBox::Ok)->setEnabled((folder || !changes.isEmpty()) && error->text().isEmpty());
   };
   for (auto *c:enabled) QObject::connect(c,&QCheckBox::toggled,&dlg,update);
   for (auto *c:combos) QObject::connect(c,&QComboBox::currentIndexChanged,&dlg,update);

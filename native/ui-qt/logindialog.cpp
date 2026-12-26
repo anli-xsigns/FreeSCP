@@ -11,7 +11,7 @@
 #include "logindialog.h"
 #include "folderstyle.h"
 #include "smartfolders.h"
-#include "sitetemplates.h"
+#include "folderdefaults.h"
 #include "recentsites.h"
 #include "connectiontest.h"
 #include "syncdialog.h"
@@ -1624,6 +1624,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // original store, even if the user edits another field while it is locked.
   QString sourceSite;
   siteFields::Fields draft;
+  QSet<QString> manual;
   bool advancedEdited = false;
   auto unchangedFields = [&] {
     QStringList keys;
@@ -1684,7 +1685,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(advBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions tmp = getForm();
     if (resolve(tmp, true) && showAdvancedDialog(&dlg, tmp))
-    { adv = tmp; advancedEdited = true; refreshSummary(); }
+    {
+      if (adv.localDir!=tmp.localDir) manual.insert("localDir");
+      if (adv.remoteDir!=tmp.remoteDir) manual.insert("remoteDir");
+      adv = tmp; advancedEdited = true; refreshSummary();
+    }
   });
 
   {
@@ -1694,7 +1699,52 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   }
   sites->setCurrentItem(newSite, 0, QItemSelectionModel::ClearAndSelect);
 
-  QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *) {
+  siteFields::Fields chosenTemplate;
+  auto *missingTemplate=new QLabel(folderDefaults::warning());
+  missingTemplate->setWordWrap(true);
+  missingTemplate->hide();
+  grid->addWidget(missingTemplate,16,0,1,3);
+  QObject::connect(port,&QSpinBox::valueChanged,&dlg,[&]{if (!loading) manual.insert("port");});
+  for (auto *field:{proto,enc}) QObject::connect(field,&QComboBox::currentIndexChanged,&dlg,[&]{
+    if (!loading) manual.insert("protocol");
+  });
+  auto applyDraft=[&](QString folder,bool preserve) {
+    auto effective=folderDefaults::resolve(folder);
+    effective.overlay(chosenTemplate,FscText::tr("Template"));
+    const auto &fields=effective.values;
+    auto o=preserve?getForm():engine::ConnectOptions{};
+    if (!manual.contains("protocol")) {
+      const int choice=fields.value("protocol",0).toInt();
+      o.protocol=choice==7?engine::Protocol::WebDav:choice==5 || choice==6?engine::Protocol::Ftp:
+                 kProtocols[qBound(0,choice,4)];
+      o.tls=choice>=4;
+      o.ftpExplicitTls=choice!=6;
+    }
+    if (!manual.contains("port"))
+      o.port=fields.value("port",defaultPort(o.protocol,o.tls,o.ftpExplicitTls)).toInt();
+    if (!manual.contains("localDir")) o.localDir=s8(fields.value("localDir").toString());
+    if (!manual.contains("remoteDir")) o.remoteDir=s8(fields.value("remoteDir").toString());
+    const auto savedToken=token->text();
+    setForm(o);
+    if (preserve && o.protocol==engine::Protocol::S3) token->setText(savedToken);
+    draft=fields;
+    missingTemplate->setVisible(effective.missing);
+  };
+  QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *previous) {
+    const bool folder=cur && cur->data(0,kSiteTypeRole).toInt()==kFolderItem;
+    const bool keep=folder && previous && (previous==newSite || previous->data(0,kSiteTypeRole).toInt()==kFolderItem);
+    if (!keep) { manual.clear(); chosenTemplate.clear(); }
+    if (folder) {
+      sourceSite.clear();
+      if (!keep) {
+        notes->clear();
+        advancedEdited=false;
+        pass->setPlaceholderText(FscText::tr("password (or key passphrase)"));
+      }
+      applyDraft(cur->data(0,Qt::UserRole+2).toString(),keep);
+      return;
+    }
+    missingTemplate->hide();
     draft.clear();
     sourceSite.clear();
     advancedEdited = false;
@@ -1734,6 +1784,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       sites->setCurrentItem(newSite);
     }
   });
+  auto *folderSettings=manageMenu->addAction(FscText::tr("Folder defaults"));
   auto *templates=manageMenu->addAction(FscText::tr("Connection templates"));
   auto *bulkEdit=manageMenu->addAction(FscText::tr("Edit connections"));
   auto *editTags=manageMenu->addAction(FscText::tr("Edit tags…"));
@@ -1834,24 +1885,21 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     reloadSites();
     sites->setCurrentItem(newSite);
   });
+  QObject::connect(folderSettings,&QAction::triggered,&dlg,[&] {
+    const auto path=currentFolder();
+    if (!path.isEmpty() && folderDefaults::edit(&dlg,path)) applyDraft(path,true);
+  });
   QObject::connect(templates,&QAction::triggered,&dlg,[&] {
     const auto fields=siteTemplates::choose(&dlg,sites->selectedSites().size()==1?currentSiteName():QString());
     if (fields.isEmpty()) return;
-    sites->setCurrentItem(newSite,0,QItemSelectionModel::ClearAndSelect);
+    if (!sites->currentItem() || sites->currentItem()->data(0,kSiteTypeRole).toInt()!=kFolderItem)
+      sites->setCurrentItem(newSite,0,QItemSelectionModel::ClearAndSelect);
     sourceSite.clear();
     notes->clear();
     advancedEdited=false;
-    engine::ConnectOptions o;
-    const int choice=fields.value("protocol",0).toInt();
-    o.protocol=choice==7?engine::Protocol::WebDav:choice==5 || choice==6?engine::Protocol::Ftp:
-               kProtocols[qBound(0,choice,4)];
-    o.tls=choice>=4;
-    o.ftpExplicitTls=choice!=6;
-    o.port=fields.value("port",defaultPort(o.protocol,o.tls,o.ftpExplicitTls)).toInt();
-    o.localDir=s8(fields.value("localDir").toString());
-    o.remoteDir=s8(fields.value("remoteDir").toString());
-    setForm(o);
-    draft=fields;
+    manual.clear();
+    chosenTemplate=fields;
+    applyDraft(currentFolder(),false);
     formEdited=true;
     host->setFocus();
   });
@@ -1899,6 +1947,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     forgetRecent->setVisible(std::any_of(names.begin(),names.end(),[&](const auto &name) {
       return recent.contains(QSettings().value("sites/"+name+"/siteId").toString());
     }));
+    folderSettings->setVisible(folder);
     bulkEdit->setVisible(names.size()>1);
     editTags->setVisible(!names.isEmpty());
     addFavorite->setVisible(favorites < names.size());
