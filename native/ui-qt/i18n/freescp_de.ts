@@ -3077,6 +3077,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Zielverzeichnis kann nicht aufgelistet werden.</translation>
     </message>
     <message>
+        <source>Select the original file tab before reconnecting.</source>
+        <translation>Wählen Sie vor dem erneuten Verbinden den ursprünglichen Dateitab aus.</translation>
+    </message>
+    <message>
         <source>Skipped because the target exists or the source is unavailable:
 %1</source>
         <translation>Übersprungen, weil das Ziel existiert oder die Quelle nicht verfügbar ist:
@@ -6838,6 +6842,18 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>Connection lost, cancelled or shell unavailable</source>
         <translation>Verbindung verloren, abgebrochen oder Shell nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>File tab closed</source>
+        <translation>Dateitab geschlossen</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Erneut verbinden</translation>
+    </message>
+    <message>
+        <source>SSH terminals</source>
+        <translation>SSH-Terminals</translation>
     </message>
 </context>
 </TS>
