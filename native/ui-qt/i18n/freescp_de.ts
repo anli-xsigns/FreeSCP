@@ -985,6 +985,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Die Verbindung ist NICHT verschlüsselt</translation>
     </message>
     <message>
+        <source>Session event</source>
+        <translation>Sitzungsereignis</translation>
+    </message>
+    <message>
         <source>Cancel active</source>
         <translation>Laufende abbrechen</translation>
     </message>
@@ -2715,6 +2719,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Cannot convert this file. Open it in binary mode.</source>
         <translation>Diese Datei lässt sich nicht konvertieren. Öffne sie im Binärmodus.</translation>
+    </message>
+    <message>
+        <source>Session logging</source>
+        <translation>Sitzungsprotokollierung</translation>
     </message>
     <message>
         <source>F2 Rename</source>
@@ -5890,6 +5898,34 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
     <message>
         <source>Not started</source>
         <translation>Nicht gestartet</translation>
+    </message>
+    <message>
+        <source>Cannot write private session logs. Logging stopped. Choose a writable folder.</source>
+        <translation>Private Sitzungsprotokolle können nicht geschrieben werden. Protokollierung angehalten. Wähle einen beschreibbaren Ordner.</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Diagnostic</source>
+        <translation>Diagnose</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Detailgrad</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Maximum KiB per file</source>
+        <translation>Maximale KiB je Datei</translation>
+    </message>
+    <message>
+        <source>Files including current</source>
+        <translation>Dateien einschließlich aktueller Datei</translation>
     </message>
 </context>
 </TS>
