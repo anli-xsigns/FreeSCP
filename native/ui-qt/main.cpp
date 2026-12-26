@@ -32,6 +32,8 @@
 #include <QMenuBar>
 #include <QToolBar>
 #include <QToolButton>
+#include <QAccessible>
+#include <QFocusFrame>
 #include <QAction>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -418,6 +420,7 @@ int main(int argc, char ** argv)
   // Scripted tests which locate controls by their English labels must be
   // independent of the host language. Locale tests opt in explicitly.
   if (!qEnvironmentVariableIsSet("FREESCP_LANGUAGE") &&
+      !qgetenv("WINSCP_UITEST").startsWith("access-test|") &&
       !qgetenv("WINSCP_UITEST").startsWith("locale-test|")) qputenv("FREESCP_LANGUAGE","en_US");
   syncTest::isolateSettings();
 #endif
@@ -490,6 +493,25 @@ int main(int argc, char ** argv)
   engine::setTransferSettings(loadTransferSettings());   // text/binary, timestamps, masks, resume, speed limit
 
   QMainWindow window;
+  // A double edge remains distinct on both light and dark surfaces.
+  class FocusRing final : public QFocusFrame {
+  public:
+    using QFocusFrame::QFocusFrame;
+    void paintEvent(QPaintEvent *) override {
+      QPainter painter(this);
+      painter.setPen(Qt::black);
+      painter.drawRect(rect().adjusted(0,0,-1,-1));
+      painter.setPen(Qt::white);
+      painter.drawRect(rect().adjusted(1,1,-2,-2));
+    }
+  };
+  QObject::connect(qApp,&QApplication::focusChanged,&window,
+      [ring=QPointer<FocusRing>()](QWidget*,QWidget *now) mutable {
+    if (ring) ring->setWidget(nullptr);
+    if (!now || qobject_cast<QMenu*>(now)) return;
+    if (!ring) ring=new FocusRing(now->window());
+    ring->setWidget(now);
+  });
   CredentialLock credentialLock(window.statusBar());
   // Scripted-UI commands (WINSCP_UITEST); each feature registers the ones that exercise it.
   std::map<QString, std::function<void(const QStringList &)>> uiCmd;
@@ -692,6 +714,8 @@ int main(int argc, char ** argv)
     }
   };
   auto * tabBar = new SessionTabs;
+  tabBar->setAccessibleName(FscText::tr("Session tabs"));
+  tabBar->setFocusPolicy(Qt::StrongFocus);
   tabBar->setMovable(true);
   tabBar->setAcceptDrops(true);
   left->onDragging = right->onDragging = [tabBar](bool) { tabBar->update(); };
@@ -733,7 +757,7 @@ int main(int argc, char ** argv)
   tabRowLay->setContentsMargins(0, 0, 0, 0); tabRowLay->setSpacing(0);
   auto * newTabBtn = new QToolButton; newTabBtn->setText(FscText::tr("New Tab")); newTabBtn->setIcon(appIcon("newtab"));
   newTabBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); newTabBtn->setIconSize(iconsizes::tools());
-  newTabBtn->setToolTip(FscText::tr("New session (Ctrl+N)")); newTabBtn->setFocusPolicy(Qt::NoFocus);
+  newTabBtn->setToolTip(FscText::tr("New session (Ctrl+N)")); newTabBtn->setFocusPolicy(Qt::TabFocus);
   newTabBtn->setAutoRaise(true);
   tabRow->setStyleSheet(kFlatButtons);
   tabRowLay->addWidget(tabBar); tabRowLay->addWidget(newTabBtn); tabRowLay->addStretch(1);   // tabs + "+" to the left
@@ -850,6 +874,8 @@ int main(int argc, char ** argv)
     active->view()->setFocus();
     QSettings().setValue("win/explorer",enabled);
   });
+  left->otherPane=right;
+  right->otherPane=left;
   left->onSwitchPanel  = [&] { if (!explorer->isChecked()) right->view()->setFocus(); };
   right->onSwitchPanel = [&] { if (!explorer->isChecked()) left->view()->setFocus(); };
 
@@ -900,11 +926,13 @@ int main(int argc, char ** argv)
   queueBtns->insertWidget(2, copyPaths);
   queueBtns->addWidget(summary);
   auto * queueView = new transfer::QueueView;
+  queueView->setAccessibleName(FscText::tr("Transfer queue"));
+  queueView->setTabKeyNavigation(false);
   queueView->setObjectName("transferQueue");
   queueView->setSelectionBehavior(QAbstractItemView::SelectRows);
   queueView->setSelectionMode(QAbstractItemView::ExtendedSelection);
   queueView->setContextMenuPolicy(Qt::CustomContextMenu);
-  auto * queueModel = new QStandardItemModel(0, 11, &window);
+  auto * queueModel = new transfer::QueueModel(0, 11, &window);
   queueModel->setHorizontalHeaderLabels({ FscText::tr("Operation"), FscText::tr("File"), FscText::tr("Size"), FscText::tr("Progress"), FscText::tr("Speed"), FscText::tr("Time left"), FscText::tr("Status"), FscText::tr("Source"), FscText::tr("Destination"), FscText::tr("Connection"), FscText::tr("Priority") });
   queueModel->setSortRole(Qt::UserRole + 2);
   queueView->setModel(queueModel);
@@ -6201,7 +6229,7 @@ int main(int argc, char ** argv)
     b->setText(text); b->setIcon(appIcon(icon)); b->setIconSize(iconsizes::tools());
     b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); b->setAutoRaise(true);
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    b->setFocusPolicy(Qt::NoFocus);
+    b->setFocusPolicy(Qt::TabFocus);
     QObject::connect(b, &QToolButton::clicked, fn);
     fkLay->addWidget(b, 1);
     return b;
@@ -7163,6 +7191,7 @@ int main(int argc, char ** argv)
 #include "tests/appearancedriver.h"
 #include "tests/toolbardriver.h"
 #include "tests/shortcutdriver.h"
+#include "tests/accessdriver.h"
 #include "tests/connectiontestdriver.h"
 #include "tests/explorerdriver.h"
 #include "tests/preferencesdriver.h"

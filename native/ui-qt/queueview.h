@@ -1,5 +1,6 @@
 #pragma once
 #include <QStyledItemDelegate>
+#include <QStandardItemModel>
 #include "translations.h"
 #include <QDrag>
 #include <QDragEnterEvent>
@@ -39,6 +40,19 @@ public:
     return QStyledItemDelegate::displayText(value,locale);
   }
 };
+// Screen readers query model data without going through the paint delegate.
+class QueueModel final : public QStandardItemModel {
+  QueueLabel labels;
+public:
+  using QStandardItemModel::QStandardItemModel;
+  QVariant data(const QModelIndex &index,int role=Qt::DisplayRole) const override {
+    if (role==Qt::AccessibleTextRole &&
+        (index.column()==0 || index.column()==6 || index.column()==10))
+      return labels.displayText(QStandardItemModel::data(index,Qt::DisplayRole),QLocale());
+    return QStandardItemModel::data(index,role);
+  }
+};
+
 class QueueView final : public QTableView {
   QList<quint64> dragged;
   quint64 target(const QPoint & point) const {

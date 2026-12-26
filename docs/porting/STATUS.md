@@ -1819,3 +1819,23 @@ can occur after delivery, so a manual retry could duplicate a report.
 Run CTest crashreports and diagnostic offscreen. Run tests/crashreports.py with
 the test_sync_ui executable for the additional temporary loopback TLS receiver
 (OpenSSL required). The test build accepts only loopback for this operation.
+
+### FSC-195 — Keyboard and assistive technology
+
+Tab switches file lists in two-pane mode. Shift+Tab leaves a list for the
+preceding controls. The directory history, navigation tools and path segments
+participate in tab order. Space activates a segment or opens the hidden path
+menu. The current segment opens the path editor. Escape cancels editing.
+The focus indicator has a black and a white edge. Selection totals are the
+table description. Storage share includes a numeric percentage or an explicit
+stale/incomplete status. Queue labels expose the translated state separately
+from the persisted state code.
+
+The offscreen accessibility CTest exercises German and English with enlarged
+type and contrasting palettes. It opens a synthetic saved profile without
+connecting, checks password protection, switches panes, enters a local folder,
+starts F5 copy and skips an existing file via keyboard. It checks the focus
+indicator, restored focus, queue cells, tab state and directory buttons.
+Separate native probes in disposable guests verified the enabled file table
+and its translated name through macOS AX and Linux AT-SPI. These probes cover
+the platform bridge, not speech output. Both macOS launches quit normally.

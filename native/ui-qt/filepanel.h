@@ -280,6 +280,7 @@ public:
     return dirs;
   }
 
+  QWidget *otherPane = nullptr;
   ToolbarLayout *navigation;
   explicit FilePanel(QWidget * parent = nullptr, bool pair = false, QString side = "left") : QWidget(parent)
   {
@@ -289,7 +290,7 @@ public:
 
     auto toolBtn = [this](const QString & icon, const QString & tip, const QString & text = QString()) {
       auto * b = new QToolButton;
-      b->setIcon(appIcon(icon)); b->setToolTip(tip); b->setAutoRaise(true); b->setFocusPolicy(Qt::NoFocus);
+      b->setIcon(appIcon(icon)); b->setToolTip(tip); b->setAutoRaise(true); b->setFocusPolicy(Qt::TabFocus); b->setAccessibleName(tip);
       b->setProperty("panelTool",true);
       b->setIconSize(iconsizes::tools());
       if (!text.isEmpty()) { b->setText(text); b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); }
@@ -306,7 +307,7 @@ public:
     navLay->setContentsMargins(2, 2, 2, 1); navLay->setSpacing(1);
     nav->setStyleSheet(kFlatButtons);
     FDirCombo = new QComboBox;
-    FDirCombo->setFocusPolicy(Qt::NoFocus);
+    FDirCombo->setAccessibleName(FscText::tr("Directory history"));
     FDirCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     FDirCombo->setMinimumContentsLength(14);
     FDirCombo->setMaximumWidth(230);
@@ -358,6 +359,7 @@ public:
     auto *more=new QToolButton;
     more->setText("…");
     more->setToolTip(FscText::tr("Navigation commands and toolbar settings"));
+    more->setAccessibleName(more->toolTip());
     auto *popup=new QMenu(more);
     more->setMenu(popup);
     more->setPopupMode(QToolButton::InstantPopup);
@@ -413,6 +415,8 @@ public:
     FCaption->onClicked = [this] { activateSelf(); };
 
     FView = new QTableView;
+    FView->setAccessibleName(side=="left"?FscText::tr("Left file list"):FscText::tr("Right file list"));
+    FView->setTabKeyNavigation(false);
     auto *names=new FileNameDelegate(FView);
     FView->setItemDelegateForColumn(0,names);
 #ifdef Q_OS_MACOS
@@ -460,6 +464,7 @@ public:
 
     // Optional directory tree (WinSCP-style), hidden by default; lazy-loaded, click navigates.
     FTree = new QTreeView; FTreeModel = new QStandardItemModel(this);
+    FTree->setAccessibleName(FscText::tr("Directory tree"));
     FTree->setModel(FTreeModel); FTree->setHeaderHidden(true); FTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
     FTree->setFrameShape(QFrame::NoFrame);
     FTree->setFont(denseFont(FTree->font()));
@@ -634,6 +639,7 @@ public:
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
     FTransferBtn->setToolTip(FscText::tr("Upload / copy the selected files to the other panel (F5)"));
+    FTransferBtn->setAccessibleName(FTransferBtn->text());
     if (changed) { configureColumns(); loadRecent(); }
   }
   void setRemote(const QString & label)
@@ -647,6 +653,7 @@ public:
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
     FTransferBtn->setToolTip(FscText::tr("Download the selected files to the other panel (F5)"));
+    FTransferBtn->setAccessibleName(FTransferBtn->text());
     if (changed) { configureColumns(); loadRecent(); }
   }
   // "user@host - SFTP" of a remote panel, empty for a local one.
@@ -928,6 +935,7 @@ public:
   void updateStatus() {
     FStatus->setText(statusText());
     FStatus->setToolTip(FStatus->text());
+    FView->setAccessibleDescription(FStatus->text());
     FStatusRight->setText(statusRightText());
     FStatusRight->setToolTip(FStatusRight->text());
     FStatusRight->setVisible(!FStatusRight->text().isEmpty());
@@ -1076,7 +1084,7 @@ protected:
         }
       }
       if (shortcuts::saved.contains("parent") ? shortcuts::keys("parent",shortcuts::saved).contains(QKeySequence(ke->keyCombination())) : ke->key() == Qt::Key_Backspace) { goUp(); return true; }
-      if (ke->key() == Qt::Key_Tab) { if (onSwitchPanel) onSwitchPanel(); return true; }
+      if (ke->key() == Qt::Key_Tab && !ke->modifiers() && onSwitchPanel && (!otherPane || otherPane->isVisible())) { onSwitchPanel(); return true; }
       if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
       { activate(FView->currentIndex().row()); return true; }
       if (shortcuts::matches("selectAll",ke,QKeySequence::SelectAll)) { selectAll(); return true; }   // never the ".." row

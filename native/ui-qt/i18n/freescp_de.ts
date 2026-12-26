@@ -612,12 +612,24 @@ Nicht gespeichert: %1</translation>
         <translation>Direkte Verbindung</translation>
     </message>
     <message>
+        <source>Choose private key</source>
+        <translation>Privaten Schlüssel auswählen</translation>
+    </message>
+    <message>
         <source>No matching connections</source>
         <translation>Keine passenden Verbindungen</translation>
     </message>
     <message>
         <source>Invalid search filter</source>
         <translation>Ungültiger Suchfilter</translation>
+    </message>
+    <message>
+        <source>Local directory</source>
+        <translation>Lokales Verzeichnis</translation>
+    </message>
+    <message>
+        <source>Saved sites</source>
+        <translation>Gespeicherte Verbindungen</translation>
     </message>
     <message>
         <source>Organization</source>
@@ -2347,6 +2359,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Base version: %1</source>
         <translation>Basisversion: %1</translation>
+    </message>
+    <message>
+        <source>Session tabs</source>
+        <translation>Sitzungsregisterkarten</translation>
     </message>
     <message>
         <source>Operating system: %1</source>
@@ -4235,6 +4251,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Hochladen</translation>
     </message>
     <message>
+        <source>Directory history</source>
+        <translation>Verzeichnisverlauf</translation>
+    </message>
+    <message>
         <source>Open directory / bookmark (Ctrl+O)</source>
         <translation>Ordner oder Lesezeichen öffnen (Ctrl+O)</translation>
     </message>
@@ -4301,6 +4321,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Select all (Ctrl+A)</source>
         <translation>Alles auswählen (Ctrl+A)</translation>
+    </message>
+    <message>
+        <source>Left file list</source>
+        <translation>Linke Dateiliste</translation>
+    </message>
+    <message>
+        <source>Right file list</source>
+        <translation>Rechte Dateiliste</translation>
     </message>
     <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
@@ -4843,8 +4871,16 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Ordner kann nicht gelesen werden</translation>
     </message>
     <message>
+        <source>Hidden directories</source>
+        <translation>Ausgeblendete Verzeichnisse</translation>
+    </message>
+    <message>
         <source>Select All</source>
         <translation>Alles auswählen</translation>
+    </message>
+    <message>
+        <source>Directory path</source>
+        <translation>Verzeichnispfad</translation>
     </message>
     <message>
         <source>Subfolders of %1</source>
