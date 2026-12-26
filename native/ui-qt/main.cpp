@@ -4554,6 +4554,24 @@ int main(int argc, char ** argv)
 
   //--- Keep Remote Directory up to Date -------------------------------------------
   // Watch the local panel's directory and reflect every change on the remote panel's directory.
+  auto *watchStatus=new QPushButton(&window);
+  watchStatus->setObjectName("watchStatus");
+  window.statusBar()->addPermanentWidget(watchStatus);
+  watchStatus->hide();
+  QTimer watchTimer;
+  QObject::connect(&watchTimer,&QTimer::timeout,&window,[&]{
+    const auto info=activeWatches();
+    watchStatus->setVisible(!info.isEmpty());
+    watchStatus->setText(FscText::tr("Watches: %1").arg(info.size()));
+    watchStatus->setToolTip(Qt::convertFromPlainText(info.join('\n')));
+  });
+  watchTimer.start(1000);
+  QObject::connect(watchStatus,&QPushButton::clicked,&window,[&]{
+    if (busy()) return;
+    if (!reopenWatch(engine::activeSessionId()))
+      appMessage(&window,FscText::tr("Active watches"),activeWatches().join('\n'));
+  });
+  QObject::connect(&app,&QApplication::aboutToQuit,stopWatches);
   auto doKeepUpToDate = [&] {
     FilePanel * lp = left->isRemote() ? right : left;
     FilePanel * rp = left->isRemote() ? left : right;
@@ -4568,7 +4586,7 @@ int main(int argc, char ** argv)
     ctx.release = [&] { gTransferRunning = false; dispatch(); };
     ctx.log = [&](const QString & l) { log(l); };
     showKeepUpToDateDialog(&window, ctx);
-    lp->refresh(); rp->refresh();
+    if (!gTransferRunning.load()) {lp->refresh(); rp->refresh();}
   };
 
   //--- Find Files --------------------------------------------------------------
@@ -6271,6 +6289,7 @@ int main(int argc, char ** argv)
   closeGuard->canClose = [&]() -> bool {
     if (confirmingExit || scheduling || engine::insideEngine()) return false;
     QScopedValueRollback<bool> guard(confirmingExit, true);
+    if (!reviewWatches(&window)) return false;
     scheduleQuit(false);
     const auto ids = openJobs();
     if (ids.isEmpty()) return closeEditors() && openJobs().isEmpty();

@@ -49,7 +49,7 @@ async def run(root):
     async with await asyncssh.listen("127.0.0.1",0,server_factory=Server,
             server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
             sftp_factory=lambda ch: Data(ch,chroot=str(remote))) as listener:
-        for phase in ("create","restart","disconnect"):
+        for phase in ("create","restart","disconnect","background"):
             if phase=="disconnect":
                 (remote/"disconnect").write_bytes(b"before")
                 (local/"disconnect").write_bytes(b"changed")
@@ -57,6 +57,7 @@ async def run(root):
                      FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                      WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="existing-test|"+phase,
                      WINSCP_KEEP_MS="8300" if phase=="create" else "1600",SYNC_PORT=str(listener.get_port()))
+            if phase=="background": env.pop("WINSCP_KEEP_MS")
             proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
             try:
                 if phase=="create":
@@ -85,9 +86,10 @@ async def run(root):
     assert (remote/"first").read_bytes()==b"new" and not (remote/"empty").read_bytes()
     for name in ("new","brand-new","race","gone","missing"):
         assert not (remote/name).exists(), name
-    for name in ("ignored.log","skip/file","blocked","deleted","equal"):
+    for name in ("ignored.log","skip/file","blocked","deleted"):
         assert (remote/name).read_bytes()==b"before", name
-    assert sorted(writes)==[("first",3),("update",6)]
+    assert (remote/"equal").read_bytes()==b"watch" and not (remote/"not-there").exists()
+    assert sorted(writes)==[("equal",5),("first",3),("update",6)]
     print("PASS start, stop, atomic save, missing target, open race, denied write, exclusion, link, restart and disconnect")
 
 

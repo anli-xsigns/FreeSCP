@@ -10,6 +10,43 @@
     left->navigate(root+"/local");
     right->navigate("/");
     const bool fresh=args.first()=="create";
+    if (args.first()=="background") {
+      QPointer<QDialog> original;
+      auto wait=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+      auto edit=[&](QString name,QByteArray data){
+        QFile f(root+"/local/"+name);
+        require(f.open(QIODevice::WriteOnly) && f.write(data)==data.size(),"fixture change");
+      };
+      QTimer::singleShot(0,&window,[&]{
+        original=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        original->findChild<QCheckBox*>("initial")->setChecked(false);
+        original->findChild<QPushButton*>("watchStart")->click();
+        original->findChild<QPushButton*>("watchHide")->click();
+      });
+      doKeepUpToDate();
+      require(original && !original->isVisible() && activeWatches().size()==1,"background");
+      edit("equal","watch");
+      edit("ignored.log","ignored");
+      edit("not-there","new");
+      wait(3500);
+      require(!watchStatus->isHidden() && watchStatus->toolTip().contains("local"),"status");
+      QTimer::singleShot(0,&window,[&]{
+        require(QApplication::activeModalWidget()==original,"reattach");
+        original->findChild<QPushButton*>("watchPause")->click();
+        original->findChild<QPushButton*>("watchHide")->click();
+      });
+      doKeepUpToDate();
+      edit("equal","paused");
+      wait(3200);
+      QTimer::singleShot(0,&window,[&]{
+        auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        require(box && box->text().contains("local"),"active watch prompt");
+        box->button(QMessageBox::Yes)->click();
+      });
+      require(reviewWatches(&window) && activeWatches().isEmpty(),"exit");
+      qInfo()<<"PASS background pause reattach stop and exit prompt";
+      return;
+    }
     QTimer::singleShot(0,&window,[&] {
       auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
       auto *box=d->findChild<QCheckBox*>("existingOnly");

@@ -2033,6 +2033,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Abgebrochen. Zeitplan pausiert.</translation>
     </message>
     <message>
+        <source>Watches: %1</source>
+        <translation>Überwachungen: %1</translation>
+    </message>
+    <message>
+        <source>Active watches</source>
+        <translation>Aktive Überwachungen</translation>
+    </message>
+    <message>
         <source>No directories here</source>
         <translation>Keine Ordner vorhanden</translation>
     </message>
@@ -4347,6 +4355,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>&amp;Schließen</translation>
     </message>
     <message>
+        <source>Keep running</source>
+        <translation>Weiterlaufen lassen</translation>
+    </message>
+    <message>
         <source>The local directory &quot;%1&quot; does not exist.</source>
         <translation>Der lokale Ordner „%1“ ist nicht vorhanden.</translation>
     </message>
@@ -4367,6 +4379,22 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Wird nach der aktuellen Synchronisierung angehalten…</translation>
     </message>
     <message>
+        <source>%1 → %2 · %3 errors</source>
+        <translation>%1 → %2 · %3 Fehler</translation>
+    </message>
+    <message>
+        <source> (paused)</source>
+        <translation> (pausiert)</translation>
+    </message>
+    <message>
+        <source> (waiting for original session)</source>
+        <translation> (wartet auf ursprüngliche Sitzung)</translation>
+    </message>
+    <message>
+        <source>Watch session disconnected</source>
+        <translation>Verbindung der Überwachung getrennt</translation>
+    </message>
+    <message>
         <source>Updating existing SFTP files…</source>
         <translation>Vorhandene SFTP-Dateien werden aktualisiert…</translation>
     </message>
@@ -4381,6 +4409,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Synchronizing…</source>
         <translation>Synchronisierung läuft…</translation>
+    </message>
+    <message>
+        <source>Stop active watches before quitting?</source>
+        <translation>Aktive Überwachungen vor dem Beenden stoppen?</translation>
     </message>
     <message>
         <source>Open and double-click in FreeSCP. F4 uses Editors.</source>
