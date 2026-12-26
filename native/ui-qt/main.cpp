@@ -146,6 +146,7 @@
 #include "filepanel.h"
 #include "storagelimits.h"
 #include "storagereports.h"
+#include "storagemap.h"
 #include "batchrename.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -5646,6 +5647,7 @@ int main(int argc, char ** argv)
     mFiles->addAction(FscText::tr("Storage history…"),[&] {
       if (!busy()) storage::timeline(&window,storageTarget(active),active->history->analysis);
     });
+    mFiles->addAction(FscText::tr("Storage map…"),[&] { storageReport(active,storage::treeMap); });
     mFiles->addAction(FscText::tr("Largest folders…"),[&] { storageReport(active,storage::folderReport); });
     mFiles->addAction(FscText::tr("Usage by file type…"),[&] { fileReport(active,storage::typeReport); });
     mFiles->addAction(FscText::tr("Old files…"),[&] { fileReport(active,storage::ageReport); });

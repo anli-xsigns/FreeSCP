@@ -2729,6 +2729,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Speicherverlauf…</translation>
     </message>
     <message>
+        <source>Storage map…</source>
+        <translation>Speicherkarte…</translation>
+    </message>
+    <message>
         <source>Largest folders…</source>
         <translation>Größte Ordner…</translation>
     </message>
@@ -6762,6 +6766,18 @@ Verbindungen mit gespeicherten Passwörtern: %3
     <message>
         <source>SHA-256 · %1 groups · Estimated savings: %2 B</source>
         <translation>SHA-256 · %1 Gruppen · Geschätzte Ersparnis: %2 B</translation>
+    </message>
+    <message>
+        <source>Storage map</source>
+        <translation>Speicherkarte</translation>
+    </message>
+    <message>
+        <source>Stale or incomplete</source>
+        <translation>Veraltet oder unvollständig</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Leer</translation>
     </message>
 </context>
 </TS>

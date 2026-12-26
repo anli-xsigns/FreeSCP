@@ -190,6 +190,42 @@
       uncertain.entries[root+"/middle"].modified=QDateTime();
       require(storage::older(uncertain,cutoff,0,true).unknown==QStringList{root+"/middle"},"unknown date");
       qInfo()<<"PASS age boundary, minimum and imprecise timestamps"<<root;
+      QTimer::singleShot(0,&window,[] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *view=static_cast<storage::MapView*>(d->findChild<QWidget*>("storageMap"));
+        auto *list=d->findChild<QListWidget*>();
+        auto *trail=d->findChild<QComboBox*>();
+        auto key=[&](int k) {
+          QKeyEvent event(QEvent::KeyPress,k,Qt::NoModifier);
+          QApplication::sendEvent(view,&event);
+        };
+        require(view && view->tiles.size()==4 && list->count()==4,"map items");
+        for (int width:{850,1040}) {
+          d->resize(width,540);
+          QApplication::processEvents();
+          const auto image=view->grab().toImage();
+          const int expected[]={60,30,10,0};
+          for (int i=0;i<4;++i) {
+            const auto &area=view->tiles[i].area;
+            require(qAbs(100.*area.width()*area.height()/(view->width()*view->height())-expected[i])<=2,"map geometry");
+            if (i<3) {
+              const auto point=QPointF(area.right()-9,area.top()+9)*image.devicePixelRatio();
+              require(image.pixelColor(point.toPoint())!=view->palette().base().color(),"painted area");
+            }
+          }
+        }
+        const auto before=view->grab().toImage();
+        key(Qt::Key_Right);
+        require(list->currentRow()==1 && view->grab().toImage()!=before,"map keyboard and highlight");
+        key(Qt::Key_Left);
+        key(Qt::Key_Return);
+        require(trail->count()==2 && list->count()==1 && view->tiles.first().path.endsWith("/large"),"map folder");
+        key(Qt::Key_Backspace);
+        require(trail->count()==1 && list->count()==4 && list->currentRow()==0,"map back");
+        d->reject();
+      });
+      storage::treeMap(&window,scan);
+      qInfo()<<"PASS treemap geometry, pixels, keyboard and navigation";
       const int visits=scan.listings;
       if (pane==right) {
         require(!storageTarget(pane).isEmpty() && storageTarget(pane)!="local","remote target");
