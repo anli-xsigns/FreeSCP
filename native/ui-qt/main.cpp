@@ -2500,17 +2500,20 @@ int main(int argc, char ** argv)
     if (workspace::profileName(id).isEmpty()) return {};
     return QString::fromLatin1(id.toUtf8().toHex()) + (pane->isRemote() ? "/remote" : "/local");
   };
+  auto endpointKey=[](const Endpoint &e,const QString &site){
+    const auto server=transfer::serverKey(e);
+    if (server.isEmpty()) return QString();
+    const auto hash=QCryptographicHash::hash(server.toUtf8()+'\0'+QByteArray::fromStdString(e.user),
+                                             QCryptographicHash::Sha256);
+    return QString::fromLatin1(site.toUtf8().toHex()+"/"+hash.toHex());
+  };
   auto recentScope=[&](FilePanel *pane) -> QString {
     if (!pane->isRemote()) return "local";
     const int index=tabBar->currentIndex();
     if (index<0 || index>=int(tabSessions.size())) return {};
     const auto &tab=tabSessions[index];
     if (tab.lost || !tab.sessionId || tab.sessionId!=engine::activeSessionId()) return {};
-    const auto key=transfer::serverKey(tab.endpoint);
-    if (key.isEmpty()) return {};
-    const auto endpoint=QCryptographicHash::hash(key.toUtf8()+'\0'+QByteArray::fromStdString(tab.endpoint.user),
-                                                 QCryptographicHash::Sha256).toHex();
-    return tab.siteId.toUtf8().toHex()+"/"+endpoint;
+    return endpointKey(tab.endpoint,tab.siteId);
   };
   auto openedFile=[&](QString name){
     auto scope=recentScope(active);
@@ -2850,7 +2853,7 @@ int main(int argc, char ** argv)
     tabSessions[i].directoryChanged=false;
     tabBar->update();
     engine::switchSession(session);
-    right->setRemote(tabSessions[i].standardTitle);
+    right->setRemote(tabSessions[i].standardTitle,endpointKey(tabSessions[i].endpoint,tabSessions[i].siteId));
     if (engine::sessionLost())
     {
       // lost while in the background (marked by the upkeep timer): Reconnect first, back into the
@@ -3054,7 +3057,8 @@ int main(int argc, char ** argv)
     left->useHistory(std::make_shared<FilePanel::Navigation>());
     right->useHistory(std::make_shared<FilePanel::Navigation>());
     if (o.localDir.empty()) { left->history->paths << left->path(); left->history->index=0; }
-    right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)));
+    right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)),
+        endpointKey({o.host,o.user,o.port,o.protocol,o.tls,o.ftpExplicitTls},u8(o.siteId)));
     remoteHome = u8(r.currentDir);
     if (!restoringSession) recentSites::remember(u8(o.siteId));
     connOpts = o;
@@ -5137,7 +5141,7 @@ int main(int argc, char ** argv)
       if (sessionTab(t.sessionId) < 0) continue;
       const QString title = QString("%1 · %2:%3 · #%4").arg(tabBar->tabText(i), u8(t.endpoint.host))
         .arg(t.endpoint.port).arg(t.sessionId);
-      ServerPair::Endpoint e{t.sessionId, title, i == curTab ? right->path() : tabBar->tabData(i).toStringList().value(0)};
+      ServerPair::Endpoint e{t.sessionId, title, i == curTab ? right->path() : tabBar->tabData(i).toStringList().value(0),endpointKey(t.endpoint,t.siteId)};
       if (i == curTab) endpoints.prepend(e); else endpoints.append(e);
     }
     if (endpoints.size() < 2) {

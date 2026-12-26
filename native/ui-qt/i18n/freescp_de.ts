@@ -4395,6 +4395,14 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Dateien und Ordner filtern</translation>
     </message>
     <message>
+        <source>Save view for this folder</source>
+        <translation>Ansicht für diesen Ordner speichern</translation>
+    </message>
+    <message>
+        <source>Use general view for this folder</source>
+        <translation>Allgemeine Ansicht für diesen Ordner verwenden</translation>
+    </message>
+    <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
         <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
     </message>

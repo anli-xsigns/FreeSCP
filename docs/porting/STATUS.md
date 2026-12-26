@@ -1910,3 +1910,6 @@ Files lists up to 30 distinct successful opens and directory visits. Remote entr
 
 ### FSC-208 — Return selection
 Per-tab navigation keeps marked names and the focused row in memory, scoped by listing owner and path. tests/panels.py exercises back, forward, parent, tab isolation, changed sorting, deletion, empty selection and masks. Explicit selections override restored rows.
+
+### FSC-213 — Saved folder views
+Use the header menu to save a view for this folder. Subsequent column changes stay scoped to that path and connection until the general view is restored. The persisted settings contain column identifiers, widths, order, visibility and sort only. tests/panels.py checks local and SFTP folders, second server, restart, usage column without a scan and restoring general defaults. The group also passed 42 macOS CTests and four Linux smoke tests.
