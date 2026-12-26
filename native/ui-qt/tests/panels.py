@@ -34,6 +34,7 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+        assert not any(op=="download" for server in (first,second) for op,_ in server.operations)
     print("PASS light and dark hidden entries, links, focus, selection and filtering")
     print("PASS numeric sort, timestamps, menu, selection, arrows, visibility and restart")
     print("PASS mouse drag, resizing, logical sort, hide/show and layout restart/reset")

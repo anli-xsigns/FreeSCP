@@ -6298,6 +6298,7 @@ int main(int argc, char ** argv)
 #include "tests/externaloptionsdriver.h"
 #include "tests/sessionlogdriver.h"
 #include "tests/namesdriver.h"
+#include "tests/systemtypedriver.h"
 #include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
 #include "tests/spacedriver.h"

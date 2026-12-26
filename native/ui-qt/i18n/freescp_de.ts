@@ -5971,5 +5971,9 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <source>Files including current</source>
         <translation>Dateien einschließlich aktueller Datei</translation>
     </message>
+    <message>
+        <source>%1 file</source>
+        <translation>%1-Datei</translation>
+    </message>
 </context>
 </TS>
