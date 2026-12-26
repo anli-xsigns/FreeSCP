@@ -2337,6 +2337,14 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Über FreeSCP</translation>
     </message>
     <message>
+        <source>Installed channel: %1</source>
+        <translation>Installierter Kanal: %1</translation>
+    </message>
+    <message>
+        <source>Update channel: %1</source>
+        <translation>Updatekanal: %1</translation>
+    </message>
+    <message>
         <source>Base version: %1</source>
         <translation>Basisversion: %1</translation>
     </message>
@@ -2431,6 +2439,22 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Check for new &amp;versions at startup</source>
         <translation>Beim Start nach neuen &amp;Versionen suchen</translation>
+    </message>
+    <message>
+        <source>Stable releases only. No downgrade.</source>
+        <translation>Nur stabile Versionen. Kein Downgrade.</translation>
+    </message>
+    <message>
+        <source>Stable and Beta releases, including prereleases.</source>
+        <translation>Stable- und Beta-Versionen einschließlich Vorabversionen.</translation>
+    </message>
+    <message>
+        <source>All releases, including experimental Dev builds.</source>
+        <translation>Alle Veröffentlichungen einschließlich experimenteller Dev-Builds.</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Updatekanal</translation>
     </message>
     <message>
         <source>Show FreeSCP in the menu bar</source>

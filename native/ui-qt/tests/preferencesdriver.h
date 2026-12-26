@@ -11,6 +11,12 @@
         auto *results=d->findChild<QListWidget*>("settingsResults");
         auto *mode=d->findChild<QComboBox*>("appearance");
         require(mode->currentIndex()==(initial?0:2),"existing profile");
+        auto *channel=d->findChild<QComboBox*>("updateChannel");
+        auto *effect=d->findChild<QLabel*>("channelEffect");
+        require(channel && effect && channel->currentIndex()==(initial?0:2),"saved channel");
+        const auto text=effect->text();
+        channel->setCurrentIndex(initial?2:0);
+        require(effect->text()!=text && releases::channel()==(initial?0:2),"channel preview");
         require(tabs->count()>=10 && results->count()==tabs->count(),"all categories");
         auto find=[&](QString term) {
           search->setText(term);
@@ -41,7 +47,10 @@
     };
     exercise(false);
     require(QSettings().value("prefs/appearance")==before,"discard");
+    require(releases::channel()==(initial?0:2),"channel cancel");
     exercise(true);
+    require(releases::channel()==(initial?2:0) && !QSettings().value("updates/install").toBool(),
+            "channel saved independently");
     require(QSettings().value("prefs/appearance").toInt()==(initial?2:1),"save");
     qInfo()<<"PASS categories, search, focus, drafts, validation and restart"<<initial;
   };

@@ -45,3 +45,23 @@ the installed version. On macOS the fixture is an ad-hoc signed app bundle.
 tests/updatehttps.py exercises the real Qt check on loopback with an ephemeral
 TLS certificate. Scripted fixtures cannot trigger package installation.
 No test release or signing credentials are required.
+
+## Channels and build numbers
+
+Preferences → Environment previews the selected update channel. Stable is
+the default. Beta includes Stable and Beta. Dev includes all three. Selection
+is local and independent of installation consent. About shows the installed
+channel separately. Switching channels never installs a lower build.
+
+All channels share one request for up to 100 releases from the fork.
+For a given X.Y.Z version use monotonically increasing numeric build IDs
+across channels. Use vX.Y.Z-build.N for Stable, vX.Y.Z-beta.N for Beta
+or vX.Y.Z-dev.N for Dev. Mark only Beta and Dev as GitHub prereleases.
+Plain vX.Y.Z is a Stable release without a build number and ranks below
+numbered builds of that same version. Drafts, conflicting prerelease flags,
+malformed versions and nonpositive build IDs are ignored.
+
+Set FREESCP_BUILD_CHANNEL and FREESCP_BUILD at configuration time.
+Numbered packages must report the matching channel and build. Asset
+signatures include the full tag. Pending updates are rechecked against
+the saved channel on exit.

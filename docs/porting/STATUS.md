@@ -1779,3 +1779,7 @@ The offscreen portable test covers two stores, relocation and return to the defa
 ## Fork updates (FSC-190)
 [Update package contract and rollback](UPDATES.md) replace the former upstream check.
 Automatic installation needs separate consent and a build-time public verification key.
+
+## Update channels (FSC-191)
+[Stable, Beta and Dev](UPDATES.md#channels-and-build-numbers) share a catalog.
+The installed build and the selected channel are separate.
