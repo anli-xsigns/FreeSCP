@@ -3707,7 +3707,9 @@ int main(int argc, char ** argv)
   // Show only the files matching a mask in the active panel (empty mask = everything).
   auto doFilter = [&] {
     QString mask = active->filter();
-    if (!showFilterDialog(&window, mask)) return;
+    QString partial=active->partialName();
+    if (!showFilterDialog(&window, mask,partial)) return;
+    active->setPartialName(partial);
     QString err;
     if (!active->setFilter(mask, &err)) appMessage(&window, FscText::tr("Filter"), FscText::tr("The file mask is not valid:\n") + err);
     else window.statusBar()->showMessage(mask.isEmpty() ? FscText::tr("Filter removed") : FscText::tr("Filter: ") + mask);

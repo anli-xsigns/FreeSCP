@@ -54,7 +54,7 @@ bool showRemoteCopyDialog(QWidget * parent, bool move, const QStringList & names
 // Select / Unselect files by mask.
 bool showSelectDialog(QWidget * parent, bool select, QString & mask, bool & applyToDirectories);
 // The panel filter mask (empty = show everything).
-bool showFilterDialog(QWidget * parent, QString & mask);
+bool showFilterDialog(QWidget * parent, QString & mask, QString & quick);
 
 // Open Directory: a path to type plus the bookmarks (QSettings "bookmarks"); returns the chosen path.
 QStringList bookmarkList(const QString & scope = {});

@@ -831,6 +831,8 @@ public:
   //--- filter (file mask) ---
   QString filter() const { return FFilter; }
   // Show only the entries matching `mask` (empty = everything). Returns false + message for a bad mask.
+  QString partialName() const {return quick->text();}
+  void setPartialName(const QString &value) {quick->setText(value);}
   bool setFilter(const QString & mask, QString * error = nullptr)
   {
     std::string err;

@@ -1901,3 +1901,6 @@ The path editor reuses the loaded listing or requests one level after a short pa
 Drag an internal selection onto a labelled segment (including root) to copy, or hold Shift to move. The outlined segment and tooltip identify the destination. The dialog locks that path. Listing changes invalidate the drop. Server pairs reuse the verified relay and normal deletion rules.
 Offscreen tests/servercopy.py drives simulated Qt events for local cancellation and copy, root uploads with multiple files and a move between two SFTP endpoints. tests/servermove.py checks interrupted and changed transfers. This covers internal drops, not native Finder integration.
 The navigation group passed all 42 non-sync CTests on macOS plus focused Linux regression tests.
+
+### FSC-205 — Saved search and list criteria
+The Find dialog stores masks, size ranges and units, date ranges and type. Loading keeps the current target, clears the content query and waits for Start. Filter saves both mask and partial name. tests/search.py checks create, explicit update, rename, collision handling, removal and repeat results across two processes including the SFTP content warning.

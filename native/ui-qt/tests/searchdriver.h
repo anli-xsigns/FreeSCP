@@ -1,5 +1,42 @@
   uiCmd["search-test"] = [&](const QStringList &) {
     using syncTest::require;
+    const auto phase=qEnvironmentVariable("SEARCH_PHASE");
+    auto saved=[&](QDialog *d,bool search) {
+      auto *items=d->findChild<QComboBox*>("savedCriteria");
+      auto *name=d->findChild<QLineEdit*>("criteriaName");
+      auto *mask=d->findChild<QLineEdit*>("mask");
+      auto button=[&](QString id){return d->findChild<QPushButton*>("criteria"+id);};
+      require(items && name && mask && !button("Save")->isEnabled(),"blank");
+      if (phase=="save") {
+        name->setText("Temporary");
+        auto original=mask->text();
+        mask->setText("*.jpg");
+        button("Save")->click();
+        mask->setText(original);
+        button("Update")->click();
+        name->setText("Daily");
+        button("Rename")->click();
+        name->setText("daily ");
+        require(!button("Save")->isEnabled(),"case collision");
+        name->setText("Remove");
+        button("Save")->click();
+        button("Remove")->click();
+      }
+      require(items->count()==1 && items->itemText(0)=="Daily","preserved");
+      mask->clear();
+      if (search) {
+        d->findChild<QLineEdit*>("minimum")->clear();
+        d->findChild<QLineEdit*>("last")->clear();
+        d->findChild<QComboBox*>("kind")->setCurrentIndex(0);
+      } else d->findChild<QLineEdit*>("partial")->clear();
+      items->setCurrentIndex(0);
+      button("Load")->click();
+      require(mask->text()=="*.txt","saved mask");
+      if (search) require(d->findChild<QLineEdit*>("needle")->text().isEmpty() &&
+        d->findChild<QLineEdit*>("minimum")->text()=="10" &&
+        d->findChild<QLineEdit*>("last")->text()=="2026-01-02" &&
+        d->findChild<QComboBox*>("kind")->currentIndex()==1,"saved criteria");
+    };
     engine::ConnectOptions o;
     o.host="127.0.0.1";
     o.port=qEnvironmentVariableIntValue("SYNC_PORT");
@@ -13,7 +50,21 @@
       const auto dir=remote ? QString("/data") : root+"/local/data";
       pane->navigate(dir);
       pane->onActivated();
+      if (!phase.isEmpty() && !remote) {
+        QTimer::singleShot(0,&window,[&]{
+          auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          dialog->findChild<QLineEdit*>("mask")->setText("*.txt");
+          dialog->findChild<QLineEdit*>("partial")->setText("large");
+          saved(dialog,false);
+          dialog->accept();
+        });
+        doFilter();
+        require(pane->entries().size()==2 && pane->entryNamed("large.txt"),"filtered");
+        pane->setFilter({});
+        pane->setPartialName({});
+      }
       for (int mode : {0,1,2,3,4,5}) {
+        if (phase=="save" && mode) continue;
         bool started=false, finished=false;
         QTimer drive;
         QObject::connect(&drive,&QTimer::timeout,&window,[&] {
@@ -44,6 +95,12 @@
             set("last","2026-01-02");
             d->findChild<QComboBox*>("kind")->setCurrentIndex(1);
             set("limit","1");
+            if (!phase.isEmpty() && !mode && (!remote || phase!="save")) {
+              set("needle","private example");
+              saved(d,true);
+              require(!QSettings().value("criteria/search").toMap().value("Daily").toStringList().contains("private example"),"no content");
+              qInfo()<<"PASS saved criteria"<<phase<<remote;
+            }
             if (mode) set("needle","Grüße");
             d->findChild<QCheckBox*>()->setChecked(mode==3);
             if (remote) {
