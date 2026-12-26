@@ -1597,6 +1597,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Tab umbenennen…</translation>
     </message>
     <message>
+        <source>Tab %1. Leave empty to restore the default title.</source>
+        <translation>Registerkarte %1. Leer lassen, um den Standardtitel wiederherzustellen.</translation>
+    </message>
+    <message>
         <source>Duplicate Connection</source>
         <translation>Verbindung duplizieren</translation>
     </message>
@@ -2363,6 +2367,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Session tabs</source>
         <translation>Sitzungsregisterkarten</translation>
+    </message>
+    <message>
+        <source>New name for %1</source>
+        <translation>Neuer Name für %1</translation>
     </message>
     <message>
         <source>Operating system: %1</source>

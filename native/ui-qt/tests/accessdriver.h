@@ -1,3 +1,84 @@
+  auto testMenus = [&] {
+    using syncTest::require;
+    auto *view=left->view();
+    QFile extra(left->path()+"/second");
+    require(extra.open(QIODevice::WriteOnly|QIODevice::NewOnly),"second file");
+    extra.close();
+    left->refresh();
+    shortcuts::saved.insert("main-open","F12");
+    shortcuts::saved.insert("main-delete-files","");
+    for (int count:{0,1,2}) {
+      view->clearSelection();
+      if (count) left->selectNames(count==1?QStringList{"sample.txt"}:QStringList{"sample.txt","second"});
+      const auto rows=view->selectionModel()->selectedRows();
+      require(rows.size()==count,"selection");
+      const auto pos=count?view->visualRect(rows.first()).center():QPoint(-1,-1);
+      if (count) {
+        for (auto t:{QEvent::MouseButtonPress,QEvent::MouseButtonRelease}) {
+          QMouseEvent event(t,pos,view->viewport()->mapToGlobal(pos),Qt::RightButton,
+                            t==QEvent::MouseButtonPress?Qt::RightButton:Qt::NoButton,Qt::NoModifier);
+          QApplication::sendEvent(view->viewport(),&event);
+        }
+      }
+      QTimer::singleShot(0,&window,[&]{
+        auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        require(menu && view->selectionModel()->selectedRows().size()==count,"preserved selection");
+        QList<QAction*> entries;
+        for (auto *action:menu->actions()) if (!action->isSeparator()) entries<<action;
+        require(entries.size()==19,"file actions");
+        require(entries[1]->text()==shortcuts::contextLabel(FscText::tr("&Open\tF3"),"main-open") &&
+                entries[1]->text().endsWith("F12") && !entries[7]->text().contains('\t'),"live bindings");
+        for (int i:{0,1,2,3,14}) require(entries[i]->isEnabled()==(count==1),"one file");
+        for (int i:{4,5,6,7,8,10,11,13,18}) require(entries[i]->isEnabled()==(count>0),"selection action");
+        require(entries[9]->menu() && entries[9]->menu()->actions().size()==3,"create actions");
+        QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QApplication::sendEvent(menu,&escape);
+      });
+      view->customContextMenuRequested(pos);
+      require(!QApplication::activePopupWidget() && window.focusWidget()==view,"popup focus");
+    }
+    tabBar->customContextMenuRequested(tabBar->tabRect(tabBar->currentIndex()).center());
+    auto *tabs=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    require(tabs && tabs->actions().first()->menu(),"tab commands");
+    QAction *rename=nullptr;
+    for (auto *a:tabs->actions()) if (a->text()==FscText::tr("Rename Tab…")) rename=a;
+    require(rename,"tab rename");
+    const auto title=tabBar->tabText(tabBar->currentIndex());
+    tabs->close();
+    QTimer::singleShot(0,&window,[]{
+      auto *input=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+      syncTest::require(input,"rename dialog");
+      input->setTextValue("Discard");
+      QKeyEvent event(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+      QApplication::sendEvent(input,&event);
+    });
+    rename->trigger();
+    require(title==tabBar->tabText(tabBar->currentIndex()),"Escape keeps title");
+    queueView->window()->activateWindow();
+    for (int i=0;i<2;++i) {
+      transfer::Job j;
+      j.id=++nextJob;
+      j.source=left->path()+"/sample.txt";
+      j.operation="Copy";
+      auto row=queueAdd(j,6,false);
+      queueModel->item(row,0)->setData(j.id);
+      records.insert(j.id,j);
+      jobRows.insert(j.id,queueModel->index(row,0));
+      queueStatus(row,"failed: test");
+      queueView->selectionModel()->select(queueModel->index(row,0),
+          QItemSelectionModel::Select|QItemSelectionModel::Rows);
+    }
+    const auto selected=selectedIds();
+    require(selected.size()==2,"selected jobs");
+    queueView->customContextMenuRequested(queueView->visualRect(jobRows.value(selected.first())).center());
+    auto *queueMenu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    require(queueMenu && selectedIds()==selected && queueMenu->actions().contains(retrySelected) &&
+            queueMenu->actions().contains(removeSelected) && !queueMenu->actions().contains(cancelSelected),
+            "failed job commands");
+    queueMenu->close();
+    removeSelected->trigger();
+    qInfo("PASS file, tab and queue menus");
+  };
   uiCmd["access-test"] = [&](const QStringList &args) {
     using syncTest::require;
     auto check=[](QWidget *w,QAccessible::Role role) {
@@ -132,4 +213,5 @@
     require(copy && conflict && window.focusWidget()==left->view(),"conflict and focus restored");
     require(!left->view()->accessibleDescription().isEmpty(),"selection status");
     qInfo("PASS keyboard and accessibility");
+    testMenus();
   };

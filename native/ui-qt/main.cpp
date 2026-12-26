@@ -2194,7 +2194,9 @@ int main(int argc, char ** argv)
   retrySelected->setObjectName("queue.retrySelected");
   auto * retryFailed = new QAction(FscText::tr("Retry all failed"), queueView);
   retryFailed->setObjectName("queue.retryFailed");
-  const QList<QAction *> selectionActions{pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, higher, lower, high, normal, low};
+  const QList<QList<QAction*>> selectionGroups{
+    {pauseSelected,resumeSelected,retrySelected}, {higher,lower,high,normal,low},
+    {cancelSelected,removeSelected}};
   auto * controls = new QHBoxLayout;
   for (auto * action : {pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, retryFailed, pauseAll, resumeAll}) {
     auto * tool = new QToolButton;
@@ -2470,7 +2472,14 @@ int main(int argc, char ** argv)
     auto * menu = new QMenu(queueView);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(FscText::tr("Copy paths"), copyPaths, &QPushButton::click);
-    for (auto * action : selectionActions) if (action->isEnabled()) menu->addAction(action);
+    for (const auto &group:selectionGroups) {
+      bool first=true;
+      for (auto *action:group) if (action->isEnabled()) {
+        if (first) menu->addSeparator();
+        first=false;
+        menu->addAction(action);
+      }
+    }
     menu->popup(queueView->viewport()->mapToGlobal(point));
   });
   auto transferSite = [&]() -> QString {
@@ -3328,8 +3337,8 @@ int main(int argc, char ** argv)
     menu->addAction(FscText::tr("Rename Tab…"), [&, index] {
       if (index >= tabBar->count()) return;
       bool accepted = false;
-      const auto title = QInputDialog::getText(&window, "Rename Tab",
-          "Tab title (leave empty to restore the default):", QLineEdit::Normal,
+      const auto title = QInputDialog::getText(&window, FscText::tr("Rename Tab…"),
+          FscText::tr("Tab %1. Leave empty to restore the default title.").arg(index+1), QLineEdit::Normal,
           tabBar->tabText(index), &accepted).trimmed();
       if (accepted) tabBar->setTabText(index, title.isEmpty() ? tabSessions[index].standardTitle : title);
     });
@@ -3349,7 +3358,10 @@ int main(int argc, char ** argv)
                                 [=] { tabBar->togglePin(index); });
     pin->setEnabled(!gTransferRunning.load());
     menu->addAction(reopen);
-    auto * one = menu->addAction(FscText::tr("Close Tab"), [&, index] { closeTab(index); });
+    menu->addSeparator();
+    const auto closeTitle=FscText::tr("Close Tab");
+    auto * one = menu->addAction(index==tabBar->currentIndex()
+        ? shortcuts::contextLabel(closeTitle,"main-close-tab") : closeTitle, [&, index] { closeTab(index); });
     auto * others = menu->addAction(FscText::tr("Close Other Tabs"), [&, index] {
       QList<int> targets;
       for (int i = 0; i < tabBar->count(); ++i)
@@ -3743,7 +3755,8 @@ int main(int argc, char ** argv)
     if (sel.size()>1) { BatchRename(&window,active,sel).exec(); return; }
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select exactly one item to rename")); return; }
     bool okIn = !scriptedRename.isEmpty();
-    QString nn = okIn ? scriptedRename : QInputDialog::getText(&window, "Rename", "New name:", QLineEdit::Normal, sel.first(), &okIn);
+    QString nn = okIn ? scriptedRename : QInputDialog::getText(&window, FscText::tr("Rename"),
+        Qt::convertFromPlainText(FscText::tr("New name for %1").arg(QDir(active->path()).filePath(sel.first()))), QLineEdit::Normal, sel.first(), &okIn);
     scriptedRename.clear();
     if (!okIn || nn.isEmpty() || nn == sel.first()) return;
     std::string err;
@@ -5207,50 +5220,57 @@ int main(int argc, char ** argv)
   auto installContextMenu = [&](FilePanel * panel) {
     panel->view()->setContextMenuPolicy(Qt::CustomContextMenu);
     QObject::connect(panel->view(), &QWidget::customContextMenuRequested, [&, panel](const QPoint & pos) {
+      auto *view=panel->view();
+      const auto index=view->indexAt(pos);
+      if (index.isValid() && !view->selectionModel()->isSelected(index))
+        view->selectRow(index.row());
+      view->setFocus(Qt::OtherFocusReason);
       active = panel; panel->onActivated();
       FilePanel * other = (panel == left) ? right : left;
       const bool any = !panel->selectedItems().isEmpty();
+      const bool single=panel->selectedItems().size()==1 && panel->selectedFiles().size()==1;
       QMenu menu;
       auto add = [&](const QString & icon, const QString & text, const std::function<void()> & fn, bool enabled = true) {
         QAction * a = menu.addAction(appIcon(icon), text, fn); a->setEnabled(enabled); return a;
       };
-      add("preview", "Preview", doPreview, panel->selectedFiles().size() == 1);
-      add("open", "Open\tF3", ctxOpen, panel->selectedFiles().size() == 1);
+      add("preview", FscText::tr("Preview"), doPreview, single);
+      add("open", shortcuts::contextLabel(FscText::tr("&Open\tF3"),"main-open"), ctxOpen, single);
       auto * once=menu.addMenu(FscText::tr("Open with…"));
       openWith(once);
-      once->setEnabled(panel->selectedItems().size()==1 && panel->selectedFiles().size()==1);
-      add("edit", "Edit\tF4", ctxEdit, panel->selectedFiles().size() == 1);
+      once->setEnabled(single);
+      add("edit", shortcuts::contextLabel(FscText::tr("&Edit\tF4"),"main-edit"), ctxEdit, single);
       menu.addSeparator();
       add(panel->isRemote() ? "download" : (other->isRemote() ? "upload" : "copy"),
-          panel->isRemote() ? "Download\xE2\x80\xA6\tF5" : (other->isRemote() ? "Upload\xE2\x80\xA6\tF5" : "Copy\xE2\x80\xA6\tF5"), doCopy, any);
+          shortcuts::contextLabel(FscText::tr("&Copy (Upload / Download)\xE2\x80\xA6\tF5"),"main-copy"), doCopy, any);
       if (panel->isRemote()) {
         add("copy", FscText::tr("Copy to another server…"), serverCopy, any);
         add("move", FscText::tr("Move to another server…"), serverMove, any);
       }
-      add("duplicate", "Duplicate\xE2\x80\xA6\tShift+F5", [&]{ doCopyOrMoveWithin(false); }, any);
-      add("move", "Move To\xE2\x80\xA6\tShift+F6", [&]{ doCopyOrMoveWithin(true); }, any);
-      add("delete", "Delete\tF8", doDelete, any);
-      add("rename", "Rename\tF2", doRename, any);
+      add("duplicate", shortcuts::contextLabel(FscText::tr("D&uplicate\xE2\x80\xA6\tShift+F5"),"main-duplicate"), [&]{ doCopyOrMoveWithin(false); }, any);
+      add("move", shortcuts::contextLabel(FscText::tr("Move &To\xE2\x80\xA6\tShift+F6"),"main-move-within-directory"), [&]{ doCopyOrMoveWithin(true); }, any);
+      add("delete", shortcuts::contextLabel(FscText::tr("&Delete\tF8"),"main-delete-files"), doDelete, any);
+      add("rename", shortcuts::contextLabel(FscText::tr("&Rename\tF2"),"main-rename"), doRename, any);
       if (editableLink(panel)) add("link",FscText::tr("Edit link target…"),editLink);
       menu.addSeparator();
       QMenu * mNew = menu.addMenu(appIcon("newfile"), FscText::tr("New"));
-      mNew->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), ctxNewFile);
-      mNew->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), doMkdir);
-      mNew->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
+      mNew->addAction(appIcon("newfile"), shortcuts::contextLabel(FscText::tr("&File\xE2\x80\xA6\tShift+F4"),"main-new-file"), ctxNewFile);
+      mNew->addAction(appIcon("newdir"), shortcuts::contextLabel(FscText::tr("&Directory\xE2\x80\xA6\tF7"),"main-create-directory"), doMkdir);
+      mNew->addAction(appIcon("link"), shortcuts::contextLabel(FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"),"main-new-link"), doNewLink);
       menu.addSeparator();
-      add("copy", FscText::tr("Copy"), [panel] { panel->onClipboardCopy(false); }, any)->setObjectName("files.copy");
-      add("move", FscText::tr("Cut"), [panel] { panel->onClipboardCopy(true); }, any)->setObjectName("files.cut");
-      add("copy", FscText::tr("Paste"), [panel] { panel->onClipboardPaste(); }, ownsSelection())->setObjectName("files.paste");
+      add("copy", shortcuts::contextLabel(FscText::tr("Copy"),"copyFiles"), [panel] { panel->onClipboardCopy(false); }, any)->setObjectName("files.copy");
+      add("move", shortcuts::contextLabel(FscText::tr("Cut"),"cutFiles"), [panel] { panel->onClipboardCopy(true); }, any)->setObjectName("files.cut");
+      add("copy", shortcuts::contextLabel(FscText::tr("Paste"),"pasteFiles"), [panel] { panel->onClipboardPaste(); }, ownsSelection())->setObjectName("files.paste");
       menu.addSeparator();
-      add("copy", "Copy Path to Clipboard\tCtrl+Shift+C", doCopyPath, any);
-      add("compare", "Compare Files", [&]{ doCompareFiles(); }, !explorer->isChecked() && panel->selectedFiles().size() == 1);
-      add("find", "Calculate Directory Sizes", doCalcSizes);
+      add("copy", shortcuts::contextLabel(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"),"main-copy-path"), doCopyPath, any);
+      add("compare", shortcuts::contextLabel(FscText::tr("Compare F&iles\tCtrl+Shift+D"),"main-compare-files"), [&]{ doCompareFiles(); }, !explorer->isChecked() && single);
+      add("find", shortcuts::contextLabel(FscText::tr("Calculate Directory Si&zes\tShift+Alt+Enter"),"main-calculate-sizes-keypad"), doCalcSizes);
       add("find",FscText::tr("Analyze storage usage…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); });
       add("find",FscText::tr("Recalculate folder…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); },
           storage::under(panel->history->analysis.root,selectedFolder(panel)));
       menu.addSeparator();
-      add("properties", "Properties\tF9", doProps, any);
-      menu.exec(panel->view()->viewport()->mapToGlobal(pos));
+      add("properties", shortcuts::contextLabel(FscText::tr("&Properties\tF9"),"main-properties"), doProps, any);
+      menu.exec(view->viewport()->mapToGlobal(pos));
+      if (view->isVisible() && !QApplication::activeModalWidget()) view->setFocus(Qt::OtherFocusReason);
     });
   };
   installContextMenu(left);

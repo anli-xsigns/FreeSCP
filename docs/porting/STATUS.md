@@ -1839,3 +1839,11 @@ indicator, restored focus, queue cells, tab state and directory buttons.
 Separate native probes in disposable guests verified the enabled file table
 and its translated name through macOS AX and Linux AT-SPI. These probes cover
 the platform bridge, not speech output. Both macOS launches quit normally.
+
+### FSC-202 — Context commands
+
+See the [action inventory and test matrix](CONTEXT-MENUS.md). The offscreen
+accessibility test includes both translated menus, changed and cleared
+shortcuts, preserved multiple selections, failed jobs and Escape. Loopback
+integration suites cover file clipboard operations, FTP session tabs and
+SFTP/FTP server copies and moves.
