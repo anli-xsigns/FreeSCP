@@ -10,6 +10,10 @@
 #include <QTimer>
 #include <future>
 
+#include <QDialogButtonBox>
+#include <QPlainTextEdit>
+#include <QLabel>
+#include <QVBoxLayout>
 namespace serverArchive {
 // Only the fixed helper is executable. Names arrive separately as JSON.
 inline constexpr char helper[]=R"PY(
@@ -38,10 +42,101 @@ def append(t,fd,n,path):
    h.size=s.st_size
    with os.fdopen(f,'rb',closefd=False) as src: t.addfile(h,src)
  finally: os.close(f)
+import gzip,io,hashlib
+LIMIT=64*1024*1024
+DIR=os.O_RDONLY|os.O_NOFOLLOW|os.O_DIRECTORY
+def catalog(n):
+ if not valid(n): raise ValueError()
+ with os.fdopen(os.open(n,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+  st=os.fstat(f.fileno())
+  if not stat.S_ISREG(st.st_mode) or st.st_size>LIMIT+2097152: raise ValueError()
+  with gzip.GzipFile(fileobj=f) as gz: data=gz.read(LIMIT+1048577)
+ if len(data)>LIMIT+1048576 or len(data)%512: raise ValueError()
+ t=tarfile.open(fileobj=io.BytesIO(data),mode='r:')
+ items=[]
+ kinds={}
+ total=0
+ for h in t:
+  parts=h.name.split('/')
+  if (len(items)>=4096 or len(parts)>64 or len(h.name)>1024 or
+      any(not valid(p) or '\\' in p or ':' in p or not p.isprintable() for p in parts)
+      or h.name in kinds or h.sparse is not None or h.size<0 or
+      h.type not in (tarfile.DIRTYPE,tarfile.REGTYPE,tarfile.AREGTYPE) or
+      (h.isdir() and h.size)): raise ValueError()
+  total+=h.size
+  if total>LIMIT: raise ValueError()
+  kinds[h.name]=h.isdir()
+  items.append([h.name,h.isdir(),h.size])
+ if len(data)<t.offset+1024 or any(data[t.offset:]): raise ValueError()
+ for name in kinds:
+  while '/' in name:
+   name=name.rsplit('/',1)[0]
+   if kinds.get(name,True)==False: raise ValueError()
+ return t,items,hashlib.sha256(data).hexdigest()
+def descend(parts,write):
+ fd=os.open('.',DIR)
+ try:
+  for p in parts:
+   if write:
+    try: os.mkdir(p,0o700,dir_fd=fd)
+    except FileExistsError: pass
+   child=os.open(p,DIR,dir_fd=fd)
+   os.close(fd)
+   fd=child
+  return fd
+ except:
+  os.close(fd)
+  raise
+def conflict(parts,directory):
+ try:
+  fd=descend(parts[:-1],False)
+  try:
+   s=os.stat(parts[-1],dir_fd=fd,follow_symlinks=False)
+   if stat.S_ISLNK(s.st_mode) or (directory and not stat.S_ISDIR(s.st_mode)): raise ValueError()
+   return not directory
+  finally: os.close(fd)
+ except FileNotFoundError: return False
+def unpack(q):
+ n=q['target']
+ t,items,key=catalog(q['archive'])
+ skips=[]
+ for name,directory,size in items:
+  if conflict([n]+name.split('/'),directory): skips.append(name)
+ key=hashlib.sha256((key+json.dumps(skips)).encode()).hexdigest()
+ if q['op']=='preview':
+  out=dict(state='ready',items=items,key=key,skips=skips)
+  if len(json.dumps(out))>1200000: raise ValueError()
+  return out
+ if key!=q['key']: raise ValueError()
+ count=0
+ try:
+  for h in t.getmembers():
+   if h.name in skips: continue
+   parts=[n]+h.name.split('/')
+   fd=descend(parts if h.isdir() else parts[:-1],True)
+   try:
+    if not h.isdir():
+     dest=parts[-1]
+     tmp='.freescp-'+os.urandom(16).hex()
+     stream=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600,dir_fd=fd)
+     try:
+      with os.fdopen(stream,'wb') as out:
+       payload=t.extractfile(h).read(h.size+1)
+       if len(payload)!=h.size: raise ValueError()
+       out.write(payload)
+       out.flush()
+       os.fsync(out.fileno())
+      os.link(tmp,dest,src_dir_fd=fd,dst_dir_fd=fd,follow_symlinks=False)
+     finally: os.unlink(tmp,dir_fd=fd)
+    count+=1
+   finally: os.close(fd)
+ except Exception: return dict(state='partial',count=count,skipped=len(skips))
+ return dict(state='ok',count=count,skipped=len(skips))
 def run(q):
  os.chdir(q['root'])
  n=q['target']
  if not valid(n): return {'state':'invalid'}
+ if q['op'] in ('preview','extract'): return unpack(q)
  if os.path.lexists(n): return {'state':'exists'}
  names=q['files']
  if not names or not all(valid(x) and os.path.lexists(x) for x in names): raise ValueError()
@@ -114,5 +209,54 @@ inline bool create(QWidget *parent,int id,QString root,QStringList files) {
     QMessageBox::warning(parent,title,FscText::tr("Archive creation failed. Check free space, permissions and target name."));
     return false;
   }
+}
+inline bool extract(QWidget *parent,int id,QString root,QStringList files) {
+  const auto title=FscText::tr("Extract server archive…");
+  if (files.size()!=1) {QMessageBox::information(parent,title,FscText::tr("Select one tar.gz archive."));return false;}
+  bool ok=false;
+  auto name=QInputDialog::getText(parent,title,FscText::tr("Destination folder name"),
+                                  QLineEdit::Normal,"extracted",&ok);
+  if (!ok) return false;
+  QJsonObject q{{"root",root},{"archive",files.front()},{"target",name},{"op","preview"}};
+  auto result=call(parent,id,q);
+  if (result["state"]!="ready") {
+    QMessageBox::warning(parent,title,FscText::tr("Cannot safely read archive or destination. Requires SSH and Python 3. No links, up to 4096 entries and 64 MiB of file data."));
+    return false;
+  }
+  auto items=result["items"].toArray(), skips=result["skips"].toArray();
+  QStringList lines;
+  qint64 total=0;
+  for (auto row:items) {
+    auto item=row.toArray();
+    total+=item.at(2).toInteger();
+    lines<<((skips.contains(item.first())?FscText::tr("Skip existing: "):QString())+
+            item.first().toString()+(item.at(1).toBool()?"/":""));
+  }
+  QDialog dlg(parent);
+  dlg.setWindowTitle(title);
+  auto *layout=new QVBoxLayout(&dlg);
+  auto *summary=new QLabel(&dlg);
+  summary->setTextFormat(Qt::PlainText);
+  summary->setText(FscText::tr("%1 → %2\n%3 entries, %4 bytes. Skip %5 existing files.")
+                   .arg(files.front(),QDir(root).filePath(name)).arg(items.size()).arg(total).arg(skips.size()));
+  layout->addWidget(summary);
+  auto *list=new QPlainTextEdit(&dlg);
+  list->setReadOnly(true);
+  list->setPlainText(lines.join('\n'));
+  layout->addWidget(list);
+  auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dlg);
+  layout->addWidget(buttons);
+  QObject::connect(buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);
+  QObject::connect(buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
+  dlg.resize(580,400);
+  if (!dlg.exec()) return false;
+  q["op"]="extract";
+  q["key"]=result["key"];
+  auto out=call(parent,id,q,true);
+  if (out["state"]=="ok") return true;
+  QMessageBox::warning(parent,title,out["state"]=="partial"?
+      FscText::tr("Extraction stopped after %1 entries. Created folders may remain.").arg(out["count"].toInt()):
+      FscText::tr("Extraction failed or the archive changed. Refresh to check for partial results."));
+  return true;
 }
 }

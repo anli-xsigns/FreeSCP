@@ -5703,6 +5703,12 @@ int main(int argc, char ** argv)
       const auto id=pane->spaceSession?pane->spaceSession:visibleSession();
       if (serverArchive::create(&window,id,pane->path(),pane->selectedItems())) pane->refresh();
     });
+    mFiles->addAction(FscText::tr("Extract server archive…"),[&] {
+      auto *pane=active;
+      if (busy() || !pane->isRemote() || engine::credentialsLocked) return;
+      const auto id=pane->spaceSession?pane->spaceSession:visibleSession();
+      if (serverArchive::extract(&window,id,pane->path(),pane->selectedItems())) pane->refresh();
+    });
     mFiles->addAction(FscText::tr("Follow remote log…"),followLog);
     mFiles->addAction(FscText::tr("Preview"), doPreview);
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);

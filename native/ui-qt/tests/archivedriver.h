@@ -40,5 +40,31 @@
     q["target"]="other.tar.gz";
     q["files"]=QJsonArray{"locked"};
     require(state()=="failed","permissions");
+    q={{"root",root},{"op","preview"},{"target","extracted"},{"archive","archive.tar.gz"}};
+    require(state()=="failed","reject links");
+    q["archive"]="clean.tar.gz";
+    q["target"]="blocked";
+    require(state()=="failed","reject destination link");
+    q["target"]="extracted";
+    auto preview=call(&window,id,q);
+    require(preview["items"].toArray().size()==3 && preview["skips"].toArray().size()==1,"preview conflicts");
+    QTimer dialogs;
+    int seen=0;
+    QObject::connect(&dialogs,&QTimer::timeout,[&] {
+      auto *widget=QApplication::activeModalWidget();
+      if (auto *name=qobject_cast<QInputDialog*>(widget)) name->accept();
+      else if (auto *dlg=qobject_cast<QDialog*>(widget)) {
+        if (auto *list=dlg->findChild<QPlainTextEdit*>()) {
+          require(list->toPlainText().contains("folder/data"),"contents");
+          if (seen++==0) dlg->reject(); else dlg->accept();
+        }
+      }
+    });
+    dialogs.start(20);
+    require(!extract(&window,id,root,{"clean.tar.gz"}),"cancel preview");
+    require(call(&window,id,q)==preview,"preview unchanged");
+    require(extract(&window,id,root,{"clean.tar.gz"}) && seen==2,"confirm extraction");
+    dialogs.stop();
+    qInfo()<<"PASS archive preview cancel conflicts links extraction";
     qInfo()<<"PASS tar.gz preview cancel publish conflicts rights";
   };
