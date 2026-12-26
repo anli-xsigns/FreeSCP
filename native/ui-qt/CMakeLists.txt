@@ -336,6 +336,8 @@ if(FREESCP_DELETE_TESTS)
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(test_site_delete tests/site_delete.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
     icons.cpp secrets.cpp)
+  target_compile_definitions(test_site_delete PRIVATE FREESCP_SITE_TEST)
+  target_sources(test_site_delete PRIVATE resources.qrc)
   target_link_options(test_site_delete PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
   target_link_libraries(test_site_delete PRIVATE Qt6::Test $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
 endif()

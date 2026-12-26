@@ -544,10 +544,6 @@ Nicht gespeichert: %1</translation>
         <translation>Intelligenter Ordner</translation>
     </message>
     <message>
-        <source>Session</source>
-        <translation>Sitzung</translation>
-    </message>
-    <message>
         <source>Encryption:</source>
         <translation>Verschlüsselung:</translation>
     </message>
@@ -600,10 +596,6 @@ Nicht gespeichert: %1</translation>
         <translation>&amp;Erweitert…</translation>
     </message>
     <message>
-        <source>Tab color:</source>
-        <translation>Tabfarbe:</translation>
-    </message>
-    <message>
         <source>Notes:</source>
         <translation>Notizen:</translation>
     </message>
@@ -622,6 +614,14 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>Invalid search filter</source>
         <translation>Ungültiger Suchfilter</translation>
+    </message>
+    <message>
+        <source>Organization</source>
+        <translation>Organisation</translation>
+    </message>
+    <message>
+        <source>Tab and symbol color:</source>
+        <translation>Tab- und Symbolfarbe:</translation>
     </message>
     <message>
         <source>No encryption</source>
@@ -804,12 +804,36 @@ Nicht gespeichert: %1</translation>
         <translation>alle Ordnerpaare von „%1“</translation>
     </message>
     <message>
+        <source>Import and export</source>
+        <translation>Import und Export</translation>
+    </message>
+    <message>
+        <source>Backup and restore</source>
+        <translation>Sicherung und Wiederherstellung</translation>
+    </message>
+    <message>
+        <source>New site in this folder</source>
+        <translation>Neue Verbindung in diesem Ordner</translation>
+    </message>
+    <message>
+        <source>Symbol (mixed)</source>
+        <translation>Symbol (gemischt)</translation>
+    </message>
+    <message>
         <source>Default Symbol</source>
         <translation>Standardsymbol</translation>
     </message>
     <message>
+        <source>Apply color immediately</source>
+        <translation>Farbe sofort anwenden</translation>
+    </message>
+    <message>
         <source>Open all sites in tabs (%1)</source>
         <translation>Alle Verbindungen in Tabs öffnen (%1)</translation>
+    </message>
+    <message>
+        <source>Open in tabs</source>
+        <translation>In Tabs öffnen</translation>
     </message>
     <message>
         <source>New folder</source>
@@ -882,6 +906,14 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>The site could not be saved. Check the password store and settings.</source>
         <translation>Verbindung konnte nicht gespeichert werden. Prüfen Sie den Passwortspeicher und die Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Save changes before switching?</source>
+        <translation>Änderungen vor dem Wechsel speichern?</translation>
+    </message>
+    <message>
+        <source>Keep draft</source>
+        <translation>Entwurf behalten</translation>
     </message>
     <message>
         <source>Delete saved sites</source>
