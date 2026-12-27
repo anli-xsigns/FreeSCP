@@ -4318,9 +4318,6 @@ int main(int argc, char ** argv)
     auto * edit = new QLineEdit(defTarget); edit->setReadOnly(fixed); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
     choice.addControls(&d, lay);
-    auto *verify=new QCheckBox(FscText::tr("Verify file contents"));
-    verify->setObjectName("verifyJob");
-    lay->addWidget(verify);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     bb->addButton(handbook::button(&d,"transfer"),QDialogButtonBox::HelpRole);
     bb->button(QDialogButtonBox::Ok)->setText(op);
@@ -4335,7 +4332,6 @@ int main(int argc, char ** argv)
       return {};
     }
     selected = choice.settings;
-    selected.verifyContent|=verify->isChecked();
     return edit->text();
   };
   // A directory as typed in a dialog -> the path the panel will show for it: relative to the panel's

@@ -23,6 +23,7 @@
 #include <QUuid>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#include <QTextDocument>
 #include <algorithm>
 
 QString transferSummary(const engine::TransferSettings & x)
@@ -382,9 +383,12 @@ void TransferChoice::addControls(QWidget * parent, QVBoxLayout * layout)
   auto * selector = new QComboBox;
   selector->setObjectName("transferPreset");
   selector->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  auto * form = new QFormLayout;
-  form->addRow(FscText::tr("Transfer preset"), selector);
-  layout->addLayout(form);
+  selector->setMinimumContentsLength(24);
+  selector->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+  auto *label = new QLabel(FscText::tr("Transfer preset"));
+  label->setBuddy(selector);
+  layout->addWidget(label);
+  layout->addWidget(selector);
   auto * buttons = new QHBoxLayout;
   layout->addLayout(buttons);
   auto action = [&](const QString & text, const QString & id) {
@@ -407,7 +411,11 @@ void TransferChoice::addControls(QWidget * parent, QVBoxLayout * layout)
   adjust->setObjectName("adjustOnce");
   adjust->setAutoDefault(false);
   layout->addWidget(adjust, 0, Qt::AlignLeft);
+  auto *verify = new QCheckBox(FscText::tr("Verify file contents"));
+  verify->setObjectName("verifyJob");
+  layout->addWidget(verify);
   auto show = [=](bool once) {
+    verify->setChecked(settings.verifyContent);
     auto text = transferSummary(settings);
     if (!settings.mode) text.prepend(FscText::tr("Binary · "));
     if (settings.mode == 2 && !settings.textMask.empty()) text += " · " + u8(settings.textMask);
@@ -416,7 +424,13 @@ void TransferChoice::addControls(QWidget * parent, QVBoxLayout * layout)
     if (!settings.speedLimitKB) text += FscText::tr(" · no job limit");
     summary->setText(once ? FscText::tr("This transfer only · ") + text : text);
   };
+  QObject::connect(verify,&QCheckBox::clicked,parent,[=](bool checked) {
+    settings.verifyContent=checked;
+    show(true);
+  });
   QObject::connect(selector, &QComboBox::currentIndexChanged, parent, [=] {
+    selector->setToolTip(Qt::convertFromPlainText(selector->currentText()));
+    selector->setAccessibleDescription(selector->currentText());
     const auto id = selector->currentData().toString();
     settings = id == "custom" ? profileTransfers(site) : id.isEmpty() ? engine::transferSettings() : presets.value(id).settings;
     for (auto * button : {edit, rename, remove}) button->setEnabled(presets.contains(id));
