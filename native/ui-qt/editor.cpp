@@ -4,6 +4,7 @@
 #include "translations.h"
 #include "shortcuts.h"
 #include "editor.h"
+#include "matchplan.h"
 #include <QDockWidget>
 #include "displaylayout.h"
 #include "editorfont.h"
@@ -12,6 +13,7 @@
 
 #include <QAction>
 #include <QScrollBar>
+#include <QTimer>
 #include <QPushButton>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -69,10 +71,15 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   fl->setContentsMargins(6, 4, 6, 4); fl->setSpacing(4);
   auto * row1 = new QHBoxLayout;
   FFindEdit = new QLineEdit; FFindEdit->setObjectName("find"); FFindEdit->setPlaceholderText(FscText::tr("Find"));
+  FPattern=new QCheckBox(".*");
+  FPattern->setObjectName("regex");
+  FPattern->setToolTip(FscText::tr("Regular expression ($1 for groups, $$ for a dollar)"));
+  FPattern->setAccessibleName(FPattern->toolTip());
+  connect(FFindEdit,&QLineEdit::textChanged,this,[this]{emptyPosition=-1;});
   FCase = new QCheckBox(FscText::tr("&Case sensitive"));
   auto * nextBtn = new QPushButton(FscText::tr("Find &Next")); auto * prevBtn = new QPushButton(FscText::tr("Find &Previous"));
   auto * closeBtn = new QToolButton; closeBtn->setIcon(appIcon("delete")); closeBtn->setAutoRaise(true); closeBtn->setToolTip(FscText::tr("Close (Esc)"));
-  row1->addWidget(new QLabel(FscText::tr("Find:"))); row1->addWidget(FFindEdit, 1); row1->addWidget(FCase); row1->addWidget(nextBtn); row1->addWidget(prevBtn); row1->addWidget(closeBtn);
+  row1->addWidget(new QLabel(FscText::tr("Find:"))); row1->addWidget(FFindEdit, 1); row1->addWidget(FPattern); row1->addWidget(FCase); row1->addWidget(nextBtn); row1->addWidget(prevBtn); row1->addWidget(closeBtn);
   fl->addLayout(row1);
   FReplaceRow = new QWidget;
   auto * row2 = new QHBoxLayout(FReplaceRow); row2->setContentsMargins(0, 0, 0, 0);
@@ -85,21 +92,18 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   lay->addWidget(FFindBar);
   setCentralWidget(central);
 
-  auto notFound = [this](const QString & what) { statusBar()->showMessage(FscText::tr("\"%1\" was not found").arg(what), 4000); };
+  auto notFound = [this](const QString & what) { if (!matchError.isEmpty()) return; statusBar()->showMessage(FscText::tr("\"%1\" was not found").arg(what), 4000); };
   connect(nextBtn, &QPushButton::clicked, this, [this, notFound] { if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text()); });
   connect(prevBtn, &QPushButton::clicked, this, [this, notFound] { if (!findNext(FFindEdit->text(), FCase->isChecked(), true)) notFound(FFindEdit->text()); });
   connect(FFindEdit, &QLineEdit::returnPressed, this, [this, notFound] { if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text()); });
   connect(closeBtn, &QToolButton::clicked, this, [this] { FFindBar->hide(); FEdit->setFocus(); });
   connect(replBtn, &QPushButton::clicked, this, [this, notFound] {
-    // replace the current match (if the selection is one), then move to the next
-    QTextCursor c = FEdit->textCursor();
-    const Qt::CaseSensitivity cs = FCase->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive;
-    if (c.hasSelection() && QString::compare(c.selectedText(), FFindEdit->text(), cs) == 0) c.insertText(FReplaceEdit->text());
+    if (replaceMatches(FFindEdit->text(),FReplaceEdit->text(),FCase->isChecked(),true)<0) return;
     if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text());
   });
   connect(replAllBtn, &QPushButton::clicked, this, [this] {
-    const int n = replaceAll(FFindEdit->text(), FReplaceEdit->text(), FCase->isChecked());
-    statusBar()->showMessage(FscText::tr("%1 occurrence(s) replaced").arg(n), 4000);
+    const int n = replaceMatches(FFindEdit->text(), FReplaceEdit->text(), FCase->isChecked(),false);
+    if (n>=0) statusBar()->showMessage(FscText::tr("%1 occurrence(s) replaced").arg(n), 4000);
   });
 
   // --- toolbar, in the order of WinSCP's editor ---
@@ -367,37 +371,60 @@ bool EditorWindow::reload(std::optional<Encoding> encoding)
 
 bool EditorWindow::findNext(const QString & what, bool caseSensitive, bool backward)
 {
+  matchError.clear();
   if (what.isEmpty()) return false;
-  QTextDocument::FindFlags flags;
-  if (caseSensitive) flags |= QTextDocument::FindCaseSensitively;
-  if (backward) flags |= QTextDocument::FindBackward;
-  if (FEdit->find(what, flags)) return true;
-  // wrap around
-  QTextCursor saved = FEdit->textCursor();
-  FEdit->moveCursor(backward ? QTextCursor::End : QTextCursor::Start);
-  if (FEdit->find(what, flags)) return true;
-  FEdit->setTextCursor(saved);
-  return false;
+  const auto original=text();
+  matchPlan::Pattern pattern(what,{},FPattern->isChecked(),caseSensitive);
+  QProgressDialog progress(FscText::tr("Search"),FscText::tr("Cancel"),0,0,this);
+  progress.setWindowModality(Qt::ApplicationModal);
+  QTimer::singleShot(180,&progress,&QDialog::show);
+  auto result=pattern.run(original,100000,progress);
+  matchError=result.cancelled?FscText::tr("Cancelled"):result.error;
+  if (!matchError.isEmpty()) {statusBar()->showMessage(matchError);return false;}
+  if (original!=text() || result.hits.isEmpty()) return false;
+  auto cursor=FEdit->textCursor();
+  int pos=backward?cursor.selectionStart():cursor.selectionEnd();
+  if (backward) std::reverse(result.hits.begin(),result.hits.end());
+  auto choice=result.hits.first();
+  for (auto hit:result.hits) {
+    if (!hit.length && hit.start==pos && emptyPosition==pos) continue;
+    if (backward?hit.start+hit.length<=pos:hit.start>=pos) {choice=hit;break;}
+  }
+  emptyPosition=choice.length?-1:choice.start;
+  cursor.setPosition(choice.start);
+  cursor.setPosition(choice.start+choice.length,QTextCursor::KeepAnchor);
+  FEdit->setTextCursor(cursor);FEdit->ensureCursorVisible();
+  return true;
 }
 
-int EditorWindow::replaceAll(const QString & what, const QString & with, bool caseSensitive)
-{
-  if (what.isEmpty()) return 0;
-  QTextDocument::FindFlags flags;
-  if (caseSensitive) flags |= QTextDocument::FindCaseSensitively;
-  int n = 0;
-  QTextCursor edit(FEdit->document());
-  edit.beginEditBlock();                       // one undo step
-  QTextCursor c(FEdit->document());
-  for (;;)
-  {
-    c = FEdit->document()->find(what, c, flags);
-    if (c.isNull()) break;
-    c.insertText(with);                        // the cursor ends after the inserted text: no endless loop when `with` contains `what`
-    ++n;
+int EditorWindow::replaceMatches(const QString &what,const QString &with,bool sensitive,bool single) {
+  if (what.isEmpty() || FEdit->isReadOnly()) return 0;
+  const auto original=text();
+  matchPlan::Pattern pattern(what,with,FPattern->isChecked(),sensitive);
+  QProgressDialog progress(FscText::tr("Search"),FscText::tr("Cancel"),0,0,this);
+  progress.setWindowModality(Qt::ApplicationModal);
+  QTimer::singleShot(180,&progress,&QDialog::show);
+  auto result=pattern.run(original,100000,progress);
+  if (!result.error.isEmpty() || result.cancelled || original!=text()) {
+    statusBar()->showMessage(result.error.isEmpty()?FscText::tr("Cancelled"):result.error);return -1;
   }
-  edit.endEditBlock();
+  auto selection=FEdit->textCursor();
+  QTextCursor cursor(FEdit->document());cursor.beginEditBlock();
+  int n=0;
+  for (auto i=result.hits.crbegin();i!=result.hits.crend();++i) {
+    if (single && (selection.selectionStart()!=i->start || selection.selectionEnd()!=i->start+i->length ||
+                   (!i->length && emptyPosition!=i->start))) continue;
+    cursor.setPosition(i->start);
+    cursor.setPosition(i->start+i->length,QTextCursor::KeepAnchor);
+    cursor.insertText(i->value);++n;
+    if (single) {FEdit->setTextCursor(cursor);break;}
+  }
+  cursor.endEditBlock();
   return n;
+}
+
+int EditorWindow::replaceAll(const QString &what,const QString &with,bool sensitive) {
+  return qMax(0,replaceMatches(what,with,sensitive,false));
 }
 
 void EditorWindow::goToLine(int line)

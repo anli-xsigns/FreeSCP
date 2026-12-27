@@ -28,6 +28,7 @@ public:
     toolbar->addWidget(list);
     auto select=[this,list] {
       mode=list->currentData().toString();
+      edit->setProperty("syntaxMode",mode);
       const auto strings=QStringLiteral(R"rx("(?:\\.|[^"\\])*+"|'(?:\\.|[^'\\])*+')rx");
       const auto code=QStringLiteral(R"rx(\b(?:class|public|private|static|function|return|if|else|foreach|for|while|new|echo|namespace|use|const|let|var|import|export|async|await|true|false|null)\b|\$\w+|\b\d+)rx");
       QString pattern;

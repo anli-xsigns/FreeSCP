@@ -2947,3 +2947,37 @@ Offscreen tests/windows.py used open edits, a protected subfolder, changed
 original, binary and excluded files, Latin-1, UTF-8 BOM with CRLF and UTF-16.
 An audited SFTP server saw no reads before consent. Confirmed exact output
 and selective replacement. Re-ran tests/search.py and editor conflict tests.
+
+### FSC-279 — Regular expressions
+
+The editor .* toggle and Search across files share Unicode multiline
+matching. Use numbered groups ($0 for the whole match, $1 etc.) and $$ for
+a literal dollar. Plain mode treats both fields literally. Replacement uses
+the original match list and one undo step per open document. Pattern errors
+give a one-based offset. Zero-length matches advance via Qt's iterator.
+Cancelled workers can finish their current regex call using private copies.
+They never apply results. Limits are 100,000 editor matches, 5,000 review
+rows and 32 Mi UTF-16 replacement units per document.
+
+Offscreen tests/windows.py checked both views, Unicode, case, multiline
+captures, backwards order, invalid groups and patterns, literal dollars,
+zero-width insertion, undo and cancelling an active two-million-character search.
+
+### FSC-280 · Local editor assistance
+
+Format controls indentation and word completion independently. Return carries
+leading whitespace, with brace indentation in PHP and JavaScript. Type two
+characters or press Ctrl+Space for language keywords and identifiers from a
+bounded local scan (131072 characters, up to 256 entries). Use arrows and
+Return or click to accept, Escape to dismiss. No directory or network lookup.
+tests/codeassist.py exercises both languages, plain text, undo, hiding a tab,
+read-only editing, spaces and tabs with the offscreen platform.
+
+### FSC-281 · Code folding
+
+PHP and JavaScript show disclosure triangles for balanced multiline brace
+pairs. Use the gutter or Format (Ctrl+Alt+B and Ctrl+Alt+brackets). The
+scanner skips quotes, backticks and comments. It is lexical and does not
+parse regular expression literals or heredocs. Editing clears folds.
+tests/codeassist.py checks nesting, incomplete blocks, mouse toggling,
+navigation, dirty state and complete save bytes even while collapsed.

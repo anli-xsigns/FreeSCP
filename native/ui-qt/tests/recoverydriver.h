@@ -1,3 +1,72 @@
+  uiCmd["code-test"]=[&](const QStringList &){
+    using syncTest::require;
+    for(QString ext:{"js","php","txt"}) {
+      QString refusal;
+      std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"fixture."+ext,"sample",&refusal));
+      require(bool(ed),"code editor");
+      ed->show();
+      auto *text=ed->findChild<QPlainTextEdit*>();
+      auto *list=text->findChild<QListWidget*>("completions");
+      auto send=[&](int key,QString value={}){
+        QKeyEvent press(QEvent::KeyPress,key,Qt::NoModifier,value);
+        QApplication::sendEvent(text,&press);
+      };
+      auto set=[&](QString value){text->setPlainText(value);text->moveCursor(QTextCursor::End);};
+      auto run=[&](QString name){auto a=ed->findChild<QAction*>(name);require(a,"editor action");a->trigger();};
+      bool code=ext!="txt";
+      set("\t{");send(Qt::Key_Return,"\r");
+      require(text->toPlainText()==(code?"\t{\n\t\t":"\t{\n\t"),"tab newline");
+      run("spaces");run("indent2");
+      set("  {}");text->moveCursor(QTextCursor::Left);send(Qt::Key_Return,"\r");
+      require(text->toPlainText()==(code?"  {\n    \n  }":"  {\n  }"),"space pair");
+      QString sample="function sample() {\n  if (ready) {\n    work('}'); // }\n  }\n  /* } */\n}\n// {\n\"{\"\n/* {\n*/\n}\nunfinished {\n";
+      set(sample);text->moveCursor(QTextCursor::Start);
+      auto visible=[&](int n){return text->document()->findBlockByNumber(n).isVisible();};
+      run("foldAll");
+      require(visible(1)!=code && visible(6) && visible(7) && visible(9) && visible(12),"fold syntax");
+      if(code) {
+        require(!ed->isModified(),"clean fold");
+        run("fold");require(visible(1) && !visible(2) && visible(4),"nested state");
+        run("fold");ed->goToLine(3);require(visible(2),"reveal goto");
+        text->moveCursor(QTextCursor::Start);run("foldAll");
+        require(ed->findNext("work",true) && visible(2),"reveal find");
+        text->moveCursor(QTextCursor::Start);run("foldAll");run("expandAll");
+        require(visible(2),"expand");
+        auto gutter=text->findChild<QWidget*>("lineNumbers");
+        QMouseEvent click(QEvent::MouseButtonPress,QPointF(7,8),QPointF(7,8),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(gutter,&click);require(!visible(2),"fold click");
+        send(Qt::Key_X,"x");require(visible(2),"invalidate");
+        run("foldAll");
+        QByteArray saved;
+        ed->onSave=[&](const QByteArray &bytes){saved=bytes;return true;};
+        require(ed->save() && saved==("x"+sample).toUtf8(),"save full");
+        ed->onSave={};
+        run("expandAll");
+      }
+      set("  if (ready) {\n    testAlpha testBeta\n    t");send(Qt::Key_E,"e");
+      require(list->isVisible() && list->count()==2,"local identifiers");
+      send(Qt::Key_Down);
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if(ext=="js" && !dir.isEmpty()) for(int w:{550,900}){
+        ed->resize(w,410);QApplication::processEvents();
+        ed->grab().save(dir+"/code"+QString::number(w)+".png");
+      }
+      send(Qt::Key_Return,"\r");require(text->toPlainText().endsWith("testBeta"),"selected");
+      text->undo();require(text->toPlainText().endsWith("te"),"undo completion");
+      set(ext=="php"?"e":"a");send(ext=="php"?Qt::Key_C:Qt::Key_S,ext=="php"?"c":"s");
+      require(list->isVisible()==code,"language completion");
+      auto prior=text->toPlainText();send(Qt::Key_Escape);
+      require(!list->isVisible() && prior==text->toPlainText(),"dismiss");
+      set("sample sa");send(Qt::Key_M,"m");require(list->isVisible(),"suggest");
+      text->hide();text->show();require(!list->isVisible(),"switch clears");
+      run("completion");set("sample sa");send(Qt::Key_M,"m");require(!list->isVisible(),"off");
+      set("  x");send(Qt::Key_Return,"\r");require(text->toPlainText()=="  x\n  ","independent");
+      run("autoIndent");set("  x");send(Qt::Key_Return,"\r");send(Qt::Key_Tab,"\t");
+      require(text->toPlainText()=="  x\n  ","manual tab");
+      run("autoIndent");run("completion");text->setReadOnly(true);
+      send(Qt::Key_Return,"\r");send(Qt::Key_Tab,"\t");require(text->toPlainText()=="  x\n  ","readonly");
+    }
+  };
   uiCmd["search-docs"]=[&](const QStringList &){
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT"),tree=root+"/tree";
@@ -13,6 +82,39 @@
     documentSearch::Review d(&window,editorTabs,tree,"/search",visibleSession(),"Alpha",{},transfer::endpointId(tabSessions[curTab].endpoint));
     configureSearch(d);
     d.show();
+    auto *mode=ed->findChild<QCheckBox*>("regex");
+    auto *input=ed->findChild<QPlainTextEdit*>();
+    require(mode && input,"pattern controls");
+    const QString original="Ä1\nB\nä2\nB\n.*";
+    ed->setText(original);
+    require(ed->findNext(".*",true) && input->textCursor().selectionStart()==10,"literal");
+    mode->setChecked(true);
+    QString expr="(ä)(\\d)\\nB",value="$2$$$1";
+    require(ed->findNext(expr,false) && input->textCursor().selectionStart()==0,"unicode multiline");
+    require(ed->findNext(expr,false,true) && input->textCursor().selectionStart()==5,"reverse");
+    require(ed->findNext(expr,true) && input->textCursor().selectionStart()==5,"sensitive");
+    require(!ed->findNext("([",false) && !ed->replaceAll(expr,"$7",false) && ed->text()==original,"invalid");
+    d.mode->setChecked(true);d.needle->setText(expr);d.replacement->setText(value);
+    d.backward->setChecked(true);d.search();
+    require(d.docs.size()==1 && d.docs.front().hits.size()==2 &&
+        d.docs.front().item->child(0)->text(0)=="3" && d.docs.front().hits.first().item->text(3)=="1$Ä","reverse preview");
+    d.commit();
+    require(ed->text()=="1$Ä\n2$ä\n.*","group expansion");
+    input->undo();require(ed->text()==original,"group undo");
+    require(ed->replaceAll("(?=B)","!",true)==2,"zero width");input->undo();
+    require(ed->text()==original,"single undo");
+    d.replacement->setText("$9");d.search();require(!d.apply->isEnabled(),"invalid capture");
+    QProgressDialog progress;
+    progress.cancel();
+    auto stopped=matchPlan::Pattern(".*","",true,true).run(original,1000,progress);
+    require(stopped.cancelled && stopped.hits.isEmpty(),"cancel before replace");
+    progress.reset();
+    QTimer::singleShot(0,&progress,&QProgressDialog::cancel);
+    auto interrupted=matchPlan::Pattern("(?=.)","x",true,true).run(QString(2000000,'a'),100000,progress);
+    require(interrupted.cancelled && interrupted.hits.isEmpty() && ed->text()==original,"cancel while running");
+    d.mode->setChecked(false);d.backward->setChecked(false);mode->setChecked(false);
+    ed->setText("draft\nhit");
+    qInfo()<<"PASS regex parity, Unicode, groups, dollar, reverse, zero width and undo";
     d.needle->setText("hit");d.replacement->setText("new");d.exclude->setText("*.tmp");
     d.search();
     require(d.docs.size()==1 && d.docs[0].source.editor==ed,"draft once");

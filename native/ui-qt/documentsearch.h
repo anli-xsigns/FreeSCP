@@ -1,5 +1,6 @@
 #pragma once
 #include "contentreader.h"
+#include "matchplan.h"
 #include "editortabs.h"
 #include "fileversions.h"
 #include <QDialogButtonBox>
@@ -100,6 +101,9 @@ class Review final : public QDialog {
     return s.open || editor->save();
   }
 public:
+  QCheckBox *mode=new QCheckBox(FscText::tr("Regular expression ($1 for groups, $$ for a dollar)"));
+  QCheckBox *sensitive=new QCheckBox(FscText::tr("&Case sensitive"));
+  QCheckBox *backward=new QCheckBox(FscText::tr("Backwards"));
   QComboBox *scope=new QComboBox;
   QLineEdit *folder=new QLineEdit,*needle=new QLineEdit,*replacement=new QLineEdit,*exclude=new QLineEdit;
   QSpinBox *limit=new QSpinBox;
@@ -123,6 +127,12 @@ public:
     form->addRow(FscText::tr("Find"),needle);
     form->addRow(FscText::tr("Replace with"),replacement);
     box->addLayout(form);
+    auto *flags=new QHBoxLayout;
+    for (auto *flag:{mode,sensitive,backward}) {
+      flags->addWidget(flag);
+      connect(flag,&QCheckBox::toggled,this,[this]{invalidate();});
+    }
+    box->addLayout(flags);
     results->setColumnCount(4);results->setTextElideMode(Qt::ElideMiddle);
     results->setHeaderLabels({FscText::tr("Path / line"),FscText::tr("Connection"),FscText::tr("Before"),FscText::tr("After")});
     results->setColumnWidth(0,205);results->setColumnWidth(1,120);results->setColumnWidth(2,165);
@@ -157,6 +167,8 @@ public:
     if (term.isEmpty() || (tree && !root.startsWith('/')) || (remote && !current())) {
       summary->setText(FscText::tr("Check the search text, folder and connection."));return;
     }
+    matchPlan::Pattern pattern(term,value,mode->isChecked(),sensitive->isChecked());
+    if (!pattern.error.isEmpty()) {summary->setText(pattern.error);return;}
     if (remote && QMessageBox::question(this,windowTitle(),
         FscText::tr("Download matching files up to %1 MiB each (64 MiB total)?").arg(limit->value()),
         QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
@@ -224,6 +236,7 @@ public:
       }
       try {task.get();} catch (...) {incomplete=true;}
     }
+    if (backward->isChecked()) std::reverse(sources.begin(),sources.end());
     int total=0;
     for (auto &s:sources) {
       QApplication::processEvents();
@@ -234,27 +247,32 @@ public:
         else s.text=*decoded;
       }
       if (!s.reason.isEmpty()) {row(s.path,s.origin,s.reason);continue;}
-      int at=s.text.indexOf(term);
-      if (at<0) continue;
+      auto plan=pattern.run(s.text,maxRows-total,progress);
+      if (plan.cancelled || !plan.error.isEmpty()) {
+        invalidate();summary->setText(plan.cancelled?FscText::tr("Cancelled"):plan.error);return;
+      }
+      if (plan.hits.isEmpty()) continue;
       auto *parent=row(s.path,s.origin,s.open?FscText::tr("Open document"):FscText::tr("Closed file"));
       parent->setFlags(parent->flags()|Qt::ItemIsAutoTristate|Qt::ItemIsUserCheckable);
       Document doc{s,{},parent};
       int line=1,previous=0;
-      while (at>=0 && total<maxRows) {
+      for (const auto &hit:plan.hits) {
+        int at=hit.start;
         line+=s.text.mid(previous,at-previous).count('\n');
         int start=qMax(0,at-38);
-        int begin=start+int(s.text.mid(start,at-start).lastIndexOf('\n'))+1;
-        QString before=s.text.mid(begin,at-begin+term.size()+38).section('\n',0,0);
-        auto after=before;after.replace(at-begin,term.size(),value);
-        auto *item=new QTreeWidgetItem(parent,{QString::number(line),{},before,after});
+        QString prefix=s.text.mid(start,at-start).section('\n',-1);
+        QString suffix=s.text.mid(at+hit.length,38).section('\n',0,0);
+        auto before=prefix+s.text.mid(at,hit.length)+suffix,after=prefix+hit.value+suffix;
+        auto *item=new QTreeWidgetItem(QStringList{QString::number(line),{},before,after});
+        parent->insertChild(backward->isChecked()?0:parent->childCount(),item);
         item->setCheckState(0,Qt::Checked);
         item->setToolTip(2,Qt::convertFromPlainText(before));item->setToolTip(3,Qt::convertFromPlainText(after));
-        doc.hits.append({at,int(term.size()),value,item});
-        ++total;previous=at+term.size();at=s.text.indexOf(term,previous);
+        doc.hits.append({at,hit.length,hit.value,item});
+        ++total;previous=at;
       }
       parent->setExpanded(true);docs.append(doc);
-      if (at>=0) incomplete=true;
     }
+    if (progress.wasCanceled() || stop) {invalidate();summary->setText(FscText::tr("Cancelled"));return;}
     progress.hide();
     summary->setText(FscText::tr("%1 matches").arg(total)+
       (incomplete || stop || !error.empty()?" · "+FscText::tr("Incomplete search"):QString()));
