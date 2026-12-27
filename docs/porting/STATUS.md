@@ -2206,3 +2206,9 @@ listeners. Checks include parallel tabs, exceptions, denied credentials,
 offline proxy, changed host key, cleanup, secret-free arguments, screen and
 logs, and continued SFTP operation. tests/panels.py checks the production
 gate. Also run tests/terminal.py and tests/proxyroutes.py.
+
+### FSC-235 — Server dashboard
+
+Open Server dashboard in the session tab menu. The window follows the selected tab. A memory-only cache holds the latest resource snapshot and load sample for up to 64 immutable session IDs. Opening does not start SSH work. Refresh uses the existing read-only resource probe. Start live uses the existing load sampler. CPU usage needs two samples. Resource and load times are separate. Values older than two minutes (or dated in the future) are flagged. The overview shows the first filesystem. Click a row to expand details, including the full list of mounts. Closing stops sampling and ignores pending results. A started probe may finish in the background.
+
+tests/resources.py with test_sync_ui runs against isolated shell and restricted SFTP fixtures. The driver covers reuse, explicit refresh, missing values, live metrics, disclosure, late replies, close and simulated session changes and disconnects. Optional DASH_SHOT captures the offscreen dashboard with synthetic values at 430 and 640 pixels.

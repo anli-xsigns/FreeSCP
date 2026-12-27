@@ -16,10 +16,16 @@
 
 namespace serverResources {
 using Lines=std::vector<std::string>;
-inline QString summary(const Lines &lines) {
+struct Values {
+  QString os,uptime,cpu,ram;
+  QStringList disks;
+  qint64 seconds=-1,memory=-1,free=-1,total=-1;
+};
+inline Values values(const Lines &lines) {
   const auto na=FscText::tr("Not available");
   QString os=na,uptime=na,cpu=na,ram=na;
   QStringList disks;
+  Values result;
   for (const auto &raw:lines) {
     auto line=QString::fromStdString(raw).trimmed();
     auto fields=line.split(' ',Qt::SkipEmptyParts);
@@ -30,19 +36,29 @@ inline QString summary(const Lines &lines) {
     if (key=="OS") os=fields.join(" ");
     if (key=="UP") {
       const auto seconds=fields.first().toDouble(&ok);
-      if (ok && seconds>=0 && seconds<1e12) uptime=QString::number(qint64(seconds))+" s";
+      if (ok && seconds>=0 && seconds<1e12) {
+        result.seconds=qint64(seconds);
+        uptime=QString::number(result.seconds)+" s";
+      }
     }
     if (!ok || number<0) continue;
     if (key=="CPU" && number>0) cpu=QString::number(number);
-    if (key=="RAM") ram=QString::number(number)+" KiB";
+    if (key=="RAM") {result.memory=number; ram=QString::number(number)+" KiB";}
     if (key=="FS" && fields.size()>=3) {
       const auto free=fields[1].toLongLong(&ok);
+      if (ok && free>=0 && disks.isEmpty()) {result.free=free;result.total=number;}
       if (ok && free>=0) disks<<fields.mid(2).join(" ")+" · "+
         FscText::tr("%1 KiB total · %2 KiB free").arg(number).arg(free);
     }
   }
+  result.os=os; result.uptime=uptime; result.cpu=cpu; result.ram=ram; result.disks=disks;
+  return result;
+}
+inline QString summary(const Lines &lines) {
+  const auto v=values(lines);
+  const auto na=FscText::tr("Not available");
   return FscText::tr("Operating system: %1\nUptime: %2\nCPUs: %3\nRAM: %4\nFile systems:\n%5")
-    .arg(os,uptime,cpu,ram,disks.isEmpty()?na:disks.join("\n"));
+    .arg(v.os,v.uptime,v.cpu,v.ram,v.disks.isEmpty()?na:v.disks.join("\n"));
 }
 
 struct Sample {
@@ -76,10 +92,22 @@ inline Sample parse(const Lines &lines,const Sample &prior) {
   return next;
 }
 
+// GUI thread only. Never key measurements by mutable tab index or host name.
+struct Snapshot {
+  Lines lines;
+  Sample latest;
+  QDateTime measured,sampled;
+};
+inline QMap<int,Snapshot> cache;
+inline Snapshot &remember(int id) {
+  if (!cache.contains(id) && cache.size()>=64) cache.erase(cache.begin());
+  return cache[id];
+}
 class Series final: public QWidget {
   QTimer timer,poll;
   std::future<Lines> response;
   Sample prior;
+  int session;
   bool ignore=false;
   QDateTime requested;
 public:
@@ -94,6 +122,9 @@ public:
   std::function<QDateTime()> clock=[]{return QDateTime::currentDateTime();};
   void record(const Lines &lines,const QDateTime &time) {
     prior=parse(lines,prior);
+    auto &stored=remember(session);
+    stored.latest=prior;
+    stored.sampled=time;
     auto number=[](double v){return v<0?QString("—"):QString::number(v,'f',2);};
     if (table->rowCount()==capacity) table->removeRow(0);
     const int row=table->rowCount();
@@ -124,7 +155,7 @@ public:
     QThreadPool::globalInstance()->start([job]{(*job)();});
     poll.start(50);
   }
-  Series(int id) {
+  Series(int id):session(id) {
     auto *layout=new QVBoxLayout(this);
     auto *row=new QHBoxLayout;
     seconds->setRange(2,600);
@@ -135,7 +166,9 @@ public:
     row->addWidget(pause);
     row->addWidget(stop);
     layout->addLayout(row);
-    layout->addWidget(new QLabel(FscText::tr("Last 120 samples · CPU and RAM in percent · 1-minute load average")));
+    auto *caption=new QLabel(FscText::tr("Last 120 samples · CPU and RAM in percent · 1-minute load average"));
+    caption->setWordWrap(true);
+    layout->addWidget(caption);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setHorizontalHeaderLabels({FscText::tr("Time"),"CPU %","RAM %",FscText::tr("Load")});
     table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
@@ -214,6 +247,9 @@ public:
     });
   }
   void showResult(const Lines &lines) {
+    auto &stored=remember(session);
+    stored.lines=lines;
+    stored.measured=QDateTime::currentDateTime();
     text->setPlainText(target+" · "+QDateTime::currentDateTime().toString(Qt::ISODate)+"\n"+summary(lines));
   }
   void request() {

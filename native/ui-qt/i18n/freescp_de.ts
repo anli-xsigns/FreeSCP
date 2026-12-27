@@ -3377,6 +3377,10 @@ Sitzung: %3</translation>
         <translation>Verbindungen &amp;verwalten…</translation>
     </message>
     <message>
+        <source>Server dashboard</source>
+        <translation>Server-Dashboard</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -7962,8 +7966,48 @@ Dateisysteme:
         <translation>Serverressourcen abrufen</translation>
     </message>
     <message>
+        <source>No measurement yet</source>
+        <translation>Noch keine Messung</translation>
+    </message>
+    <message>
+        <source>Out of date</source>
+        <translation>Veraltet</translation>
+    </message>
+    <message>
+        <source>Resource</source>
+        <translation>Ressource</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Live</translation>
+    </message>
+    <message>
         <source>Request read-only system information using a separate SSH shell.</source>
         <translation>Systeminformationen über eine separate SSH-Shell mit rein lesenden Abfragen abrufen.</translation>
+    </message>
+    <message>
+        <source>Start live</source>
+        <translation>Live starten</translation>
+    </message>
+    <message>
+        <source>Refresh interval</source>
+        <translation>Aktualisierungsintervall</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>Betriebssystem</translation>
+    </message>
+    <message>
+        <source>Uptime</source>
+        <translation>Laufzeit</translation>
+    </message>
+    <message>
+        <source>CPUs: %1</source>
+        <translation>CPUs: %1</translation>
+    </message>
+    <message>
+        <source>File systems</source>
+        <translation>Dateisysteme</translation>
     </message>
     <message>
         <source>Checking server archive…</source>
