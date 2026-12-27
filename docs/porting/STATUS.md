@@ -2173,3 +2173,11 @@ The queue lists exclusions for pauses, approvals, delayed retries and
 unmeasured jobs. Without measurable work the time is unknown. An empty
 queue clears the estimate. The limits driver checks serial and parallel
 100 MiB jobs, sustained changes, isolated spikes, pauses and exclusions.
+
+### FSC-231 — Scheduled queue items
+
+Pause the queue before adding a transfer. Select one waiting item, open **Start at or after…** from its context menu and choose local date and time. Resume the queue and any individually paused item. Reopen the dialog to change or remove the time or start now. A global pause still applies. DST gaps and folds are rejected. The saved instant stays fixed across zone changes. After sleep or restart, the next dispatch checks the source snapshot, destination, write rules and conflicts. A restored remote job needs its matching connection. Interrupted jobs require review.
+
+Closed-app copies require explicit service consent per item. The existing user timer can claim one eligible regular binary copy per tick, locally or via a saved SFTP profile usable without prompts. Normal permissions, trusted host and profile identity are required. No moves, folders, portable profiles, conversions, production profiles or optional content verification in this mode. A queue lock excludes concurrent execution. The service consumes the grant before I/O and publishes through a temporary file without replacement. Failures leave an interrupted job for review, including conflicts. Source identity uses size and modification time, so avoid concurrent edits. A hard stop can leave staged files.
+
+Offscreen process checks in tests/timedqueue.py cover the clock, DST, editing, cancellation, immediate and delayed copies, later runnable work, restart, a loopback SFTP open log, and actual CLI ticks in an isolated profile with simulated service registration. The closed-app cases use local files, including changed source, conflicting target, pause and a new write lock. Also run tests/recovery.py and tests/scheduleagent.py with test_sync_ui.

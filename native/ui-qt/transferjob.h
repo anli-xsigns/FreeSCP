@@ -105,6 +105,9 @@ struct Job {
   qint64 started = 0;
   int historyAttempts = 0;
   bool manualRetry = false;
+  qint64 startAt=0;
+  QString scheduleId;
+  bool backgroundStart=false,scheduledHold=false;
   QString verification;
   QString deliveryTarget;
   std::shared_ptr<std::atomic<qint64>> historyBytes = std::make_shared<std::atomic<qint64>>(0);

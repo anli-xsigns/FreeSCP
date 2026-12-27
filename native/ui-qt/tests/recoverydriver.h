@@ -15,6 +15,83 @@
       require(!gTransferRunning.load(), "restored transfer completed");
     };
     require(!engine::remoteConnected() && !gTransferRunning.load(), "offline startup");
+    if (phase.startsWith("timed")) {
+      const QTimeZone berlin("Europe/Berlin");
+      require(!transfer::timed::instant({2026,3,29},{2,30},berlin) &&
+              !transfer::timed::instant({2026,10,25},{2,30},berlin),"reject DST gaps and folds");
+      qint64 now=1999999980;
+      startClock=[&]{return now;};
+      auto resetClock=qScopeGuard([&]{startClock=[] {return QDateTime::currentSecsSinceEpoch();};});
+      const auto path=root+"/out/one";
+      if (phase=="timed-restore") {
+        require(!queuePaused && !QFile::exists(path),"armed after restart");
+        now+=3600;
+        dueTransfers();
+        wait();
+        require(QFile::exists(path) && pendingTransfers.empty(),"overdue once");
+        return;
+      }
+      const bool remote=phase=="timed-server";
+      if (remote) {
+        engine::ConnectOptions o;
+        o.host="127.0.0.1";
+        o.port=qEnvironmentVariableIntValue("TEST_PORT");
+        o.user="Fixture";
+        o.password="do-not-store";
+        o.remoteDir="/";
+        require(saveSite("Original",o) && loadSite("Original",o),"profile");
+        o.password="do-not-store";
+        require(connectWith(o),"login");
+      }
+      pauseAll->trigger();
+      submit({root+"/one"},remote?"/":root+"/out",false,remote,false);
+      auto change=[&](int minutes,QString button={}) {
+        choose(0);
+        refreshActions();
+        require(timeSelected->isEnabled(),"schedule action");
+        QTimer::singleShot(0,&window,[&] {
+          auto *dialog=QApplication::activeModalWidget();
+          require(dialog && dialog->findChild<QDateEdit*>("startDate"),"time dialog");
+          if (!button.isEmpty()) {dialog->findChild<QPushButton*>(button)->click();return;}
+          const auto target=QDateTime::fromSecsSinceEpoch(now+minutes*60);
+          dialog->findChild<QDateEdit*>("startDate")->setDate(target.date());
+          dialog->findChild<QTimeEdit*>("startTime")->setTime(target.time());
+          if (phase.startsWith("timed-agent")) {
+            auto *box=dialog->findChild<QCheckBox*>("closedStart");
+            require(box->isEnabled(),"background eligible");
+            box->setChecked(true);
+          }
+          dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        timeSelected->trigger();
+      };
+      change(3);
+      change(0,"removeTime");
+      require(!records.value(pendingTransfers.first()).startAt,"time removed");
+      change(2);
+      change(5);
+      if (phase=="timed-agent-pause") return;
+      resumeAll->trigger();
+      now+=240;
+      dueTransfers();
+      require(!gTransferRunning.load() && !QFile::exists(path) && !QFile::exists(root+"/remote/one"),"not early");
+      if (phase=="timed-agent-lock")
+        require(protectedPaths::save(false,root+"/out",true,false),"protect destination after scheduling");
+      if (phase=="timed-save" || phase.startsWith("timed-agent")) return;
+      if (phase=="timed-remove") {choose(0);removeSelected->trigger();}
+      if (phase=="timed-now") {change(0,"startNow");wait();require(QFile::exists(path),"start now");}
+      if (!remote && phase=="timed-local") {
+        submit({root+"/two"},root+"/out",false,false,false);
+        wait();
+        require(!QFile::exists(path) && QFile::exists(root+"/out/two"),"no head of line blocking");
+      }
+      now+=60;
+      dueTransfers();
+      wait();
+      dueTransfers();
+      require(pendingTransfers.empty() && !gTransferRunning.load(),"no replay");
+      return;
+    }
     if (phase.startsWith("exit-")) {
       app.setQuitOnLastWindowClosed(false);
       auto chooseExit = [&](QString choice) {
