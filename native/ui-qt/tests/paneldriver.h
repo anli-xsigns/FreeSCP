@@ -1,3 +1,73 @@
+  uiCmd["git-upload-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.user="test";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    require(connectWith(o) && left->navigate(root+"/repo"),"Git SFTP");
+    auto before=nextJob;
+    auto exercise=[&](QString mode) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *view=dynamic_cast<localGit::Transfer*>(QApplication::activeModalWidget());
+        require(view,"Git dialog");
+        view->exclude->setText("*.secret");
+        view->preview->click();
+        qInfo()<<"preview"<<view->info->text();
+        require(view->send->isEnabled() && view->plan.target.size()==40 && view->plan.base!=view->plan.target,"commits");
+        QSet<QString> kinds;
+        int edited=0;
+        for (int i=0;i<view->tree->topLevelItemCount();++i) {
+          auto *item=view->tree->topLevelItem(i);
+          const auto file=item->text(1);
+          kinds.insert(item->text(0));
+          require(!file.endsWith(".secret") && !file.startsWith(".git/"),"exclusions");
+          if (item->text(0)=="Working copy") {
+            require(item->checkState(0)==Qt::Unchecked,"opt-in");
+            if (file=="explicit") item->setCheckState(0,Qt::Checked);
+          }
+          if (file=="edited") ++edited;
+          if (file=="escape" || file=="gone") require(item->isDisabled(),"skipped");
+        }
+        require(edited==2 && kinds.contains("New") && kinds.contains("Modified") && kinds.contains("Renamed") &&
+                kinds.contains("Deleted") && kinds.contains("Link or submodule skipped"),"changes");
+        if (mode=="cancel") {view->reject();return;}
+        if (mode=="stale") {
+          QFile f(root+"/repo/explicit");
+          require(f.open(QIODevice::Append) && f.write("!")>0,"working copy edit");
+          f.close();
+          view->send->click();
+          require(!view->send->isEnabled() && view->info->text().contains("changed"),"stale selection");
+          view->reject();
+          return;
+        }
+        auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) {
+          QApplication::processEvents();
+          view->grab().save(shots+"/git-transfer.png");
+          view->resize(580,490);
+          view->grab().save(shots+"/git-small.png");
+        }
+        view->send->click();
+        require(!view->isVisible(),"accepted");
+      });
+      uploadGit();
+    };
+    exercise("cancel");
+    exercise("stale");
+    require(nextJob==before,"no dispatch");
+    exercise("send");
+    require(nextJob>before,"submitted");
+    QElapsedTimer timer;
+    timer.start();
+    while ((!pendingTransfers.empty() || !running.empty() || gTransferRunning.load()) && timer.elapsed()<35000) {
+      QApplication::processEvents();
+      QThread::msleep(10);
+    }
+    require(pendingTransfers.empty() && running.empty(),"Git completion");
+    qInfo()<<"PASS selected Git changes, no stale or cancelled jobs";
+  };
   uiCmd["git-test"]=[&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");

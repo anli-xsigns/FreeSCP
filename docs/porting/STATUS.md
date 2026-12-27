@@ -2390,3 +2390,24 @@ is a snapshot across multiple commands. Refresh after concurrent edits.
 Run tests/gitstatus.py and tests/panels.py with the test_sync_ui path. These
 use disposable repositories, an unresolved conflict, non-ASCII rename,
 10,000 files, isolated SFTP panes and index/content timestamp comparisons.
+
+### FSC-247 — Upload Git changes
+
+Commands → Upload Git changes compares two locally available commits from
+the repository containing the left pane, default HEAD~1 to HEAD. The preview
+shows the repository root, resolved IDs, destination and rename sources.
+Committed blobs use binary transfer. Working files and untracked files require
+explicit selection. The dialog accepts semicolon-separated glob exclusions.
+Git ignored untracked files are omitted. Existing transfer profile masks
+still apply. Former paths are never deleted. Symlinks and submodules are
+skipped. Conflicts, unsafe names, missing objects, partial clones and external
+filter configurations block review.
+
+The private staging tree is handed to the normal transfer queue and cannot
+be replayed after exit. Bounds are 5,000 rows, 64 MiB per file or Git command
+output, 512 MiB per selection and 20 seconds per Git command. Working inputs
+are hashed again before dispatch. Changes after dispatch do not modify the
+snapshot. No atomic transaction with concurrent editors or remote writers.
+
+tests/gittransfer.py exercises test_sync_ui over isolated SFTP and compares
+the exact inventory and bytes after cancellation, changed input and dispatch.

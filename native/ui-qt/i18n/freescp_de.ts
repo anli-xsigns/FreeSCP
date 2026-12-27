@@ -8831,5 +8831,64 @@ Auswahl:
         <source>At most free</source>
         <translation>Maximal frei</translation>
     </message>
+    <message>
+        <source>Cannot read this repository, commit or file. Check the selection and limits.</source>
+        <translation>Repository, Commit oder Datei nicht lesbar. Auswahl und Grenzen prüfen.</translation>
+    </message>
+    <message>
+        <source>Resolve Git conflicts before transferring.</source>
+        <translation>Vor der Übertragung Git-Konflikte lösen.</translation>
+    </message>
+    <message>
+        <source>Link or submodule skipped</source>
+        <translation>Link oder Submodul übersprungen</translation>
+    </message>
+    <message>
+        <source>Working copy</source>
+        <translation>Arbeitskopie</translation>
+    </message>
+    <message>
+        <source>Source changed or unavailable. Review the selection again.</source>
+        <translation>Quelle geändert oder nicht verfügbar. Auswahl erneut prüfen.</translation>
+    </message>
+    <message>
+        <source>Reading Git changes…</source>
+        <translation>Git-Änderungen werden gelesen…</translation>
+    </message>
+    <message>
+        <source>Upload Git changes</source>
+        <translation>Git-Änderungen hochladen</translation>
+    </message>
+    <message>
+        <source>Base commit</source>
+        <translation>Ausgangscommit</translation>
+    </message>
+    <message>
+        <source>Target commit</source>
+        <translation>Zielcommit</translation>
+    </message>
+    <message>
+        <source>Exclude patterns (;)</source>
+        <translation>Ausschlussmuster (;)</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Änderung</translation>
+    </message>
+    <message>
+        <source>Previous path</source>
+        <translation>Früherer Pfad</translation>
+    </message>
+    <message>
+        <source>Old paths are never deleted. Select a working copy explicitly.</source>
+        <translation>Frühere Pfade werden nie gelöscht. Arbeitskopien ausdrücklich auswählen.</translation>
+    </message>
+</context>
+<context>
+    <name>localGit::Transfer</name>
+    <message>
+        <source>Upload selected</source>
+        <translation>Auswahl hochladen</translation>
+    </message>
 </context>
 </TS>
