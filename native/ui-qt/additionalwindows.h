@@ -5,6 +5,7 @@ struct WindowPage final : QSplitter {
   FilePanel *local=new FilePanel(nullptr,true);
   FilePanel *other=new FilePanel(nullptr,true,"right");
   FilePanel *side=local;
+  QStringList routing;
   explicit WindowPage(TabInfo meta):info(std::move(meta)) {
     addWidget(local);addWidget(other);
     setSizes({550,550});
@@ -34,6 +35,8 @@ struct Companion final : QMainWindow {
   }
 };
 QSet<Companion*> companions;
+TabHandoff handoff;
+handoff.watch(tabBar);
 QPointer<Companion> resumeWindow;
 dialogOwner=[&](const transfer::Job &job)->QWidget* {
   for (auto *w:companions) for (int i=0;i<w->pages->count();++i) {
@@ -45,6 +48,8 @@ dialogOwner=[&](const transfer::Job &job)->QWidget* {
 std::function<bool()> lastCompanion;
 auto attachPage=[&](Companion *w,TabInfo meta,QString local,QString other) {
   auto *p=new WindowPage(meta);
+  p->local->useHistory(meta.localHistory);
+  p->other->useHistory(meta.otherHistory);
   auto id=meta.sessionId;
   if (id) {
     p->other->spaceSession=id;
@@ -98,6 +103,23 @@ newWindow=[&] {
   w->setCentralWidget(w->pages);
   w->pages->setTabsClosable(true);
   w->pages->setMovable(true);
+  auto *strip=w->pages->tabBar();
+  handoff.watch(strip);
+  strip->setContextMenuPolicy(Qt::CustomContextMenu);
+  QObject::connect(strip,&QTabBar::customContextMenuRequested,w,[&,strip,w](QPoint point){
+    int index=strip->tabAt(point);
+    if (index<0) return;
+    auto *menu=new QMenu(strip);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    windowTargets(menu,strip,index);
+    auto *p=w->page(index);
+    menu->addAction(p->info.pinned?FscText::tr("Unpin Tab"):FscText::tr("Pin Tab"),p,[p,w]{
+      p->info.pinned=!p->info.pinned;
+      int n=w->pages->indexOf(p);
+      if (n>=0) w->pages->setTabToolTip(n,p->info.pinned?FscText::tr("Pin Tab"):QString());
+    });
+    menu->popup(strip->mapToGlobal(point));
+  });
   QObject::connect(w->pages,&QTabWidget::currentChanged,w,[w](int i){
     w->setWindowTitle(w->pages->tabText(i)+" — FreeSCP");
   });
@@ -139,6 +161,8 @@ newWindow=[&] {
     TabInfo meta{engine::activeSession(),label,u8(o.siteId),color,symbol,
                  {o.host,o.user,o.port,o.protocol,o.tls,o.ftpExplicitTls},engine::activeSessionId()};
     auto *p=attachPage(w,meta,o.localDir.empty()?QDir::homePath():u8(o.localDir),u8(result.currentDir));
+    auto profile=directorySync::Profile::remote(o,protocolName(o.protocol));
+    p->routing=QStringList{profile.key,profile.endpoint};
     if (!o.remoteDir.empty()) p->other->navigate(u8(o.remoteDir));
   };
   w->login=[&,w,opened](engine::ConnectOptions o){
@@ -165,6 +189,9 @@ newWindow=[&] {
     if (w->blocked || scheduling || engine::insideEngine() || QApplication::activeModalWidget()) return false;
     QScopedValueRollback<bool> guard(w->blocked,true);
     bool whole=index<0 || w->pages->count()==1;
+    for (int i=0;i<w->pages->count();++i) if ((whole || i==index) && w->page(i)->info.pinned &&
+        QMessageBox::question(w,FscText::tr("Close Pinned Tab"),FscText::tr("Close the pinned tab “")+w->pages->tabText(i)+"”?",
+          QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return false;
     if (whole && window.isHidden() && companions.size()==1) {
       if (!lastCompanion()) {
 #ifdef Q_OS_MACOS

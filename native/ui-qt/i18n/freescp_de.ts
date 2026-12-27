@@ -9587,6 +9587,30 @@ Auswahl:
         <source>Remove %1 unselected transfers from the queue? Files will not be deleted.</source>
         <translation>%1 abgewählte Aufträge aus der Warteschlange entfernen? Dateien bleiben erhalten.</translation>
     </message>
+    <message>
+        <source>Move to another window</source>
+        <translation>In anderes Fenster verschieben</translation>
+    </message>
+    <message>
+        <source>At end</source>
+        <translation>Am Ende</translation>
+    </message>
+    <message>
+        <source>Before %1 · %2</source>
+        <translation>Vor %1 · %2</translation>
+    </message>
+    <message>
+        <source>Finish the current operation or reconnect the tab before moving it.</source>
+        <translation>Laufenden Vorgang abschließen oder den Tab vor dem Verschieben neu verbinden.</translation>
+    </message>
+    <message>
+        <source>First window</source>
+        <translation>Erstes Fenster</translation>
+    </message>
+    <message>
+        <source>Move to new window</source>
+        <translation>In neues Fenster verschieben</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

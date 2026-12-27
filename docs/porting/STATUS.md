@@ -2825,3 +2825,24 @@ selection and view isolation, switching sides during confirmation, dialog
 ownership, cancelling quit, closing the first window and reindexing a live
 session. Reviewed 980 and 1320 px captures. This does not test a native window
 manager or Sidebar.
+
+### FSC-272 — Move tabs between windows
+
+Drag out of a tab strip onto an insertion point on another strip, or use
+the tab menu to pick a window and position. A new window starts with just
+the moved page. Moving the last page leaves a local tab in its place.
+The first window keeps pinned tabs together. Reconnect lost sessions first.
+Wait for exclusive transfers to finish before moving. Detached workers can
+continue throughout. Ordinary navigation or refresh resumes the free-space
+probe, which would otherwise open an extra private connection.
+
+The process accepts only its own active drag object. Stable tab IDs are
+resolved at drop time. No keys, paths or session data go in the MIME payload.
+Open remote editors continue using the original session while that tab is
+selected in its receiving window.
+
+Offscreen tests/windows.py exercised both menus and synthetic Qt drag events,
+a closed destination, a held SFTP read, editor reload before and after return,
+selection, scroll anchor, pin, title, symbol, color, history and both paths.
+Login counts stayed unchanged across the moves, including after the delayed
+probe interval. The transfer worker had its own login before the drag.

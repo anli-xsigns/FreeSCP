@@ -7,6 +7,8 @@ async def run(root):
     class Login(asyncssh.SSHServer):
         def connection_made(self,conn):
             calls.append(("login",conn))
+            with (root/"logins").open("a") as marker:
+                marker.write("x")
         def password_auth_supported(self):
             return True
         def validate_password(self,user,password):
@@ -22,6 +24,12 @@ async def run(root):
             if active==2:
                 both.set()
             try:
+                if phase=="move" and (root/"gate").exists():
+                    (root/"started").touch()
+                    for _ in range(400):
+                        if not (root/"gate").exists():
+                            break
+                        await asyncio.sleep(.02)
                 if phase=="parallel":
                     await asyncio.wait_for(both.wait(),6)
                 else:
@@ -41,6 +49,8 @@ async def run(root):
         directory=root/name
         (directory/"loaded").mkdir(parents=True)
         (directory/"unknown").mkdir()
+        for i in range(80):
+            (directory/f"file{i:03}.txt").touch()
         (directory/"loaded/note.txt").write_bytes(b"contents")
         (directory/"same.txt").write_bytes(name.encode())
         servers.append(await asyncssh.listen("127.0.0.1",0,server_factory=Login,
@@ -48,13 +58,13 @@ async def run(root):
             sftp_factory=lambda ch,d=directory:Audit(ch,chroot=os.fsencode(d))))
     try:
         key=os.urandom(32).hex()
-        for phase in ("parallel","serial"):
+        for phase in ("parallel","serial","move"):
             active=peak=0
             both=asyncio.Event()
             env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),SYNC_ROOT=str(root),
                      TEST_PORTS=",".join(str(s.get_port()) for s in servers),DRAFT_TEST_KEY=key,
                      FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",WINSCP_QUERY_ANSWER="Connect Once",
-                     WINSCP_UITEST="windows-test|"+phase,DASH_SHOT=os.getenv("DASH_SHOT",""))
+                     WINSCP_UITEST=("handoff-test" if phase=="move" else "windows-test")+"|"+phase,DASH_SHOT=os.getenv("DASH_SHOT",""))
             count=len(calls)
             app=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
             try:
@@ -63,6 +73,10 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+            if phase=="move":
+                assert (root/"first/same.txt").read_bytes()==b"Alpha"
+                print("PASS moved transfer exact contents")
+                continue
             assert peak==(2 if phase=="parallel" else 1),peak
             for dest,name in (("first",b"Alpha"),("second",b"Beta")):
                 f=root/dest/"same.txt"

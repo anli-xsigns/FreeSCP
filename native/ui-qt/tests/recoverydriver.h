@@ -1,3 +1,98 @@
+  uiCmd["handoff-test"]=[&](const QStringList &){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[0].toInt();
+    o.localDir=s8(root+"/first");o.password="fixture";
+    require(connectWith(o),"login");
+    right->navigate("/");right->navigate("/loaded");right->goBack();
+    right->onActivated();right->selectNames({"same.txt"});
+    editFile(true);
+    require(!editors.isEmpty(),"editor");
+    auto *editor=editors.last().data();
+    int session=engine::activeSessionId();
+    int n=curTab;
+    auto identity=tabSessions[n].identity;
+    tabSessions[n].color="#117766";tabSessions[n].symbol="A";
+    setTabTitle(n,"Same");tabBar->togglePin(n);
+    right->selectNames({"same.txt"});
+    right->view()->verticalScrollBar()->setValue(12);
+    auto top=right->view()->rowAt(0);
+    require(top>0,"fixture scrolled");
+    auto history=right->history;
+    auto position=history->index;
+    auto settleSpace=[] {
+      QEventLoop loop;QTimer::singleShot(950,&loop,&QEventLoop::quit);loop.exec();
+      FilePanel::spaceWorkers().waitForDone();
+    };
+    settleSpace();
+    auto before=QFileInfo(root+"/logins").size();
+    QMenu menu;
+    windowTargets(&menu,tabBar,curTab);
+    menu.actions().at(1)->trigger();
+    require(companions.size()==1,"new window");
+    auto *a=*companions.begin();
+    auto *page=a->current();
+    require(page && page->info.identity==identity && page->info.sessionId==session &&
+      page->info.color=="#117766" && page->info.symbol=="A" && page->info.pinned &&
+      page->other->history==history && history->index==position && page->local->path()==root+"/first" &&
+      page->other->path()=="/" && a->pages->tabText(0)=="Same" && page->other->selected(true).contains("same.txt"),"metadata");
+    settleSpace();
+    require(page->other->view()->rowAt(0)==top,"scroll anchor");
+    require(QFileInfo(root+"/logins").size()==before,"no login on initial handoff");
+    QByteArray content;QString error;
+    require(editor->onReload(content,&error) && content=="Alpha","editor follows");
+    settleSpace();
+    before=QFileInfo(root+"/logins").size();
+    auto *b=newWindow();
+    auto *c=newWindow();
+    auto *bar=a->pages->tabBar();
+    auto *dest=b->pages->tabBar();
+    auto *stale=c->pages->tabBar();
+    require(c->close() && !movePage(bar,identity,stale,0) && a->current()==page,"closed destination");
+    require(QFileInfo(root+"/logins").size()==before,"no login on move");
+    QFile gate(root+"/gate");require(gate.open(QIODevice::WriteOnly),"gate");gate.close();
+    QTimer yes;
+    QObject::connect(&yes,&QTimer::timeout,&window,[]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box && box->button(QMessageBox::Yes)) box->button(QMessageBox::Yes)->click();
+    });
+    yes.start(10);
+    a->copy(page,page->other,{"same.txt"});
+    yes.stop();
+    QElapsedTimer elapsed;elapsed.start();
+    while (!QFile::exists(root+"/started") && elapsed.elapsed()<6000) {QApplication::processEvents();QThread::msleep(5);}
+    require(running.size()==1 && queueNavigation,"live isolated transfer");
+    auto job=*running.begin();
+    before=QFileInfo(root+"/logins").size();
+    handoff.source=bar;handoff.identity=identity;
+    QMimeData mime;handoff.payload=&mime;
+    mime.setData("application/x-freescp-tab","tab");
+    QPoint point=dest->tabRect(0).topLeft()+QPoint(4,5);
+    QDragEnterEvent enter(point,Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(dest,&enter);
+    require(enter.isAccepted() && a->current()==page,"cancel preserves");
+    QDropEvent drop(point,Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(dest,&drop);
+    handoff.payload.clear();handoff.identity=0;
+    require(drop.isAccepted() && b->page(0)==page && a->pages->count()==1 && a->current()!=page &&
+        running.contains(job) && records[job].session==session && dialogOwner(records[job])==b,"live drag");
+    gate.remove();
+    elapsed.restart();
+    while (gTransferRunning.load() && elapsed.elapsed()<8000) {QApplication::processEvents();QThread::msleep(5);}
+    qInfo()<<"after move"<<elapsed.elapsed()<<running.size()<<gTransferRunning.load()<<before<<QFileInfo(root+"/logins").size()<<queueModel->item(0,6)->text()<<QFile::exists(root+"/gate");
+    require(!gTransferRunning.load() && QFileInfo(root+"/logins").size()==before &&
+            queueModel->item(0,6)->text()=="done","worker preserved");
+    QMenu choices;
+    windowTargets(&choices,dest,0);
+    choices.actions().front()->menu()->actions().front()->menu()->actions().front()->trigger();
+    require(curTab==0 && tabSessions[0].identity==identity && right->selected(true).contains("same.txt") &&
+        tabBar->tabText(0)=="Same" && engine::activeSessionId()==session,"back to first");
+    settleSpace();
+    require(QFileInfo(root+"/logins").size()==before && editor->onReload(content,&error) && content=="Alpha","editor after return");
+    editor->close();
+    qInfo()<<"PASS menu, stale target, drag during active job, pin, history, selection, identity, editor, no extra login";
+  };
   uiCmd["windows-test"]=[&](const QStringList &args){
     gLimits.global=args.first()=="parallel"?2:1;
     using syncTest::require;

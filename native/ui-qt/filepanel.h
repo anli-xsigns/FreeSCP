@@ -184,6 +184,9 @@ public:
   void markCutItems() { FModel->refreshColumn(0); }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
   std::function<void(const QString &,qint64)> spaceMeasured;
+  // A tab handoff reuses the listing session. Defer the separate free-space
+  // connection until an ordinary refresh or navigation.
+  inline static bool movingTab=false;
   int spaceSession = 0; // paired panel, otherwise use the active session at navigation
   static QThreadPool & spaceWorkers() {
     static QThreadPool pool;
@@ -1714,7 +1717,7 @@ private:
     const auto path = FPath;
     const int id = !FRemote ? 0 : spaceSession ? spaceSession : engine::activeSessionId();
     spaceOwner = id;
-    if (FRemote && !id) return;
+    if (FRemote && (!id || movingTab)) return;
     QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
       if (generation!=spaceGeneration) return;
       auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();
