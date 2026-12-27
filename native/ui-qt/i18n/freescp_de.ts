@@ -9651,6 +9651,22 @@ Auswahl:
         <source>Show or hide editor</source>
         <translation>Editor ein- oder ausblenden</translation>
     </message>
+    <message>
+        <source>Editor panes</source>
+        <translation>Editorbereiche</translation>
+    </message>
+    <message>
+        <source>Move tab to other pane</source>
+        <translation>Tab in den anderen Bereich verschieben</translation>
+    </message>
+    <message>
+        <source>Scroll together</source>
+        <translation>Gemeinsam scrollen</translation>
+    </message>
+    <message>
+        <source>Join panes</source>
+        <translation>Bereiche zusammenführen</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

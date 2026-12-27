@@ -2914,3 +2914,15 @@ Offscreen tests/windows.py checked moving four local and SFTP pages between
 hosts, text Delete, Undo, Find and Save, visibility, host close, independent
 list selection and restoration of the dock after a process restart. Reviewed
 780 and 1100 px views. Re-ran editor restart, edit conflicts and crash recovery.
+
+### FSC-277 — Side-by-side editor
+
+Use the pane menu at the end of the tab bar to move the selected document,
+link scrolling or join the panes. The same editor widget moves with its undo
+history. Linked scrolling aligns logical lines up to each document boundary.
+The file comparison tool remains separate.
+
+Offscreen tests/windows.py exercised local and SFTP pages with 240 and 80
+lines, linked scrolling in both directions and at the boundary, independent
+undo and joining modified tabs in floating and docked layouts. Re-ran editor
+restart and conflict scenarios.
