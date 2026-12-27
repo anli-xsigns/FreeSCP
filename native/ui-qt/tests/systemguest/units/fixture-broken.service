@@ -1,0 +1,7 @@
+[Unit]
+Description=Test broken
+DefaultDependencies=no
+[Service]
+ExecStart=/usr/bin/false
+[Install]
+WantedBy=fixture.target

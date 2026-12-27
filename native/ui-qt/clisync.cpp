@@ -1,3 +1,4 @@
+#include "deletionreview.h"
 #include <QApplication>
 #include "commandline.h"
 #include "logindialog.h"
@@ -7,6 +8,12 @@
 #include "syncadapters.h"
 #include "syncbackend.h"
 #include <csignal>
+#include "scheduledjob.h"
+#include "bandwidth.h"
+#include "production.h"
+#include <QTemporaryDir>
+#include <QScopeGuard>
+#include <unistd.h>
 namespace commandLine {
 namespace {
 using namespace directorySync;
@@ -124,6 +131,15 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
     if (!execute) return finish(Ok,"preview");
     if (approval.toLatin1()!=seal) return finish(Stale,"stale");
     if (deleting && (!allowDelete || !mirror)) return finish(Conflict,"deletion-blocked");
+    QList<int> all;
+    for (int i=0;i<audit.changes.size();++i) all.append(i);
+    const auto targets=session ? deletionReview::changes(preview->items,p.left,p.right,!sides[1].local)
+                               : audit.deletions(all);
+    if (!targets.isEmpty()) {
+      const auto scope=deletionReview::scan(targets);
+      if (scope.blocked) return finish(Failed,"write-blocked");
+      if (scope.needsReview()) return finish(Conflict,"deletion-review-required");
+    }
     applying=true;
     bool changed=false;
     if (session) {
@@ -155,6 +171,108 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
 }
 }
 
+namespace {
+bool copyDue(transfer::Job job)
+{
+  auto cancelled=[] {return stop || QSettings().value("security/locked").toBool();};
+  engine::setScheduledSync(true);
+  auto reset=qScopeGuard([]{engine::setScheduledSync(false);engine::setQueueWorker(true);});
+  if (job.upload || job.download) {
+    if (job.site.isEmpty() || production::marked(job.site)) return false;
+    const auto site=lookup("id:"+job.site);
+    engine::ConnectOptions o;
+    if (site.code!=Ok || !loadUnattendedSite(site.name,o) || o.protocol!=engine::Protocol::Sftp ||
+        QString::fromStdString(o.siteId)!=job.site || (o.proxyMethod==5 && !o.proxyProgramApproved)) return false;
+    const auto identity=serverSync::hash(QJsonDocument(QJsonArray{
+      QString::fromStdString(o.host),QString::fromStdString(o.user),o.port,int(o.protocol),o.tls,o.ftpExplicitTls
+    }).toJson(QJsonDocument::Compact));
+    if (QString::fromLatin1(identity)!=job.endpoint) return false;
+    o.remoteDir.clear();
+    o.localDir.clear();
+    o.forwardAgent=false;
+    if (cancelled() || !engine::connect(o).ok) return false;
+    job.session=engine::activeSessionId();
+    job.sftp=true;
+  }
+  if (!transfer::timed::canRunClosed(job) || cancelled() ||
+      !protectedPaths::unambiguous(job.download,job.source) ||
+      !protectedPaths::unambiguous(job.upload,job.destination)) return false;
+  std::string error;
+  const auto target=job.destination;
+  const auto to=target.toStdString();
+  auto ready=[&] {
+    if (cancelled() || !writeGuard::allow(job.upload,to)) return false;
+    engine::DirEntry info;
+    const auto src=transfer::inspectPath(job.source,job.download,error,nullptr,&info);
+    if (!error.empty() || !src.exists || src.folder || src.link || src.size!=job.size || !job.modified ||
+        job.modified!=(job.download?info.mtimeSecs:QFileInfo(job.source).lastModified().toMSecsSinceEpoch())) return false;
+    const auto dest=transfer::inspectPath(target,job.upload,error);
+    return error.empty() && !dest.exists && !dest.partial && !dest.link;
+  };
+  if (!ready()) return false;
+  transfer::Bandwidth caps;
+  QSettings db;
+  caps.load(db);
+  caps.distribute({{1,job}},{1},{});
+  engine::setQueueWorker(true,job.rate.get());
+  job.settings.resume=2;
+  const auto parent=QFileInfo(target).path();
+  const auto name="fsc-"+QUuid::createUuid().toString(QUuid::WithoutBraces);
+  if (!job.upload) {
+    QTemporaryDir temp(parent+"/.freescp-XXXXXX");
+    if (!temp.isValid()) return false;
+    job.destination=temp.filePath(name);
+    if (job.download) job.settings.targetName=name.toStdString();
+    if (job.execute(0,cancelled)!="done" || !ready()) return false;
+    const QFileInfo file(job.destination);
+    return file.isFile() && !file.isSymLink() && file.size()==job.size &&
+           ::link(job.destination.toStdString().c_str(),to.c_str())==0;
+  }
+  job.destination=QDir(parent).filePath(name);
+  job.settings.targetName=name.toStdString();
+  if (transfer::inspectPath(job.destination,true,error).exists || !error.empty()) return false;
+  if (job.execute(0,cancelled)!="done") return false;
+  const auto file=transfer::inspectPath(job.destination,true,error);
+  const auto staged=job.destination.toStdString();
+  if (error.empty() && file.exists && !file.folder && !file.link && file.size==job.size &&
+      ready() && engine::moveWithoutReplacement(staged,to,error)) return true;
+  engine::remoteDelete(staged,&error,true);
+  return false;
+}
+
+void runScheduledCopy(qint64 now)
+{
+  if (stop || !scheduleAgent::installed() || QSettings().value("security/locked").toBool()) return;
+  QString dir=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+#ifdef FREESCP_SYNC_TEST
+  dir=qEnvironmentVariable("SYNC_ROOT")+"/state";
+#endif
+  transfer::QueueStore store;
+  QList<transfer::Job> jobs;
+  if (!store.load(dir,jobs).isEmpty()) return;
+  auto save=[&] {
+    QJsonArray rows;
+    for (const auto &job:jobs) rows.append(transfer::encode(job));
+    return store.save(rows,true);
+  };
+  for (int i=0;i<jobs.size();++i) {
+    auto &job=jobs[i];
+    if (!job.backgroundStart || job.scheduledHold || job.pause->individual || job.startAt>now ||
+        !transfer::timed::allowed(job) || !scheduleAgent::allowed(job.scheduleId,transfer::timed::binding(job))) continue;
+    // Claim once under the GUI queue lock. Any interruption now requires human review.
+    if (!transfer::timed::forget(job)) return;
+    job.interrupted=true;
+    job.pause->individual=true;
+    if (!save()) return;
+    if (copyDue(job)) {
+      jobs.removeAt(i);
+      save();
+    }
+    return;
+  }
+}
+}
+
 Result tickSchedules()
 {
   scheduled::Scheduler scheduler;
@@ -166,6 +284,9 @@ Result tickSchedules()
   if (!fixture.isEmpty()) {
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     if (root!=QDir::homePath()) return {Failed,"fixture",{}};
+    if (fixture=="protect" || fixture=="unlock")
+      return protectedPaths::save(false,root+"/right",true,fixture=="unlock") ?
+        Result{Ok,"rule",{}}:Result{Failed,"rule",{}};
     if (fixture=="runs") {
       QJsonArray events;
       for (const auto &event:automation::runs()) events.append(event);
@@ -206,6 +327,7 @@ Result tickSchedules()
   engine::setQueryCallback([](const engine::ServerQuery &q){return q.cancelIndex;});
   engine::setPromptCallback([](const auto &,auto &){return false;});
   scheduler.tick();
+  runScheduledCopy(scheduler.clock());
   if (!engine::shutdown(3000)) return {Failed,"failed",{}};
   return {Ok,"checked",{{"slots",count}}};
 }

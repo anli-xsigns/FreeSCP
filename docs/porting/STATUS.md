@@ -729,8 +729,7 @@ a Cancel button (aborts via the engine progress sink -> SetCancel(csCancel)) and
 Engine progress sink reports TransferProgress {file, transferred, total, cps} and returns bool to
 cancel. Parallel transfers: a >1-file plain remote copy fans out over 2 concurrent connections
 (enginebridge parallel pool: per-ParConn TTerminal + own mutex, so no global-lock serialization).
-Verified byte-perfect (MD5) for SFTP over 2 connections, repeatable. FTP gated to serial
-(parallelSupported()==false — its single-connection backend can't run concurrent instances).
+Verified byte-perfect (MD5) for SFTP over 2 connections, repeatable. FTP and FTPS coverage is documented under FSC-225 below.
 
 ## GUI polish + real-world hardening (drag&drop, editor, auth, and two critical crash/stall fixes)
 The GUI is now a daily-usable WinSCP Commander, and two bugs that only appeared against REAL servers
@@ -913,7 +912,7 @@ GUI offscreen: connect, 3-item queued download over parallel connections, exit c
   the UI has no "UTF-8 file names: On" switch yet.
 - FTP timers are still stubs (`SetTimer`/`KillTimer` in filezilla/compat/winmsg.h): FileZilla's own
   keep-alive and timeout timers never fire. Two simultaneous FTP sessions are now isolated at the
-  message-queue level but were not exercised; `parallelSupported()` still returns false for FTP.
+  message-queue level but were not exercised; see FSC-225 for subsequent FTP pool tests.
 - `DWORD` is `unsigned long` (8 bytes) in rtlcompat — no failure traced to it, but it is not the
   Windows width.
 - Release artifacts (v0.1.1) predate all of the above; a new signed build has not been cut.
@@ -1012,7 +1011,7 @@ direct, 7.7 s through a tunnel; an idle tunnelled session uses ~0.15 s CPU per 1
 - Compare Files is read-only and loads both files in memory (text view up to 16 MB each).
 - S3 "rename directory" in the harness ops test reports `rename ok=0` (unchanged, pre-existing).
 - (FTP timers: implemented in the bug hunt below.) Two simultaneous FTP sessions in tabs work for
-  listing and transfers (adversarial suite); `parallelSupported()` still returns false for FTP.
+  listing and transfers (adversarial suite); see FSC-225 for subsequent FTP pool tests.
 
 
 ## Pre-release bug hunt for 0.3.0 (2026-11-16)
@@ -1787,6 +1786,14 @@ The installed build and the selected channel are separate.
 ## First LAN login on macOS (FSC-287)
 [Local network permission wait and isolated reproduction](LAN-ACCESS.md).
 
+## Local starter (FSC-289)
+[Setup and migration](GITHUB-APP.md#stable-sidebar-launcher). Isolated macOS trials
+with signed fixtures covered two link changes, older versions, equal and newer
+builds, normal quit cancellation, changed targets and invalid signatures.
+The accepted Sidebar 2.3.2 pin test covered builds 100, 200 and 300 and
+a Sidebar restart. The subsequent URL comparison fix was checked separately
+in an isolated guest with both spellings of the app directory URL.
+
 ## Version history (FSC-192)
 [Offline notes and compatible intervening builds](UPDATES.md#version-history).
 
@@ -1855,3 +1862,508 @@ cache, sorts indices, batches selection ranges and caches directory totals.
 Selection follows surviving names within the same listing. A superseded
 listing cannot overwrite a newer navigation. Completed queue rows are
 cleared in contiguous groups. See the [load benchmark](LARGE-LISTS.md).
+
+### FSC-198 — Embedded user guide
+
+Help → User guide opens the versioned English or German guide embedded in
+the executable. Login, copy/move, queue, synchronization and automated tasks
+link directly into it. F1 keeps the configurable About command. The viewer
+uses plain chapter data with local anchors and never opens external links.
+
+Run tests/handbook.py with the installed binary. It verifies both languages,
+search, links, back navigation, missing-topic fallback and the command examples
+against the packaged CLI. On macOS point QT_QPA_PLATFORM_PLUGIN_PATH at the
+matching Qt SDK platforms folder when the bundle contains only Cocoa. The
+Linux package check runs in an offline container without the source tree.
+
+### FSC-203 — Search connections, commands and settings
+
+The Commands menu opens a grouped keyboard search. The default is Command+K
+on macOS and Ctrl+K on Linux when available. A prior assignment wins.
+Search indexes only site and folder names, registered main-window command
+labels and a static list of preference fields. It never opens a connection
+or reads a profile password to filter results. Enter checks lock state and
+availability again. Commands reuse the registered action and its existing
+confirmation flow. A changed selection cancels dispatch. Settings jump to
+the actual control. Escape restores focus without executing the result.
+
+The quicksearch CTest runs in English and German. The optional SFTP path
+in tests/quicksearch.py --sftp uses a temporary server. Tests include
+colliding labels, hidden private data, a lock while the search is open,
+disabled commands, conflicting shortcuts and cancellation of a rename.
+
+### FSC-204 — Quick filter
+Shift+Tab from the list reaches a per-tab substring filter. Escape clears it. Counts, masks, hidden entries, selection and navigation are exercised by tests/panels.py on local and SFTP listings, including a server audit during typing.
+
+### FSC-206 — Favorites
+The list toggles a single target. Folders reuse directory bookmarks. File favorites in the Bookmarks menu only select a file. Remote files require the saved profile. tests/bookmarks.py exercises separate SFTP endpoints, local paths, restart, removal and stale or filtered targets.
+
+### FSC-210 — Synchronized browsing
+The pause banner records the expected destination and offers retry, stop or confirmed creation after rechecking the parent. tests/panels.py drives both directions, refusal, nested return, file collisions and SFTP permission errors.
+
+### FSC-211 — Directory completion
+The path editor reuses the loaded listing or requests one level after a short pause. Arrows choose, Tab replaces the segment, Enter visits and Escape dismisses before cancelling. tests/bookmarks.py covers Unicode, whitespace, delayed SFTP, superseded edits and denied access.
+
+### FSC-212 — Breadcrumb transfers
+Drag an internal selection onto a labelled segment (including root) to copy, or hold Shift to move. The outlined segment and tooltip identify the destination. The dialog locks that path. Listing changes invalidate the drop. Server pairs reuse the verified relay and normal deletion rules.
+Offscreen tests/servercopy.py drives simulated Qt events for local cancellation and copy, root uploads with multiple files and a move between two SFTP endpoints. tests/servermove.py checks interrupted and changed transfers. This covers internal drops, not native Finder integration.
+The navigation group passed all 42 non-sync CTests on macOS plus focused Linux regression tests.
+
+### FSC-205 — Saved search and list criteria
+The Find dialog stores masks, size ranges and units, date ranges and type. Loading keeps the current target, clears the content query and waits for Start. Filter saves both mask and partial name. tests/search.py checks create, explicit update, rename, collision handling, removal and repeat results across two processes including the SFTP content warning.
+
+### FSC-207 — Recent files and folders
+Files lists up to 30 distinct successful opens and directory visits. Remote entries require the matching profile and endpoint fingerprint. Selecting a recent file locates it without launching. Recording, forgetting and clearing are independent of bookmarks and navigation. tests/bookmarks.py uses a stub opener and disposable SFTP profiles across restarts.
+
+### FSC-208 — Return selection
+Per-tab navigation keeps marked names and the focused row in memory, scoped by listing owner and path. tests/panels.py exercises back, forward, parent, tab isolation, changed sorting, deletion, empty selection and masks. Explicit selections override restored rows.
+
+### FSC-213 — Saved folder views
+Use the header menu to save a view for this folder. Subsequent column changes stay scoped to that path and connection until the general view is restored. The persisted settings contain column identifiers, widths, order, visibility and sort only. tests/panels.py checks local and SFTP folders, second server, restart, usage column without a scan and restoring general defaults. The group also passed 42 macOS CTests and four Linux smoke tests.
+
+### FSC-209 — Scroll anchors
+Restore the first visible name per listing or use its former position when missing. Restore synchronously after automatic selection so later user movement wins. tests/panels.py exercises 250-row local and SFTP directories with tab changes, insertion, deletion, masks and explicit targets.
+
+### FSC-219 — File color labels
+The context menu adds five named colors and removal. The name column exposes accessible text and a bordered marker, independent of links and storage bars. Only successful operations relocate or remove mappings. tests/panels.py checks local and independent SFTP endpoints, light and dark selected rows, restart, sort, filtering, rename, copy, move and recreation after deletion.
+
+### FSC-215 — Undo file actions
+Files offers a separate session-only preview for the last recorded operation. Rename (including batches), moves to a free path on the same filesystem and server trash use exclusive rename on undo. A collision or changed snapshot leaves the path alone. Retry skips completed steps. Permanent deletion has no inverse.
+
+Local snapshots use device, inode, mode, change time and modified time. SFTP verification is opt-in per active session because it reads file bytes into a streaming digest after changes and again before undo. SFTP provides no portable inode identity. An identical replacement with identical observable metadata cannot be distinguished. Unsupported sessions, links, inaccessible or incomplete snapshots, over 256 entries or 32 levels and SFTP trees over 16 MiB per item are excluded. Verification and rename are separate operations, so avoid concurrent writers. No fallback copy or deletion is attempted.
+
+tests/trash.py exercises disposable local and SFTP trees, a second session to the same server, permission denial, batch rename, conflict with partial success, retry, equal-length changes with restored timestamps, cancellation and trash receipts. tests/panels.py exercises the normal file actions with verification off.
+
+### FSC-216 — File operation history
+Files → File operations groups results by action with endpoint, path, timestamp and filters. The latest supported group can open the guarded undo preview. A completed transfer links by its history ID when transfer history is enabled. Clearing either log leaves the other alone. The file log is session-only by default (500 entries, adjustable 1–5000). Local retention stores redacted paths and operation metadata, never undo authority.
+tests/history.py has a distinct transfer-history-test command and a dedicated operationhistory CTest. It checks grouping, retention, redaction, filters and exact transfer navigation across two launches. tests/trash.py exercises two SFTP sessions plus local changes and rollback from history.
+
+## Active macOS window title (FSC-290)
+
+The main window uses the full active tab label followed by “ — FreeSCP”.
+With no tab it uses “FreeSCP”. Changing the title of an inactive tab leaves
+the window title unchanged. No other connection fields or paths are appended.
+The application name and launcher remain unchanged. A custom tab name can
+be visible to other applications that list windows.
+
+The rename and reopen tests compare the main window title offscreen. On
+the Cocoa platform in a disposable macOS guest they also read the title of
+the underlying NSWindow. The Sidebar 2.3.1 window list was not verified
+because the guest lacked a valid license.
+
+## macOS Trash (FSC-217)
+
+Regular local Delete, F8 and the file menus use the macOS Trash. The Files
+and context menus offer a separate permanent command that always prompts.
+A trash error leaves the affected entry in place. Operation history records
+each outcome and the returned destination. FreeSCP can undo the last group
+during the same session for verified items with an unoccupied original path.
+The existing snapshot limits apply. Links are moved as links, never followed
+for undo. Restore these or unverifiable items manually in Finder.
+
+In a disposable macOS guest, run the offscreen test_sync_ui command
+`local-trash-test` with SYNC_ROOT=/Users/admin/fsc217 (fresh folder with
+.sync-test) and FREESCP_KEYCHAIN=off. Other test profiles use a simulated
+trash. The guest verified both FreeSCP restore and Finder restore. Finder
+disabled **Put Back** in this test. Selecting the file in Trash, copying
+and using **Move Item Here** in the original folder restored the exact
+contents and removed the Trash entry. No Finder settings are changed.
+
+## SFTP trash retention (FSC-218)
+
+Automatic cleanup is off by default. In Server trash, save an existing folder
+on the active saved SFTP profile, inspect the age preview and choose a number
+of full 24-hour periods. Enabling or changing the rule requires confirmation.
+The age preview includes unverified receipts, which cleanup skips. Only moves
+made with verification enabled receive content evidence. Changing the configured
+folder clears the policy and its evidence. Disabling stops scheduled cleanup.
+
+An active session is checked at most hourly while visible and idle, or on
+request with the saved rule. No connection is opened for cleanup. The local
+clock at successful move defines the start. Verification reads at most 16 MiB
+per root item per pass into a streaming digest and covers at most 256 entries
+and 32 levels. It rejects links, incomplete listings, incomplete timestamps,
+changed trees and missing evidence. Unknown files in the bin stay untouched.
+The operation history records results, skips and failures.
+
+As with undo, SFTP has no portable identity for an identical replacement.
+Verification and removal are separate operations. Use a private trash
+directory with no concurrent writers. Entries are removed children first
+without recursive deletion, so new children prevent removal of their parent.
+A failure can leave a partially removed tree. Inspect it manually.
+
+## Local item notes (FSC-220)
+
+Open Properties on one file or directory, then Local note. OK saves
+the plain text in local profile settings and Cancel discards edits.
+Remove note clears the draft. Do not put credentials here. Portable
+profiles also carry their settings when moved. A yellow note indicator
+and accessible label show that a note exists without revealing the text.
+
+The same path and profile rules as color labels apply. Renames and
+same-scope moves carry annotations, including descendants. Copies do
+not inherit them. Confirmed deletion clears them. Changes made outside
+FreeSCP cannot be tracked. Notes are separate from file attributes and
+are excluded from transfers, session logging and diagnostic exports.
+
+## Protected directories (FSC-221)
+
+Files → Protected directories manages absolute local paths or absolute
+server paths across **all** connections in the current FreeSCP settings.
+A rule protects the directory and direct entries. Include subdirectories
+extends it to every depth. Removing protection requires confirmation.
+FreeSCP also blocks operations on ancestors that could move or remove
+the protected path. A panel label indicates protected directories.
+Names are compared by components with case folding and Unicode normalization.
+Changing the rule affects future execution, including existing queue items,
+CLI sync and scheduled runs. It cannot recall a write already in progress.
+
+With rules on the relevant side, ambiguous targets, traversal, link
+components and unchecked recursive merges into existing target directories
+are refused. Use a new directory for a whole-tree transfer. Server rules
+use the active session to inspect components, so detached transfers are
+disabled while such rules exist. These are application checks. They do not
+change server permissions, stop external programs, control arbitrary shell
+commands or prevent a concurrent writer from exchanging a checked path.
+
+### FSC-222 — Production profiles
+
+Select a saved site in Login and toggle **Production** in the actions menu.
+The tree, tab, remote panel and message boxes identify production sessions.
+Use the remote panel button to grant writes for ten minutes to the displayed
+host, user and session, or lock immediately. Directory rules still apply.
+Loss of connection, reconnect, close and screen lock revoke access. Scheduled
+sync cannot borrow a grant. Detached transfers and automatic trash cleanup
+are disabled on these profiles. Integrated terminal starts and arbitrary
+server commands require a grant. An existing shell, an external program or
+an operation already dispatched to the server cannot be recalled. The flag
+belongs to the saved site ID. Direct connections and independently created
+profiles for the same host do not share it.
+
+The offscreen panels suite uses two disposable SFTP roots, equal tab titles,
+a duplicated session, a simulated clock offset and screen lock callback,
+an actual reconnect and a second process with the saved profiles.
+
+### FSC-223 — Review large deletions
+
+Preferences sets the inclusive item count and known size in MiB for an
+additional confirmation (defaults 100 entries or 1024 MiB). The scan counts
+folders and links once, without descending into links. A partial listing
+also requires review. The details include paths and session IDs (0 local).
+Changes to the selection invalidate the action. After approval the listing
+is checked again. This is a scope check, not an atomic filesystem snapshot.
+Concurrent writes and inaccessible contents cannot be fully detected.
+
+Direct deletion, moving to trash, purging tracked items and interactive
+synchronization share the limits. Unattended cleanup and mirror actions
+skip a batch requiring confirmation. CLI sync reports
+`deletion-review-required` even with explicit delete permission. A write
+lock takes precedence. Tests cover threshold boundaries, a changed tree
+and selection, incomplete permissions, SFTP links, cleanup and CLI sync.
+
+### FSC-224 — Batch property changes
+
+For a selection or directory, choose **Properties → Batch rules…**. Set
+and clear disjoint octal masks separately for files and directories.
+Blank fields preserve each item's values. Ownership controls require
+server capability. Select recursion explicitly. The regular multi-item
+and recursive property changes also show a per-path preview before Apply.
+
+The preview reuses the deletion inventory, keeps links and protected paths
+out of the write set and visits children before parents. The operation
+rechecks state before each write. The server may still refuse a change or
+modify a path concurrently. Cancellation takes effect between items.
+The operation history records each outcome. A retry shows a new preview
+for failed or interrupted rows only. Completed changes are retained.
+
+Offscreen file operations tests cover local and SFTP masks, times, virtual
+SFTP identities, denied updates, changed state, exclusions, unchecked
+rows and a separately approved retry.
+
+### FSC-225 — Parallel FTP and FTPS queue transfers
+
+Independent queue copies use one private terminal per active job, retaining
+the original profile, port, TLS mode, trust and full paths. FileZilla pump
+threads inherit their own connection lock. Pausing a job only fences that
+socket pump. Global and per-server active limits continue to apply. Two
+parallel jobs can use two data sessions in addition to the browser login.
+A rejected worker login disables extra logins for the rest of that tab.
+The queue reuses an available session or the original connection serially.
+There is no downgrade to plaintext. Verified FTP REST of a partial file
+still uses the original connection exclusively.
+
+Run `tests/ftpparallel.py <test_sync_ui>` with pyftpdlib and pyOpenSSL.
+It measures payload intervals on loopback FTP and explicit FTPS, compares
+bytes for same-name transfers, checks pause, resume, cancellation, limits,
+changed certificate and refused connections. `tests/ftprestart.py` covers
+the separate interrupted-file workflow.
+
+### FSC-226 — Adaptive queue concurrency
+
+The optional per-server control in Limits starts with one active job.
+After three two-second saturated intervals with work waiting, it tries one
+additional slot within manual limits. Three more samples must show a 15%
+aggregate throughput increase to keep it. A flat trial or two overload
+responses within 30 seconds lower the limit and impose a 30-second cooldown.
+This controls admissions only. Paused jobs and priorities still use the
+ordinary dispatcher. Disable to restore manual limits. The queue shows
+the server key, active ceiling and reason. The limits driver covers the
+clock model, two loopback servers, runtime reductions, pause and restart.
+
+### FSC-227 — Optional content verification
+
+Transfer presets and individual copies can request SHA-256 verification
+for regular files. A preset requirement remains in force. Use individual
+files rather than a recursive folder job. The queue reserves the foreground
+session during checked jobs, prefers native server hashes and asks before
+each additional full remote read. Converted files require the expected
+output bytes, including LF and CRLF conversion according to the session.
+FTP text conversion cannot be predicted reliably and remains unverified.
+The check compares the two endpoints of a server relay directly.
+
+A mismatch, a cancelled check or an unavailable proof leaves a move source
+in place. Server moves retain their mandatory verification. The operation
+column and transfer history show the check result. Use **Verify again
+without copying** on a retained row to compare current contents without
+rewriting the target or removing the source. The original sessions must
+still exist. Tests use isolated SFTP fixtures, timestamp-preserving
+single-byte edits, consent refusal, text and binary transfers and a relay.
+
+### FSC-228 — Scheduled bandwidth limits
+
+Choose **Limits → Bandwidth schedules**. Select local weekdays, start
+(inclusive), end (exclusive) and a positive rate in KiB/s. Leaving the
+connection box clear applies the window globally. Connection windows
+require a saved site. Overnight windows belong to the starting weekday.
+The smallest active cap applies together with the manual job, site and
+global budgets. Disable by clearing the check beside a window, or remove
+it. Confirm the schedule and the enclosing limits dialog to save.
+
+The queue displays active names and the next change. Re-evaluation every
+two seconds and at dispatch uses local civil time, including repeated
+hours and wake from sleep, without opening sessions or submitting jobs.
+The limits test with `--rates --windows` measures live SFTP traffic and
+checks restart, overlapping windows, week boundaries and DST.
+
+### FSC-229 — Queue statistics
+
+**Transfer statistics** plots upload (solid) and download (dashed) from
+existing absolute progress counters. Select a session number or all
+connections. The chart and the text legend use the same rolling period
+(up to 120 complete seconds). Rates are MiB/s. The average covers elapsed
+time, including pauses. Gaps have no interpolated value. Pauses and lost
+connections are flagged in the legend for the displayed period.
+
+Traffic includes retry bytes. Completed payload counts known successful
+file sizes at completion. A server relay counts the two directions on
+their respective sessions. Local copies are excluded. Samples are in
+memory only. The limits driver exercises a simulated clock and compares
+real queue totals to five one-MiB files across three SFTP sessions.
+
+### FSC-230 — Queue time remaining
+
+The queue samples absolute byte counters once per second. It waits for
+three intervals and uses the median of the latest five. A gap over three
+seconds, a pause or a new attempt restarts measurement. Active byte caps
+also constrain the estimate. Waiting jobs use the observed per-stream
+rate for their server, with slots reserved under global and server limits.
+The calculation is approximate when the connection mix changes.
+
+The queue lists exclusions for pauses, approvals, delayed retries and
+unmeasured jobs. Without measurable work the time is unknown. An empty
+queue clears the estimate. The limits driver checks serial and parallel
+100 MiB jobs, sustained changes, isolated spikes, pauses and exclusions.
+
+### FSC-231 — Scheduled queue items
+
+Pause the queue before adding a transfer. Select one waiting item, open **Start at or after…** from its context menu and choose local date and time. Resume the queue and any individually paused item. Reopen the dialog to change or remove the time or start now. A global pause still applies. DST gaps and folds are rejected. The saved instant stays fixed across zone changes. After sleep or restart, the next dispatch checks the source snapshot, destination, write rules and conflicts. A restored remote job needs its matching connection. Interrupted jobs require review.
+
+Closed-app copies require explicit service consent per item. The existing user timer can claim one eligible regular binary copy per tick, locally or via a saved SFTP profile usable without prompts. Normal permissions, trusted host and profile identity are required. No moves, folders, portable profiles, conversions, production profiles or optional content verification in this mode. A queue lock excludes concurrent execution. The service consumes the grant before I/O and publishes through a temporary file without replacement. Failures leave an interrupted job for review, including conflicts. Source identity uses size and modification time, so avoid concurrent edits. A hard stop can leave staged files.
+
+Offscreen process checks in tests/timedqueue.py cover the clock, DST, editing, cancellation, immediate and delayed copies, later runnable work, restart, a loopback SFTP open log, and actual CLI ticks in an isolated profile with simulated service registration. The closed-app cases use local files, including changed source, conflicting target, pause and a new write lock. Also run tests/recovery.py and tests/scheduleagent.py with test_sync_ui.
+
+### FSC-232 — S3 folder operations
+
+Select a single prefix for Duplicate, Move To or Rename in one bucket. The native adapter shares the generated S3 engine and uses its authenticated request context. No Windows source changes. Paginated ListObjects with a trailing slash includes markers and descendants. The preview counts exact key collisions and blocks any overwrite. Cancel is the default. Large deletions need additional confirmation. Server-side CopyObject preserves the default metadata copy behavior. No download fallback. Single copies are limited to 5 GiB. HEAD checks require matching ETag, length, content type and exposed custom metadata. Changed ETags (including multipart or encryption changes) can prevent completion.
+
+After verification, moving requires a fresh complete source inventory and another source and destination check. Deletes use If-Match, copies request If-None-Match. Use a compatible service and exclude concurrent writers. This is not a transaction. Providers may ignore conditions, and checks cannot detect identical replacements. Cancellation takes effect between requests. Per-object history records attempts. Retry in the current dialog retains successful steps, verifies prior destinations again and stops on an unexpected target. After closing, inspect partial results before starting a new operation.
+
+Offscreen tests/s3prefix.py against a loopback proxy exercises the real bridge, preview cancellation, two-page listings, markers, a spaced key, sibling isolation, copy/move, conflict, cancellation, changed source and destination, integrity failure and retries after copy and delete errors. The proxy refuses object downloads and checks conditional headers. tests/s3.py covers profiles, endpoints and TLS.
+
+### FSC-233 — S3 object details
+
+Open Properties on one object, then **S3 object details**. HEAD, GetObjectTagging and paged ListObjectVersions are independent. Unavailable sections are labelled separately from empty results. No object download. Review the tag diff before saving. The client checks the tag set and current HEAD again, targets the specific version where available, sends only the tagging subresource and reads back the result. No ACL update is sent. A native build adapter captures the storage class and version ID headers and appends the encoded version to the signed CopyObject source. It fails the build on an unexpected vendor layout.
+
+Restore requires an enabled versioned bucket, permission to read its versioning state, a live object with an identifiable current version, and a readable earlier non-null version up to 5 GiB. Delete markers are display-only. Confirming makes a new copy under the current key. Bucket defaults apply to the new ACL. The client verifies a distinct new version and compares the old content attributes. Avoid concurrent writers. These requests are not atomic, and unsupported conditional headers or changed ETags may leave a result requiring inspection. Reopen to refresh after writes.
+
+Offscreen tests/s3object.py uses a private HTTP proxy with synthetic unversioned and versioned buckets. It checks empty and denied sections, cancellation, tag edits and deletion, refused writes, stale versions, paged history with a delete marker, and version-specific restore. Object GET and ACL changes are prohibited by the fixture. Also run tests/acl.py, tests/s3prefix.py and tests/s3.py.
+
+### FSC-234 — Integrated terminal proxy routes
+
+See PROXIES.md for prerequisites. tests/terminalproxy.py runs real OpenSSH
+PTYs, an isolated SSH jump server and loopback SOCKS4, SOCKS5 and HTTP CONNECT
+listeners. Checks include parallel tabs, exceptions, denied credentials,
+offline proxy, changed host key, cleanup, secret-free arguments, screen and
+logs, and continued SFTP operation. tests/panels.py checks the production
+gate. Also run tests/terminal.py and tests/proxyroutes.py.
+
+### FSC-235 — Server dashboard
+
+Open Server dashboard in the session tab menu. The window follows the selected tab. A memory-only cache holds the latest resource snapshot and load sample for up to 64 immutable session IDs. Opening does not start SSH work. Refresh uses the existing read-only resource probe. Start live uses the existing load sampler. CPU usage needs two samples. Resource and load times are separate. Values older than two minutes (or dated in the future) are flagged. The overview shows the first filesystem. Click a row to expand details, including the full list of mounts. Closing stops sampling and ignores pending results. A started probe may finish in the background.
+
+tests/resources.py with test_sync_ui runs against isolated shell and restricted SFTP fixtures. The driver covers reuse, explicit refresh, missing values, live metrics, disclosure, late replies, close and simulated session changes and disconnects. Optional DASH_SHOT captures the offscreen dashboard with synthetic values at 430 and 640 pixels.
+
+### FSC-236 — Compare servers
+
+The tab menu lists open remote sessions by immutable session number and endpoint.
+Check the rows to refresh together or refresh the focused row. Filtering hides
+rows without clearing checks. Activate a row to open its dashboard. Each
+requested SSH probe independently samples CPU over a second, RAM and the
+first reported filesystem. Failures retain dated prior readings. Offline and
+locked sessions are skipped. Closing discards pending work and cancels probes
+at the next checkpoint. A network call already in progress can finish.
+
+tests/serverviews.py runs two disposable SSH containers with distinct free-space
+fixtures and a restricted SFTP endpoint under the same display name. Offscreen
+checks cover independent results, sorting, filtering, navigation, locked access,
+a slow simulated reply and cancellation. tests/resources.py covers the dashboard.
+
+### FSC-237 — Server processes
+
+The tab menu opens a read-only Linux process table. A fixed ps request
+asks for PID, user, state, average CPU percentage over the process lifetime,
+RSS in KiB and comm. No arguments or environment. The list is limited to
+visible processes and 8192 output lines. Select Start live to refresh at
+five-second intervals. Switching tabs or closing stops the reader.
+tests/serverviews.py with the processes argument checks a fixed ps fixture
+on a private Linux SSH server, numeric order and filters, changing IDs,
+manual and live refresh, stale results and restricted SFTP access.
+
+### FSC-238 — Systemd service list
+
+Open System services from the tab menu. The read-only SSH command requests
+loaded service states and unit-file enablement separately. Unloaded files
+are labelled unloaded in the inactive filter. Some files have no loaded
+description. Switching sessions clears the table. Refresh reads the selected
+server without installing tools or requesting elevated access. The probe
+allows 15 seconds for a network response and captures up to 32768 lines.
+
+For the optional arm64 fixture, build tests/systemguest with Docker under
+the local tag freescp-system-guest:238. Run tests/serverviews.py with the
+test_sync_ui path and services. A disposable Debian guest runs under QEMU
+in a container without host mounts or privileged mode, with a restricted
+guest network, one loopback SSH port and generated per-run credentials.
+The client as test reads running, inactive, failed and disabled services.
+Only the fixture control stops its own worker to simulate an external change.
+Separate targets have no systemd or no shell.
+
+### FSC-239 — Confirmed service actions
+
+Select a single systemd service. Start, Stop and Restart bind the confirmation
+to the active SSH session, account, name and displayed state. A fixed command
+checks the canonical ID and state on a separate pinned connection. The client
+checks the production lease again immediately before dispatch. No sudo, package
+installation, enable or disable operation. Success requires a matching follow-up
+state and unchanged unit-file state. Restart also needs a new invocation ID.
+A missing reply leaves the outcome unknown. Refresh only reads state.
+Systemd dependencies and administrator-configured unit hooks still apply.
+
+tests/serverviews.py with the actions argument uses the disposable Debian
+guest described above. Its generated administrative and unprivileged accounts
+exercise start, stop, restart, denial, production locking and expiry, cancellation,
+a tab switch and a simulated missing reply after an actual restart.
+
+### FSC-240 — Docker containers over SSH
+
+Tabs → Docker containers reads the Docker CLI list on the selected SSH server.
+It targets unix:///var/run/docker.sock explicitly. No local fallback, environment
+dump, privilege escalation or Docker context switching. The full ID appears in
+the tooltip and confirmation. Start, stop and restart operate on the full ID only,
+after checking the original name, state, active session and production grant.
+Restart requires a changed start time. An ambiguous result needs manual refresh.
+Concurrent external changes after validation remain possible. Docker policies,
+hooks and the privileges of the remote socket account still apply.
+
+Build the disposable ARM64 test image with docker build --build-arg
+GUEST_PACKAGES=docker.io -t freescp-docker-guest:240 native/ui-qt/tests/systemguest.
+Run tests/serverviews.py with the test_sync_ui path and containers argument.
+Two separate Debian guests run their own Docker engines without the host socket.
+Their test containers have no network and no published ports. The test covers
+matching names across servers, a replacement by rename, a missing reply, the
+production lock and a shell-less server. The SSH action timeout is 55 seconds
+to allow cold starts in emulation. No automatic replay on timeout.
+
+### FSC-241 — Container logs
+
+The selected container opens a memory-only rolling window on demand, limited
+to 200 lines and 64 KiB. It polls the pinned SSH connection every two seconds
+with one read outstanding at most. The remote shell needs tail, base64 and
+fold. No session logging. The ID is fixed and a changed name stops the view.
+Polling can miss bursts. Restart, interrupted reads, resume and lost overlap
+warn of possible gaps. Up to four additional reads are allowed for temporary
+log errors on the same live connection. Closing stops polling and discards
+pending output. An in-flight SSH read can finish within its timeout.
+
+tests/dockerlogs.py takes the test_sync_ui path and uses the FSC-240 guest.
+It checks split UTF-8, multiline order, filter, pause, search, a real restart,
+interrupted SSH via a local proxy and continued operation after closing.
+
+### FSC-242 — Personal crontab
+
+Tabs → My crontab targets only the SSH login account. Requires Python 3 with
+subprocess support, a compatible crontab CLI and no session logging. UTF-8,
+newline-terminated tables up to 24 KiB. Numeric five-field expressions and
+common @ aliases are editable. Unknown syntax, comments and assignments are
+preserved. Disabled entries use the reserved "# FreeSCP disabled: " prefix.
+Review the full line difference before installation. Treat commands as sensitive.
+The remote helper checks the original digest just before invoking crontab and
+reads back the exact result. There is no atomic crontab compare-and-swap.
+Avoid concurrent editors. Installed jobs run independently of FreeSCP locks.
+
+Build tests/cronguest as freescp-cron-guest:242 and run tests/cron.py with
+the test_sync_ui path. Debian SSH fixture, cron daemon stopped. Includes
+concurrent edits, denial, missing CLI, cancellation and production rules.
+
+### FSC-243 — Server file systems
+
+Tabs → Server file systems reads Linux findmnt JSON on demand. The first
+pass lists mount points, including the VFS read-only flag. It does not
+indicate per-user permissions. A second pass uses GNU timeout for capacity
+data. Unmatched or missing values remain unknown. Stop discards the result
+without waiting for SSH. Opening a selected path uses normal pane navigation.
+No mount changes or recursive scans. An unresponsive kernel file system can
+outlive the remote timeout. The SSH view can differ from a chrooted SFTP view.
+
+tests/mounts.py uses test_sync_ui and the FSC-242 image with nested temporary
+mounts. Covers spaces, read-only flags, inaccessible directories, cancellation,
+a delayed findmnt, the longest segment match and navigation.
+
+### FSC-244 — Compare storage
+
+Tabs → Compare storage uses checked sessions and the Linux mount query from
+FSC-243. Values older than 120 seconds and failed reads are unknown. Free-space
+limits apply by endpoint, profile and longest lexical mount prefix, without
+resolving links. Folder size rules and recursive scans are independent.
+The per-session sum uses one entry per matching major/minor device with the
+same type and measurements, before filters. Conflicting or incomplete entries
+suppress the sum. This measures file system availability, not physical capacity
+or shared backing pools across hosts. Select Open to navigate the remote pane.
+
+The storagecompare phase of tests/serverviews.py checks fixed measurements
+on isolated sessions, duplicate devices, conflicts, failures, stale data,
+thresholds, sorting, filtering and actual target navigation.
+
+### FSC-245 — Dashboard layouts
+
+Customize dashboard selects and orders seven sections by drag, buttons or
+Alt+Up/Down. Named views copy an ordered set of section IDs into the selected
+saved profile. Later changes and Reset affect only that profile. Direct
+connections use an in-memory override. No server readings, commands, log
+content or credentials in the layout. Use non-sensitive view names.
+
+System and load retain the existing cached presentation. Additional panels
+read counts on demand and open their dedicated tools separately. The services
+count covers loaded units, the cron count excludes comments and assignments.
+No automatic live sampling on restore. The scroll area keeps all sections
+reachable at narrow widths. The layout phase of tests/serverviews.py uses
+two launches in a private home and independent shell and SFTP-only sessions.

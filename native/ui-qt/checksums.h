@@ -19,6 +19,7 @@ struct File {
   transfer::Metadata meta;
   bool native=false;
   QByteArray digest;
+  int conversion=0;
 
   bool current() const {
     std::string error;
@@ -32,7 +33,23 @@ struct File {
       digest=value;
     } else {
       QCryptographicHash hash(QCryptographicHash::Sha256);
-      if (!content::read(path,remote,meta.size,stop,[&](const QByteArray &b){ hash.addData(b); return true; })) return false;
+      bool carry=false;
+      if (!content::read(path,remote,meta.size,stop,[&](const QByteArray &b){
+        if (!conversion) hash.addData(b);
+        else {
+          QByteArray out;
+          out.reserve(b.size());
+          for (char c:b) {
+            if (carry && c!='\n') out+='\r';
+            if (c=='\n' && conversion==1) out+='\r';
+            carry=c=='\r';
+            if (!carry) out+=c;
+          }
+          hash.addData(out);
+        }
+        return true;
+      })) return false;
+      if (carry) hash.addData(QByteArray("\r"));
       digest=hash.result().toHex();
     }
     return !stop(meta.size) && current();
@@ -40,7 +57,7 @@ struct File {
 };
 
 enum class Result { Cancelled,Incomplete,Complete };
-inline Result verify(QWidget *parent, QList<File> &files) {
+inline Result verify(QWidget *parent, QList<File> &files,bool automatic=false) {
   QStringList reads;
   const auto incomplete=FscText::tr("Incomplete verification. Read failed, file changed or operation cancelled.");
   for (auto &file : files) {
@@ -51,8 +68,8 @@ inline Result verify(QWidget *parent, QList<File> &files) {
       QMessageBox::warning(parent,"SHA-256",incomplete+"\n"+file.path);
       return Result::Cancelled;
     }
-    file.native=file.remote && engine::serverSha256Supported();
-    if (!file.native) {
+    file.native=file.remote && !file.conversion && engine::serverSha256Supported();
+    if (!file.native && (file.remote || !automatic)) {
       const auto bytes=file.meta.size<0 ? FscText::tr("size unknown") : FscText::tr("%1 bytes").arg(file.meta.size);
       reads << (file.remote ? FscText::tr("Download") : FscText::tr("Local read"))+" · "+bytes+" · "+file.path;
     }

@@ -42,6 +42,7 @@ QString transferSummary(const engine::TransferSettings & x)
   if (x.resume == 0) parts << FscText::tr("resume all files");
   else if (x.resume == 2) parts << FscText::tr("no resume");
   else if (x.resumeThresholdKB != d.resumeThresholdKB) parts << FscText::tr("resume above %1 KB").arg(x.resumeThresholdKB);
+  if (x.verifyContent) parts<<FscText::tr("Verify file contents");
   if (x.speedLimitKB > 0) parts << QString("%1 KB/s").arg(x.speedLimitKB);
   return parts.isEmpty() ? FscText::tr("Default transfer settings") : parts.join(" \xC2\xB7 ");
 }
@@ -61,6 +62,7 @@ static engine::TransferSettings readSettings(const QString & group)
   x.fileNameCase = qBound(0, s.value("fileNameCase", x.fileNameCase).toInt(), 2);
   x.resume = qBound(0, s.value("resume", x.resume).toInt(), 2);
   x.resumeThresholdKB = s.value("resumeThresholdKB", (qlonglong)x.resumeThresholdKB).toLongLong();
+  x.verifyContent=s.value("verifyContent",false).toBool();
   x.speedLimitKB = qMax(0, s.value("speedLimitKB", x.speedLimitKB).toInt());
   x.fileMask = s8(s.value("fileMask").toString());
   x.newerOnly = s.value("newerOnly", x.newerOnly).toBool();
@@ -86,6 +88,7 @@ static void writeSettings(QSettings & s, const QString & group, const engine::Tr
   s.setValue("nameReplacement",x.nameReplacement);
   s.setValue("resume", x.resume);
   s.setValue("resumeThresholdKB", (qlonglong)x.resumeThresholdKB);
+  s.setValue("verifyContent",x.verifyContent);
   s.setValue("speedLimitKB", x.speedLimitKB);
   s.setValue("fileMask", u8(x.fileMask));
   s.setValue("newerOnly", x.newerOnly);
@@ -198,6 +201,10 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   auto * speed = new QSpinBox; speed->setObjectName("jobSpeed"); speed->setRange(0, 10000000); speed->setSuffix(" KB/s"); speed->setSpecialValueText("Unlimited");
   speed->setSingleStep(128); speed->setValue(qMax(0, settings.speedLimitKB));
   otherLay->addRow(FscText::tr("Default &speed per transfer (KB/s):"), speed);
+  auto *verify=new QCheckBox(FscText::tr("Verify file contents"));
+  verify->setObjectName("verifyContent");
+  verify->setChecked(settings.verifyContent);
+  otherLay->addRow(verify);
   outer->addWidget(otherBox);
 
   auto sync = [=] {
@@ -223,6 +230,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
     x.nameReplacement=replacement->currentIndex();
     x.resume = resume->currentIndex();
     x.resumeThresholdKB = threshold->value();
+    x.verifyContent=verify->isChecked();
     x.speedLimitKB = speed->value();
     x.fileMask = s8(fileMask->text().trimmed());
     x.newerOnly = cbNewer->isChecked();
@@ -238,7 +246,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
     rbBinary->setChecked(true); textMask->clear(); cbTime->setChecked(def.preserveTime);
     cbRights->setChecked(def.setRights); rights->setText(u8(def.rightsOctal)); nameCase->setCurrentIndex(0); policy->setCurrentIndex(0); replacement->setCurrentIndex(0);
     fileMask->clear(); cbHidden->setChecked(false); cbNewer->setChecked(false);
-    resume->setCurrentIndex(def.resume); threshold->setValue((int)def.resumeThresholdKB); speed->setValue(0);
+    resume->setCurrentIndex(def.resume); threshold->setValue((int)def.resumeThresholdKB); speed->setValue(0); verify->setChecked(false);
     sync();
   });
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {

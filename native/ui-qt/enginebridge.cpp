@@ -4,6 +4,7 @@
 // Calls the ported engine/rtlcompat and converts UnicodeString <-> UTF-8 std::string.
 //---------------------------------------------------------------------------
 #include "enginebridge.h"
+#include "writeguard.h"
 
 #include <vcl.h>              // ported RTL + platform layer (rtlcompat): UnicodeString,
                               // FindFirst/TSearchRec, path helpers, GetEnvironmentVariable.
@@ -918,8 +919,20 @@ std::string formatSize(std::int64_t bytes)
   return buf;
 }
 
+static std::string guardedChild(const std::string &dir,const std::string &name) {
+  if (dir.empty() || name.empty()) return {};
+  return dir+(dir.back()!='/'?"/":"")+name;
+}
+static std::string guardedRemote(const std::string &name) {
+  return !name.empty() && name.front()=='/' ? name : guardedChild(remoteCurrentDir(),name);
+}
+static std::string transferTarget(const std::string &source,const std::string &dir,const TransferSettings *settings) {
+  const auto name=settings && !settings->targetName.empty()?settings->targetName:source.substr(source.rfind('/')+1);
+  return guardedChild(dir,name);
+}
 bool copyFile(const std::string & srcUtf8, const std::string & dstUtf8)
 {
+  if (!writeGuard::allow(false,dstUtf8,nullptr)) return false;
   std::error_code ec;
   if (std::filesystem::is_directory(srcUtf8, ec))
   {
@@ -935,6 +948,7 @@ bool copyFile(const std::string & srcUtf8, const std::string & dstUtf8)
 
 bool localMakeDir(const std::string & dirUtf8, const std::string & nameUtf8, std::string * error)
 {
+  if (!writeGuard::allow(false,guardedChild(dirUtf8,nameUtf8),error)) return false;
   std::error_code ec;
   bool ok = std::filesystem::create_directory(std::filesystem::path(dirUtf8) / nameUtf8, ec);
   if (!ok && error) *error = ec ? ec.message() : "already exists";
@@ -943,6 +957,7 @@ bool localMakeDir(const std::string & dirUtf8, const std::string & nameUtf8, std
 
 bool localDelete(const std::string & dirUtf8, const std::string & nameUtf8, std::string * error)
 {
+  if (!writeGuard::allow(false,guardedChild(dirUtf8,nameUtf8),error)) return false;
   std::error_code ec;
   std::filesystem::remove_all(std::filesystem::path(dirUtf8) / nameUtf8, ec);
   if (ec && error) *error = ec.message();
@@ -952,6 +967,8 @@ bool localDelete(const std::string & dirUtf8, const std::string & nameUtf8, std:
 bool localRename(const std::string & dirUtf8, const std::string & oldUtf8, const std::string & newUtf8,
                  std::string * error)
 {
+  if (!writeGuard::allow(false,guardedChild(dirUtf8,oldUtf8),error) ||
+      !writeGuard::allow(false,guardedChild(dirUtf8,newUtf8),error)) return false;
   // Never replaces an existing entry (rename(2) would, silently - a file, or an empty directory):
   // as on Windows, where the local panel's rename fails when the name is taken. Renaming to another
   // letter case on a case-insensitive volume is the same entry, and allowed.
@@ -1186,7 +1203,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
         }
       };
     self->term->OnQueryUser =
-      [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
+      [self](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
         if (workerLogin && workerLogin->diagnosticOnly) {
           // Tests cannot grant trust, accept changed keys or retry a rejected login.
@@ -1210,6 +1227,11 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
           // UI thread, else as nobody answering WinSCP's dialog
         {
+          if (writeGuard::revoke && self->id>0) writeGuard::revoke(self->id);
+          if (writeGuard::production && !writeGuard::production(self->params.o.siteId,self->id,true)) {
+            Answer=(Answers & qaAbort)?qaAbort:qaCancel;
+            return;
+          }
           Answer = AskServerQuery(Query, MoreMessages, Answers, Params, Type, std::this_thread::get_id() == g_pumpThread);
           if (credentialsLocked && Answer==qaRetry) Answer=(Answers & qaAbort) ? qaAbort : qaCancel;
         }
@@ -1385,6 +1407,7 @@ std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &direct
 bool replaceLostSession(int id, const std::shared_ptr<PendingSession> &pending)
 {
   ENGINE_LOCK;
+  if (writeGuard::revoke) writeGuard::revoke(id);
   const int index = sessionIndex(id);
   if (!pending || !pending->session || !pending->session->term->Active ||
       index < 0 || g_sess[index]->term->Active) return false;
@@ -1422,6 +1445,22 @@ ConnectResult connectSftp(const std::string & host, int port,
 }
 
 void setPromptCallback(const std::function<bool(const PromptRequest &, std::vector<std::string> &)> & cb) { g_promptCb = cb; }
+int verificationConversion(const TransferSettings &settings,const std::string &path,bool upload,std::int64_t size)
+{
+  ENGINE_LOCK;
+  if (!settings.mode) return 0;
+  try {
+    TCopyParamType cp;
+    FillCopyParam(cp,&settings);
+    TFileMasks::TParams params{};
+    params.Size=size;
+    if (!cp.UseAsciiTransfer(FromU8(path),upload?osLocal:osRemote,params)) return 0;
+    if (!g_lastParams.valid) return -1;
+    if (g_lastParams.o.protocol==Protocol::Ftp) return -1;
+    return g_lastParams.o.serverCrLf ? (upload?1:2) : 0;
+  } catch (...) { return -1; }
+}
+
 void setTransferSettings(const TransferSettings & settings) { std::lock_guard<std::mutex> lk(g_xferMtx); g_xfer = settings; }
 TransferSettings transferSettings() { std::lock_guard<std::mutex> lk(g_xferMtx); return g_xfer; }
 std::string defaultTextMask()
@@ -1540,12 +1579,15 @@ bool remoteConnected() { ENGINE_LOCK; return g_terminal && g_terminal->Active; }
 bool sessionLost()
 {
   ENGINE_LOCK;
-  return g_active >= 0 && g_active < (int)g_sess.size() && AS().params.valid && !(g_terminal && g_terminal->Active);
+  const bool lost=g_active >= 0 && g_active < (int)g_sess.size() && AS().params.valid && !(g_terminal && g_terminal->Active);
+  if (lost && writeGuard::revoke) writeGuard::revoke(AS().id);
+  return lost;
 }
 
 ConnectResult reconnect()
 {
   ENGINE_LOCK;
+  if (writeGuard::revoke) writeGuard::revoke(activeSessionId());
   ConnectResult r;
   const int slot = g_active;
   if (slot < 0 || slot >= (int)g_sess.size()) { r.error = "There is no session to reconnect."; return r; }
@@ -1598,6 +1640,7 @@ std::vector<LostSession> idle()
     if (!s->term->Active)
     {
       if (!g_stallReason.empty() && ((int)i == g_active)) { reason = g_stallReason; g_stallReason.clear(); }
+      if (writeGuard::revoke) writeGuard::revoke(s->id);
       s->lostReported = true;
       s->lostReason = reason;
       LogLine("idle: session " + std::to_string(i) + " lost" + (reason.empty() ? std::string() : ": " + reason));
@@ -1700,6 +1743,7 @@ TRemoteFile * FindInListing(const UnicodeString & name)
 namespace {
 struct ParConn
 {
+  std::shared_ptr<std::mutex> socket=std::make_shared<std::mutex>();
   std::unique_ptr<TSessionData> data;
   std::unique_ptr<TTerminal> term;
   std::recursive_mutex mtx;            // serializes THIS connection only (parallelism across conns)
@@ -1710,19 +1754,19 @@ std::vector<std::unique_ptr<ParConn>> g_pool;
 std::mutex g_poolMtx;
 }
 
-// FTP's single-connection state machine doesn't run reliably in parallel instances; gate it out.
 // A login that needed one-time codes cannot be repeated without asking the user again; stay serial.
-bool canDetachTransfer() { return g_lastParams.valid && !g_lastParams.interactive; }
-bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
+bool canDetachTransfer() { return (!writeGuard::production || writeGuard::production(g_lastParams.o.siteId,0,true)) && writeGuard::allow(true,{}) && g_lastParams.valid && !g_lastParams.interactive; }
+bool parallelSupported() { return canDetachTransfer(); }
 
-static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
+static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe, int probeTimeout=4)
 {
     if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     auto c = std::make_unique<ParConn>();
+    ftpTransfer::Binding binding(c->socket);
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;
     po.forwardAgent=false; // parallel transfers, probes and background sessions
-    if (probe) po.timeout = 4;   // includes a password typed at the login prompt
+    if (probe) po.timeout = probeTimeout;   // includes a password typed at the login prompt
     ConfigureSessionData(c->data.get(), po, c->tempKeys);
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
@@ -1740,6 +1784,15 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
         if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
     c->term->OnShowExtendedException = [](TTerminal *, Exception * E, void *)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
+    if (po.protocol==Protocol::Ftp) {
+      // Never grant new trust or repeat a rejected login from a queue worker.
+      c->term->OnPromptUser=[](TTerminal *,TPromptKind,UnicodeString,UnicodeString,TStrings *,TStrings *,bool &ok,void *){ok=false;};
+      c->term->OnQueryUser=[](TObject *,const UnicodeString &query,TStrings *,unsigned int answers,
+                            const TQueryParams *params,unsigned int &answer,TQueryType type,void *) {
+        g_lastTransferError=ToU8(query);
+        answer=(answers & qaAbort)?qaAbort:(answers & qaCancel)?qaCancel:qaNo;
+      };
+    }
     if (probe) {
       c->term->OnQueryUser = [](TObject *, const UnicodeString &, TStrings *, unsigned int answers,
                                const TQueryParams *, unsigned int & answer, TQueryType, void *) {
@@ -1790,7 +1843,108 @@ ArchiveCommand archiveCommand(int sessionId)
   return {};
 }
 
+// Capture only an already authenticated session and its pinned keys. Neither
+// the target nor the requested operation is accepted as shell syntax.
+static ResourceProbe changeRemote(bool container,int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+{
+  using Result=std::vector<std::string>;
+  const auto &name=item.name;
+  if (action!=ServerAction::Start && action!=ServerAction::Stop && action!=ServerAction::Restart) return {};
+  if (container) {
+    if (item.identity.size()!=64 || item.identity.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+        name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=std::string::npos ||
+        (action==ServerAction::Start ? item.state!="exited" && item.state!="created" : item.state!="running")) return {};
+  } else if (name.size()<=8 || name.size()>255 || name[0]=='-' || name.substr(name.size()-8)!=".service" ||
+      name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:@-")!=std::string::npos)
+    return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || sessionId<=0 || activeSessionId()!=sessionId || !remoteConnected() ||
+      !sessionWriteAllowed()) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,sessionId,item,action,cancel,container]() -> Result {
+    const auto allowed=[&] {
+      std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+      return guard && !cancel() && !credentialsLocked && activeSessionId()==sessionId &&
+             remoteConnected() && sessionWriteAllowed();
+    };
+    if (!allowed()) return {"blocked"};
+    try {
+      auto connection=openPrivateTerminal(params,true,container?55:15);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {"blocked"};
+      auto run=[&](const std::string &cmd) {
+        Result result;
+        connection->term->AnyCommand(FromU8(cmd),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (cancel()) throw Exception(UnicodeString(L"Cancelled"));
+          if (type==cotOutput && value.Length()<2048 && result.size()<32) result.push_back(ToU8(value));
+        });
+        return result;
+      };
+      const auto verb=action==ServerAction::Start?"start":action==ServerAction::Stop?"stop":"restart";
+      if (container) {
+        const std::string docker="LC_ALL=C docker --host unix:///var/run/docker.sock container ";
+        auto inspect=[&](const std::string &state) -> std::string {
+          auto lines=run(docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.StartedAt}}' "+
+                         item.identity+" 2>/dev/null; :");
+          auto prefix=item.identity+"|/"+item.name+"|"+state+"|";
+          if (lines.size()!=1 || lines.front().compare(0,prefix.size(),prefix)!=0) return {};
+          return lines.front().substr(prefix.size());
+        };
+        auto before=inspect(item.state);
+        if (before.empty()) return {"changed"};
+        if (!allowed()) return {"blocked"};
+        auto result=run(docker+verb+" "+item.identity+" >/dev/null 2>&1 && echo FSC_OK || echo FSC_FAILED");
+        if (result!=Result{"FSC_OK"} || cancel()) return {};
+        auto after=inspect(action==ServerAction::Stop?"exited":"running");
+        if (after.empty() || (action==ServerAction::Restart && before==after)) return {};
+        return {"verified"};
+      }
+      const std::string system="LC_ALL=C systemctl --no-pager --no-ask-password ";
+      const std::string unit=" -- '"+item.name+"' 2>/dev/null";
+      auto inspect=[&] {
+        std::map<std::string,std::string> values;
+        for (const auto &line:run(system+"show -p Id,ActiveState,SubState,UnitFileState,InvocationID,LoadState"+unit+"; :")) {
+          auto split=line.find('=');
+          if (split!=std::string::npos) values[line.substr(0,split)]=line.substr(split+1);
+        }
+        return values;
+      };
+      auto before=inspect();
+      if (before["Id"]!=item.name || before["LoadState"]!="loaded" ||
+          before["ActiveState"]!=(item.state=="unloaded"?"inactive":item.state) ||
+          (!item.identity.empty() && before["SubState"]!=item.identity)) return {"changed"};
+      if (!allowed()) return {"blocked"};
+      auto result=run(system+verb+unit+" && echo FSC_OK || echo FSC_FAILED");
+      if (result==Result{"FSC_FAILED"}) return {"failed"};
+      if (result!=Result{"FSC_OK"} || cancel()) return {};
+      auto after=inspect();
+      if (after["Id"]!=item.name || after["UnitFileState"]!=before["UnitFileState"] ||
+          after["ActiveState"]!=(action==ServerAction::Stop?"inactive":"active")) return {};
+      if (action==ServerAction::Restart &&
+          (after["InvocationID"].empty() || after["InvocationID"]==before["InvocationID"])) return {};
+      return {"verified"};
+    } catch (...) {return {};}
+  };
+}
+
+ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+{
+  return changeRemote(false,sessionId,item,action,cancel);
+}
+
+ResourceProbe changeContainer(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+{
+  return changeRemote(true,sessionId,item,action,cancel);
+}
+
 ResourceProbe resourceProbe(int sessionId,bool load)
+{
+  return readServer(sessionId,load?ResourceView::Load:ResourceView::System,[]{return false;});
+}
+
+ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel)
 {
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
   if (!lock || credentialsLocked) return {};
@@ -1800,13 +1954,14 @@ ResourceProbe resourceProbe(int sessionId,bool load)
     if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
         (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
     params.o.protocol=Protocol::Scp;
-    return [params,load]() -> std::vector<std::string> {
+    return [params,view,cancel]() -> std::vector<std::string> {
       // Fixed, read-only queries. Each source can fail independently.
-      const std::string query=load?
+      const std::string loadQuery=
         "LC_ALL=C; export LC_ALL; { "
         "awk '/^cpu / {printf \"TICKS %.0f %.0f\\n\",$2+$3+$4+$5+$6+$7+$8+$9,$5+$6; exit}' /proc/stat; "
         "awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0 && a!=\"\") print \"MEM\",t,a}' /proc/meminfo; "
-        "awk 'NR==1 {print \"LOAD\",$1}' /proc/loadavg; } 2>/dev/null; :" :
+        "awk 'NR==1 {print \"LOAD\",$1}' /proc/loadavg; } 2>/dev/null; :";
+      const std::string systemQuery=
         "LC_ALL=C; export LC_ALL; { "
         "printf 'OS '; uname -sr || echo; "
         "printf 'UP '; cut -d' ' -f1 /proc/uptime || echo; "
@@ -1814,12 +1969,34 @@ ResourceProbe resourceProbe(int sessionId,bool load)
         "awk '/^MemTotal:/ {print \"RAM\", $2}' /proc/meminfo; "
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
+      auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::CronCount)
+        query="entries=$(LC_ALL=C crontab -l 2>/dev/null) && printf '%s\\n' \"$entries\" | "
+          "awk '!/^[[:space:]]*(#|$|[a-zA-Z_][a-zA-Z_0-9]*[[:space:]]*=)/ {n++} END {print n+0}'; unset entries; :";
+      if (view==ResourceView::Mounts)
+        query="LC_ALL=C; export LC_ALL; "
+          "findmnt --list --json --bytes --output TARGET,FSTYPE,VFS-OPTIONS,MAJ:MIN 2>/dev/null && echo FSC_MOUNTS && "
+          "timeout -k 1 6 findmnt --list --json --bytes --output TARGET,FSTYPE,MAJ:MIN,SIZE,USED,AVAIL 2>/dev/null && echo FSC_END; :";
+      if (view==ResourceView::Containers)
+        query="LC_ALL=C docker --host unix:///var/run/docker.sock container ls --all --no-trunc "
+          "--format '{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}' 2>/dev/null && echo FSC_END; :";
+      if (view==ResourceView::Services)
+        query="LC_ALL=C; export LC_ALL; { "
+          "systemctl --no-pager --no-ask-password --all --plain --full --no-legend "
+          "list-units --type=service && echo FSC_UNITS && "
+          "systemctl --no-pager --no-ask-password --no-legend --plain "
+          "list-unit-files --type=service && echo FSC_END; } 2>/dev/null; :";
+      if (view==ResourceView::Processes)
+        query="LC_ALL=C; export LC_ALL; ps -eo pid=,user:32=,state=,pcpu=,rss=,comm= 2>/dev/null && echo FSC_OK; :";
+      if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
-        auto connection=openPrivateTerminal(params,true);
-        if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        if (cancel() || credentialsLocked) return {};
+        auto connection=openPrivateTerminal(params,true,(view==ResourceView::Services || view==ResourceView::Containers || view==ResourceView::Mounts)?15:4);
+        if (!connection->term->IsCapable[fcAnyCommand] || cancel() || credentialsLocked) return {};
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
-          if (type==cotOutput && result.size()<512 && value.Length()<4096) result.push_back(ToU8(value));
+          if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
+          if (type==cotOutput && result.size()<((view==ResourceView::Services || view==ResourceView::Mounts)?32768u:(view==ResourceView::Processes || view==ResourceView::Containers)?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;
       } catch (...) {return {};}
@@ -1882,6 +2059,11 @@ static ParConn * poolGet(int handle)
   return (handle >= 1 && handle <= (int)g_pool.size()) ? g_pool[handle - 1].get() : nullptr;
 }
 
+std::shared_ptr<std::mutex> ftpSocket(int handle) {
+  auto *c=poolGet(handle);
+  return c?c->socket:ftpTransfer::primary;
+}
+
 void closeParallelConnection(int handle)
 {
   std::unique_ptr<ParConn> c;
@@ -1898,6 +2080,7 @@ void setProgressSinkVia(int handle, const std::function<bool(const engine::Trans
 
 bool uploadVia(int handle, const std::string & localPathUtf8, const std::string & remoteDirUtf8, std::string * error, const TransferSettings * settings)
 {
+  if (!writeGuard::allow(true,{},error)) return false;
   ParConn * c = poolGet(handle);
   if (!c || !c->term || !c->term->Active) { if (error) *error = "parallel connection invalid"; return false; }
   std::lock_guard<std::recursive_mutex> lk(c->mtx);
@@ -1917,6 +2100,7 @@ bool uploadVia(int handle, const std::string & localPathUtf8, const std::string 
 
 bool downloadVia(int handle, const std::string & remotePathUtf8, const std::string & localDirUtf8, std::string * error, const TransferSettings * settings)
 {
+  if (!writeGuard::destination(false,transferTarget(remotePathUtf8,localDirUtf8,settings),error)) return false;
   ParConn * c = poolGet(handle);
   if (!c || !c->term || !c->term->Active) { if (error) *error = "parallel connection invalid"; return false; }
   std::lock_guard<std::recursive_mutex> lk(c->mtx);
@@ -1985,6 +2169,7 @@ void FillPlainCopyParam(TCopyParamType & cp)
 bool uploadToRemote(const std::string & localPathUtf8, const std::string & remoteDirUtf8,
                     std::string * error, bool plain, const TransferSettings * settings)
 {
+  if (!writeGuard::destination(true,transferTarget(localPathUtf8,remoteDirUtf8,settings),error)) return false;
   LogLine("uploadToRemote('" + localPathUtf8 + "' -> '" + remoteDirUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  upload: not connected"); return false; }
@@ -2021,6 +2206,7 @@ static TRemoteFile * queuedFile(const std::string & path, std::unique_ptr<TRemot
 bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & localDirUtf8,
                         std::string * error, bool plain, const TransferSettings * settings)
 {
+  if (!writeGuard::destination(false,transferTarget(remotePathUtf8,localDirUtf8,settings),error)) return false;
   LogLine("downloadFromRemote('" + remotePathUtf8 + "' -> '" + localDirUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  download: not connected"); return false; }
@@ -2070,6 +2256,7 @@ bool resumeFtp(int session,bool upload,const std::string &source,const std::stri
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   try
   {
@@ -2085,8 +2272,27 @@ bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
   catch (...) { if (error) *error = g_lastTransferError.empty() ? "unknown error" : g_lastTransferError; return false; }
 }
 
+bool removeSftpEntry(int session, const std::string &path, bool directory)
+{
+  ENGINE_LOCK;
+  if (!writeGuard::allow(true,path,nullptr)) return false;
+  if (!remoteConnected() || g_terminal->FSProtocol!=cfsSFTP || activeSessionId()!=session ||
+      path.empty() || path.front()!='/') return false;
+  try {
+    std::unique_ptr<TRemoteFileList> owner;
+    auto *file=queuedFile(path,owner);
+    if (!file || file->IsSymLink || bool(file->IsDirectory)!=directory ||
+        UnixExcludeTrailingBackslash(file->FullFileName)!=FromU8(path)) return false;
+    int flags=dfNoRecursive|dfForceDelete;
+    g_lastTransferError.clear();
+    g_terminal->DeleteFile(FromU8(path),file,&flags);
+    return g_lastTransferError.empty();
+  } catch (...) { return false; }
+}
+
 bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolute)
 {
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   LogLine("remoteDelete('" + nameUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  delete: not connected"); return false; }
@@ -2117,6 +2323,7 @@ bool editorSftp() {
 bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,target,&error)) return false;
   try {
     if (session!=activeSessionId() || !editorSftp() || !g_terminal->IsCapable[fcRename] ||
         target.empty() || target.front()!='/' || std::filesystem::path(target).lexically_normal()!=target) {
@@ -2134,6 +2341,7 @@ bool updateExisting(int session, const std::string &target, int fd, long long si
 
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,from,&error) || !writeGuard::allow(true,to,&error)) return false;
   if (!editorSftp() || from==to || UnixExtractFilePath(FromU8(from))!=UnixExtractFilePath(FromU8(to))) return false;
   try {
     auto *fs=g_terminal->GetFileSystemForCapability(fcRename);
@@ -2182,6 +2390,8 @@ bool exclusiveRenameSupported() {
 }
 bool moveWithoutReplacement(const std::string & from, const std::string & to, std::string & error) {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,from,&error) ||
+      !writeGuard::allow(true,to,&error)) return false;
   if (!exclusiveRenameSupported() || from.empty() || to.empty() || from.front() != '/' || to.front() != '/')
     return false;
   try {
@@ -2205,6 +2415,8 @@ bool exclusiveRename(const std::string & from, const std::string & to, std::stri
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(oldNameUtf8),error) ||
+      !writeGuard::allow(true,guardedRemote(newNameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   try
   {
@@ -2236,6 +2448,7 @@ std::string remoteFileOctal(const std::string & nameUtf8)
 bool remoteChmod(const std::string & nameUtf8, const std::string & octalUtf8, bool recursive, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   try
   {
@@ -2424,11 +2637,49 @@ OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
   return r;
 }
 
+bool s3Request(int session,S3Action action,const std::string &bucket,const std::string &key,
+               const std::string &argument,S3Result &result,std::string &error,const S3Write &write)
+{
+  ENGINE_LOCK;
+  result={};
+  error="S3 request unavailable.";
+  if (!remoteConnected() || AS().id!=session || AS().params.o.protocol!=Protocol::S3 ||
+      bucket.empty() || bucket.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-")!=std::string::npos ||
+      key.empty() || key.size()>1024 || key.find(char(0))!=std::string::npos ||
+      argument.find(char(0))!=std::string::npos) return false;
+  const auto guarded=[&](const std::string &name) {
+    auto path="/"+bucket+"/"+name;
+    if (path.back()=='/') path.pop_back();
+    return writeGuard::allow(true,path,&error);
+  };
+  if ((action==S3Action::SetTags || action==S3Action::Restore) &&
+      (!guarded(key) || write.match.empty() || write.match.find_first_of("\r\n")!=std::string::npos)) return false;
+  if ((action==S3Action::Restore || action==S3Action::VersionStat || action==S3Action::SetTags ||
+       action==S3Action::Tags) && (argument.size()>1024 ||
+       argument.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~%")!=std::string::npos)) return false;
+  if (action==S3Action::Copy && (argument.empty() || argument.size()>1024 ||
+      !guarded(argument))) return false;
+  if (action==S3Action::Remove && (argument.empty() || argument.find_first_of("\r\n")!=std::string::npos ||
+      !guarded(key))) return false;
+  try {
+    auto *fs=dynamic_cast<TS3FileSystem*>(g_terminal->GetFileSystemForCapability(fcAclChangingFiles));
+    if (!fs) return false;
+    extern void runNativeS3(TS3FileSystem &,S3Action,const UnicodeString &,const std::string &,
+                            const std::string &,S3Result &,const S3Write &);
+    runNativeS3(*fs,action,FromU8(bucket),key,argument,result,write);
+    error.clear();
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+    catch (...) { error="S3 operation failed."; }
+  return false;
+}
+
 bool objectAcl(int session,const std::string &folder,const std::string &name,
                std::string &result,std::string &error,const std::string &body,const std::string &digest)
 {
   ENGINE_LOCK;
   result.clear();
+  if (!body.empty() && !writeGuard::allow(true,guardedChild(folder,name),&error)) return false;
   error="The S3 object is no longer selected.";
   if (!remoteConnected() || AS().id!=session || AS().params.o.protocol!=Protocol::S3 ||
       ToU8(g_terminal->CurrentDirectory)!=folder || name.empty() || name.find('/')!=std::string::npos)
@@ -2450,6 +2701,7 @@ bool objectAcl(int session,const std::string &folder,const std::string &name,
 bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   if (p.setRights)
   {
@@ -2463,8 +2715,13 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
   if (p.setGroup && !g_terminal->IsCapable[fcGroupChanging]) { if (error) *error = "The server does not support changing the group."; return false; }
   try
   {
-    TRemoteFile * rf = FindInListing(FromU8(nameUtf8));
-    if (rf == nullptr) { if (error) *error = "file not in current listing"; return false; }
+    std::unique_ptr<TRemoteFileList> listing;
+    const bool absolute=!nameUtf8.empty() && nameUtf8.front()=='/';
+    TRemoteFile *rf=absolute ? queuedFile(nameUtf8,listing) : FindInListing(FromU8(nameUtf8));
+    if (!rf || (absolute && (rf->IsSymLink || p.recursive))) {
+      if (error) *error="Missing or unsafe property target";
+      return false;
+    }
     TRemoteProperties props;
     TValidProperties valid;
     if (p.setTime) {
@@ -2511,7 +2768,9 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
 bool remoteCreateLink(const std::string & nameUtf8, const std::string & targetUtf8, bool symbolic, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
+  if (!symbolic && !writeGuard::allow(true,guardedRemote(targetUtf8),error)) return false;
   if (nameUtf8.empty() || targetUtf8.empty()) { if (error) *error = "The link name and its target cannot be empty."; return false; }
   if (!g_terminal->IsCapable[symbolic ? fcSymbolicLink : fcHardLink])
   { if (error) *error = symbolic ? "The server does not support symbolic links." : "The server does not support hard links."; return false; }
@@ -2529,6 +2788,8 @@ namespace {
 bool CopyOrMove(bool move, const std::string & nameUtf8, const std::string & targetDirUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;
+  if ((move && !writeGuard::allow(true,guardedRemote(nameUtf8),error)) ||
+      !writeGuard::allow(true,guardedChild(targetDirUtf8,newNameUtf8.empty()?nameUtf8:newNameUtf8),error)) return false;
   if (!engine::remoteConnected()) { if (error) *error = "not connected"; return false; }
   if (targetDirUtf8.empty()) { if (error) *error = "The target directory cannot be empty."; return false; }
   if (!g_terminal->IsCapable[move ? fcRemoteMove : fcRemoteCopy])
@@ -2626,7 +2887,7 @@ bool storageBlocks(const std::string & root, const std::function<void(const std:
 bool commandAvailable(int session)
 {
   ENGINE_LOCK;
-  return session>0 && session==activeSessionId() && remoteConnected() &&
+  return session>0 && session==activeSessionId() && remoteConnected() && sessionWriteAllowed() &&
     g_lastParams.o.protocol==Protocol::Scp && remoteCapable(Capability::AnyCommand);
 }
 
@@ -2863,6 +3124,8 @@ std::string remoteLinkText(const std::string & path) {
 bool replaceRemoteLink(const std::string & path, const std::string & temporary,
                        const std::string & expected, const std::string & target) {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,path,nullptr) ||
+      !writeGuard::allow(true,temporary,nullptr)) return false;
   if (expected.empty() || target.empty() || remoteLinkText(path)!=expected) return false;
   const auto old=FromU8(path), tmp=FromU8(temporary);
   if (UnixExtractFilePath(old)!=UnixExtractFilePath(tmp) || tmp==old) return false;
@@ -2889,6 +3152,113 @@ bool replaceRemoteLink(const std::string & path, const std::string & temporary,
     }
   } catch (...) {}
   return false;
+}
+
+// Compare on the remote side immediately before installation. Crontab has no
+// atomic compare-and-swap. Never interpolate a command line or a user name.
+ResourceProbe userCron(int sessionId,std::string expected,std::string encoded,const std::function<bool()> &cancel)
+{
+  const bool write=!expected.empty();
+  if ((!write && !encoded.empty()) || (write && (expected.size()!=64 ||
+      expected.find_first_not_of("0123456789abcdef")!=std::string::npos)) ||
+      encoded.size()>32768 || encoded.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")!=std::string::npos)
+    return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") ||
+      !remoteConnected() || sessionId<=0 || sessionId!=activeSessionId() || (write && !sessionWriteAllowed())) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,expected,encoded,cancel,sessionId,write]() -> std::vector<std::string> {
+    if (cancel() || credentialsLocked) return {};
+    try {
+      auto connection=openPrivateTerminal(params,true,15);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {"unsupported"};
+      const std::string script=R"PY(import base64,hashlib,os,pwd,shutil,subprocess,sys
+def stop(reason):
+    print(reason)
+    sys.exit()
+if not shutil.which("crontab"): stop("unsupported")
+def read():
+    p=subprocess.run(["crontab","-l"],capture_output=True,timeout=8)
+    if not p.returncode: return p.stdout
+    if p.stderr.strip()==b"no crontab for "+os.fsencode(pwd.getpwuid(os.getuid()).pw_name): return b""
+    stop("denied")
+def digest(data): return hashlib.sha256(data).hexdigest()
+data=read()
+if sys.argv[1]:
+    if digest(data)!=sys.argv[1]: stop("changed")
+    new=base64.b64decode(sys.stdin.buffer.read(),validate=True)
+    if subprocess.run(["crontab","-"],input=new,capture_output=True,timeout=8).returncode: stop("rejected")
+    data=read()
+    if data!=new: stop("unknown")
+if len(data)>24576: stop("limit")
+print(digest(data))
+body=base64.b64encode(data).decode()
+for n in range(0,len(body),128): print(body[n:n+128])
+print("end")
+)PY";
+      std::string command="if command -v python3 >/dev/null 2>&1; then printf %s '"+encoded+
+        "' | LC_ALL=C python3 -I -c 'exec(\"";
+      for (char ch:script) {
+        if (ch=='\n') command+="\\n";
+        else {
+          if (ch=='"') command+='\\';
+          command+=ch;
+        }
+      }
+      command+="\")' '"+expected+"' 2>/dev/null; else echo unsupported; fi; :";
+      {
+        std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+        if (!guard || cancel() || credentialsLocked || !remoteConnected() || sessionId!=activeSessionId() ||
+            (write && !sessionWriteAllowed())) return {"blocked"};
+      }
+      std::vector<std::string> lines;
+      connection->term->AnyCommand(FromU8(command),[&](const UnicodeString &line,TCaptureOutputType type) {
+        if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
+        if (type==cotOutput && line.Length()<=128 && lines.size()<259) lines.push_back(ToU8(line));
+      });
+      return lines;
+    } catch (...) {return {};}
+  };
+}
+
+LogProbe containerLogProbe(int sessionId,ServerItem item)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") ||
+      !remoteConnected() || sessionId<=0 || sessionId!=activeSessionId() || item.identity.size()!=64 ||
+      item.identity.find_first_not_of("0123456789abcdef")!=std::string::npos) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,item,connection=std::shared_ptr<ParConn>()](std::int64_t) mutable -> LogChunk {
+    if (credentialsLocked) return {};
+    try {
+      if (!connection) connection=openPrivateTerminal(params,true,45);
+      auto *term=connection->term.get();
+      if (!term->Active || !term->IsCapable[fcAnyCommand]) return {};
+      const std::string docker="LC_ALL=C docker --host unix:///var/run/docker.sock container ";
+      // Only a validated full ID is interpolated. A bounded encoded frame keeps
+      // arbitrary bytes and partial UTF-8 out of the SSH line protocol.
+      const std::string query=docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.StartedAt}}' "+
+        item.identity+" 2>/dev/null && { "+docker+"logs --tail 200 "+item.identity+
+        " 2>&1 && printf '\\nFSC_OK' || printf '\\nFSC_NO'; } | tail -c 65544 | base64 | fold -w 76; :";
+      LogChunk result;
+      term->AnyCommand(FromU8(query),[&](const UnicodeString &line,TCaptureOutputType type) {
+        if (credentialsLocked || line.Length()>1024 || result.bytes.size()>88000) throw Exception(UnicodeString(L"Cancelled"));
+        if (type!=cotOutput) return;
+        if (result.identity.empty()) result.identity=ToU8(line);
+        else result.bytes+=ToU8(line);
+      });
+      auto prefix=item.identity+"|/"+item.name+"|";
+      if (result.identity.compare(0,prefix.size(),prefix)!=0 || result.bytes.empty()) return {};
+      result.total=result.bytes.size();
+      return result;
+    } catch (...) {return {};}
+  };
 }
 
 // Owned and destroyed by the single reader thread of a log viewer.
@@ -3058,6 +3428,7 @@ bool syncCanRemoveFolders()
 bool syncRemoveEntry(const std::string & path, bool directory, std::string & error, bool allowFtp)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,path,&error)) return false;
   if (!remoteConnected() || path.empty() || path.front() != '/' || path == "/" ||
       path.find_first_of("\r\n") != std::string::npos) return false;
   try {
@@ -3095,6 +3466,15 @@ bool synchronizeApply(std::string * error, ScpRetry * retry)
 {
   ENGINE_LOCK;
   if (g_checklist == nullptr) { if (error) *error = "nothing to synchronize"; return false; }
+  for (int i=0;i<g_checklist->Count;++i) {
+    const auto *item=g_checklist->Item[i];
+    if (!item->Checked) continue;
+    const bool remote=item->Action==TSynchronizeChecklist::saUploadNew ||
+        item->Action==TSynchronizeChecklist::saUploadUpdate || item->Action==TSynchronizeChecklist::saDeleteRemote;
+    auto dir=ToU8(remote?item->Info2.Directory:item->Info1.Directory);
+    if (dir.empty() && !writeGuard::allow(remote,{},error)) return false;
+    if (!writeGuard::allow(remote,guardedChild(dir,ToU8(item->GetFileName())),error)) return false;
+  }
   try
   {
     TCopyParamType cp; FillCopyParam(cp);
@@ -3303,6 +3683,12 @@ int sessionIndex(int id) {
   for (int i = 0; i < int(g_sess.size()); ++i) if (g_sess[i]->id == id) return i;
   return -1;
 }
+bool sessionWriteAllowed() {
+  ENGINE_LOCK;
+  if (!writeGuard::production || g_active<0 || g_active>=int(g_sess.size())) return true;
+  return writeGuard::production(AS().params.o.siteId,AS().id,scheduledSync || credentialsLocked);
+}
+
 int activeSessionId() { ENGINE_LOCK; return (g_active >= 0 && g_active < (int)g_sess.size()) ? g_sess[g_active]->id : 0; }
 std::string sessionLabel(int i) { ENGINE_LOCK; return (i >= 0 && i < (int)g_sess.size()) ? g_sess[i]->label : std::string(); }
 void switchSession(int i) { ENGINE_LOCK; if (i >= 0 && i < (int)g_sess.size()) g_active = i; }
@@ -3319,6 +3705,7 @@ bool connectedSession(int index, ConnectOptions * options)
 void closeSession(int i)
 {
   ENGINE_LOCK;
+  if (writeGuard::revoke) writeGuard::revoke(i>=0 && i<int(g_sess.size()) ? g_sess[i]->id : -1);
   if (i < 0 || i >= (int)g_sess.size()) return;
   Sess * s = g_sess[i].get();
   if (s->term) { try { if (s->term->Active) s->term->Close(); } catch (...) {} }

@@ -1,3 +1,4 @@
+#include "writeguard.h"
 #include "localsync.h"
 #include <QSaveFile>
 
@@ -77,6 +78,7 @@ void Plan::apply(const std::function<void()> & beforeChanges, const std::functio
   for (const Change & c : changes) {
     if (cancelled && cancelled()) throw std::runtime_error("Cancelled");
     const auto dst = roots[c.target] / c.name;
+    if (!writeGuard::allow(false,dst.string())) throw std::runtime_error(writeGuard::denied);
     const auto src = roots[1-c.target] / c.name;
     if (fs::canonical(dst.parent_path()) != dst.parent_path() || fs::is_symlink(dst))
       throw std::runtime_error("Target path changed: " + dst.string());

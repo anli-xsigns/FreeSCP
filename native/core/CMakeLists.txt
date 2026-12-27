@@ -140,7 +140,10 @@ foreach(name ${CORE_NEON_NAMES})
   list(APPEND CORE_NEON_GEN_SOURCES ${GEN_DIR}/${name})
 endforeach()
 
-add_library(winscpcore_neon OBJECT ${CORE_NEON_GEN_SOURCES})
+# The native S3 adapter shares the generated implementation's private callback types.
+set_source_files_properties(${GEN_DIR}/S3FileSystem.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
+set_source_files_properties(s3native.cpp PROPERTIES OBJECT_DEPENDS "${GEN_DIR}/S3FileSystem.cpp")
+add_library(winscpcore_neon OBJECT ${CORE_NEON_GEN_SOURCES} s3native.cpp)
 add_dependencies(winscpcore_neon winscpcore_genheaders)
 target_link_libraries(winscpcore_neon PUBLIC winscpcore_flags)
 target_compile_definitions(winscpcore_neon PRIVATE WINSCP)

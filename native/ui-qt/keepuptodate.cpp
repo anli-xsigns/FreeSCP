@@ -1,3 +1,4 @@
+#include "deletionreview.h"
 #include "synclog.h"
 //---------------------------------------------------------------------------
 // keepuptodate.cpp — see keepuptodate.h.
@@ -466,7 +467,9 @@ private:
         if (!items.empty())
         {
           std::string applyErr;
-          const bool ok = engine::synchronizeApply(&applyErr);
+          const bool permitted=deletionReview::unattended(deletionReview::changes(items,u8(l),u8(r),true));
+          if (!permitted) applyErr=deletionReview::reason().toStdString();
+          const bool ok = permitted && engine::synchronizeApply(&applyErr);
           record.batch(items,ok,where);
           for (const engine::SyncItem & it : items)
             result->lines << QString("%1  %2%3%4").arg(QString::fromUtf8(actionLabel(it.action, false)), where, u8(it.name), it.isDir ? "/" : "");

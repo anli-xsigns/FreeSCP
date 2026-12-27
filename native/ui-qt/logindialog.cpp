@@ -6,6 +6,8 @@
 // dialog for what WinSCP keeps under Advanced Site Settings: Connection (FTP passive mode),
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
+#include "production.h"
+#include "handbook.h"
 #include "portable.h"
 #include <QScreen>
 #include <QSplitter>
@@ -1430,7 +1432,16 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       it->setIcon(0, tabColor::profileIcon(name));
       const auto id=settings.value("sites/"+name+"/siteId").toString();
       if (!id.isEmpty()) byId.insert(id,it);
-      const auto state=status.value(id);
+      auto state=status.value(id);
+      if (production::marked(id)) {
+        if (sites->columnCount()<2) {
+          sites->setColumnCount(2);
+          sites->header()->setStretchLastSection(false);
+          sites->header()->setSectionResizeMode(0,QHeaderView::Stretch);
+          sites->header()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+        }
+        state=FscText::tr("Production")+(state.isEmpty()?QString():" · "+state);
+      }
       if (!state.isEmpty()) {
         it->setText(1, state);
         it->setToolTip(0, name + " — " + state);
@@ -2016,6 +2027,25 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(actResetHistory, &QAction::triggered, &dlg, [&] {
     directorySync::confirmReset(&dlg, currentSyncKey(), FscText::tr("all folder pairs of “%1”").arg(currentSiteName()));
   });
+  auto *productionAction=actions->addAction(FscText::tr("Production"));
+  productionAction->setObjectName("productionProfile");
+  productionAction->setCheckable(true);
+  QObject::connect(productionAction,&QAction::triggered,&dlg,[&](bool on){
+    const auto name=currentSiteName();
+    engine::ConnectOptions profile;
+    if (name.isEmpty() || !readSite(name,profile,false)) return;
+    const auto id=u8(profile.siteId);
+    if (!on && QMessageBox::question(&dlg,FscText::tr("Production"),
+          FscText::tr("Remove production protection from %1?").arg(name),
+          QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) {
+      productionAction->setChecked(true);
+      return;
+    }
+    if (!production::set(id,on))
+      QMessageBox::warning(&dlg,FscText::tr("Production"),FscText::tr("Could not save the production setting."));
+    reloadSites();
+    selectSite(name);
+  });
   auto updateActions = [&] {
     auto * item = sites->currentItem();
     const int count = sites->selectedSites().size();
@@ -2023,6 +2053,8 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     const bool saved = count == 1 && !currentSiteName().isEmpty();
     const bool folder = item && item->data(0, kSiteTypeRole).toInt() == kFolderItem;
     actTransfers->setEnabled(saved);
+    productionAction->setEnabled(saved);
+    productionAction->setChecked(saved && production::marked(QSettings().value("sites/"+currentSiteName()+"/siteId").toString()));
     actMove->setEnabled(count > 0);
     color->setEnabled(!multi && (!folder || folderDraft));
     notes->setEnabled(!multi && (!folder || folderDraft));
@@ -2376,6 +2408,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     if (!loadSite(original, copy) || !saveSite(name, copy, original))
     { appMessage(&dlg, FscText::tr("Duplicate site"), FscText::tr("Could not copy the saved site and its credentials.")); return; }
     reloadSites();
+    if (production::marked(u8(copy.siteId))) {
+      production::set(QSettings().value("sites/"+name+"/siteId").toString(),true);
+      reloadSites();
+    }
     selectSite(name);
     host->setFocus();
     host->selectAll();
@@ -2720,6 +2756,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   updateLogin();
   auto * closeBtn = new QPushButton(FscText::tr("Close"));
   closeBtn->setObjectName("closeLogin");
+  btnRow->addWidget(handbook::button(&dlg,"login"));
   btnRow->addWidget(loginBtn);
   btnRow->addWidget(closeBtn);
   outer->addLayout(btnRow);

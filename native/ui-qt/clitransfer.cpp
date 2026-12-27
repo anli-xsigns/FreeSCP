@@ -1,3 +1,4 @@
+#include "writeguard.h"
 #include "commandline.h"
 #include "automation.h"
 #include <QScopeGuard>
@@ -77,6 +78,7 @@ struct Plan {
 
   bool copy(const Entry &entry)
   {
+    if (!writeGuard::allow(upload,entry.to.toStdString())) return false;
     const QFileInfo target(entry.to);
     const auto folder=target.path().toStdString();
     if (entry.source.folder) {

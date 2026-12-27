@@ -14,6 +14,8 @@
 #define WINSCP_UIQT_ENGINEBRIDGE_H
 
 #include "syncitem.h"
+#include "../core/s3native.h"
+#include <mutex>
 #include "verificationstream.h"
 #include <string>
 #include <vector>
@@ -307,10 +309,13 @@ struct TransferSettings
   std::string fileMask;            // include/exclude mask ("*.jpg; *.png | *.tmp"), empty = everything
   bool newerOnly = false;          // transfer only files newer than the target
   bool excludeHidden = false;      // skip hidden (dot) files
+  bool verifyContent=false;
   std::string targetName;          // literal top-level rename for one queue item only
 };
 bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,
                const TransferSettings &settings,std::int64_t offset,std::string &error);
+// 0 = unchanged, 1 = local LF to CRLF, 2 = CRLF to local LF, -1 = unknown
+int verificationConversion(const TransferSettings &,const std::string &,bool upload,std::int64_t size);
 void setTransferSettings(const TransferSettings & settings);
 TransferSettings transferSettings();
 // The engine's default text-file mask (shown when the user has not set one).
@@ -337,6 +342,8 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
 // Remote file operations on the live SFTP session (TTerminal). `name` is the entry name in the
 // current remote directory (rename/delete look it up in the live listing). Return true on success.
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error = nullptr);
+// Never recurse into newly appeared children during retention cleanup.
+bool removeSftpEntry(int session, const std::string &absolutePath, bool directory);
 bool remoteDelete(const std::string & nameUtf8, std::string * error = nullptr, bool absolute = false);
 bool editorSftp();
 bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error);
@@ -418,6 +425,16 @@ LogProbe logProbe(int sessionId,const std::string &path);
 using ArchiveCommand = std::function<std::string(const std::string &, const std::string &, const std::function<bool()> &)>;
 ArchiveCommand archiveCommand(int sessionId);
 using ResourceProbe = std::function<std::vector<std::string>()>;
+enum class ServerAction { Start, Stop, Restart };
+struct ServerItem {
+  std::string name,state,identity;
+};
+LogProbe containerLogProbe(int sessionId,ServerItem item);
+ResourceProbe userCron(int sessionId,std::string expected,std::string encoded,const std::function<bool()> &cancel);
+ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
+ResourceProbe changeContainer(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
+enum class ResourceView { System, Load, Comparison, Processes, Services, Containers, Mounts, CronCount };
+ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel);
 ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;
 SpaceProbe spaceProbe(int sessionId, const std::string & path);
@@ -494,6 +511,9 @@ int activeSession();                // index of the active session (-1 if none)
 // A number that identifies the active session for as long as its tab exists (the index changes when
 // another tab is closed; a reconnect keeps the id). 0 if there is no session.
 int activeSessionId();
+bool sessionWriteAllowed();
+bool s3Request(int session,S3Action action,const std::string &bucket,const std::string &key,
+               const std::string &argument,S3Result &result,std::string &error,const S3Write &write={});
 bool objectAcl(int session,const std::string &folder,const std::string &name,
                std::string &result,std::string &error,const std::string &body={},const std::string &digest={});
 int sessionIndex(int id);
@@ -506,7 +526,8 @@ void closeSession(int i);           // close + remove session i
 
 //--- parallel-transfer connection pool (extra connections to the same server) ---
 // Open an additional connection to the primary's server. Returns a handle (>=1) or 0 on failure.
-bool parallelSupported();   // false for FTP (its backend can't run concurrent connections reliably)
+bool parallelSupported();
+std::shared_ptr<std::mutex> ftpSocket(int handle);
 int openParallelConnection(std::string * error = nullptr);
 void setProgressSinkVia(int handle, const std::function<bool(const TransferProgress &)> & cb);
 bool uploadVia(int handle, const std::string & localPath, const std::string & remoteDir, std::string * error = nullptr, const TransferSettings * settings = nullptr);

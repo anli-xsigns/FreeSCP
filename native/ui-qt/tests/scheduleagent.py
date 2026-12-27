@@ -65,6 +65,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(events)==5 and len({r["id"] for r in events})==5
     assert sum(r["status"]=="completed" for r in events)==2
     assert any(r["source"]=="service" and r["logs"] for r in events if r["status"]=="completed")
+    (right/"first").unlink()
+    run(now,"protect")
+    assert run(now+1)==1 and not (right/"first").exists() and not (right/"third").exists()
+    run(now,"unlock")
+    print("PASS protected schedule target after rule change")
     run(now,"remove")
     assert run(now+1)==0 and list(services.iterdir())==[marker]
     assert marker.read_text()=="keep" and b"syncProfiles" in prefs.read_bytes() and b"syncRuns" in prefs.read_bytes()

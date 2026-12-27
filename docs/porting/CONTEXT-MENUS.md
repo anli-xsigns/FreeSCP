@@ -59,3 +59,7 @@ retry all failed and clearing finished jobs stay on the queue controls.
 Global shortcut settings remain in Preferences. The table records coverage
 of the command surfaces. The inventory check does not execute every destructive
 action against real data.
+
+FSC-206 adds Add/Remove favorite after Properties for one selected file or folder.
+
+FSC-219 adds Color label for one or more selected entries. Markers are stored in local settings only.

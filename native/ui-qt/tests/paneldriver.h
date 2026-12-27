@@ -8,18 +8,638 @@
       options.user = "test";
       options.password = qgetenv("TEST_PASS").split(',').at(i).toStdString();
       options.protocol = engine::Protocol::Sftp;
+      options.serverCrLf=args.first()=="verify";
+      if (args.first().startsWith("production")) {
+        const auto name=QString("Profile%1").arg(i);
+        const auto password=options.password;
+        options.password.clear();
+        if (args.first()=="production") require(saveSite(name,options),"save profile");
+        require(loadSite(name,options),"load profile");
+        options.password=password;
+        if (!i && args.first()=="production") require(production::set(u8(options.siteId),true),"persist marker");
+      }
       require(connectWith(options), "connect test endpoint");
       tabs << tabBar->currentIndex();
       tabBar->setTabText(tabs.last(), "Same");
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first().startsWith("production")) {
+      updateProduction();
+      const auto site=productionSite();
+      const int id=visibleSession();
+      std::string error;
+      require(!site.isEmpty() && !right->productionButton->isHidden() &&
+              tabBar->findChild<QLabel*>("productionLabel") && !engine::sessionWriteAllowed() &&
+              !engine::remoteMakeDir("blocked",&error),"production starts locked");
+      const auto previous=connOpts;
+      connOpts.proxyMethod=3;
+      connOpts.proxyHost="127.0.0.1";
+      connOpts.proxyPort=1;
+      connOpts.proxyLocalhost=true;
+      integratedTerminal();
+      require(!embedded,"production gate before terminal proxy");
+      connOpts=previous;
+      if (args.first()=="productionRestart") {
+        QTimer::singleShot(0,&window,[&] {
+          auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *tree=dialog?dialog->findChild<QTreeWidget*>():nullptr;
+          require(tree && tree->findItems("Profile0",Qt::MatchExactly|Qt::MatchRecursive).value(0) &&
+                  tree->findItems("Profile0",Qt::MatchExactly|Qt::MatchRecursive).first()->text(1).contains("Production"),
+                  "login tree after restart");
+          dialog->reject();
+        });
+        doConnect();
+        return;
+      }
+      auto confirm=[&](QMessageBox::StandardButton answer) {
+        QTimer::singleShot(0,&window,[&,answer]{
+          auto *ask=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(ask && ask->text().contains("Production") && ask->text().contains("127.0.0.1") &&
+                  ask->text().contains("test") && ask->text().contains("10 minutes") &&
+                  ask->text().contains("Session: "+QString::number(id)),"grant details");
+          ask->button(answer)->click();
+        });
+        right->productionButton->click();
+      };
+      confirm(QMessageBox::Cancel);
+      require(!engine::sessionWriteAllowed(),"cancel");
+      confirm(QMessageBox::Yes);
+      require(engine::sessionWriteAllowed() && !engine::canDetachTransfer() &&
+              !engine::parallelSupported() && engine::remoteMakeDir("allowed",&error),"grant");
+      require(protectedPaths::save(true,"/allowed",true,false) &&
+              !writeGuard::allow(true,"/allowed/file") && protectedPaths::save(true,"/allowed",true,true),"directory lock");
+      engine::setScheduledSync(true);
+      require(!engine::sessionWriteAllowed(),"scheduled sync");
+      engine::setScheduledSync(false);
+      tabBar->setCurrentIndex(tabs[1]);
+      require(productionSite().isEmpty() && engine::sessionWriteAllowed(),"same title other profile");
+      tabBar->setCurrentIndex(tabs[0]);
+      engine::ConnectOptions copy;
+      require(engine::connectedSession(engine::activeSession(),&copy) && connectWith(copy) &&
+              productionSite()==site && visibleSession()!=id && !engine::sessionWriteAllowed(),"duplicate");
+      tabBar->setCurrentIndex(tabs[0]);
+      require(engine::sessionWriteAllowed(),"original only");
+      right->productionButton->click();
+      require(!engine::sessionWriteAllowed(),"manual lock");
+      production::grant(site,id,1,production::now()-61000);
+      require(!engine::sessionWriteAllowed(),"expiration");
+      production::grant(site,id,1);
+      credentialLock.screenLocked();
+      require(!engine::sessionWriteAllowed(),"system lock");
+      production::grant(site,id,1);
+      require(engine::sessionWriteAllowed(),"before reconnect");
+      engine::debugDropConnection();
+      require(engine::sessionLost() && !production::permitted(site,id),"loss revokes grant");
+      require(engine::reconnect().ok && !engine::sessionWriteAllowed() &&
+              !production::permitted(site,id),"reconnect");
+      return;
+    }
+    if (args.first()=="verify") {
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      const auto source=root+"/input",out=root+"/output";
+      auto write=[&](const QString &path,const QByteArray &data) {
+        QFile f(path);
+        const auto time=QFileInfo(path).lastModified();
+        require(f.open(QIODevice::WriteOnly) && f.write(data)==data.size() && f.flush(),"write fixture");
+        if (time.isValid()) require(f.setFileTime(time,QFileDevice::FileModificationTime),"preserve timestamp");
+      };
+      int prompts=0;
+      bool accept=true;
+      QString tamper;
+      QTimer timer;
+      QObject::connect(&timer,&QTimer::timeout,&window,[&] {
+        auto *ask=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!ask) return;
+        require(ask->text().contains("completely"),"consent only");
+        if (!tamper.isEmpty()) {write(tamper,"abx"); tamper.clear();}
+        ++prompts;
+        ask->button(accept?QMessageBox::Yes:QMessageBox::Cancel)->click();
+      });
+      timer.start(10);
+      engine::TransferSettings settings;
+      settings.verifyContent=true;
+      settings.resume=2;
+      auto waitProof=[&](bool pass) {
+        QElapsedTimer time;
+        time.start();
+        while (gTransferRunning.load() && time.elapsed()<20000) {
+          QEventLoop loop;
+          QTimer::singleShot(20,&loop,&QEventLoop::quit);
+          loop.exec();
+        }
+        const auto job=records.value(nextJob);
+        qInfo()<<job.verification<<statusOf(nextJob);
+        require(!job.verification.isEmpty() && (statusOf(nextJob)=="done")==pass,"queue verification");
+      };
+      submit({source+"/local"},out,false,false,false,false,0,&settings);
+      waitProof(true);
+      require(prompts==0,"no remote read");
+      transfer::Job restored;
+      require(transfer::decode(transfer::encode(records.value(nextJob)),restored) &&
+              restored.settings.verifyContent,"queue restore retains verification");
+      write(out+"/local","abx");
+      queueView->selectRow(rowOf(nextJob));
+      refreshActions();
+      require(verifySelected->isEnabled(),"verify action");
+      verifySelected->trigger();
+      require(records.value(nextJob).verification.contains("incomplete") &&
+              !transfer::verifyCopy(&window,records.value(nextJob)),"same-size tamper retained");
+      write(out+"/local","abc");
+      verifySelected->trigger();
+      require(records.value(nextJob).verification.contains("verified"),"verification only retry");
+      submit({source+"/upload"},"/",false,true,false,false,0,&settings);
+      waitProof(true);
+      submit({"/download"},out,true,false,false,false,0,&settings);
+      waitProof(true);
+      accept=false;
+      submit({source+"/decline"},"/",false,true,true,false,0,&settings);
+      waitProof(false);
+      require(QFile::exists(source+"/decline"),"consent denied retains source");
+      accept=true;
+      tamper=root+"/a/right/altered";
+      submit({source+"/altered"},"/",false,true,true,false,0,&settings);
+      waitProof(false);
+      require(QFile::exists(source+"/altered"),"mismatch retains source");
+      settings.mode=1;
+      submit({source+"/text"},"/",false,true,false,false,0,&settings);
+      waitProof(true);
+      submit({"/converted"},out,true,false,false,false,0,&settings);
+      waitProof(true);
+      settings.mode=0;
+      transfer::ServerCopy relay;
+      relay.from=visibleSession();
+      relay.to=tabSessions[tabs[1]].sessionId;
+      relay.settings=settings;
+      relay.sftp=true;
+      submit({"/relay"},"/",true,false,false,false,0,&settings,{},nullptr,{},&relay);
+      waitProof(true);
+      write(root+"/b/right/relay","abx");
+      require(!transfer::verifyCopy(&window,records.value(nextJob)),"two server mismatch");
+      require(prompts>=9 && visibleSession()==engine::activeSessionId(),"consent and session restored");
+      qInfo()<<"PASS integrity, text conversion, tamper, cancelled move, verification only and relay";
+      return;
+    }
+    if (args.first()=="bulk") {
+      using namespace deletionReview;
+      auto root=left->path();
+      QSettings db;
+      db.setValue("prefs/deleteCount",4);
+      db.setValue("prefs/deleteMiB",1);
+      const Targets tree{{root+"/tree",0}};
+      auto local=scan(tree);
+      require(!local.incomplete && local.entries.size()==4 && local.bytes==4 && local.needsReview(),"nested, link");
+      const Targets server{{"/tree",visibleSession()}};
+      const auto remote=scan(server);
+      require(!remote.incomplete && remote.entries.size()==4 && remote.bytes==4,"remote tree");
+      for (int delta:{-1,0,1}) {
+        db.setValue("prefs/deleteCount",4-delta);
+        require(local.needsReview()==(delta>=0),"count boundary");
+        db.setValue("prefs/deleteCount",5);
+        local.bytes=1048576+delta;
+        require(local.needsReview()==(delta>=0),"size boundary");
+      }
+      require(scan(tree,[]{return true;}).cancelled,"scan cancellation");
+      const auto sub=root+"/tree/sub";
+      const auto mode=QFile::permissions(sub);
+      require(QFile::setPermissions(sub,{}) && !unattended(tree),"unreadable subtree");
+      require(QFile::setPermissions(sub,mode),"restore permissions");
+      db.setValue("prefs/deleteCount",4);
+      require(right->navigate("/"),"root");
+      right->onActivated();
+      right->selectNames({"tree"});
+      gConfirmDelete=false;
+      int prompts=0;
+      QTimer answers;
+      QObject::connect(&answers,&QTimer::timeout,&window,[&] {
+        auto *ask=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!ask) return;
+        ++prompts;
+        require(ask->text().contains("Permanent deletion") && ask->text().contains("/tree") &&
+                ask->defaultButton()==ask->button(QMessageBox::Cancel),"operation, path, default");
+        if (prompts==1) {
+          QFile extra(root+"/tree/new");
+          require(extra.open(QIODevice::WriteOnly) && extra.write("x")==1,"extend selection");
+          ask->button(QMessageBox::Yes)->click();
+        } else if (prompts==2) {
+          require(ask->text().contains("descendants: 5"),"recount");
+          ask->close();
+        } else if (prompts==3) {
+          right->selectNames({"alpha"});
+          ask->button(QMessageBox::Yes)->click();
+        } else ask->button(QMessageBox::Cancel)->click();
+      });
+      answers.start(10);
+      doDelete();
+      require(prompts==2 && QFile::exists(root+"/tree/new"),"expanded scope, close cancels");
+      doDelete();
+      require(prompts==3 && QFile::exists(root+"/tree/new") && QFile::exists(root+"/alpha"),"changed selection");
+      answers.stop();
+      qInfo()<<"PASS recursive deletion thresholds, links, cancellation, incomplete data and changed selection";
+      return;
+    }
+    if (args.first()=="guard") {
+      const QString root=qEnvironmentVariable("SYNC_ROOT");
+      transfer::Job queued;
+      queued.source=root+"/protected/sub/file";
+      queued.destination=root+"/protected/sub/copy";
+      for (auto *pane:{left,right}) {
+        const bool remote=pane==right;
+        const auto dir=remote?QString():root;
+        const auto base=dir+"/protected", sub=base+"/sub", other=dir+"/protected2";
+        require(pane->navigate(sub),"read protected path");
+        pane->onActivated();
+        require(protectedPaths::save(remote,sub,true,false),"install rule");
+        pane->refresh();
+        require(pane->entryNamed("file") && !pane->findChild<QLabel*>("directoryProtection")->isHidden(),"read and indicator");
+        auto allow=[&](QString target){return writeGuard::allow(remote,target.toStdString());};
+        require(!allow(base) && !allow(sub+"/file") && !allow(other+"/../protected/sub/file") &&
+                !allow("relative") && !allow(dir+"/alias/sub/file") && allow(other+"/new"),"path boundaries");
+        std::string error;
+        if (!remote) {
+          require(queued.execute(0,[]{return false;}).startsWith("failed"),"existing queue protected");
+          queued.destination=other+"/moved";
+          queued.move=true;
+          require(queued.execute(0,[]{return false;}).startsWith("failed") &&
+                  !QFile::exists(queued.destination),"move source protection");
+          require(!engine::localDelete(root.toStdString(),"protected",&error) &&
+                  !engine::localMakeDir(sub.toStdString(),"new",&error) &&
+                  !engine::localRename(sub.toStdString(),"file","new",&error) &&
+                  engine::localMakeDir(other.toStdString(),"new",&error),"local operations");
+        } else {
+          require(!engine::remoteMakeDir("blocked",&error) && !engine::remoteDelete("file",&error) &&
+                  !engine::moveWithoutReplacement((sub+"/file").toStdString(),(other+"/file").toStdString(),error) &&
+                  !engine::uploadToRemote((root+"/protected/sub/file").toStdString(),sub.toStdString(),&error),
+                  "server writes blocked");
+          require(!editguard::upload(root+"/protected/sub/file",sub+"/file",{},error) &&
+                  error==writeGuard::denied && !engine::remoteChmod("file","600",false,&error),
+                  "editor and properties protected");
+          error.clear();
+          const auto preview=engine::synchronizeCollect((root+"/sync-source").toStdString(),sub.toStdString(),0,false,&error,true);
+          require(error.empty() && !preview.empty() && !engine::synchronizeApply(&error) &&
+                  error==writeGuard::denied,"SFTP synchronization denied");
+          engine::synchronizeRelease();
+          error.clear();
+          require(pane->navigate(other) && engine::remoteMakeDir("new",&error),"server neighbor");
+          error.clear();
+          const auto neighbor=engine::synchronizeCollect((root+"/sync-source").toStdString(),other.toStdString(),0,false,&error,true);
+          require(error.empty() && !neighbor.empty() && engine::synchronizeApply(&error),"unprotected sibling sync");
+          engine::synchronizeRelease();
+        }
+        require(protectedPaths::save(remote,sub,true,true) && allow(sub+"/file"),"explicit removal");
+        require(protectedPaths::save(remote,base,false,false) && !allow(base+"/file") &&
+                allow(sub+"/file") && protectedPaths::save(remote,base,false,true),"direct children only");
+      }
+      qInfo()<<"PASS protected paths, ancestor, sibling, link, relative, server, queue and source";
+      return;
+    }
+    if (args.first().startsWith("marks")) {
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      const bool first=args.first()=="marks";
+      const auto endpoint=tabSessions[tabs.first()].endpoint;
+      const auto profile=endpointKey(endpoint,"note-test-1");
+      require(fileMarks::saveNote(profile,"/same","private") &&
+              fileMarks::notes(endpointKey(endpoint,"note-test-2")).isEmpty(),"same endpoint different profile");
+      fileMarks::relocate(profile,"/same");
+      for (auto *pane:{left,right}) {
+        const auto base=pane==left?root+"/marks":QString("/marks");
+        require(pane->navigate(base),"mark directory");
+        pane->onActivated();
+        auto index=[&](QString name){
+          auto *model=pane->view()->model();
+          for (int i=0;i<model->rowCount();i++) if (model->index(i,0).data()==name) return model->index(i,0);
+          return QModelIndex();
+        };
+        int id=pane==left?1:4;
+        if (first) {
+          pane->selectNames({"sub","item"});
+          QMenu menu;
+          pane->markMenu(&menu);
+          auto actions=menu.actions().first()->menu()->actions();
+          actions[1]->trigger();
+          require(index("item").data(FileNameDelegate::Mark)==2,"multi mark");
+          actions.last()->trigger();
+          require(!index("sub").data(FileNameDelegate::Mark).isValid(),"unmark");
+          actions[id-1]->trigger();
+        }
+        const auto text=QStringLiteral("Ä & <b>中文</b>\n📂 %1 #?  ");
+        auto editNote=[&](QString name,QString previous,QString draft,bool accept){
+          pane->selectNames({name});
+          QTimer::singleShot(0,&window,[&]{
+            auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            auto *field=d?d->findChild<QPlainTextEdit*>("fileNote"):nullptr;
+            require(field && field->toPlainText()==previous,"plain note initial value");
+            field->setPlainText(draft);
+            if (accept) d->findChild<QPushButton*>("dialogOk")->click();
+            else d->reject();
+          });
+          doProps();
+          require(fileMarks::notes(pane->markScope()).value(base+"/"+name).toString()==
+                  (accept?draft:previous),"note saved or discarded");
+        };
+        const auto disk=pane==left?base:root+"/a/right/marks";
+        const auto time=QFileInfo(disk+"/item").lastModified();
+        if (first) {
+          editNote("item",{},"first",true);
+          editNote("item","first",text,true);
+          editNote("sub",{},text,true);
+        } else {
+          editNote("sub",text,{},true);
+          require(!index("sub").data(FileNameDelegate::Note).isValid(),"clear note");
+        }
+        editNote("item",text,"discard",false);
+        require(index("item").data(FileNameDelegate::Note).toBool() &&
+                !index("item").data(Qt::ToolTipRole).toString().contains("中文") &&
+                QFileInfo(disk+"/item").lastModified()==time,"private marker and unchanged timestamp");
+        pane->sortByColumn(1);
+        pane->setPartialName("item");
+        pane->refresh();
+        pane->setPartialName({});
+        require(index("item").data(FileNameDelegate::Mark)==id && index("sub").data(FileNameDelegate::Mark)==id &&
+                index("item").data(Qt::AccessibleTextRole).toString().contains(fileMarks::label(id)),"mark identity");
+        for (bool dark:{false,true}) for (bool selected:{false,true}) {
+          QImage image(230,28,QImage::Format_ARGB32_Premultiplied);
+          image.fill(dark?Qt::black:Qt::white);
+          QStyleOptionViewItem opt;
+          opt.initFrom(pane->view());
+          opt.rect=image.rect();
+          opt.palette.setColor(QPalette::Base,dark?Qt::black:Qt::white);
+          opt.state.setFlag(QStyle::State_Selected,selected);
+          QPainter painter(&image);
+          pane->view()->itemDelegateForColumn(0)->paint(&painter,opt,index("item"));
+          painter.end();
+          require(image.pixelColor(4,3)==QColor("#ffdf73"),"note visible");
+          require(image.pixelColor(6,21)==fileMarks::color(id),"color visible");
+        }
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate(base) && !index("item").data(FileNameDelegate::Mark).isValid() &&
+                  !index("item").data(FileNameDelegate::Note).isValid(),"other server");
+          tabBar->setCurrentIndex(tabs[0]);
+          right->onActivated();
+        }
+        if (first) continue;
+        pane->selectNames({"item"});
+        scriptedRename="renamed";
+        doRename();
+        require(index("renamed").data(FileNameDelegate::Mark)==id,"rename mark");
+        require(copyOrMoveWithin(pane,true,{"renamed"},base+"/sub",{}),"move marked");
+        require(pane->navigate(base+"/sub") && index("renamed").data(FileNameDelegate::Mark)==id && index("renamed").data(FileNameDelegate::Note).toBool(),"moved mark and note");
+        if (pane==left) {
+          require(copyOrMoveWithin(pane,false,{"renamed"},base+"/sub","copy") &&
+                  !index("copy").data(FileNameDelegate::Mark).isValid() && !index("copy").data(FileNameDelegate::Note).isValid(),"unmarked duplicate");
+        }
+        pane->selectNames({"renamed"});
+        gConfirmDelete=false;
+        doDelete();
+        gConfirmDelete=true;
+        QFile replacement((pane==left?base:root+"/a/right/marks")+"/sub/renamed");
+        require(replacement.open(QIODevice::WriteOnly|QIODevice::NewOnly),"recreate");
+        replacement.close();
+        pane->refresh();
+        require(index("renamed").isValid() && !index("renamed").data(FileNameDelegate::Mark).isValid() && !index("renamed").data(FileNameDelegate::Note).isValid(),"deleted mark and note");
+      }
+      qInfo()<<"PASS local notes and color labels"<<first;
+      return;
+    }
+    if (args.first()=="scroll") {
+      const auto local=qEnvironmentVariable("SYNC_ROOT")+"/a/right/long";
+      for (auto *pane:{left,right}) {
+        auto base=pane==left?local:QString("/long");
+        auto *view=pane->view();
+        auto scroll=[&](int row){
+          view->scrollTo(view->model()->index(row,0),QAbstractItemView::PositionAtTop);
+          QApplication::processEvents();
+        };
+        auto anchor=[&]{return u8(pane->entries().at(view->rowAt(0)).name);};
+        require(pane->navigate(base),"long list");
+        pane->changeSort(0,true);
+        pane->selectNames({"file001.txt","file233.txt"});
+        scroll(80);
+        const auto saved=anchor();
+        require(pane->navigate(base+"/sub"),"long child");
+        scroll(136);
+        pane->goBack();
+        require(anchor()==saved && qAbs(view->rowAt(0)-80)<=1 && pane->selectedItems().size()==2,"anchor back");
+        pane->goForward();
+        require(qAbs(view->rowAt(0)-136)<=1,"anchor forward");
+        QFile before(local+(pane==left?"/aaa1":"/aaa2"));
+        require(before.open(QIODevice::WriteOnly),"insert");
+        before.close();
+        pane->upOne();
+        require(anchor()==saved,"insert before");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/long"),"other endpoint");
+          scroll(42);
+          tabBar->setCurrentIndex(tabs[0]);
+          require(anchor()==saved,"tab anchor");
+        }
+        pane->navigate(base+"/sub");
+        require(QFile::remove(local+"/"+saved),"remove anchor");
+        pane->upOne();
+        require(view->rowAt(0)>=79 && view->rowAt(0)<=83,"missing anchor");
+        pane->navigate(base+"/sub");
+        pane->setFilter("file1*.txt");
+        pane->upOne();
+        require(view->rowAt(0)>0 && view->rowAt(0)<int(pane->entries().size()),"filtered anchor");
+        pane->setFilter({});
+        pane->selectNames({"file001.txt"});
+        require(view->rowAt(0)<10,"explicit target");
+        scroll(61);
+        QApplication::processEvents();
+        require(view->rowAt(0)==61,"manual scroll");
+      }
+      qInfo("PASS scroll anchors");
+      return;
+    }
+    if (args.first()=="views" || args.first()=="restoreViews") {
+      const bool save=args.first()=="views";
+      for (auto *pane:{left,right}) {
+        const auto base=pane==left?qEnvironmentVariable("SYNC_ROOT")+"/a/right":QString("/");
+        const auto child=QDir(base).filePath("quick");
+        auto *h=pane->view()->horizontalHeader();
+        auto action=[&](int offset) {
+          h->customContextMenuRequested(QPoint(10,10));
+          auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+          auto *item=popup->actions()[h->count()+offset];
+          require(item->isEnabled(),"view command");
+          item->trigger();
+          popup->close();
+        };
+        const auto width=pane==left?365:422;
+        const auto general=h->sectionSize(0);
+        require(pane->navigate(child),"view child");
+        if (save) {
+          action(2);
+          h->resizeSection(0,width);
+          h->moveSection(h->visualIndex(0),1);
+          action(-1);
+          pane->changeSort(0,false);
+          pane->setPartialName("Alpha");
+          action(2);
+        }
+        require(pane->navigate(base) && h->sectionSize(0)==general,"general");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/quick") && h->sectionSize(0)==general,"second server");
+          tabBar->setCurrentIndex(tabs[0]);
+        }
+        require(pane->navigate(child) && h->sectionSize(0)==width && h->visualIndex(0)==1 &&
+                !h->isSectionHidden(h->count()-1) && pane->history->analysis.root.isEmpty() &&
+                pane->partialName().isEmpty() && h->model()->headerData(0,Qt::Horizontal).toString().contains("▾"),
+                "specific view");
+        if (!save) {
+          action(3);
+          require(h->sectionSize(0)==general && h->isSectionHidden(h->count()-1),"restore general");
+        }
+      }
+      qInfo()<<"PASS folder views"<<save;
+      return;
+    }
+    if (args.first()=="selection") {
+      for (auto *pane:{left,right}) {
+        auto root=qEnvironmentVariable("SYNC_ROOT")+"/a/right";
+        const auto base=pane==left?root:QString("/");
+        const auto child=QDir(base).filePath("quick");
+        require(pane->navigate(base),"selection root");
+        pane->selectNames({"alpha","beta"});
+        auto *view=pane->view();
+        auto focus=[&]{return u8(pane->entries().at(view->currentIndex().row()).name);};
+        auto before=focus();
+        require(pane->navigate(child),"selection child");
+        view->clearSelection();
+        pane->sortByColumn(1);
+        QFile added(root+(pane==left?"/added1":"/added2"));
+        require(added.open(QIODevice::WriteOnly),"added");
+        added.close();
+        pane->goBack();
+        require(pane->selectedItems().size()==2 && pane->selectedItems().contains("alpha") &&
+                pane->selectedItems().contains("beta") && focus()==before,"restored names and focus");
+        pane->goForward();
+        require(pane->selectedItems().isEmpty(),"empty forward");
+        pane->upOne();
+        require(pane->selectedItems().size()==2,"return up");
+        if (pane==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(right->navigate("/") && right->selectedItems().isEmpty(),"independent tab");
+          tabBar->setCurrentIndex(tabs[0]);
+          require(right->selectedItems().size()==2,"tab restore");
+        }
+        pane->navigate(child);
+        pane->setFilter("alpha");
+        pane->upOne();
+        require(pane->selectedItems()==QStringList{"alpha"},"mask");
+        pane->setFilter({});
+        pane->selectNames({"alpha",pane==left?"added1":"added2"});
+        pane->navigate(child);
+        require(added.remove(),"delete fixture");
+        pane->goBack();
+        require(pane->selectedItems()==QStringList{"alpha"},"deleted");
+        pane->selectNames({"plain"});
+        require(pane->selectedItems()==QStringList{"plain"},"explicit override");
+      }
+      qInfo("PASS selection history");
+      return;
+    }
+    if (args.first()=="paired") {
+      const auto base=qEnvironmentVariable("SYNC_ROOT")+"/b/right/pair";
+      require(left->navigate(base) && right->navigate("/pair"),"pair");
+      actSync->setChecked(true);
+      auto enter=[&](FilePanel *a,QString name){
+        require(a->navigate(a->path()+"/"+name),"enter paired");
+        a->onEnterDir(name);
+      };
+      auto up=[](FilePanel *a){a->upOne(); a->onLeaveDir();};
+      auto confirm=[&](bool yes) {
+        QTimer::singleShot(0,&window,[yes]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          syncTest::require(box,"confirmation");
+          box->button(yes?QMessageBox::Yes:QMessageBox::No)->click();
+        });
+        syncBanner->create->click();
+      };
+      enter(left,"new");
+      require(syncBanner->isVisible() && syncBanner->status->text().contains("/pair/new") &&
+              right->path()=="/pair" && syncBanner->create->isEnabled(),"expected path");
+      confirm(false);
+      syncBanner->retry->click();
+      require(right->path()=="/pair" && syncBanner->create->isEnabled(),"cancelled");
+      enter(left,"deeper");
+      up(left);
+      require(right->path()=="/pair" && syncBanner->isVisible(),"no skip");
+      up(left);
+      require(right->path()=="/pair" && syncBanner->isHidden(),"restored");
+      enter(left,"new");
+      confirm(true);
+      require(right->path()=="/pair/new" && syncBanner->isHidden(),"remote create");
+      up(left);
+      enter(right,"local");
+      confirm(true);
+      require(left->path()==base+"/local" && syncBanner->isHidden(),"local create");
+      up(right);
+      for (auto name:{"block","denied"}) {
+        enter(left,name);
+        require(syncBanner->isVisible() && !syncBanner->create->isEnabled() &&
+                right->path()=="/pair","conflict or denied");
+        up(left);
+      }
+      enter(left,"denied");
+      syncBanner->stop->click();
+      require(!actSync->isChecked() && syncBanner->isHidden(),"unlink");
+      qInfo("PASS synchronized navigation recovery");
+      return;
+    }
+    if (args.first()=="quick") {
+      actHidden->setChecked(false);
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      for (auto *panel:{left,right}) {
+        const auto base=panel->isRemote()?QString("/quick"):root+"/a/right/quick";
+        require(panel->navigate(base),"enter");
+        auto *field=panel->findChild<QLineEdit*>("quickFilter");
+        auto *count=panel->findChild<QLabel*>("quickHits");
+        require(field && field->isVisible() && count,"filter row");
+        const auto other=panel==left?right:left;
+        const auto before=other->entries().size();
+        const auto requests=root+"/.filter";
+        QFile marker(requests);
+        require(marker.open(QIODevice::WriteOnly),"audit");
+        marker.close();
+        panel->selectNames({"Alpha.txt","beta.txt"});
+        field->setFocus();
+        field->setText("lPH");
+        require(panel->selectedItems()==QStringList{"Alpha.txt"} && count->text().endsWith("3") &&
+                panel->entries().size()==4 && panel->entries()[0].isParent,"partial name and folder");
+        require(panel->setFilter("*.txt") && count->text().endsWith("2"),"combined mask");
+        field->setText("missing");
+        require(panel->entries().size()==1 && panel->selectedItems().isEmpty(),"no invisible targets");
+        QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QApplication::sendEvent(field,&escape);
+        require(field->text().isEmpty() && panel->filter()=="*.txt" &&
+                other->entries().size()==before,"escape and isolation");
+        panel->setFilter({});
+        field->setText("lph");
+        QApplication::processEvents();
+        marker.remove();
+        if (panel==right) {
+          tabBar->setCurrentIndex(tabs[1]);
+          require(field->text().isEmpty(),"other tab");
+          tabBar->setCurrentIndex(tabs[0]);
+          require(field->text()=="lph","restored tab");
+        }
+        panel->setFilter("*.txt");
+        require(panel->navigate(base+"/Alpha dir") && field->text().isEmpty() &&
+                panel->filter()=="*.txt","directory reset");
+      }
+      qInfo("PASS quick filters");
+      return;
+    }
     auto menu = [&](FilePanel * pane, int index, bool hidden, bool trigger) {
       auto * header = pane->view()->horizontalHeader();
       const int n = pane->isRemote() ? 7 : 5;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      require(popup && popup->actions().size()==n+3,"columns");
+      require(popup && popup->actions().size()==n+5,"columns");
       auto actions = popup->actions();
       require(!actions[0]->isEnabled() && actions[0]->isChecked(),"name fixed");
       require(actions[index]->isChecked()!=hidden && header->isSectionHidden(index)==hidden,"column state");

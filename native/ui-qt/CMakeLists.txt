@@ -143,8 +143,8 @@ if(APPLE)
   set_source_files_properties(macservices.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_sources(winscp-qt PRIVATE dockprogress.mm)
   set_source_files_properties(dockprogress.mm tests/dockcapture.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-  target_sources(winscp-qt PRIVATE lanaccess.mm sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm)
-  set_source_files_properties(lanaccess.mm sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(winscp-qt PRIVATE lanaccess.mm sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm localtrash.mm)
+  set_source_files_properties(lanaccess.mm sessionauth.mm finderdrag.mm quicklook.mm systemtype.mm localtrash.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(winscp-qt PROPERTIES OBJCXX_STANDARD 17)
   target_link_libraries(winscp-qt PRIVATE "-framework Network" "-framework UniformTypeIdentifiers" "-framework Quartz" "-framework AppKit" "-framework Security" "-framework CoreFoundation" "-framework LocalAuthentication" "-framework ServiceManagement")
   target_sources(winscp-qt PRIVATE transfernotifications.mm)
@@ -294,8 +294,14 @@ if(FREESCP_SYNC_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/crashreports.py" "$<TARGET_FILE:test_sync_ui>" --offline)
   add_test(NAME accessibility COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/accessibility.py" "$<TARGET_FILE:test_sync_ui>")
+  add_test(NAME handbook COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/handbook.py" "$<TARGET_FILE:winscp-qt>")
+  add_test(NAME quicksearch COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME diagnostic COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostic.py" "$<TARGET_FILE:test_sync_ui>")
+  add_test(NAME operationhistory COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/history.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME versionhistory COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/versionhistory.py" "$<TARGET_FILE:test_sync_ui>")
   add_test(NAME portable COMMAND "${Python3_EXECUTABLE}"

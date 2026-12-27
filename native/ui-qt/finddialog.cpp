@@ -7,6 +7,7 @@
 //---------------------------------------------------------------------------
 #include "translations.h"
 #include "searchfilters.h"
+#include "savedcriteria.h"
 #include <QMessageBox>
 #include "finddialog.h"
 #include "uicommon.h"
@@ -66,6 +67,21 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
   lay->addLayout(form);
   FilterForm filters;
   lay->addWidget(filters.box);
+  auto *saved=new SavedCriteria(true,[&] {
+    return QStringList{mask->text(),filters.low->text(),filters.high->text(),filters.first->text(),
+        filters.last->text(),filters.units->currentText(),QString::number(filters.kind->currentIndex())};
+  },[&](QStringList v) {
+    if (v.size()!=7) return;
+    mask->setText(v[0]);
+    filters.low->setText(v[1]);
+    filters.high->setText(v[2]);
+    filters.first->setText(v[3]);
+    filters.last->setText(v[4]);
+    filters.units->setCurrentText(v[5]);
+    filters.kind->setCurrentIndex(v[6].toInt());
+    filters.text->clear();
+  });
+  lay->addWidget(saved);
   mask->setObjectName("mask");
 
   auto * table = new QTableView;
@@ -111,6 +127,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     if (holding) { holding = false; if (ctx.release) ctx.release(); }
     running = false;
     startBtn->setText(FscText::tr("&Start"));
+    saved->setEnabled(true);
     filters.box->setEnabled(true);
     mask->setEnabled(true); dirEdit->setEnabled(true);
   };
@@ -193,6 +210,7 @@ void showFindDialog(QWidget * parent, const FindContext & ctx, const QString & a
     state = std::make_shared<SearchState>();
     running = true;
     startBtn->setText(FscText::tr("&Stop"));
+    saved->setEnabled(false);
     filters.box->setEnabled(false);
     mask->setEnabled(false); dirEdit->setEnabled(false);
     status->setText(FscText::tr("Searching\xE2\x80\xA6"));

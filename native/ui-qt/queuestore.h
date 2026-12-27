@@ -6,6 +6,7 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QUuid>
 
 namespace transfer {
 template<class Endpoint>
@@ -28,13 +29,26 @@ inline QJsonArray encode(const Job & j)
           QString::fromStdString(s.rightsOctal), s.fileNameCase, s.resume,
           qint64(s.resumeThresholdKB), s.speedLimitKB, QString::fromStdString(s.fileMask),
           s.newerOnly, s.excludeHidden};
-  if (!s.targetName.empty()) row.append(QString::fromStdString(s.targetName));
+  if (!s.targetName.empty() || s.verifyContent) row.append(QString::fromStdString(s.targetName));
+  if (s.verifyContent) row.append(true);
+  if (j.startAt) row.append(QJsonArray{j.startAt,j.scheduleId,j.backgroundStart,j.scheduledHold});
   return row;
 }
 
-inline bool decode(const QJsonArray & a, Job & j)
+inline bool decode(const QJsonArray & original, Job & j)
 {
-  if (a.size() != 27 && a.size() != 28) return false;
+  auto a=original;
+  if (a.size()>27 && a.last().isArray()) {
+    const auto when=a.takeAt(a.size()-1).toArray();
+    if (when.size()!=4) return false;
+    j.startAt=when[0].toInteger();
+    j.scheduleId=when[1].toString();
+    j.backgroundStart=when[2].toBool();
+    j.scheduledHold=when[3].toBool();
+    if (j.startAt<=0 || QUuid(j.scheduleId).isNull() ||
+        QUuid(j.scheduleId).toString(QUuid::WithoutBraces)!=j.scheduleId) return false;
+  }
+  if (a.size() != 27 && a.size() != 28 && a.size()!=29) return false;
   j.source = a[0].toString();
   j.destination = a[1].toString();
   j.download = a[2].toBool();
@@ -70,12 +84,14 @@ inline bool decode(const QJsonArray & a, Job & j)
     if (s.fileNameCase == 1) name = name.toUpper();
     if (s.fileNameCase == 2) name = name.toLower();
   }
-  if (a.size() == 28) {
+  if (a.size()==29 && !a[28].toBool()) return false;
+  s.verifyContent=a.size()==29;
+  if (a.size() == 28 || (s.verifyContent && !a[27].toString().isEmpty())) {
     name = a[27].toString();
     if (!validTargetName(name)) return false;
     s.targetName = name.toStdString();
   }
-  return encode(j) == a && !(j.download && j.upload) && j.priority >= 0 && j.priority <= 2 &&
+  return encode(j) == original && !(j.download && j.upload) && j.priority >= 0 && j.priority <= 2 &&
          j.retries >= 0 && j.retries <= 3 && j.size >= -1 &&
          s.mode >= 0 && s.mode <= 2 && s.resume >= 0 && s.resume <= 2 &&
          s.fileNameCase >= 0 && s.fileNameCase <= 2 && s.speedLimitKB >= 0 &&
@@ -100,6 +116,7 @@ public:
     if (!QDir().mkpath(dir)) return "Cannot create queue directory.";
     const auto file = dir + "/queue-v1.json";
     lock = std::make_unique<QLockFile>(file + ".lock");
+    lock->setStaleLockTime(0);
     if (!lock->tryLock()) return "Queue recovery unavailable. Another instance may be running.";
     QFile f(file);
     if (f.exists()) {

@@ -77,6 +77,7 @@
     require(log.startsWith(root+"/"),"isolated logs");
     const auto marker="host-marker user-marker token-marker password-marker /private/key-marker";
     QSettings().setValue("test/private",marker);
+    require(fileMarks::saveNote("local",root+"/private","local-note-marker"),"private note fixture");
     const auto tag=QByteArray("2026-01-01T00:00:00.000Z ");
     QByteArray sample="FreeSCP session log v1\n";
     for (int i=0;i<700;++i) sample+=tag+"connected\n";

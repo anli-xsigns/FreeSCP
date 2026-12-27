@@ -632,6 +632,10 @@ Nicht gespeichert: %1</translation>
         <translation>Gespeicherte Verbindungen</translation>
     </message>
     <message>
+        <source>Production</source>
+        <translation>Produktion</translation>
+    </message>
+    <message>
         <source>Organization</source>
         <translation>Organisation</translation>
     </message>
@@ -818,6 +822,14 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>all folder pairs of “%1”</source>
         <translation>alle Ordnerpaare von „%1“</translation>
+    </message>
+    <message>
+        <source>Remove production protection from %1?</source>
+        <translation>Produktionsschutz für %1 entfernen?</translation>
+    </message>
+    <message>
+        <source>Could not save the production setting.</source>
+        <translation>Die Produktionseinstellung konnte nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Import and export</source>
@@ -1249,8 +1261,30 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Verbleibend: %1   Tempo: %2   Restzeit: %3</translation>
     </message>
     <message>
+        <source>Skipped: deletion requires additional confirmation.</source>
+        <translation>Übersprungen. Die Löschung erfordert eine zusätzliche Bestätigung.</translation>
+    </message>
+    <message>
+        <source>Counting items…</source>
+        <translation>Einträge werden gezählt…</translation>
+    </message>
+    <message>
         <source>Session %1</source>
         <translation>Sitzung %1</translation>
+    </message>
+    <message>
+        <source>Items including descendants: %1
+Known size: %2 bytes</source>
+        <translation>Einträge einschließlich Unterordnern: %1
+Bekannte Größe: %2 Byte</translation>
+    </message>
+    <message>
+        <source>Incomplete count. Some items could not be inspected.</source>
+        <translation>Unvollständige Angaben. Einige Einträge konnten nicht geprüft werden.</translation>
+    </message>
+    <message>
+        <source>Confirm deletion</source>
+        <translation>Löschung bestätigen</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1361,8 +1395,20 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Protokoll rotiert oder neu geschrieben</translation>
     </message>
     <message>
+        <source>Log window changed · Some lines may be missing</source>
+        <translation>Protokollausschnitt geändert · Zeilen können fehlen</translation>
+    </message>
+    <message>
+        <source>Disconnected · Some lines may be missing</source>
+        <translation>Verbindung getrennt · Zeilen können fehlen</translation>
+    </message>
+    <message>
         <source>Read denied or partial access unavailable.</source>
         <translation>Lesen verweigert oder Teilzugriff nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Container logs unavailable or interrupted. Some lines may be missing. Select the container again.</source>
+        <translation>Containerprotokolle nicht verfügbar oder unterbrochen. Zeilen können fehlen. Container erneut auswählen.</translation>
     </message>
     <message>
         <source>Pause</source>
@@ -1375,6 +1421,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Last 64 KiB · Up to 512 KiB in memory</source>
         <translation>Letzte 64 KiB · Bis zu 512 KiB im Speicher</translation>
+    </message>
+    <message>
+        <source>Last 200 lines · Up to 64 KiB in memory</source>
+        <translation>Letzte 200 Zeilen · Bis zu 64 KiB im Speicher</translation>
     </message>
     <message>
         <source>Filter loaded lines</source>
@@ -1637,8 +1687,8 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Lokaler Tab</translation>
     </message>
     <message>
-        <source>This proxy configuration is not supported by the integrated terminal.</source>
-        <translation>Das integrierte Terminal unterstützt diese Proxy-Konfiguration nicht.</translation>
+        <source>Production: write access locked</source>
+        <translation>Produktion: Schreibzugriff gesperrt</translation>
     </message>
     <message>
         <source>Open Terminal needs an active SFTP/SCP session</source>
@@ -1714,6 +1764,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Move</source>
         <translation>Verschieben</translation>
+    </message>
+    <message>
+        <source>Transfer statistics</source>
+        <translation>Übertragungsstatistik</translation>
     </message>
     <message>
         <source>Remote-to-remote move is not supported yet.</source>
@@ -2031,6 +2085,30 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Opened </source>
         <translation>Geöffnet: </translation>
+    </message>
+    <message>
+        <source>Next rate change: %1</source>
+        <translation>Nächster Limitwechsel: %1</translation>
+    </message>
+    <message>
+        <source>Bandwidth schedules</source>
+        <translation>Bandbreitenzeitpläne</translation>
+    </message>
+    <message>
+        <source>Global</source>
+        <translation>Global</translation>
+    </message>
+    <message>
+        <source>Current connection</source>
+        <translation>Aktuelle Verbindung</translation>
+    </message>
+    <message>
+        <source>Other connection</source>
+        <translation>Andere Verbindung</translation>
+    </message>
+    <message>
+        <source>Choose a name, weekdays and different start and end times.</source>
+        <translation>Wähle einen Namen, Wochentage und unterschiedliche Anfangs- und Endzeiten.</translation>
     </message>
     <message>
         <source>Edit</source>
@@ -2369,8 +2447,146 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Sitzungsregisterkarten</translation>
     </message>
     <message>
+        <source>Only verified moves to an unused path on the same filesystem are reversible.</source>
+        <translation>Nur geprüfte Verschiebungen auf einen freien Pfad im selben Dateisystem können rückgängig gemacht werden.</translation>
+    </message>
+    <message>
         <source>New name for %1</source>
         <translation>Neuer Name für %1</translation>
+    </message>
+    <message>
+        <source>Server trash cleanup</source>
+        <translation>Serverpapierkorb bereinigen</translation>
+    </message>
+    <message>
+        <source>Move to Trash</source>
+        <translation>In den Papierkorb legen</translation>
+    </message>
+    <message>
+        <source>Move selected items to the macOS Trash? (%1)</source>
+        <translation>Ausgewählte Objekte in den macOS-Papierkorb legen? (%1)</translation>
+    </message>
+    <message>
+        <source>Trash unavailable.</source>
+        <translation>Papierkorb nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Permanently delete selected items without using the Trash? (%1)</source>
+        <translation>Ausgewählte Objekte ohne Papierkorb endgültig löschen? (%1)</translation>
+    </message>
+    <message>
+        <source>Move to server trash</source>
+        <translation>In Serverpapierkorb verschieben</translation>
+    </message>
+    <message>
+        <source>Permanent deletion cannot be reversed.</source>
+        <translation>Endgültiges Löschen lässt sich nicht rückgängig machen.</translation>
+    </message>
+    <message>
+        <source>Could not save the local note.</source>
+        <translation>Die lokale Notiz konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Operation not supported by the server.</source>
+        <translation>Der Server unterstützt diesen Vorgang nicht.</translation>
+    </message>
+    <message>
+        <source>Write blocked by directory protection</source>
+        <translation>Schreibzugriff durch Verzeichnisschutz blockiert</translation>
+    </message>
+    <message>
+        <source>Production · Writes enabled · Lock now</source>
+        <translation>Produktion · Schreiben erlaubt · Jetzt sperren</translation>
+    </message>
+    <message>
+        <source>Production · Read only · Allow writes…</source>
+        <translation>Produktion · Schreibgeschützt · Schreiben erlauben…</translation>
+    </message>
+    <message>
+        <source>Existing shells and external programs are outside this protection.</source>
+        <translation>Laufende Shells und externe Programme sind von diesem Schutz ausgenommen.</translation>
+    </message>
+    <message>
+        <source>Allow writes for 10 minutes?
+Host: %1
+User: %2
+Session: %3</source>
+        <translation>Schreiben für 10 Minuten erlauben?
+Host: %1
+Benutzer: %2
+Sitzung: %3</translation>
+    </message>
+    <message>
+        <source>Select individual files to verify contents.</source>
+        <translation>Wähle einzelne Dateien für die Inhaltsprüfung aus.</translation>
+    </message>
+    <message>
+        <source>Outside estimate: %1 paused · %2 awaiting approval · %3 scheduled · %4 without size or rate</source>
+        <translation>Nicht eingerechnet: %1 pausiert · %2 warten auf Bestätigung · %3 geplant · %4 ohne Größe oder Rate</translation>
+    </message>
+    <message>
+        <source>Serial connection</source>
+        <translation>Serielle Verbindung</translation>
+    </message>
+    <message>
+        <source>Verify file contents</source>
+        <translation>Dateiinhalte prüfen</translation>
+    </message>
+    <message>
+        <source>SHA-256 verified</source>
+        <translation>SHA-256 bestätigt</translation>
+    </message>
+    <message>
+        <source>Verification incomplete or mismatched</source>
+        <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
+    </message>
+    <message>
+        <source>Start at or after…</source>
+        <translation>Starten ab…</translation>
+    </message>
+    <message>
+        <source>Verify again without copying</source>
+        <translation>Erneut prüfen ohne Kopieren</translation>
+    </message>
+    <message>
+        <source>Could not save the start time.</source>
+        <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>The integrated terminal requires SOCKS4, SOCKS5 or HTTP CONNECT and /usr/bin/nc with Unix socket support. Check the proxy address and credentials.</source>
+        <translation>Das integrierte Terminal benötigt SOCKS4, SOCKS5 oder HTTP CONNECT und /usr/bin/nc mit Unterstützung für Unix-Sockets. Prüfen Sie die Proxy-Adresse und die Zugangsdaten.</translation>
+    </message>
+    <message>
+        <source>S3 folder</source>
+        <translation>S3-Ordner</translation>
+    </message>
+    <message>
+        <source>Cannot inspect these S3 folders. Use separate prefixes in one bucket.</source>
+        <translation>Diese S3-Ordner können nicht geprüft werden. Wählen Sie getrennte Präfixe im selben Bucket.</translation>
+    </message>
+    <message>
+        <source>Objects: %1 · Bytes: %2 · Conflicts: %3 · Deletions: %4</source>
+        <translation>Objekte: %1 · Bytes: %2 · Konflikte: %3 · Löschungen: %4</translation>
+    </message>
+    <message>
+        <source>Partial results are possible. Existing objects block the operation. Avoid concurrent changes.</source>
+        <translation>Teilergebnisse sind möglich. Vorhandene Objekte blockieren den Vorgang. Vermeiden Sie gleichzeitige Änderungen.</translation>
+    </message>
+    <message>
+        <source>Incomplete S3 operation. Check the history before retrying open steps.</source>
+        <translation>S3-Vorgang unvollständig. Prüfen Sie den Verlauf, bevor Sie offene Schritte wiederholen.</translation>
+    </message>
+    <message>
+        <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
+        <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
+    </message>
+    <message>
+        <source>Remove favorite</source>
+        <translation>Favorit entfernen</translation>
+    </message>
+    <message>
+        <source>Add favorite</source>
+        <translation>Favorit hinzufügen</translation>
     </message>
     <message>
         <source>Operating system: %1</source>
@@ -2413,6 +2629,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Maximale parallele Übertragungen:</translation>
     </message>
     <message>
+        <source>Adjust parallel transfers per server</source>
+        <translation>Parallele Übertragungen je Server anpassen</translation>
+    </message>
+    <message>
         <source>Total speed (KB/s):</source>
         <translation>Gesamtgeschwindigkeit (KB/s):</translation>
     </message>
@@ -2437,6 +2657,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Gewählte Übertragung (KB/s):</translation>
     </message>
     <message>
+        <source>Could not save bandwidth schedules.</source>
+        <translation>Die Bandbreitenzeitpläne konnten nicht gespeichert werden.</translation>
+    </message>
+    <message>
         <source>System language</source>
         <translation>Systemsprache</translation>
     </message>
@@ -2455,6 +2679,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Confirm file deletion</source>
         <translation>Löschen von Dateien bestätigen</translation>
+    </message>
+    <message>
+        <source>Extra confirmation from item count: </source>
+        <translation>Zusätzliche Bestätigung ab Eintragszahl: </translation>
+    </message>
+    <message>
+        <source>Or size in MiB: </source>
+        <translation>Oder Größe in MiB: </translation>
     </message>
     <message>
         <source>Confirm overwrites</source>
@@ -2733,6 +2965,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Übertragung: Angepasst</translation>
     </message>
     <message>
+        <source>Search connections, commands and settings</source>
+        <translation>Verbindungen, Befehle und Einstellungen durchsuchen</translation>
+    </message>
+    <message>
         <source>&amp;Go To</source>
         <translation>&amp;Gehe zu</translation>
     </message>
@@ -2809,6 +3045,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Aktuellen Ordner &amp;entfernen</translation>
     </message>
     <message>
+        <source>File favorites</source>
+        <translation>Dateifavoriten</translation>
+    </message>
+    <message>
+        <source>Connect using a saved profile</source>
+        <translation>Mit einem gespeicherten Profil verbinden</translation>
+    </message>
+    <message>
+        <source>Select file</source>
+        <translation>Datei markieren</translation>
+    </message>
+    <message>
         <source>&amp;Filter…	Ctrl+Alt+I</source>
         <translation>&amp;Filter…	Ctrl+Alt+I</translation>
     </message>
@@ -2851,6 +3099,34 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>&amp;Clear Selection</source>
         <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>Recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner</translation>
+    </message>
+    <message>
+        <source>Record recent files and folders</source>
+        <translation>Zuletzt verwendete Dateien und Ordner aufzeichnen</translation>
+    </message>
+    <message>
+        <source>Remove from history</source>
+        <translation>Aus Verlauf entfernen</translation>
+    </message>
+    <message>
+        <source>File operations</source>
+        <translation>Dateioperationen</translation>
+    </message>
+    <message>
+        <source>Verify SFTP changes for undo</source>
+        <translation>SFTP-Änderungen für Rücknahme prüfen</translation>
+    </message>
+    <message>
+        <source>Read SFTP files after changes and before undo for this session? Up to 16 MiB per item. No file contents are saved.</source>
+        <translation>In dieser Sitzung nach Änderungen und vor dem Rückgängigmachen SFTP-Dateien lesen? Bis zu 16 MiB je Eintrag. Dateiinhalte werden nicht gespeichert.</translation>
+    </message>
+    <message>
+        <source>Protected directories…</source>
+        <translation>Geschützte Verzeichnisse…</translation>
     </message>
     <message>
         <source>&amp;New</source>
@@ -3115,6 +3391,62 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Site &amp;Manager…</source>
         <translation>Verbindungen &amp;verwalten…</translation>
+    </message>
+    <message>
+        <source>Server dashboard</source>
+        <translation>Server-Dashboard</translation>
+    </message>
+    <message>
+        <source>Compare servers</source>
+        <translation>Server vergleichen</translation>
+    </message>
+    <message>
+        <source>Compare storage</source>
+        <translation>Speicherplatz vergleichen</translation>
+    </message>
+    <message>
+        <source>Server processes</source>
+        <translation>Serverprozesse</translation>
+    </message>
+    <message>
+        <source>System services</source>
+        <translation>Systemdienste</translation>
+    </message>
+    <message>
+        <source>My crontab</source>
+        <translation>Meine Crontab</translation>
+    </message>
+    <message>
+        <source>Server file systems</source>
+        <translation>Server-Dateisysteme</translation>
+    </message>
+    <message>
+        <source>Customize dashboard</source>
+        <translation>Dashboard anpassen</translation>
+    </message>
+    <message>
+        <source>Direct connection · Changes apply to this session.</source>
+        <translation>Direktverbindung · Änderungen gelten für diese Sitzung.</translation>
+    </message>
+    <message>
+        <source>Apply a saved view or customize this profile.</source>
+        <translation>Gespeicherte Ansicht anwenden oder dieses Profil anpassen.</translation>
+    </message>
+    <message>
+        <source>Current view</source>
+        <translation>Aktuelle Ansicht</translation>
+    </message>
+    <message>
+        <source>Save view as…</source>
+        <translation>Ansicht speichern unter…</translation>
+    </message>
+    <message>
+        <source>Choose at least one section and a unique name of up to 60 characters.</source>
+        <translation>Mindestens einen Bereich und einen eindeutigen Namen mit bis zu 60 Zeichen wählen.</translation>
+    </message>
+    <message>
+        <source>Docker containers</source>
+        <translation>Docker-Container</translation>
     </message>
     <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
@@ -3391,8 +3723,16 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Aktualisieren (alternativ)</translation>
     </message>
     <message>
+        <source>User guide</source>
+        <translation>Benutzerhandbuch</translation>
+    </message>
+    <message>
         <source>Back</source>
         <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Search the guide</source>
+        <translation>Handbuch durchsuchen</translation>
     </message>
     <message>
         <source>Forward</source>
@@ -4339,12 +4679,36 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Rechte Dateiliste</translation>
     </message>
     <message>
+        <source>Directory protected against changes</source>
+        <translation>Verzeichnis gegen Änderungen geschützt</translation>
+    </message>
+    <message>
+        <source>Filter files and folders</source>
+        <translation>Dateien und Ordner filtern</translation>
+    </message>
+    <message>
+        <source>Save view for this folder</source>
+        <translation>Ansicht für diesen Ordner speichern</translation>
+    </message>
+    <message>
+        <source>Use general view for this folder</source>
+        <translation>Allgemeine Ansicht für diesen Ordner verwenden</translation>
+    </message>
+    <message>
+        <source>Color label</source>
+        <translation>Farbmarkierung</translation>
+    </message>
+    <message>
         <source>Upload / copy the selected files to the other panel (F5)</source>
         <translation>Auswahl hochladen oder auf die andere Seite kopieren (F5)</translation>
     </message>
     <message>
         <source>Download the selected files to the other panel (F5)</source>
         <translation>Auswahl auf die andere Seite herunterladen (F5)</translation>
+    </message>
+    <message>
+        <source>Local note</source>
+        <translation>Lokale Notiz</translation>
     </message>
     <message>
         <source> · Disk usage</source>
@@ -4407,12 +4771,56 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Rechte</translation>
     </message>
     <message>
+        <source>Set bits (octal)</source>
+        <translation>Bits setzen (oktal)</translation>
+    </message>
+    <message>
+        <source>Clear bits (octal)</source>
+        <translation>Bits entfernen (oktal)</translation>
+    </message>
+    <message>
         <source>Owner</source>
         <translation>Eigentümer</translation>
     </message>
     <message>
         <source>Group</source>
         <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Link or inaccessible path</source>
+        <translation>Link oder nicht zugänglicher Pfad</translation>
+    </message>
+    <message>
+        <source>Permission denied</source>
+        <translation>Zugriff verweigert</translation>
+    </message>
+    <message>
+        <source>Batch rules…</source>
+        <translation>Stapelregeln…</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>Unterordner einschließen</translation>
+    </message>
+    <message>
+        <source>Enter non-overlapping octal masks.</source>
+        <translation>Gib Oktalmasken ohne Überschneidungen ein.</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Aktuell</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Geplant</translation>
+    </message>
+    <message>
+        <source>Review %1 unfinished items again?</source>
+        <translation>%1 offene Einträge erneut prüfen?</translation>
+    </message>
+    <message>
+        <source>Matches: %1</source>
+        <translation>Treffer: %1</translation>
     </message>
     <message>
         <source>Not available</source>
@@ -5003,6 +5411,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>S3-Objekt-ACL</translation>
     </message>
     <message>
+        <source>S3 object details</source>
+        <translation>S3-Objektdetails</translation>
+    </message>
+    <message>
         <source>Location:</source>
         <translation>Speicherort:</translation>
     </message>
@@ -5089,6 +5501,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Set owner, group and permissions &amp;recursively</source>
         <translation>Eigentümer, Gruppe und Rechte &amp;rekursiv setzen</translation>
+    </message>
+    <message>
+        <source>Stored locally in plain text. Do not enter passwords or other secrets.</source>
+        <translation>Wird lokal im Klartext gespeichert. Keine Passwörter oder andere Geheimnisse eingeben.</translation>
+    </message>
+    <message>
+        <source>Remove note</source>
+        <translation>Notiz entfernen</translation>
     </message>
     <message>
         <source>The permissions must be three or four octal digits, for example 644 or 0755.</source>
@@ -5435,8 +5855,134 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Ausgewählte Einträge (%1) endgültig löschen?</translation>
     </message>
     <message>
+        <source>Outcome unknown. Refresh to check the state before any further action.</source>
+        <translation>Ergebnis unklar. Aktualisieren Sie den Zustand vor einer weiteren Aktion.</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Neu starten</translation>
+    </message>
+    <message>
+        <source>Current state: %1
+Action: %2</source>
+        <translation>Aktueller Zustand: %1
+Aktion: %2</translation>
+    </message>
+    <message>
+        <source>Action blocked. Check the session and write access.</source>
+        <translation>Aktion gesperrt. Prüfen Sie die Sitzung und die Schreibfreigabe.</translation>
+    </message>
+    <message>
         <source>Stopped</source>
         <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>Action verified.</source>
+        <translation>Aktion bestätigt.</translation>
+    </message>
+    <message>
+        <source>The target changed. No action was taken.</source>
+        <translation>Das Ziel hat sich geändert. Es wurde keine Aktion ausgeführt.</translation>
+    </message>
+    <message>
+        <source>Action failed. Check permissions and state.</source>
+        <translation>Aktion fehlgeschlagen. Prüfen Sie Rechte und Zustand.</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programm</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Zustand</translation>
+    </message>
+    <message>
+        <source>Filter by user</source>
+        <translation>Nach Benutzer filtern</translation>
+    </message>
+    <message>
+        <source>Filter by program</source>
+        <translation>Nach Programm filtern</translation>
+    </message>
+    <message>
+        <source>No process data. Check SSH shell access, permissions and Linux ps support.</source>
+        <translation>Keine Prozessdaten. Prüfen Sie SSH-Shell-Zugriff, Berechtigungen und Linux-ps-Unterstützung.</translation>
+    </message>
+    <message>
+        <source>Only visible processes. CPU is the lifetime average. Live refresh every 5 seconds.</source>
+        <translation>Nur sichtbare Prozesse. CPU als Durchschnitt seit Prozessstart. Live-Aktualisierung alle 5 Sekunden.</translation>
+    </message>
+    <message>
+        <source>Partial list. Check permissions and output limits.</source>
+        <translation>Unvollständige Liste. Prüfen Sie Berechtigungen und Ausgabelimits.</translation>
+    </message>
+    <message>
+        <source>Service</source>
+        <translation>Dienst</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Beschreibung</translation>
+    </message>
+    <message>
+        <source>Autostart</source>
+        <translation>Autostart</translation>
+    </message>
+    <message>
+        <source>Filter by service name</source>
+        <translation>Nach Dienstname filtern</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>Inactive</source>
+        <translation>Inaktiv</translation>
+    </message>
+    <message>
+        <source>No services available. Check systemd, permissions and SSH shell access.</source>
+        <translation>Keine Dienste verfügbar. Prüfen Sie systemd, Berechtigungen und den SSH-Shell-Zugriff.</translation>
+    </message>
+    <message>
+        <source>Services: %1</source>
+        <translation>Dienste: %1</translation>
+    </message>
+    <message>
+        <source>Show stopped containers</source>
+        <translation>Gestoppte Container anzeigen</translation>
+    </message>
+    <message>
+        <source>Container ID</source>
+        <translation>Container-ID</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <source>Uptime / status</source>
+        <translation>Laufzeit / Status</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>Ports</translation>
+    </message>
+    <message>
+        <source>Filter by name, ID or image</source>
+        <translation>Nach Name, ID oder Image filtern</translation>
+    </message>
+    <message>
+        <source>Container logs</source>
+        <translation>Containerprotokolle</translation>
+    </message>
+    <message>
+        <source>Cannot list containers. Check Docker, socket permissions and SSH access on the server.</source>
+        <translation>Containerliste nicht verfügbar. Docker, Socket-Berechtigungen und SSH-Zugriff auf dem Server prüfen.</translation>
+    </message>
+    <message>
+        <source>Containers: %1</source>
+        <translation>Container: %1</translation>
     </message>
     <message>
         <source>Review again</source>
@@ -5514,6 +6060,10 @@ Stattdessen als UTF-8 speichern?</translation>
         </translation>
     </message>
     <message>
+        <source>Automatically delete verified items permanently after %1 full days in %2? Verification reads up to 16 MiB per item over SFTP.</source>
+        <translation>Geprüfte Objekte in %2 nach %1 vollen Tagen automatisch endgültig löschen? Die Prüfung liest bis zu 16 MiB pro Objekt über SFTP.</translation>
+    </message>
+    <message>
         <source>Move deleted items to server trash for this profile</source>
         <translation>Gelöschte Elemente für dieses Profil in den Serverpapierkorb verschieben</translation>
     </message>
@@ -5528,6 +6078,38 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Trash history on this computer for this profile and server</source>
         <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
+    </message>
+    <message>
+        <source>Retention in days</source>
+        <translation>Aufbewahrungsdauer in Tagen</translation>
+    </message>
+    <message>
+        <source>Enable automatic cleanup…</source>
+        <translation>Automatische Bereinigung aktivieren…</translation>
+    </message>
+    <message>
+        <source>Disable cleanup</source>
+        <translation>Bereinigung deaktivieren</translation>
+    </message>
+    <message>
+        <source>Clean up now</source>
+        <translation>Jetzt bereinigen</translation>
+    </message>
+    <message>
+        <source>Automatic cleanup after %1 days</source>
+        <translation>Automatische Bereinigung nach %1 Tagen</translation>
+    </message>
+    <message>
+        <source>Due after %1 days: %2</source>
+        <translation>Nach %1 Tagen fällig: %2</translation>
+    </message>
+    <message>
+        <source>Unverified</source>
+        <translation>Ungeprüft</translation>
+    </message>
+    <message>
+        <source>Removed: %1</source>
+        <translation>Entfernt: %1</translation>
     </message>
     <message>
         <source>Restore to</source>
@@ -6094,6 +6676,26 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Alle Verbindungen</translation>
     </message>
     <message>
+        <source>All actions</source>
+        <translation>Alle Aktionen</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>Ziel</translation>
+    </message>
+    <message>
+        <source>Undo of</source>
+        <translation>Rücknahme von</translation>
+    </message>
+    <message>
+        <source>Save file history locally</source>
+        <translation>Dateiverlauf lokal speichern</translation>
+    </message>
+    <message>
+        <source>Maximum entries</source>
+        <translation>Maximale Einträge</translation>
+    </message>
+    <message>
         <source>All results</source>
         <translation>Alle Ergebnisse</translation>
     </message>
@@ -6194,8 +6796,56 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Diesen Messstand löschen?</translation>
     </message>
     <message>
+        <source>Reconnect to the original session or enable verification.</source>
+        <translation>Zur ursprünglichen Sitzung wechseln oder Prüfung aktivieren.</translation>
+    </message>
+    <message>
+        <source>Destination occupied or inaccessible.</source>
+        <translation>Ziel belegt oder nicht erreichbar.</translation>
+    </message>
+    <message>
+        <source>Changed or unverifiable item.</source>
+        <translation>Eintrag geändert oder nicht überprüfbar.</translation>
+    </message>
+    <message>
+        <source>Cannot rename without replacement. Check permissions.</source>
+        <translation>Umbenennen ohne Überschreiben fehlgeschlagen. Berechtigungen prüfen.</translation>
+    </message>
+    <message>
+        <source>No recorded file action.</source>
+        <translation>Keine Dateiaktion aufgezeichnet.</translation>
+    </message>
+    <message>
+        <source>Undo unavailable: %1</source>
+        <translation>Rücknahme nicht verfügbar: %1</translation>
+    </message>
+    <message>
+        <source>No verified changes.</source>
+        <translation>Keine bestätigten Änderungen.</translation>
+    </message>
+    <message>
+        <source>Requires verified SFTP or local files.</source>
+        <translation>Nur für geprüftes SFTP oder lokale Dateien verfügbar.</translation>
+    </message>
+    <message>
+        <source>Undo %1…</source>
+        <translation>%1 rückgängig machen…</translation>
+    </message>
+    <message>
         <source>Result</source>
         <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <source>Current path</source>
+        <translation>Aktueller Pfad</translation>
+    </message>
+    <message>
+        <source>Original path</source>
+        <translation>Ursprünglicher Pfad</translation>
+    </message>
+    <message>
+        <source>Undo file action</source>
+        <translation>Dateiaktion rückgängig machen</translation>
     </message>
     <message>
         <source>Attempts</source>
@@ -6228,6 +6878,26 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Delete all transfer history?</source>
         <translation>Gesamten Übertragungsverlauf löschen?</translation>
+    </message>
+    <message>
+        <source>Testing one more slot</source>
+        <translation>Ein weiterer Platz wird getestet</translation>
+    </message>
+    <message>
+        <source>Throughput increased</source>
+        <translation>Durchsatz gestiegen</translation>
+    </message>
+    <message>
+        <source>No sustained gain</source>
+        <translation>Kein dauerhafter Zuwachs</translation>
+    </message>
+    <message>
+        <source>Server overloaded</source>
+        <translation>Server überlastet</translation>
+    </message>
+    <message>
+        <source>Measuring throughput</source>
+        <translation>Durchsatz wird gemessen</translation>
     </message>
     <message>
         <source>Use global limit</source>
@@ -6454,6 +7124,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Orange</translation>
     </message>
     <message>
+        <source>Remove color</source>
+        <translation>Farbmarkierung entfernen</translation>
+    </message>
+    <message>
         <source>Yellow</source>
         <translation>Gelb</translation>
     </message>
@@ -6634,8 +7308,28 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Synchronisationsprofile</translation>
     </message>
     <message>
+        <source>Saved searches</source>
+        <translation>Gespeicherte Suchen</translation>
+    </message>
+    <message>
+        <source>Saved list filters</source>
+        <translation>Gespeicherte Listenfilter</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Neuer Name</translation>
+    </message>
+    <message>
         <source>Load</source>
         <translation>Laden</translation>
+    </message>
+    <message>
+        <source>Save as</source>
+        <translation>Speichern unter</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualisieren</translation>
     </message>
     <message>
         <source>Save as…</source>
@@ -7466,8 +8160,52 @@ Dateisysteme:
         <translation>Serverressourcen abrufen</translation>
     </message>
     <message>
+        <source>No measurement yet</source>
+        <translation>Noch keine Messung</translation>
+    </message>
+    <message>
+        <source>Entries: %1</source>
+        <translation>Einträge: %1</translation>
+    </message>
+    <message>
+        <source>Out of date</source>
+        <translation>Veraltet</translation>
+    </message>
+    <message>
+        <source>Resource</source>
+        <translation>Ressource</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Live</translation>
+    </message>
+    <message>
         <source>Request read-only system information using a separate SSH shell.</source>
         <translation>Systeminformationen über eine separate SSH-Shell mit rein lesenden Abfragen abrufen.</translation>
+    </message>
+    <message>
+        <source>Start live</source>
+        <translation>Live starten</translation>
+    </message>
+    <message>
+        <source>Refresh interval</source>
+        <translation>Aktualisierungsintervall</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>Betriebssystem</translation>
+    </message>
+    <message>
+        <source>Uptime</source>
+        <translation>Laufzeit</translation>
+    </message>
+    <message>
+        <source>CPUs: %1</source>
+        <translation>CPUs: %1</translation>
+    </message>
+    <message>
+        <source>File systems</source>
+        <translation>Dateisysteme</translation>
     </message>
     <message>
         <source>Checking server archive…</source>
@@ -7724,6 +8462,342 @@ Auswahl:
     <message>
         <source>Could not save the diagnostic package.</source>
         <translation>Das Diagnosepaket konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Verbindungen</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Befehle</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Search results</source>
+        <translation>Suchergebnisse</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing paused. Expected %1 — %2</source>
+        <translation>Synchronisiertes Navigieren unterbrochen. Erwartet wird %1 — %2</translation>
+    </message>
+    <message>
+        <source>Return to the original pair or choose a new pair.</source>
+        <translation>Zum ursprünglichen Paar zurückkehren oder ein neues Paar wählen.</translation>
+    </message>
+    <message>
+        <source>Cannot access directory or connection.</source>
+        <translation>Zugriff auf Ordner oder Verbindung fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>A file already exists at this path.</source>
+        <translation>Unter diesem Pfad existiert bereits eine Datei.</translation>
+    </message>
+    <message>
+        <source>Directory missing.</source>
+        <translation>Ordner fehlt.</translation>
+    </message>
+    <message>
+        <source>Create directory…</source>
+        <translation>Ordner anlegen…</translation>
+    </message>
+    <message>
+        <source>Stop synchronized browsing</source>
+        <translation>Synchronisiertes Navigieren beenden</translation>
+    </message>
+    <message>
+        <source>Create directory %1?</source>
+        <translation>Ordner %1 anlegen?</translation>
+    </message>
+    <message>
+        <source>Protected directories</source>
+        <translation>Geschützte Verzeichnisse</translation>
+    </message>
+    <message>
+        <source>Blocks writes by FreeSCP. Shell commands and external programs are outside this protection. Server paths apply to all connections.</source>
+        <translation>Sperrt Schreibzugriffe durch FreeSCP. Freie Shell-Befehle und externe Programme sind davon ausgenommen. Serverpfade gelten für alle Verbindungen.</translation>
+    </message>
+    <message>
+        <source>All servers</source>
+        <translation>Alle Server</translation>
+    </message>
+    <message>
+        <source>Absolute directory path</source>
+        <translation>Absoluter Verzeichnispfad</translation>
+    </message>
+    <message>
+        <source>Include subdirectories</source>
+        <translation>Unterverzeichnisse einschließen</translation>
+    </message>
+    <message>
+        <source>Protect directory</source>
+        <translation>Verzeichnis schützen</translation>
+    </message>
+    <message>
+        <source>Remove protection…</source>
+        <translation>Schutz aufheben…</translation>
+    </message>
+    <message>
+        <source>Check the path, existing rules and permissions. Links are not allowed.</source>
+        <translation>Pfad, vorhandene Regeln und Berechtigungen prüfen. Links sind nicht zulässig.</translation>
+    </message>
+    <message>
+        <source>Allow changes again in %1?</source>
+        <translation>Änderungen in %1 wieder zulassen?</translation>
+    </message>
+    <message>
+        <source>Last %1 s · Missing samples: %2</source>
+        <translation>Letzte %1 s · Fehlende Messpunkte: %2</translation>
+    </message>
+    <message>
+        <source>Download (dashed)</source>
+        <translation>Download (gestrichelt)</translation>
+    </message>
+    <message>
+        <source>Upload (solid)</source>
+        <translation>Upload (durchgezogen)</translation>
+    </message>
+    <message>
+        <source>Now %1 MiB/s · Average %2 MiB/s · Traffic %3 MiB · Retries %4 MiB · Completed %5 MiB</source>
+        <translation>Aktuell %1 MiB/s · Durchschnitt %2 MiB/s · Verkehr %3 MiB · Wiederholungen %4 MiB · Abgeschlossen %5 MiB</translation>
+    </message>
+    <message>
+        <source>Start at or after %1</source>
+        <translation>Starten ab %1</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datum</translation>
+    </message>
+    <message>
+        <source>Time zone</source>
+        <translation>Zeitzone</translation>
+    </message>
+    <message>
+        <source>Enable the user service and run this copy when FreeSCP is closed</source>
+        <translation>Benutzerdienst aktivieren und diese Kopie bei geschlossener App ausführen</translation>
+    </message>
+    <message>
+        <source>Resume the queue to activate the start time. Conflicts require review. The service supports binary file copies locally and with saved SFTP profiles.</source>
+        <translation>Setze die Warteschlange fort, um die Startzeit zu aktivieren. Konflikte müssen geprüft werden. Der Dienst unterstützt binäre Dateikopien lokal und mit gespeicherten SFTP-Profilen.</translation>
+    </message>
+    <message>
+        <source>Remove time</source>
+        <translation>Zeit entfernen</translation>
+    </message>
+    <message>
+        <source>Start now</source>
+        <translation>Jetzt starten</translation>
+    </message>
+    <message>
+        <source>Choose an unambiguous future time that exists in this time zone.</source>
+        <translation>Wähle eine eindeutige zukünftige Uhrzeit, die in dieser Zeitzone existiert.</translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation>Prüfen</translation>
+    </message>
+    <message>
+        <source>Unavailable. Check access permissions.</source>
+        <translation>Nicht verfügbar. Prüfen Sie die Zugriffsrechte.</translation>
+    </message>
+    <message>
+        <source>Size: %1 bytes</source>
+        <translation>Größe: %1 Byte</translation>
+    </message>
+    <message>
+        <source>Content type: %1</source>
+        <translation>Inhaltstyp: %1</translation>
+    </message>
+    <message>
+        <source>Storage class: %1</source>
+        <translation>Speicherklasse: %1</translation>
+    </message>
+    <message>
+        <source>Version ID: %1</source>
+        <translation>Versions-ID: %1</translation>
+    </message>
+    <message>
+        <source>Metadata</source>
+        <translation>Metadaten</translation>
+    </message>
+    <message>
+        <source>Object tags</source>
+        <translation>Objekt-Tags</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Schlüssel</translation>
+    </message>
+    <message>
+        <source>Change not verified. Reopen details to check permissions and the current version.</source>
+        <translation>Änderung nicht bestätigt. Öffnen Sie die Details erneut und prüfen Sie Berechtigungen und aktuelle Version.</translation>
+    </message>
+    <message>
+        <source>Save tags</source>
+        <translation>Tags speichern</translation>
+    </message>
+    <message>
+        <source>Provide a unique nonempty key for each tag.</source>
+        <translation>Geben Sie für jedes Tag einen eindeutigen, nicht leeren Schlüssel an.</translation>
+    </message>
+    <message>
+        <source>Versions</source>
+        <translation>Versionen</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>Geändert</translation>
+    </message>
+    <message>
+        <source>Delete marker</source>
+        <translation>Löschmarkierung</translation>
+    </message>
+    <message>
+        <source>Copy version %1 to a new current version? The bucket defaults apply to the new ACL.</source>
+        <translation>Version %1 als neue aktuelle Version kopieren? Für die neue ACL gelten die Vorgaben des Buckets.</translation>
+    </message>
+    <message>
+        <source>Refresh checked</source>
+        <translation>Markierte aktualisieren</translation>
+    </message>
+    <message>
+        <source>Refresh row</source>
+        <translation>Zeile aktualisieren</translation>
+    </message>
+    <message>
+        <source>Filter by session or target</source>
+        <translation>Nach Sitzung oder Ziel filtern</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Sitzung</translation>
+    </message>
+    <message>
+        <source>Free space</source>
+        <translation>Freier Speicher</translation>
+    </message>
+    <message>
+        <source>Refreshing…</source>
+        <translation>Aktualisierung…</translation>
+    </message>
+    <message>
+        <source>Read failed</source>
+        <translation>Lesen fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Aktivieren</translation>
+    </message>
+    <message>
+        <source>Disabled</source>
+        <translation>Deaktiviert</translation>
+    </message>
+    <message>
+        <source>Saved and verified.</source>
+        <translation>Gespeichert und geprüft.</translation>
+    </message>
+    <message>
+        <source>Empty crontab</source>
+        <translation>Leere Crontab</translation>
+    </message>
+    <message>
+        <source>Requires crontab and Python 3 on the server.</source>
+        <translation>Erfordert crontab und Python 3 auf dem Server.</translation>
+    </message>
+    <message>
+        <source>The crontab changed. Refresh and review it again.</source>
+        <translation>Die Crontab wurde geändert. Aktualisieren und erneut prüfen.</translation>
+    </message>
+    <message>
+        <source>The server rejected this crontab.</source>
+        <translation>Der Server hat diese Crontab abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Cannot read crontab. Check access, UTF-8 and the 24 KiB limit.</source>
+        <translation>Crontab nicht lesbar. Zugriff, UTF-8 und die Grenze von 24 KiB prüfen.</translation>
+    </message>
+    <message>
+        <source>Crontab exceeds 24 KiB.</source>
+        <translation>Crontab überschreitet 24 KiB.</translation>
+    </message>
+    <message>
+        <source>Check the schedule and single-line command.</source>
+        <translation>Zeitangabe und einzeiligen Befehl prüfen.</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation>Schreibgeschützt</translation>
+    </message>
+    <message>
+        <source>Read/write</source>
+        <translation>Lesen/Schreiben</translation>
+    </message>
+    <message>
+        <source>Mount point</source>
+        <translation>Einhängepunkt</translation>
+    </message>
+    <message>
+        <source>Capacity</source>
+        <translation>Kapazität</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Belegt</translation>
+    </message>
+    <message>
+        <source>Available</source>
+        <translation>Verfügbar</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Zugriff</translation>
+    </message>
+    <message>
+        <source>Cannot open this mount point.</source>
+        <translation>Dieser Einhängepunkt lässt sich nicht öffnen.</translation>
+    </message>
+    <message>
+        <source>No mount points available. Check findmnt and SSH access.</source>
+        <translation>Keine Einhängepunkte verfügbar. findmnt und SSH-Zugriff prüfen.</translation>
+    </message>
+    <message>
+        <source>Some file system measurements are unavailable.</source>
+        <translation>Einige Dateisystemmessungen sind nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Mount points: %1</source>
+        <translation>Einhängepunkte: %1</translation>
+    </message>
+    <message>
+        <source>Low space</source>
+        <translation>Wenig Speicherplatz</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>No threshold</source>
+        <translation>Kein Grenzwert</translation>
+    </message>
+    <message>
+        <source>Incomplete or ambiguous</source>
+        <translation>Unvollständig oder mehrdeutig</translation>
+    </message>
+    <message>
+        <source>Free per server before filtering</source>
+        <translation>Frei je Server vor Filterung</translation>
+    </message>
+    <message>
+        <source>At most free</source>
+        <translation>Maximal frei</translation>
     </message>
 </context>
 </TS>

@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "overwrite.h"
 #include "fileversions.h"
 #include <QApplication>
@@ -66,6 +67,7 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
     auto item = pending.takeLast();
     const auto &from = item.from;
     auto &to = item.to;
+    if (!writeGuard::allow(remote,to.toStdString())) return writeGuard::denied;
     progress.setLabelText(from);
     if (stopped()) return cancelled;
     if (!safeParent(QFileInfo(from).path()) || !safeParent(QFileInfo(to).path())) return unsafe;
@@ -104,7 +106,7 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
         dst.sameAs(inspectPath(to, remote, error)) && error.empty();
     };
     if (stopped()) return cancelled;
-    if (!unchanged()) return failed(to);
+    if (!writeGuard::allow(remote,to.toStdString()) || !unchanged()) return failed(to);
     const auto dir = QFileInfo(to).path().toStdString();
     const auto leaf = QFileInfo(to).fileName().toStdString();
     if (singleFtp) {
@@ -118,7 +120,7 @@ inline QString duplicateTree(QWidget *parent, QString source, QString directory,
       box.setObjectName("ftpDuplicate");
       box.setDefaultButton(QMessageBox::Cancel);
       if (box.exec()!=QMessageBox::Yes || stopped()) return cancelled;
-      if (!unchanged()) return failed(to);
+      if (!writeGuard::allow(remote,to.toStdString()) || !unchanged()) return failed(to);
     }
     versions::Backup backup(remote);
     if (!src.folder && !backup.take(to)) return failed(to);

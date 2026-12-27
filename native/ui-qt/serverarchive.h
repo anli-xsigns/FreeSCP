@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "enginebridge.h"
 #include "translations.h"
 #include <QInputDialog>
@@ -228,6 +229,7 @@ inline bool create(QWidget *parent,int id,QString root,QStringList files) {
     }
     if (!confirm(parent,FscText::tr("Server supports tar.gz via Python 3.\nTarget: %1\nSelection:\n%2")
                  .arg(QDir(root).filePath(name),files.join('\n')))) return false;
+    if (!writeGuard::allow(true,QDir(root).filePath(name).toStdString())) return false;
     q["op"]="create";
     if (call(parent,id,q,true)["state"]=="ok") return true;
     QMessageBox::warning(parent,title,FscText::tr("Archive creation failed. Check free space, permissions and target name."));
@@ -274,6 +276,7 @@ inline bool extract(QWidget *parent,int id,QString root,QStringList files) {
   QObject::connect(buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
   dlg.resize(580,400);
   if (!dlg.exec()) return false;
+  if (!writeGuard::allow(true,QDir(root).filePath(name).toStdString())) return false;
   q["op"]="extract";
   q["key"]=result["key"];
   auto out=call(parent,id,q,true);

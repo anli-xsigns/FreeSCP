@@ -11,9 +11,9 @@
 // Commander commands and the foreground session never act on the other pane.
 class ServerPair : public QDialog {
 public:
-  struct Endpoint { int id; QString label, path; };
+  struct Endpoint { int id; QString label, path, scope; };
   using Resolve = std::function<int(int)>;
-  using Copy = std::function<void(FilePanel *, const QStringList &, int, int, const QString &, bool)>;
+  using Copy = std::function<void(FilePanel *, const QStringList &, int, int, const QString &, bool,FilePanel::DropCheck)>;
 
   ServerPair(QWidget * parent, const QList<Endpoint> & endpoints, Resolve resolve, Copy copy)
     : QDialog(parent), resolve(std::move(resolve)), copy(std::move(copy)) {
@@ -31,6 +31,7 @@ public:
       for (const auto & endpoint : endpoints) {
         lists[i]->addItem(endpoint.label, endpoint.id);
         initial.insert(endpoint.id, endpoint.path);
+        scopes.insert(endpoint.id, endpoint.scope);
       }
       lists[i]->setCurrentIndex(i);
       column->addWidget(lists[i]);
@@ -99,7 +100,7 @@ private:
   QComboBox * lists[2];
   QStackedWidget * stacks[2];
   QMap<int, FilePanel *> panels[2];
-  QMap<int, QString> initial;
+  QMap<int, QString> initial,scopes;
   QLabel * message;
   QCheckBox * sync;
   int active = 0;
@@ -111,7 +112,7 @@ private:
       return;
     }
     auto * from = panel(i);
-    copy(from, from->selectedItems(), id(1-i), id(i), panel(1-i)->path(), moving);
+    copy(from, from->selectedItems(), id(1-i), id(i), panel(1-i)->path(), moving,{});
     refreshNeeded = gTransferRunning.load();
   }
   void select(int i) {
@@ -125,7 +126,7 @@ private:
     stacks[i]->addWidget(p);
     stacks[i]->setCurrentWidget(p);
     p->spaceSession = session;
-    p->setRemote(lists[i]->currentText());
+    p->setRemote(lists[i]->currentText(),scopes.value(session));
     p->setTransferCaption(FscText::tr("Copy (F5)"), "copy");
     p->sessionList = [this,session](const QString & path, std::string * error) {
       const auto owner = resolve(session);
@@ -153,6 +154,11 @@ private:
     p->onHome = [this,p,session] { p->navigate(initial.value(session)); };
     p->onSwitchPanel = [this,i] { panel(1-i)->view()->setFocus(); };
     p->onCommand = [this,i](const QString & cmd) { if (cmd == "transfer") transfer(i); };
+    p->dropAt=[this,i,p](FilePanel *source,QStringList names,QString dest,bool move,FilePanel::DropCheck valid) {
+      if (source!=panel(1-i) || p!=panel(i) || resolve(id(i))<0 || resolve(id(1-i))<0) return;
+      copy(source,names,id(i),id(1-i),dest,move,valid);
+      refreshNeeded=gTransferRunning.load();
+    };
     p->onDropFiles = [this,i](FilePanel * source, const QStringList & names) {
       if (source != panel(1-i)) return;
       source->selectNames(names);

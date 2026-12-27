@@ -1,10 +1,12 @@
 #pragma once
+#include "writeguard.h"
 #include "editguard.h"
 #include "transferjob.h"
 
 namespace transfer {
 inline QString appendFile(const Job &job,const std::function<bool()> &stop) {
   const auto failed=QString("failed: append not verified, inspect target before retry");
+  if (!writeGuard::allow(job.upload,job.destination.toStdString())) return failed;
   if (job.appendExpected.size()!=64 || job.move || job.folder || job.settings.mode!=0 ||
       ((job.upload || job.download) && job.session!=engine::activeSessionId())) return failed;
   QTemporaryDir stage;

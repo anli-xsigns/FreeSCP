@@ -18,7 +18,10 @@ struct PropsRequest
 {
   QStringList names;            // the selected entries (one or more)
   QString location;             // directory they are in
+  bool canAnnotate=false;
+  QString note;
   bool s3Object=false;
+  std::function<void(QString,bool)> s3Report;
   bool remote = true;
   bool anyDirectory = false;    // offers "recursively" / "add X to directories"
   QString sizeText;             // "1.2 KiB", or "3 files" style text
@@ -34,6 +37,8 @@ struct PropsRequest
 };
 struct PropsResult
 {
+  QString note;
+  bool batch = false;
   bool accepted = false;
   bool rightsChanged = false; QString octal; bool addXToDirs = false;
   bool ownerChanged = false;  QString owner;
@@ -54,7 +59,7 @@ bool showRemoteCopyDialog(QWidget * parent, bool move, const QStringList & names
 // Select / Unselect files by mask.
 bool showSelectDialog(QWidget * parent, bool select, QString & mask, bool & applyToDirectories);
 // The panel filter mask (empty = show everything).
-bool showFilterDialog(QWidget * parent, QString & mask);
+bool showFilterDialog(QWidget * parent, QString & mask, QString & quick);
 
 // Open Directory: a path to type plus the bookmarks (QSettings "bookmarks"); returns the chosen path.
 QStringList bookmarkList(const QString & scope = {});

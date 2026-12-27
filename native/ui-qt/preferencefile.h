@@ -43,7 +43,7 @@ inline Object transfer(const engine::TransferSettings &t) {
           {"rights",QString::fromStdString(t.rightsOctal)},{"fileNameCase",t.fileNameCase},
           {"resume",t.resume},{"resumeThresholdKB",double(t.resumeThresholdKB)},
           {"speedLimitKB",t.speedLimitKB},{"fileMask",QString::fromStdString(t.fileMask)},
-          {"newerOnly",t.newerOnly},{"excludeHidden",t.excludeHidden}};
+          {"verifyContent",t.verifyContent},{"newerOnly",t.newerOnly},{"excludeHidden",t.excludeHidden}};
 }
 inline bool number(QJsonValue v,int low,int high) {
   if (!v.isDouble()) return false;
@@ -55,7 +55,10 @@ inline bool string(QJsonValue v,int limit) {
 }
 inline bool validTransfer(const Object &o) {
   engine::TransferSettings t;
-  if (o.keys()!=transfer(t).keys()) return false;
+  auto keys=transfer(t);
+  if (!o.contains("verifyContent")) keys.remove("verifyContent"); // earlier exports
+  else if (!o["verifyContent"].isBool()) return false;
+  if (o.keys()!=keys.keys()) return false;
   for (auto key : {"mode","resume","fileNameCase"}) if (!number(o[key],0,2)) return false;
   for (auto key : {"preserveTime","setRights","excludeHidden","newerOnly"}) if (!o[key].isBool()) return false;
   if (!number(o["speedLimitKB"],0,10000000) || !number(o["resumeThresholdKB"],0,100000000) ||

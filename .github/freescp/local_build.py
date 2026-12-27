@@ -403,12 +403,27 @@ def main():
 
     if installed:
         notify("Version " + installed[:9] + " ist bereit. Neustart nur nach Bestätigung.")
-        try:
-            command("/usr/bin/osascript", "-l", "JavaScript", HERE / "restart.js", APP,
-                    installed[:9], timeout=110)
-        except Exception:
-            print("Restart deferred. Quit normally and open ~/Applications/FreeSCP.app.", flush=True)
+
+
+def observe():
+    # Outside the VM lock, also when offline or nothing has been published.
+    if sp.run(["/usr/bin/pgrep", "-x", "-u", str(os.getuid()), "winscp-qt"],
+              stdout=sp.DEVNULL, stderr=sp.DEVNULL).returncode:
+        return
+    try:
+        starter = APP.with_name("FreeSCP Starter.app")
+        identity = json.loads((STATE / "settings.json").read_text())["identity"]
+        require(re.fullmatch(r"[A-F0-9]{40}", identity), "Invalid identity")
+        require(starter.resolve(strict=True) == starter, "Starter redirected")
+        command("/usr/bin/codesign", "--verify", "--strict", "--deep",
+                f'-R=identifier "de.xsigns.freescp.starter" and certificate leaf = H"{identity}"', starter)
+        command(starter / "Contents/MacOS/FreeSCPStarter", "--observe", timeout=300)
+    except Exception:
+        print("Local version check unavailable", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        observe()

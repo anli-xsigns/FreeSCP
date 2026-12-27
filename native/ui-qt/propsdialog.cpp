@@ -1,3 +1,4 @@
+#include "savedcriteria.h"
 #include "serverresources.h"
 //---------------------------------------------------------------------------
 // propsdialog.cpp — see propsdialog.h.
@@ -5,6 +6,7 @@
 #include "translations.h"
 #include "propsdialog.h"
 #include "s3acl.h"
+#include "s3object.h"
 
 #include <QCompleter>
 #include <QSignalBlocker>
@@ -82,6 +84,10 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
     acl->setObjectName("openAcl");
     QObject::connect(acl,&QPushButton::clicked,&d,[&]{ s3acl::show(&d,rq.names.first()); });
     lay->addWidget(acl);
+    auto *details=new QPushButton(FscText::tr("S3 object details"));
+    details->setObjectName("openObject");
+    QObject::connect(details,&QPushButton::clicked,&d,[&]{s3Object::show(&d,rq.names.first(),rq.s3Report);});
+    lay->addWidget(details);
   }
 
   // --- what it is ---
@@ -280,7 +286,30 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   });
   lay->addStretch(1);
 
+  QPlainTextEdit *note=nullptr;
+  if (single && rq.canAnnotate) {
+    auto *page=new QWidget;
+    tabs->addTab(page,FscText::tr("Local note"));
+    auto *layout=new QVBoxLayout(page);
+    auto *notice=new QLabel(FscText::tr("Stored locally in plain text. Do not enter passwords or other secrets."));
+    notice->setWordWrap(true);
+    layout->addWidget(notice);
+    note=new QPlainTextEdit;
+    note->setObjectName("fileNote");
+    note->setAccessibleName(FscText::tr("Local note"));
+    note->setPlainText(rq.note);
+    layout->addWidget(note);
+    auto *clear=new QPushButton(FscText::tr("Remove note"));
+    clear->setAutoDefault(false);
+    QObject::connect(clear,&QPushButton::clicked,note,&QPlainTextEdit::clear);
+    layout->addWidget(clear,0,Qt::AlignLeft);
+  }
   auto * bb = okCancel(d);
+  if (!single || rq.anyDirectory) {
+    auto *batch=bb->addButton(FscText::tr("Batch rules…"),QDialogButtonBox::ActionRole);
+    batch->setObjectName("batchRules");
+    QObject::connect(batch,&QPushButton::clicked,&d,[&]{ res.batch=true; d.accept(); });
+  }
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
     if (!panellogic::validOctal(s8(octEdit->text())))
@@ -290,10 +319,12 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 
   if (execDialog(d, "properties") != QDialog::Accepted) return res;
   res.accepted = true;
+  if (res.batch) return res;
+  if (note) res.note=note->document()->toRawText().replace(QChar::ParagraphSeparator, QChar::LineFeed);
   res.timeChanged = rq.canChangeTime && timeToggle->isChecked();
   res.modified = when->dateTime();
   res.octal = octEdit->text();
-  res.recursive = cbRec->isVisibleTo(&d) ? cbRec->isChecked() : false;
+  res.recursive = rq.anyDirectory && rq.remote && cbRec->isChecked();
   res.addXToDirs = cbAddX->isChecked() && rq.anyDirectory;
   // Several files, or a recursive change: the permissions shown are only the first file's, so an
   // untouched grid must not be applied to everything. They are sent when edited or when asked for
@@ -379,7 +410,7 @@ const char * const kMaskHint =
   "Examples:  *.txt     *.jpg; *.png     * | *.bak   (all but)     *>1M   (larger than 1 MB)";
 
 bool maskDialog(QWidget * parent, const QString & title, const QString & prompt, const QString & shotName, bool allowEmpty,
-                QString & mask, bool * applyToDirs)
+                QString & mask, bool * applyToDirs, QString * quick=nullptr)
 {
   QDialog d(parent); d.setWindowTitle(title);
   auto * lay = new QVBoxLayout(&d);
@@ -389,6 +420,16 @@ bool maskDialog(QWidget * parent, const QString & title, const QString & prompt,
   lay->addWidget(label); lay->addWidget(edit);
   auto * hint = new QLabel(kMaskHint); hint->setStyleSheet("color: gray;");
   lay->addWidget(hint);
+  QLineEdit *partial=nullptr;
+  if (quick) {
+    partial=new QLineEdit(*quick);
+    partial->setPlaceholderText(FscText::tr("Filter files and folders"));
+    partial->setAccessibleName(partial->placeholderText());
+    partial->setObjectName("partial");
+    lay->addWidget(partial);
+    lay->addWidget(new SavedCriteria(false,[=]{return QStringList{edit->text(),partial->text()};},
+      [=](QStringList v){ if (v.size()==2) {edit->setText(v[0]); partial->setText(v[1]);} }));
+  }
   QCheckBox * cbDirs = nullptr;
   if (applyToDirs != nullptr)
   {
@@ -408,6 +449,7 @@ bool maskDialog(QWidget * parent, const QString & title, const QString & prompt,
   edit->setFocus(); edit->selectAll();
   if (execDialog(d, shotName) != QDialog::Accepted) return false;
   mask = edit->text().trimmed();
+  if (quick) *quick=partial->text();
   if (cbDirs != nullptr) *applyToDirs = cbDirs->isChecked();
   return true;
 }
@@ -418,9 +460,9 @@ bool showSelectDialog(QWidget * parent, bool select, QString & mask, bool & appl
   return maskDialog(parent, select ? "Select files" : "Unselect files", "File &mask:", select ? "select" : "unselect", false, mask, &applyToDirectories);
 }
 
-bool showFilterDialog(QWidget * parent, QString & mask)
+bool showFilterDialog(QWidget * parent, QString & mask, QString & quick)
 {
-  return maskDialog(parent, "Filter", "Show only the files matching this &mask (empty shows all):", "filter", true, mask, nullptr);
+  return maskDialog(parent, "Filter", "Show only the files matching this &mask (empty shows all):", "filter", true, mask, nullptr,&quick);
 }
 
 //===========================================================================

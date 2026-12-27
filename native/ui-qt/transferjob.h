@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "enginebridge.h"
 #include <QFileInfo>
 #include <QDir>
@@ -25,6 +26,7 @@ class Pause {
   std::condition_variable changed;
   std::atomic<bool> requested{false};
 public:
+  std::shared_ptr<std::mutex> pump=ftpTransfer::primary;
   bool ftp = false;
   bool individual = false; // GUI only
   void set(bool stop) {
@@ -39,7 +41,7 @@ public:
     if (!requested) return;
     std::unique_lock<std::mutex> lock(mutex);
     if (!requested) return;
-    std::unique_lock<std::mutex> socket(ftpTransfer::io, std::defer_lock);
+    std::unique_lock<std::mutex> socket(*pump, std::defer_lock);
     if (ftp) socket.lock();
     parked();
     changed.wait(lock, [&] { return !requested; });
@@ -103,6 +105,10 @@ struct Job {
   qint64 started = 0;
   int historyAttempts = 0;
   bool manualRetry = false;
+  qint64 startAt=0;
+  QString scheduleId;
+  bool backgroundStart=false,scheduledHold=false;
+  QString verification;
   QString deliveryTarget;
   std::shared_ptr<std::atomic<qint64>> historyBytes = std::make_shared<std::atomic<qint64>>(0);
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
@@ -161,7 +167,7 @@ struct Job {
     auto tick = Clock::now();
     double credit = 0;
     auto copy = [&](const fs::path & src, const fs::path & dst) {
-      if (checkpoint()) return false;
+      if (checkpoint() || !writeGuard::allow(false,dst.string(),&error)) return false;
       if (fs::is_symlink(src)) {
         fs::copy_symlink(src, dst);
         return true;
@@ -284,6 +290,8 @@ struct Job {
   QString execute(int handle, const std::function<bool()> & checkpoint) const {
     const auto & cancel = *cancelled;
     if (checkpoint()) return "cancelled";
+    if (!writeGuard::allow(upload,destination.toStdString()) ||
+        (move && !writeGuard::allow(download,source.toStdString()))) return QString("failed: ")+writeGuard::denied;
     if (ftpOffset>0) {
       const auto result=resumeVerified(checkpoint);
       return cancel.load()?QString("cancelled"):result;
@@ -301,7 +309,13 @@ struct Job {
     else ok = copyLocal(checkpoint, error);
     if (cancel.load()) return "cancelled";
     if (!ok) return "failed: " + QString::fromStdString(error.empty() ? "copy unsuccessful" : error);
-    if (!move) return "done";
+    if (!move || settings.verifyContent) return "done";
+    return removeOriginal(checkpoint);
+  }
+  QString removeOriginal(const std::function<bool()> &checkpoint) const {
+    std::string error;
+    const auto src=source.toStdString();
+    bool ok;
     // The engine can report success after filtering out files. Do not remove
     // the original when the operation could have skipped part of the tree.
     if ((download || upload || folder) && (settings.newerOnly || settings.excludeHidden || !settings.fileMask.empty()))

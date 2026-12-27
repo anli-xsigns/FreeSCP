@@ -38,13 +38,15 @@ async def run(root):
                    FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                    WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="search-test",
                    SYNC_PASSWORD=server.password, SYNC_PORT=str(server.port))
-        app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
-        try:
-            assert await asyncio.wait_for(app.wait(), 90) == 0
-        finally:
-            if app.returncode is None:
-                app.kill()
-                await app.wait()
+        for phase in ("save","restart"):
+            env["SEARCH_PHASE"]=phase
+            app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+            try:
+                assert await asyncio.wait_for(app.wait(), 90) == 0
+            finally:
+                if app.returncode is None:
+                    app.kill()
+                    await app.wait()
         assert all(mode in ("2","3","4","5") for mode,path in reads),reads
         for mode in ("2","3","4"):
             assert sorted(path for m,path in reads if m==mode)==[b"/data/bad.txt",b"/data/nested/a.txt",b"/data/nested/b.txt"],reads

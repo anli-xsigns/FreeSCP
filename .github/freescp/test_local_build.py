@@ -267,3 +267,33 @@ class LocalBuildTests(unittest.TestCase):
                                           required=2, verification=1))
             with self.assertRaises(ValueError):
                 lb.processed(app)
+
+class StarterChecks(unittest.TestCase):
+    def test_observer_checks_signer_before_launch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder).resolve()
+            app = base / "FreeSCP.app"
+            starter = base / "FreeSCP Starter.app"
+            starter.mkdir()
+            (base / "settings.json").write_text(lb.json.dumps({"identity": "A"*40}))
+            with patch.object(lb, "STATE", base), patch.object(lb, "APP", app), \
+                 patch.object(lb.sp, "run") as processes, patch.object(lb, "command") as cmd:
+                processes.return_value.returncode = 1
+                lb.observe()
+                cmd.assert_not_called()
+                processes.return_value.returncode = 0
+                lb.observe()
+                self.assertEqual(cmd.call_count, 2)
+                self.assertEqual(cmd.call_args_list[0].args[0], "/usr/bin/codesign")
+                self.assertIn("de.xsigns.freescp.starter", cmd.call_args_list[0].args[-2])
+                self.assertIn("A"*40, cmd.call_args_list[0].args[-2])
+                self.assertEqual(cmd.call_args.args, (starter / "Contents/MacOS/FreeSCPStarter", "--observe"))
+                cmd.reset_mock()
+                cmd.side_effect = ValueError("untrusted starter")
+                lb.observe()
+                cmd.assert_called_once()
+                cmd.reset_mock()
+                starter.rename(base / "different")
+                starter.symlink_to(base / "different")
+                lb.observe()
+                cmd.assert_not_called()

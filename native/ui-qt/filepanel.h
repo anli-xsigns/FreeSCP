@@ -14,6 +14,10 @@
 #define WINSCP_UIQT_FILEPANEL_H
 
 #include "translations.h"
+#include "filemarks.h"
+#include "protectedpaths.h"
+#include <QPushButton>
+#include <QCryptographicHash>
 #include "shortcuts.h"
 #include "toolbars.h"
 #include "iconsizes.h"
@@ -134,6 +138,8 @@ public:
     }
   }
 #endif
+  static constexpr int Note=Qt::UserRole+146;
+  static constexpr int Mark=Qt::UserRole+145;
   static constexpr int Hidden = Qt::UserRole + 81;
   void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
     const bool dim = index.data(Hidden).toBool() &&
@@ -144,6 +150,25 @@ public:
     }
     QStyledItemDelegate::paint(painter,option,index);
     if (dim) painter->restore();
+    if (index.data(Note).toBool()) {
+      painter->save();
+      const auto corner=option.rect.topLeft()+QPoint(2,1);
+      painter->setPen(QColor("#664c0b"));
+      painter->setBrush(QColor("#ffdf73"));
+      painter->drawRect(QRect(corner,QSize(10,9)));
+      for (int y:{3,6}) painter->drawLine(corner+QPoint(2,y),corner+QPoint(7,y));
+      painter->restore();
+    }
+    const int id=index.data(Mark).toInt();
+    if (id) {
+      painter->save();
+      painter->setRenderHint(QPainter::Antialiasing);
+      painter->setPen(QPen(option.palette.color(option.state & QStyle::State_Selected ?
+                         QPalette::HighlightedText:QPalette::Text),1));
+      painter->setBrush(fileMarks::color(id));
+      painter->drawEllipse(QPoint(option.rect.left()+6,option.rect.bottom()-6),4,4);
+      painter->restore();
+    }
   }
 };
 
@@ -184,6 +209,16 @@ public:
 #ifdef FREESCP_SYNC_TEST
   std::function<void()> testDrag;
 #endif
+  using DropCheck=std::function<bool()>;
+  std::function<void(FilePanel*,QStringList,QString,bool,DropCheck)> dropAt;
+  quint64 dragStartVersion=0;
+  bool accessibleFolder(const QString &dir) {
+    if (!FRemote) return QFileInfo(dir).isDir() && QDir(dir).isReadable();
+    std::string error;
+    if (sessionList) sessionList(dir,&error);
+    else engine::listRemoteDir(s8(dir),&error,true);
+    return error.empty();
+  }
   QStringList dragItems() const { return FDragItems; }
   std::function<void(bool)> onDragging;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from
@@ -389,12 +424,45 @@ public:
     }
     // --- path caption ---
     FCaption = new PathCaption;
+    FCaption->dropFolder=[this](QString dest,bool move,bool commit) {
+      auto *src=s_dragSource;
+      if (!dropAt || !src || src->window()!=window() || gTransferRunning.load() ||
+          src->dragStartVersion!=src->listingRequest || src->FDragItems.isEmpty() ||
+          (sessionList && (src==this || spaceSession==src->spaceSession))) return false;
+      const bool same=src==this || (!src->isRemote() && !isRemote());
+      if (same && dest==src->path()) return false;
+      for (const auto &name:src->FDragItems) {
+        if (!src->entryNamed(name)) return false;
+        if (same) {
+          const auto path=QDir(src->path()).filePath(name);
+          if (dest==path || dest.startsWith(path+"/")) return false;
+          if (!FRemote) {
+            const auto real=QFileInfo(path).canonicalFilePath();
+            const auto parent=QFileInfo(dest).canonicalFilePath();
+            if (real.isEmpty() || parent.isEmpty() || real==parent || parent.startsWith(real+"/") ||
+                QFileInfo(dest)==QFileInfo(src->path())) return false;
+          }
+        }
+      }
+      if (commit) {
+        QPointer<FilePanel> source(src);
+        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest] {
+          auto current=[&]{ return source && source->isVisible() && isVisible() &&
+            !gTransferRunning.load() && from==source->listingRequest && to==listingRequest; };
+          return current() && accessibleFolder(dest) && current();
+        };
+        QTimer::singleShot(0,this,[this,source,names=src->FDragItems,dest,move,valid] {
+          if (valid()) dropAt(source,names,dest,move,valid);
+        });
+      }
+      return true;
+    };
     FCaption->onNavigate = [this](const QString & p) { navigate(p); FView->setFocus(); };
     FCaption->onError = [this](const QString & message) { if (onListError) onListError(message); };
     FCaption->onChildren = [this](const QString & path,bool & ok) {
       std::string error;
       if (FRemote && (engine::insideEngine() || (gTransferRunning.load() && !queueNavigation))) return QStringList{};
-      const auto entries = FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
+      const auto entries = path==FPath ? FAll : FRemote ? (sessionList ? sessionList(path,&error) : engine::listRemoteDir(s8(path),&error,true))
                                    : engine::listLocalDir(s8(path));
       ok = error.empty() && (FRemote || (QFileInfo(path).isDir() && QFileInfo(path).isReadable()));
       QStringList names;
@@ -476,8 +544,37 @@ public:
 
     layout->addWidget(nav);
     layout->addWidget(ops);
+    productionButton=new QPushButton;
+    productionButton->setObjectName("productionAccess");
+    productionButton->hide();
+    layout->addWidget(productionButton);
     layout->addWidget(FCaption);
+    protection=new QLabel(FscText::tr("Directory protected against changes"));
+    protection->setObjectName("directoryProtection");
+    protection->hide();
+    layout->addWidget(protection);
+    auto *filterRow=new QHBoxLayout;
+    quick->setObjectName("quickFilter");
+    quick->setPlaceholderText(FscText::tr("Filter files and folders"));
+    quick->setAccessibleName(quick->placeholderText());
+    quick->setClearButtonEnabled(true);
+    quick->installEventFilter(this);
+    hits->setObjectName("quickHits");
+    filterRow->addWidget(quick,1);
+    filterRow->addWidget(hits);
+    layout->addLayout(filterRow);
     layout->addWidget(split, 1);
+    QWidget::setTabOrder(quick,FView);
+    connect(quick,&QLineEdit::returnPressed,this,[this]{FView->setFocus();});
+    connect(quick,&QLineEdit::textChanged,this,[this](const QString &value){
+      const auto selected=selectedItems();
+      history->quick=value;
+      history->quickPath=FPath;
+      applyFilters();
+      selectNames(selected);
+      updateStatus();
+      if (onStatusChanged) onStatusChanged();
+    });
     layout->addWidget(status);
 
     QObject::connect(FView, &QTableView::doubleClicked,
@@ -531,6 +628,15 @@ public:
         for (auto c : FColumns) settings.remove(layoutPrefix()+"width"+QString::number(c));
         restoreLayout();
       });
+      menu->addAction(FscText::tr("Save view for this folder"),this,[this]{saveView();})
+          ->setEnabled(!viewScope.isEmpty() && !FPath.isEmpty());
+      menu->addAction(FscText::tr("Use general view for this folder"),this,[this]{
+        if (customLayout.isEmpty() || customLayout!=folderPrefix()) return;
+        QSettings().remove(customLayout);
+        customLayout.clear();
+        loadView();
+        changeSort(FSortCol,FSortAsc);
+      })->setEnabled(!customLayout.isEmpty());
       menu->addAction(FscText::tr("Restore default columns"),this,[this] {
         for (auto column : FColumns) QSettings().remove(columnKey(column));
         applyVisibility();
@@ -563,6 +669,26 @@ public:
   }
 
   QString path() const { return FPath; }
+  QPushButton *productionButton=nullptr;
+  QString markScope() const { return viewScope; }
+  void refreshNotes() {
+    notes=fileMarks::notes(viewScope);
+    FModel->repaintNames();
+  }
+  void setMark(int id) {
+    fileMarks::set(viewScope,FPath,selectedItems(),id);
+    marks=fileMarks::read(viewScope);
+    FModel->repaintNames();
+  }
+  void markMenu(QMenu *parent) {
+    auto *colors=parent->addMenu(FscText::tr("Color label"));
+    colors->setEnabled(!viewScope.isEmpty() && !selectedItems().isEmpty());
+    for (int i:{1,2,3,4,5,0}) {
+      QPixmap swatch(14,14);
+      swatch.fill(i?fileMarks::color(i):QColor(Qt::transparent));
+      colors->addAction(QIcon(swatch),fileMarks::label(i),this,[this,i]{setMark(i);});
+    }
+  }
   void updateIconSizes(QSize tools,QSize lists) {
     FView->setIconSize(lists);
     FTree->setIconSize(lists);
@@ -641,7 +767,8 @@ public:
   {
     ++listingRequest;
     const bool changed = FRemote;
-    FRemote = false; FLabel.clear();
+    FRemote = false; FLabel.clear(); viewScope="local";
+    if (changed) customLayout.clear();
     FCaption->invalidate();
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Upload")); FTransferBtn->setIcon(appIcon("upload"));
@@ -649,14 +776,15 @@ public:
     FTransferBtn->setAccessibleName(FTransferBtn->text());
     if (changed) { configureColumns(); loadRecent(); }
   }
-  void setRemote(const QString & label)
+  void setRemote(const QString & label,QString scope={})
   {
     ++listingRequest;
     const bool changed = !FRemote || FLabel != label;
 #ifdef Q_OS_MACOS
     artwork.reset({});
 #endif
-    FRemote = true; FLabel = label;
+    FRemote = true; FLabel = label; viewScope=scope;
+    if (changed) customLayout.clear();
     FCaption->invalidate();
     requestSpace(false);
     FTransferBtn->setText(FscText::tr("Download")); FTransferBtn->setIcon(appIcon("download"));
@@ -677,12 +805,52 @@ public:
   struct Navigation {
     storage::Scan analysis;
     QStringList paths;
+    QString quick,quickPath;
+    struct Selection {
+      QStringList names;
+      QString focus,anchor;
+      int top=-1;
+    };
+    QHash<QString,Selection> selections;
     int index = -1;
     quint64 revision = 0;
   };
   using History = std::shared_ptr<Navigation>;
   History history = std::make_shared<Navigation>();
+  QString selectionKey() const {
+    return QString::number(FListedSession)+(listedRemote?"R":"L")+FListedPath;
+  }
+  void saveSelection() {
+    auto owner=listedHistory.lock();
+    if (!owner || owner!=history || FListedPath.isEmpty()) return;
+    const int row=FView->currentIndex().row();
+    const QString focus=row>=0 && row<int(FEntries.size())?u8(FEntries[row].name):QString();
+    const int top=FView->rowAt(0);
+    const QString anchor=top>=0 && top<int(FEntries.size())?u8(FEntries[top].name):QString();
+    owner->selections.insert(selectionKey(),{selectedItems(),focus,anchor,top});
+  }
+  void restoreSelection() {
+    const auto saved=history->selections.constFind(selectionKey());
+    if (saved==history->selections.cend()) return;
+    const auto state=saved.value();
+    auto *sm=FView->selectionModel();
+    sm->clear();
+    if (!state.names.isEmpty()) selectNames(state.names);
+    const auto name=s8(state.focus),anchor=s8(state.anchor);
+    int top=-1,focus=-1;
+    for (int i=0;i<int(FEntries.size());++i) {
+      if (FEntries[i].name==name) focus=i;
+      if (FEntries[i].name==anchor) top=i;
+      if (top>=0 && (focus>=0 || name.empty())) break;
+    }
+    if (focus>=0) sm->setCurrentIndex(FModel->index(focus,0),QItemSelectionModel::NoUpdate);
+    if (top<0) top=qMin(state.top,int(FEntries.size())-1);
+    // Restore once, synchronously. A subsequent user scroll or explicit target wins.
+    if (top>=0) FView->scrollTo(FModel->index(top,0),QAbstractItemView::PositionAtTop);
+  }
   void useHistory(History next) {
+    saveSelection();
+    ++listingRequest;
     FCaption->invalidate();
     history = next;
     ++history->revision;
@@ -703,7 +871,7 @@ public:
     updateNavButtons();
   }
 
-  bool navigate(const QString & pathIn)
+  bool navigate(const QString & pathIn,QString *problem=nullptr)
   {
     if (FRemote && gTransferRunning.load() && !queueNavigation) return false;
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
@@ -717,7 +885,8 @@ public:
     {
       // Restore the session CWD without changing the visible list or history.
       if (FRemote && !FPath.isEmpty() && FPath != path) listRemote(FPath);
-      if (onListError) onListError(u8(listError));
+      if (problem) *problem=u8(listError);
+      else if (onListError) onListError(u8(listError));
       if (!FPath.isEmpty()) return false;
     }
     if (listError.empty() && !FNav && (history->index<0 || history->paths.value(history->index)!=path))   // record history (truncate any forward entries)
@@ -726,18 +895,32 @@ public:
       while (history->paths.size() > history->index + 1) history->paths.removeLast();
       if (history->paths.isEmpty() || history->paths.last() != path) { history->paths.append(path); history->index = history->paths.size() - 1; }
     }
+    saveSelection();
     const bool changedPath=FPath!=path;
     FPath = path;
+    if (history->quickPath!=path) history->quick.clear();
+    {
+      const QSignalBlocker block(quick);
+      quick->setText(history->quick);
+    }
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
+    protection->setVisible(protectedPaths::covers(QSettings().value(protectedPaths::key(FRemote)).toMap(),FPath,false));
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
                            listedHistory.lock()==history && listedRemote==FRemote;
-    const auto selection=sameListing?selectedItems():QStringList{};
     listedHistory=history;
     listedRemote=FRemote;
     if (!sameListing) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
     FListedSession = spaceOwner;
     FListedPath = FPath;
+    marks=fileMarks::read(viewScope);
+    notes=fileMarks::notes(viewScope);
+    const auto prefix=folderPrefix();
+    const auto wanted=QSettings().value(prefix+"saved",false).toBool()?prefix:QString();
+    if (customLayout!=wanted) {
+      customLayout=wanted;
+      loadView();
+    }
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
     if (FAll.size()>=10000 && entries.size()<FAll.size()/4) {
@@ -747,8 +930,7 @@ public:
     FAll = std::move(entries);
     followListing();
     applyFilters();
-    if (!selection.isEmpty()) selectNames(selection);
-    if (listError.empty()) addRecent(FPath);
+    if (listError.empty()) { restoreSelection(); addRecent(FPath); }
     fillDirCombo();
     updateNavButtons();
     updateStatus();
@@ -760,6 +942,8 @@ public:
   //--- filter (file mask) ---
   QString filter() const { return FFilter; }
   // Show only the entries matching `mask` (empty = everything). Returns false + message for a bad mask.
+  QString partialName() const {return quick->text();}
+  void setPartialName(const QString &value) {quick->setText(value);}
   bool setFilter(const QString & mask, QString * error = nullptr)
   {
     std::string err;
@@ -840,6 +1024,10 @@ public:
       cells.clear();
       endResetModel();
     }
+    void repaintNames() {
+      cells.clear();
+      if (rows) emit dataChanged(index(0,0),index(rows-1,0));
+    }
     void replace(int count) {
       cells.clear();
       if (rows) {
@@ -878,6 +1066,7 @@ public:
     }
   };
 
+  QVariantMap marks,notes;
   QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
     QStandardItem * it = nullptr;
     switch (c)
@@ -889,7 +1078,25 @@ public:
           it->setData(u8(e.name),localArtwork::Loader::PathRole);
 #endif
         if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
-        if (e.isLink && !e.linkTarget.empty()) it->setToolTip(u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
+        if (!e.isParent && (!marks.isEmpty() || !notes.isEmpty())) {
+          const auto name=u8(e.name);
+          const auto path=QDir(FPath).filePath(name);
+          const int id=marks.value(path).toInt();
+          QStringList hints;
+          if (id>=1 && id<=5) {
+            it->setData(id,FileNameDelegate::Mark);
+            hints<<fileMarks::label(id);
+          }
+          if (notes.contains(path)) {
+            it->setData(true,FileNameDelegate::Note);
+            hints<<FscText::tr("Local note");
+          }
+          if (!hints.isEmpty()) {
+            it->setData(name+" · "+hints.join(" · "),Qt::AccessibleTextRole);
+            it->setToolTip(hints.join(" · "));
+          }
+        }
+        if (e.isLink && !e.linkTarget.empty()) it->setToolTip((it->toolTip().isEmpty()?QString():it->toolTip()+" · ")+u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
         break;
       case ColSize:
         it = new QStandardItem(e.isDir ? (FDirSizes.contains(u8(e.name)) ? u8(engine::formatSize(FDirSizes.value(u8(e.name)))) : QString())
@@ -1149,11 +1356,21 @@ public:
 protected:
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==quick) {
+      if (ev->type()==QEvent::FocusIn) activateSelf();
+      if (ev->type()==QEvent::KeyPress && static_cast<QKeyEvent*>(ev)->key()==Qt::Key_Escape) {
+        quick->clear();
+        FView->setFocus();
+        return true;
+      }
+      return false;
+    }
     if (ev->type() == QEvent::FocusIn && onActivated) onActivated();
     if (ev->type() == QEvent::KeyPress)
     {
       auto * ke = static_cast<QKeyEvent *>(ev);
       if (obj == FView && FView->hasFocus()) {
+        if (ke->key()==Qt::Key_Escape && !quick->text().isEmpty()) { quick->clear(); return true; }
         if (onClipboardCopy && (shortcuts::matches("copyFiles",ke,QKeySequence::Copy) || shortcuts::matches("cutFiles",ke,QKeySequence::Cut))) {
           if (!ke->isAutoRepeat()) onClipboardCopy(shortcuts::matches("cutFiles",ke,QKeySequence::Cut));
           return true;
@@ -1198,6 +1415,7 @@ protected:
           if (FDragItems.isEmpty()) FDragItems = selectedItems();
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
+          dragStartVersion=listingRequest;
           s_dragSource = this;
           if (onDragging) onDragging(true);
 #ifdef FREESCP_SYNC_TEST
@@ -1304,19 +1522,50 @@ private:
     FColumns.push_back(ColUsage);
     FView->setItemDelegateForColumn(usageColumn,usageBar);
     FModel->setColumnCount((int)FColumns.size());
+    for (int i=0; i<int(FColumns.size()); ++i) {
+      FModel->setHeaderData(i, Qt::Horizontal, columnTitle(FColumns[i]));
+      FView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Interactive);
+    }
+    loadView();
+  }
+  QString viewScope,customLayout;
+  QString layoutPrefix() const {
+    if (!customLayout.isEmpty()) return customLayout;
+    return FRemote ? "panel/remote/" : "panel/local/";
+  }
+  QString folderPrefix() const {
+    const auto id=QCryptographicHash::hash(viewScope.toUtf8()+'\0'+FPath.toUtf8(),QCryptographicHash::Sha256);
+    return "folderViews/"+QString::fromLatin1(id.toHex())+"/";
+  }
+  void saveView() {
+    if (viewScope.isEmpty() || FPath.isEmpty()) return;
+    auto *header=FView->horizontalHeader();
+    const auto previous=layoutPrefix();
+    customLayout=folderPrefix();
+    QSettings settings;
+    QStringList order;
+    for (int i=0;i<header->count();++i) {
+      const auto col=FColumns[i];
+      order<<QString::number(FColumns[header->logicalIndex(i)]);
+      const auto width="width"+QString::number(col);
+      const bool visible=!header->isSectionHidden(i);
+      settings.setValue(customLayout+width,visible?header->sectionSize(i):
+                        settings.value(previous+width,defaultWidth(col)).toInt());
+      settings.setValue(columnKey(col),visible);
+    }
+    settings.setValue(customLayout+"order",order);
+    settings.setValue(customLayout+"sortColumn",int(FColumns[FSortCol]));
+    settings.setValue(customLayout+"ascending",FSortAsc);
+    settings.setValue(customLayout+"saved",true);
+  }
+  void loadView() {
     QSettings settings;
     const auto column = settings.value(layoutPrefix()+"sortColumn",int(ColName)).toInt();
     auto pos = std::find(FColumns.begin(),FColumns.end(),column);
     FSortCol = pos == FColumns.end() ? 0 : int(pos-FColumns.begin());
     FSortAsc = pos == FColumns.end() || settings.value(layoutPrefix()+"ascending",true).toBool();
-    for (int i=0; i<int(FColumns.size()); ++i) {
-      FModel->setHeaderData(i, Qt::Horizontal, columnTitle(FColumns[i]));
-      FView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Interactive);
-    }
     restoreLayout();
   }
-
-  QString layoutPrefix() const { return FRemote ? "panel/remote/" : "panel/local/"; }
 
   void restoreLayout() {
     FConfiguring = true;
@@ -1339,7 +1588,7 @@ private:
   }
 
   QString columnKey(Column col) const {
-    return QString("panel/%1/visible%2").arg(FRemote ? "remote" : "local").arg(int(col));
+    return layoutPrefix()+"visible"+QString::number(col);
   }
 
   void applyVisibility() {
@@ -1368,11 +1617,14 @@ private:
       const engine::DirEntry & e = FAll[i];
       if (hiddenEntry(e) && !gShowHidden) { ++FHiddenCount; continue; }
       if (!e.isParent && !match[i]) { ++FFilteredCount; continue; }
+      if (!e.isParent && !history->quick.isEmpty() &&
+          !u8(e.name).contains(history->quick,Qt::CaseInsensitive)) continue;
       visibleOrder.push_back(i);
     }
     sortEntries();
     FDirs = 0; FFiles = 0;
     for (const auto & e : FEntries) { if (e.isParent) continue; if (e.isDir) ++FDirs; else ++FFiles; }
+    hits->setText(FscText::tr("Matches: %1").arg(FFiles+FDirs));
     renderEntries();
   }
 
@@ -1409,6 +1661,9 @@ private:
   }
   void updateNavButtons() { FBackBtn->setEnabled(history->index > 0); FFwdBtn->setEnabled(history->index + 1 < history->paths.size()); }
 
+  QLineEdit *quick=new QLineEdit;
+  QLabel *hits=new QLabel;
+  QLabel *protection;
   PathCaption * FCaption;
   QComboBox * FDirCombo;
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;

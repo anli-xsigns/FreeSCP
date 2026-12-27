@@ -1,0 +1,7 @@
+[Unit]
+Description=Test idle
+DefaultDependencies=no
+[Service]
+ExecStart=/usr/bin/sleep 2400
+[Install]
+WantedBy=fixture.target

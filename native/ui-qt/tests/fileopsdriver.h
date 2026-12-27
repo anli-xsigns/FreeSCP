@@ -95,6 +95,21 @@
         });
         doProps();
       };
+      QTimer approval;
+      int reviews=0;
+      QObject::connect(&approval,&QTimer::timeout,&window,[&] {
+        auto *d=QApplication::activeModalWidget();
+        if (!d) return;
+        if (auto *rows=d->findChild<QTreeWidget*>("propertyPlan")) {
+          ++reviews;
+          require(rows->topLevelItemCount()==(reviews==1?3:2),"batch count");
+          d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
+        } else if (auto *ask=qobject_cast<QMessageBox*>(d)) {
+          require(ask->text().contains("unfinished"),"partial failure");
+          ask->button(QMessageBox::Cancel)->click();
+        }
+      });
+      approval.start(15);
       auto original=pane->entryNamed("folder")->mtimeSecs;
       editTime(false,false);
       editTime(true,true);
@@ -131,6 +146,49 @@
         qInfo() << "read back" << u8(read.owner) << u8(read.group);
         require(u8(read.owner).contains("12346") && u8(read.group).contains("3344"),"verified owner and group");
       }
+      approval.stop();
+      require(reviews==(pane==right?2:1),"batch review required");
+      const auto remote=pane==right;
+      const auto locked=QDir(pane->path()).filePath("batch/locked");
+      require(protectedPaths::save(remote,locked,true,false),"protect property target");
+      pane->selectNames({"batch"});
+      const auto file=qEnvironmentVariable("SYNC_ROOT")+(remote?"/right":"/local")+"/batch/a";
+      int passes=0;
+      QTimer choose;
+      QObject::connect(&choose,&QTimer::timeout,&window,[&] {
+        auto *d=QApplication::activeModalWidget();
+        if (!d) return;
+        if (auto *rules=d->findChild<QPushButton*>("batchRules")) rules->click();
+        else if (auto *add=d->findChild<QLineEdit*>("fileAdd")) {
+          add->setText("001");
+          d->findChild<QLineEdit*>("folderAdd")->setText("010");
+          d->findChild<QCheckBox*>("nested")->setChecked(true);
+          d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        } else if (auto *tree=d->findChild<QTreeWidget*>("propertyPlan")) {
+          ++passes;
+          require(tree->topLevelItemCount()==(passes==1?7:1),"recursive scope or retry");
+          for (int i=0;i<tree->topLevelItemCount();++i) {
+            auto *item=tree->topLevelItem(i);
+            const auto path=item->text(0);
+            if (passes==2) require(path.endsWith("/batch/a"),"retry only changed file");
+            if (path.endsWith("/skip")) item->setCheckState(0,Qt::Unchecked);
+            if (path==locked || path.endsWith("/alias")) require(item->isDisabled(),"excluded");
+          }
+          if (passes==1) {
+            struct stat st{};
+            require(!::stat(file.toStdString().c_str(),&st) && (st.st_mode&0777)==0600,"preview does not write");
+            require(!::chmod(file.toStdString().c_str(),0610),"simulate changed item");
+          }
+          d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
+        } else if (auto *ask=qobject_cast<QMessageBox*>(d)) {
+          require(ask->text().contains("1 unfinished"),"one stale row");
+          ask->button(QMessageBox::Yes)->click();
+        }
+      });
+      choose.start(10);
+      doProps();
+      choose.stop();
+      require(passes==2 && protectedPaths::save(remote,locked,true,true),"reconfirmed retry");
       pane->selectNames({"hard"});
       require(!editableLink(pane),"no hard links");
       auto link=[&](QString name,QString target,bool cancel=false) {

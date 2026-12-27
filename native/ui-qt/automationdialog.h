@@ -1,4 +1,5 @@
 #pragma once
+#include "handbook.h"
 #include "syncschedule.h"
 #include <QTimer>
 #include <QProcess>
@@ -130,6 +131,7 @@ inline void show(QWidget *parent,std::function<void(QString)> workflow) {
               logs(FscText::tr("Synchronization log")),close(FscText::tr("Close"));
   stop.setObjectName("stopRun");
   for (auto *b:{&pause,&stop,&retry,&logs,&close}) {b->setAutoDefault(false); actions.addWidget(b);}
+  actions.insertWidget(0,handbook::button(&d,"automation"));
   auto selected=[&] {
     auto *item=table.item(table.currentRow(),0);
     return item?item->data(Qt::UserRole).toJsonObject():QJsonObject{};
