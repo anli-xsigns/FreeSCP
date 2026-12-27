@@ -4,11 +4,19 @@
 #include "translations.h"
 #include "shortcuts.h"
 #include "editor.h"
+#include "matchplan.h"
+#include <QDockWidget>
+#include "displaylayout.h"
 #include "editorfont.h"
 #include "editorsyntax.h"
 #include "editortext.h"
+#include "editorformatter.h"
+#include "structured.h"
 
 #include <QAction>
+#include <QScrollBar>
+#include <QTimer>
+#include <QPushButton>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QFontDatabase>
@@ -65,10 +73,15 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   fl->setContentsMargins(6, 4, 6, 4); fl->setSpacing(4);
   auto * row1 = new QHBoxLayout;
   FFindEdit = new QLineEdit; FFindEdit->setObjectName("find"); FFindEdit->setPlaceholderText(FscText::tr("Find"));
+  FPattern=new QCheckBox(".*");
+  FPattern->setObjectName("regex");
+  FPattern->setToolTip(FscText::tr("Regular expression ($1 for groups, $$ for a dollar)"));
+  FPattern->setAccessibleName(FPattern->toolTip());
+  connect(FFindEdit,&QLineEdit::textChanged,this,[this]{emptyPosition=-1;});
   FCase = new QCheckBox(FscText::tr("&Case sensitive"));
   auto * nextBtn = new QPushButton(FscText::tr("Find &Next")); auto * prevBtn = new QPushButton(FscText::tr("Find &Previous"));
   auto * closeBtn = new QToolButton; closeBtn->setIcon(appIcon("delete")); closeBtn->setAutoRaise(true); closeBtn->setToolTip(FscText::tr("Close (Esc)"));
-  row1->addWidget(new QLabel(FscText::tr("Find:"))); row1->addWidget(FFindEdit, 1); row1->addWidget(FCase); row1->addWidget(nextBtn); row1->addWidget(prevBtn); row1->addWidget(closeBtn);
+  row1->addWidget(new QLabel(FscText::tr("Find:"))); row1->addWidget(FFindEdit, 1); row1->addWidget(FPattern); row1->addWidget(FCase); row1->addWidget(nextBtn); row1->addWidget(prevBtn); row1->addWidget(closeBtn);
   fl->addLayout(row1);
   FReplaceRow = new QWidget;
   auto * row2 = new QHBoxLayout(FReplaceRow); row2->setContentsMargins(0, 0, 0, 0);
@@ -81,21 +94,18 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   lay->addWidget(FFindBar);
   setCentralWidget(central);
 
-  auto notFound = [this](const QString & what) { statusBar()->showMessage(FscText::tr("\"%1\" was not found").arg(what), 4000); };
+  auto notFound = [this](const QString & what) { if (!matchError.isEmpty()) return; statusBar()->showMessage(FscText::tr("\"%1\" was not found").arg(what), 4000); };
   connect(nextBtn, &QPushButton::clicked, this, [this, notFound] { if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text()); });
   connect(prevBtn, &QPushButton::clicked, this, [this, notFound] { if (!findNext(FFindEdit->text(), FCase->isChecked(), true)) notFound(FFindEdit->text()); });
   connect(FFindEdit, &QLineEdit::returnPressed, this, [this, notFound] { if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text()); });
   connect(closeBtn, &QToolButton::clicked, this, [this] { FFindBar->hide(); FEdit->setFocus(); });
   connect(replBtn, &QPushButton::clicked, this, [this, notFound] {
-    // replace the current match (if the selection is one), then move to the next
-    QTextCursor c = FEdit->textCursor();
-    const Qt::CaseSensitivity cs = FCase->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive;
-    if (c.hasSelection() && QString::compare(c.selectedText(), FFindEdit->text(), cs) == 0) c.insertText(FReplaceEdit->text());
+    if (replaceMatches(FFindEdit->text(),FReplaceEdit->text(),FCase->isChecked(),true)<0) return;
     if (!findNext(FFindEdit->text(), FCase->isChecked())) notFound(FFindEdit->text());
   });
   connect(replAllBtn, &QPushButton::clicked, this, [this] {
-    const int n = replaceAll(FFindEdit->text(), FReplaceEdit->text(), FCase->isChecked());
-    statusBar()->showMessage(FscText::tr("%1 occurrence(s) replaced").arg(n), 4000);
+    const int n = replaceMatches(FFindEdit->text(), FReplaceEdit->text(), FCase->isChecked(),false);
+    if (n>=0) statusBar()->showMessage(FscText::tr("%1 occurrence(s) replaced").arg(n), 4000);
   });
 
   // --- toolbar, in the order of WinSCP's editor ---
@@ -131,6 +141,11 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   shortcuts::attach("resetZoom",reset);
   addActions({larger,smaller,reset});
   editorText->configure(menu);
+  menu->addAction(FscText::tr("Check syntax"),[editorText]{structured::check(editorText,false);})->setObjectName("checkSyntax");
+  menu->addAction(FscText::tr("Format structured text"),[editorText]{structured::check(editorText,true);})->setObjectName("structuredFormat");
+  menu->addAction(FscText::tr("External formatter"),[this,title]{
+    formatter::show(FEdit,QFileInfo(title.section("  —  ",0,0)).fileName());
+  })->setObjectName("externalFormatter");
   auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
   for (auto eol : {Eol::Lf,Eol::CrLf}) {
     const QString name=eol==Eol::Lf ? "LF" : "CRLF";
@@ -138,6 +153,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
       if (!FKind.mixedEol && FKind.eol==eol) return;
       FKind.eol=eol;
       FFormatChanged=true;
+      if (draftChanged) draftChanged();
       updateTitle();
       updateStatus();
     })->setObjectName("eol-"+name);
@@ -153,6 +169,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
       FKind.bomSize=encoding==Encoding::Utf8Bom ? 3 :
           (encoding==Encoding::Utf16LE || encoding==Encoding::Utf16BE ? 2 : 0);
       FFormatChanged=true;
+      if (draftChanged) draftChanged();
       updateTitle();
       updateStatus();
     })->setObjectName("convert-"+name);
@@ -197,9 +214,37 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   FPos = new QLabel; FEnc = new QLabel;
   statusBar()->addWidget(FPos, 1);
   statusBar()->addPermanentWidget(FEnc);
+  connect(FEdit, &QPlainTextEdit::textChanged,this,[this]{if (draftChanged) draftChanged();});
   connect(FEdit, &QPlainTextEdit::cursorPositionChanged, this, [this] { updateStatus(); });
   connect(FEdit->document(), &QTextDocument::modificationChanged, this, [this](bool) { updateTitle(); });
   resize(820, 600);
+}
+
+static QString decodeBody(const QByteArray &bytes,const editorlogic::FileKind &k)
+{
+  const QByteArray body = bytes.mid(static_cast<qsizetype>(k.bomSize));
+  QString text;
+  switch (k.encoding)
+  {
+    case Encoding::Utf8: case Encoding::Utf8Bom: text = QString::fromUtf8(body); break;
+    case Encoding::Latin1: text = QString::fromLatin1(body); break;
+    case Encoding::Utf16LE: { QStringDecoder d(QStringConverter::Utf16LE); text = d(body); break; }
+    case Encoding::Utf16BE: { QStringDecoder d(QStringConverter::Utf16BE); text = d(body); break; }
+  }
+  text.replace("\r\n", "\n"); text.replace('\r', '\n');
+  return text;
+}
+
+std::optional<QString> EditorWindow::decodeText(const QByteArray &bytes) {
+  auto k=editorlogic::detect(std::string(bytes.constData(),size_t(bytes.size())));
+  if (k.binary) return {};
+  return decodeBody(bytes,k);
+}
+
+bool EditorWindow::roundTrips(const QByteArray &original) {
+  if (FKind.mixedEol) return false;
+  bool cancelled=false;
+  return encoded(&cancelled)==original && !cancelled;
 }
 
 bool EditorWindow::load(const QByteArray & bytes, QString * refusal, std::optional<Encoding> encoding)
@@ -223,20 +268,12 @@ bool EditorWindow::load(const QByteArray & bytes, QString * refusal, std::option
     }
     k.encoding=*encoding;
   }
-  const QByteArray body = bytes.mid(static_cast<qsizetype>(k.bomSize));
-  QString text;
-  switch (k.encoding)
-  {
-    case Encoding::Utf8: case Encoding::Utf8Bom: text = QString::fromUtf8(body); break;
-    case Encoding::Latin1: text = QString::fromLatin1(body); break;
-    case Encoding::Utf16LE: { QStringDecoder d(QStringConverter::Utf16LE); text = d(body); break; }
-    case Encoding::Utf16BE: { QStringDecoder d(QStringConverter::Utf16BE); text = d(body); break; }
-  }
-  text.replace("\r\n", "\n"); text.replace('\r', '\n');
+  auto text=decodeBody(bytes,k);
   FKind = k;
   FFormatChanged=false;
   FEdit->setPlainText(text);
   FEdit->document()->setModified(false);
+  static_cast<EditorText*>(FEdit)->saved();
   updateTitle(); updateStatus();
   return true;
 }
@@ -253,6 +290,15 @@ void EditorWindow::setText(const QString & text)
 {
   QTextCursor c(FEdit->document());
   c.beginEditBlock(); c.select(QTextCursor::Document); c.insertText(text); c.endEditBlock();
+}
+
+void EditorWindow::recoverText(const QString &value,editorlogic::FileKind kind)
+{
+  FEdit->setPlainText(value);
+  FKind=kind;
+  FFormatChanged=true;
+  FEdit->document()->setModified(true);
+  updateTitle(); updateStatus();
 }
 
 bool EditorWindow::isModified() const { return FFormatChanged || FEdit->document()->isModified(); }
@@ -307,8 +353,11 @@ bool EditorWindow::save()
     if (FReloadConfirmed) { reload(); FReloadConfirmed=false; }
     return false;
   }
+  if (onSaved) onSaved(bytes);
+  if (draftFinished) draftFinished();
   FFormatChanged=false;
   FEdit->document()->setModified(false);
+  static_cast<EditorText*>(FEdit)->saved();
   updateTitle(); updateStatus();
   return true;
 }
@@ -323,6 +372,7 @@ bool EditorWindow::reload(std::optional<Encoding> encoding)
   const int line = FEdit->textCursor().blockNumber() + 1;
   QString refusal;
   if (!load(bytes, &refusal, encoding)) { appMessage(this, FscText::tr("Reload"), refusal); return false; }
+  if (draftFinished) draftFinished();
   if (onLoaded) onLoaded(bytes);
   goToLine(line);
   statusBar()->showMessage(FscText::tr("Reloaded"), 3000);
@@ -331,37 +381,60 @@ bool EditorWindow::reload(std::optional<Encoding> encoding)
 
 bool EditorWindow::findNext(const QString & what, bool caseSensitive, bool backward)
 {
+  matchError.clear();
   if (what.isEmpty()) return false;
-  QTextDocument::FindFlags flags;
-  if (caseSensitive) flags |= QTextDocument::FindCaseSensitively;
-  if (backward) flags |= QTextDocument::FindBackward;
-  if (FEdit->find(what, flags)) return true;
-  // wrap around
-  QTextCursor saved = FEdit->textCursor();
-  FEdit->moveCursor(backward ? QTextCursor::End : QTextCursor::Start);
-  if (FEdit->find(what, flags)) return true;
-  FEdit->setTextCursor(saved);
-  return false;
+  const auto original=text();
+  matchPlan::Pattern pattern(what,{},FPattern->isChecked(),caseSensitive);
+  QProgressDialog progress(FscText::tr("Search"),FscText::tr("Cancel"),0,0,this);
+  progress.setWindowModality(Qt::ApplicationModal);
+  QTimer::singleShot(180,&progress,&QDialog::show);
+  auto result=pattern.run(original,100000,progress);
+  matchError=result.cancelled?FscText::tr("Cancelled"):result.error;
+  if (!matchError.isEmpty()) {statusBar()->showMessage(matchError);return false;}
+  if (original!=text() || result.hits.isEmpty()) return false;
+  auto cursor=FEdit->textCursor();
+  int pos=backward?cursor.selectionStart():cursor.selectionEnd();
+  if (backward) std::reverse(result.hits.begin(),result.hits.end());
+  auto choice=result.hits.first();
+  for (auto hit:result.hits) {
+    if (!hit.length && hit.start==pos && emptyPosition==pos) continue;
+    if (backward?hit.start+hit.length<=pos:hit.start>=pos) {choice=hit;break;}
+  }
+  emptyPosition=choice.length?-1:choice.start;
+  cursor.setPosition(choice.start);
+  cursor.setPosition(choice.start+choice.length,QTextCursor::KeepAnchor);
+  FEdit->setTextCursor(cursor);FEdit->ensureCursorVisible();
+  return true;
 }
 
-int EditorWindow::replaceAll(const QString & what, const QString & with, bool caseSensitive)
-{
-  if (what.isEmpty()) return 0;
-  QTextDocument::FindFlags flags;
-  if (caseSensitive) flags |= QTextDocument::FindCaseSensitively;
-  int n = 0;
-  QTextCursor edit(FEdit->document());
-  edit.beginEditBlock();                       // one undo step
-  QTextCursor c(FEdit->document());
-  for (;;)
-  {
-    c = FEdit->document()->find(what, c, flags);
-    if (c.isNull()) break;
-    c.insertText(with);                        // the cursor ends after the inserted text: no endless loop when `with` contains `what`
-    ++n;
+int EditorWindow::replaceMatches(const QString &what,const QString &with,bool sensitive,bool single) {
+  if (what.isEmpty() || FEdit->isReadOnly()) return 0;
+  const auto original=text();
+  matchPlan::Pattern pattern(what,with,FPattern->isChecked(),sensitive);
+  QProgressDialog progress(FscText::tr("Search"),FscText::tr("Cancel"),0,0,this);
+  progress.setWindowModality(Qt::ApplicationModal);
+  QTimer::singleShot(180,&progress,&QDialog::show);
+  auto result=pattern.run(original,100000,progress);
+  if (!result.error.isEmpty() || result.cancelled || original!=text()) {
+    statusBar()->showMessage(result.error.isEmpty()?FscText::tr("Cancelled"):result.error);return -1;
   }
-  edit.endEditBlock();
+  auto selection=FEdit->textCursor();
+  QTextCursor cursor(FEdit->document());cursor.beginEditBlock();
+  int n=0;
+  for (auto i=result.hits.crbegin();i!=result.hits.crend();++i) {
+    if (single && (selection.selectionStart()!=i->start || selection.selectionEnd()!=i->start+i->length ||
+                   (!i->length && emptyPosition!=i->start))) continue;
+    cursor.setPosition(i->start);
+    cursor.setPosition(i->start+i->length,QTextCursor::KeepAnchor);
+    cursor.insertText(i->value);++n;
+    if (single) {FEdit->setTextCursor(cursor);break;}
+  }
+  cursor.endEditBlock();
   return n;
+}
+
+int EditorWindow::replaceAll(const QString &what,const QString &with,bool sensitive) {
+  return qMax(0,replaceMatches(what,with,sensitive,false));
 }
 
 void EditorWindow::goToLine(int line)
@@ -402,18 +475,59 @@ void EditorWindow::updateStatus()
     ch = FscText::tr("   Character: %1 (0x%2)").arg(cp).arg(QString::number(cp, 16).toUpper().rightJustified(2, QChar('0')));
   }
   FPos->setText(FscText::tr("Line: %1/%2   Column: %3%4").arg(c.blockNumber() + 1).arg(FEdit->blockCount()).arg(c.positionInBlock() + 1).arg(ch));
-  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString()));
+  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString())+(FFormatChanged?FscText::tr(" (format changed)"):QString()));
+}
+
+QVariantMap EditorWindow::viewportState() const {
+  return {{"cursor",FEdit->textCursor().position()},{"top",FEdit->verticalScrollBar()->value()},
+          {"left",FEdit->horizontalScrollBar()->value()},{"geometry",window()->saveGeometry()},{"logicalRect",window()->normalGeometry()},
+          {"docked",!isWindow() && window()->findChild<QDockWidget*>("documentDock")!=nullptr}};
+}
+
+void EditorWindow::applyViewport(const QVariantMap &state) {
+  if (!state["docked"].toBool() && (isWindow() || !window()->findChild<QDockWidget*>("documentDock"))) {
+    window()->restoreGeometry(state["geometry"].toByteArray());
+    displayLayout::restore(window(),state["logicalRect"].toRect());
+  }
+  auto cursor=FEdit->textCursor();
+  cursor.setPosition(qBound(0,state["cursor"].toInt(),FEdit->document()->characterCount()-1));
+  FEdit->setTextCursor(cursor);
+  FEdit->verticalScrollBar()->setValue(state["top"].toInt());
+  FEdit->horizontalScrollBar()->setValue(state["left"].toInt());
+}
+
+bool EditorWindow::closeForSession() {
+  closingForSession=true;
+  bool ok=close();
+  closingForSession=false;
+  return ok;
 }
 
 void EditorWindow::closeEvent(QCloseEvent * e)
 {
-  if (isModified())
+  if (closingForSession && isModified()) {
+    QMessageBox question(QMessageBox::Question,FscText::tr("Editor"),FBase,
+                         QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,this);
+    question.setObjectName("sessionClose");
+    question.setTextFormat(Qt::PlainText);
+    auto *keep=question.addButton(FscText::tr("Keep encrypted draft"),QMessageBox::ActionRole);
+    question.setDefaultButton(QMessageBox::Cancel);
+    question.exec();
+    if (question.clickedButton()==keep) {
+      if (draftFailed && draftFailed()) {if (acceptedClose) acceptedClose();e->accept();return;}
+      e->ignore();return;
+    }
+    auto result=question.standardButton(question.clickedButton());
+    if (result!=QMessageBox::Discard && (result!=QMessageBox::Save || !save())) {e->ignore();return;}
+  } else if (isModified())
   {
     const auto r = appMessage(this, FscText::tr("Editor"), FscText::tr("The file \"%1\" was modified. Save the changes?").arg(FBase.section("  ", 0, 0)),
                               QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (r == QMessageBox::Cancel) { e->ignore(); return; }
     if (r == QMessageBox::Save && !save()) { e->ignore(); return; }
   }
+  if (draftFinished) draftFinished();
+  if (acceptedClose) acceptedClose();
   e->accept();
 }
 

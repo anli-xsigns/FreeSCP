@@ -1,3 +1,64 @@
+  uiCmd["create-test"]=[&](const QStringList &){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT"),dir=qEnvironmentVariable("DASH_SHOT");
+    bool de=qEnvironmentVariable("FREESCP_LANGUAGE")=="de_DE";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="test";o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");o.localDir=s8(root+"/local");
+    require(connectWith(o),"SFTP connection");
+    left->navigate(root+"/local");right->navigate("/");
+    auto button=[](FilePanel *p,QString id){return p->findChild<QToolButton*>(id);};
+    QStringList ids{"newfile","newdir","newlink"};
+    QStringList labels=de?QStringList{"Neue Datei","Neuer Ordner","Neue Verknüpfung"}:QStringList{"New file","New folder","New link"};
+    for(auto mode:{Appearance::Dark,Appearance::Light}) for(int size:{0,1,2}) for(int w:{840,1540}){
+      appearance.save(mode);
+      for(auto b:window.findChildren<QToolButton*>()) if(b->property("panelTool").toBool()) b->setIconSize(iconsizes::size(size));
+      window.resize(w,600);
+      for(int i=0;i<3;++i) QApplication::processEvents();
+      for(auto pane:{left,right}){
+        auto bar=pane->findChild<QWidget*>("panelOperations");
+        int last=-1;
+        for(int i=0;i<3;++i){
+          auto b=button(pane,ids[i]);
+          require(b && b->isVisible() && b->isEnabled() && !b->menu() && !b->icon().isNull(),"direct buttons");
+          require(b->toolTip()==labels[i] && b->accessibleName()==labels[i],"localized names");
+          require(bar->rect().contains(b->geometry()) && b->x()>last,"order and containment");
+          for(auto sibling:bar->findChildren<QToolButton*>())
+            if(sibling!=b && sibling->isVisible()) require(!b->geometry().intersects(sibling->geometry()),"overlap");
+          last=b->geometry().right();
+        }
+        if(!dir.isEmpty() && pane==left && de && size==2)
+          window.grab(QRect(bar->mapTo(&window,QPoint()),bar->size())).save(dir+"/bar"+QString::number(w)+(mode==Appearance::Dark?"dark":"light")+".png");
+      }
+    }
+    for(auto pane:{left,right}) for(int i=0;i<3;++i) for(bool confirm:{false,true}){
+      (pane==left?right:left)->onActivated();
+      QString name=(confirm?"create-":"cancel-")+QString(pane==left?"left":"right")+QString::number(i);
+      int calls=0;
+      QTimer::singleShot(10,&window,[&]{
+        auto d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d && active==pane,"clicked side");++calls;
+        if(i==2){
+          require(d->findChild<QLineEdit*>("target"),"link dialog");
+          d->findChild<QLineEdit*>("target")->setText("note.txt");
+          d->findChild<QLineEdit*>("name")->setText(name);
+        } else {
+          auto input=qobject_cast<QInputDialog*>(d);
+          require(input,"name dialog");input->setTextValue(name);
+        }
+        if(confirm) d->accept();else d->reject();
+      });
+      button(pane,ids[i])->click();require(calls==1,"one dialog");
+      QFileInfo item(root+(pane==left?"/local/":"/right/")+name);
+      require(confirm==(i==2?item.isSymLink():i==1?item.isDir():item.isFile()),"creation result");
+      require(!QFileInfo::exists(root+(pane==left?"/right/":"/local/")+name),"other unchanged");
+    }
+    o.protocol=engine::Protocol::Ftp;o.port=qEnvironmentVariableIntValue("FTP_PORT");
+    require(connectWith(o),"FTP connection");
+    require(!button(right,"newlink")->isEnabled() && button(left,"newlink")->isEnabled() &&
+            button(right,"newfile")->isEnabled() && button(right,"newdir")->isEnabled(),"FTP link only");
+    qInfo()<<"PASS create buttons both panes, SFTP, FTP, sizes, modes and language"<<de;
+  };
   uiCmd["toolbar-test"] = [&](const QStringList &args) {
     using syncTest::require;
     auto mouse=[](QWidget *w) {

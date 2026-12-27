@@ -99,6 +99,9 @@ struct Job {
   qint64 appendSize=0;
   QString site, endpoint, server;
   bool restored = false, interrupted = false, folder = false;
+  bool deferred=false;
+  QByteArray sourceHash;
+  qint64 earliest=0;
   bool promised = false, pasted = false;
   ServerCopy relay;
   std::shared_ptr<QTemporaryDir> staging;

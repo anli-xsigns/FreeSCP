@@ -120,8 +120,92 @@
         <translation>Upload-Vorschau</translation>
     </message>
     <message>
+        <source>Development</source>
+        <translation>Entwicklung</translation>
+    </message>
+    <message>
+        <source>Staging</source>
+        <translation>Staging</translation>
+    </message>
+    <message>
+        <source>Connection missing or changed</source>
+        <translation>Verbindung fehlt oder wurde geändert</translation>
+    </message>
+    <message>
+        <source>Open folders</source>
+        <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Deployment profiles</source>
+        <translation>Deployment-Profile</translation>
+    </message>
+    <message>
+        <source>Select connection</source>
+        <translation>Verbindung auswählen</translation>
+    </message>
+    <message>
+        <source>Project root</source>
+        <translation>Projektwurzel</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>Target path</source>
+        <translation>Zielpfad</translation>
+    </message>
+    <message>
+        <source>Production only</source>
+        <translation>Nur Produktion</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Immer</translation>
+    </message>
+    <message>
+        <source>Local changes</source>
+        <translation>Lokale Änderungen</translation>
+    </message>
+    <message>
+        <source>Local backup</source>
+        <translation>Lokale Sicherung</translation>
+    </message>
+    <message>
+        <source>Original run</source>
+        <translation>Ursprünglicher Lauf</translation>
+    </message>
+    <message>
+        <source>Deployment history</source>
+        <translation>Deployment-Verlauf</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Projekt</translation>
+    </message>
+    <message>
+        <source>All environments</source>
+        <translation>Alle Umgebungen</translation>
+    </message>
+    <message>
+        <source>Keep runs</source>
+        <translation>Läufe behalten</translation>
+    </message>
+    <message>
+        <source>Clear all deployment history? Backups are kept.</source>
+        <translation>Gesamten Deployment-Verlauf löschen? Sicherungen bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>Enable production protection for this saved connection? It stays enabled if the profile changes or is removed.</source>
+        <translation>Produktionsschutz für diese gespeicherte Verbindung aktivieren? Er bleibt auch nach dem Ändern oder Entfernen des Profils aktiv.</translation>
+    </message>
+    <message>
+        <source>Cannot save this profile.</source>
+        <translation>Dieses Profil lässt sich nicht speichern.</translation>
+    </message>
+    <message>
+        <source>Remove this profile only? Files and connections will be kept.</source>
+        <translation>Nur dieses Profil entfernen? Dateien und Verbindungen bleiben erhalten.</translation>
     </message>
     <message>
         <source>Remote directory</source>
@@ -180,8 +264,20 @@
         <translation>Zeiteinstellungen zurücksetzen</translation>
     </message>
     <message>
+        <source>Running command…</source>
+        <translation>Befehl läuft…</translation>
+    </message>
+    <message>
         <source>None</source>
         <translation>Kein Proxy</translation>
+    </message>
+    <message>
+        <source>Before deployment</source>
+        <translation>Vor dem Deployment</translation>
+    </message>
+    <message>
+        <source>After deployment</source>
+        <translation>Nach dem Deployment</translation>
     </message>
     <message>
         <source>Telnet proxy</source>
@@ -438,6 +534,10 @@
     <message>
         <source>Server time</source>
         <translation>Serverzeit</translation>
+    </message>
+    <message>
+        <source>Use SFTP without a proxy or single SSH tunnel.</source>
+        <translation>SFTP ohne Proxy oder einzelnen SSH-Tunnel verwenden.</translation>
     </message>
     <message>
         <source>Choose a supported proxy. Telnet and local programs require SFTP or SCP without a tunnel.</source>
@@ -1137,8 +1237,108 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Lokalen und entfernten Ordner synchronisieren (Ctrl+S)</translation>
     </message>
     <message>
+        <source>Only on target</source>
+        <translation>Nur am Ziel</translation>
+    </message>
+    <message>
+        <source>Source, destination or protection changed. Review the new state.</source>
+        <translation>Quelle, Ziel oder Schutz geändert. Neuen Stand prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot read the complete SFTP project. Check access and size limits.</source>
+        <translation>SFTP-Projekt nicht vollständig lesbar. Zugriff und Größenlimits prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot verify file</source>
+        <translation>Datei nicht prüfbar</translation>
+    </message>
+    <message>
+        <source>Missing file</source>
+        <translation>Datei fehlt</translation>
+    </message>
+    <message>
+        <source>Checksum mismatch</source>
+        <translation>Prüfsumme weicht ab</translation>
+    </message>
+    <message>
+        <source>Deployment checks failed.</source>
+        <translation>Deployment-Prüfungen fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>Cannot write deployment history.</source>
+        <translation>Deployment-Verlauf kann nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Backup verification failed. Deployment stopped.</source>
+        <translation>Sicherungsprüfung fehlgeschlagen. Deployment angehalten.</translation>
+    </message>
+    <message>
+        <source>Pre-deployment command stopped or outcome unknown. No transfer started.</source>
+        <translation>Vorbefehl angehalten oder Ergebnis unklar. Keine Übertragung gestartet.</translation>
+    </message>
+    <message>
+        <source>Temporary folder unavailable</source>
+        <translation>Temporärer Ordner nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Cannot write temporary file.</source>
+        <translation>Temporäre Datei kann nicht geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Deployment stopped. Check the target before continuing.</source>
+        <translation>Deployment angehalten. Vor dem Fortfahren Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>Files verified. Post-deployment command stopped or outcome unknown. Check before retrying.</source>
+        <translation>Dateien geprüft. Nachbefehl angehalten oder Ergebnis unklar. Vor einem erneuten Versuch prüfen.</translation>
+    </message>
+    <message>
         <source>Compare</source>
         <translation>Vergleichen</translation>
+    </message>
+    <message>
+        <source>Recheck only</source>
+        <translation>Nur erneut prüfen</translation>
+    </message>
+    <message>
+        <source>Deploy selected</source>
+        <translation>Auswahl bereitstellen</translation>
+    </message>
+    <message>
+        <source>Selected: %1 · Upload: %2 · Delete: %3</source>
+        <translation>Ausgewählt: %1 · Hochladen: %2 · Löschen: %3</translation>
+    </message>
+    <message>
+        <source>Local backup · about %1 · 30 days after completion · unencrypted</source>
+        <translation>Lokale Sicherung · ca. %1 · 30 Tage nach Abschluss · unverschlüsselt</translation>
+    </message>
+    <message>
+        <source>Comparison requires UTF-8 text up to 512 KiB.</source>
+        <translation>Vergleich erfordert UTF-8-Text bis 512 KiB.</translation>
+    </message>
+    <message>
+        <source>Deployment preview</source>
+        <translation>Deployment-Vorschau</translation>
+    </message>
+    <message>
+        <source>Binary uploads, new files 0600. Only file filters from the preset apply.</source>
+        <translation>Binärübertragung, neue Dateien 0600. Aus der Vorlage gelten nur Dateifilter.</translation>
+    </message>
+    <message>
+        <source>Restore a deployment…</source>
+        <translation>Deployment zurücknehmen…</translation>
+    </message>
+    <message>
+        <source>Permanently delete the selected target files?</source>
+        <translation>Ausgewählte Zieldateien endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>Cannot prepare commands.</source>
+        <translation>Befehle können nicht vorbereitet werden.</translation>
+    </message>
+    <message>
+        <source>Verified changes: %1</source>
+        <translation>Geprüfte Änderungen: %1</translation>
     </message>
     <message>
         <source>Compare directories: mark the files that differ (Shift+F2)</source>
@@ -1539,6 +1739,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Angehefteten Tab schließen: „</translation>
     </message>
     <message>
+        <source>Transfer settings</source>
+        <translation>Übertragungseinstellungen</translation>
+    </message>
+    <message>
+        <source>Review destination names in the first window.</source>
+        <translation>Zielnamen im ersten Fenster prüfen.</translation>
+    </message>
+    <message>
+        <source>Copy %1 item(s) to %2 in %3 (session %4)?</source>
+        <translation>%1 Einträge nach %2 in %3 kopieren (Sitzung %4)?</translation>
+    </message>
+    <message>
         <source>Close Tabs</source>
         <translation>Tabs schließen</translation>
     </message>
@@ -1557,6 +1769,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Cancel transfers and close</source>
         <translation>Übertragungen abbrechen und schließen</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Neues Fenster</translation>
+    </message>
+    <message>
+        <source>Tree</source>
+        <translation>Ordnerbaum</translation>
     </message>
     <message>
         <source>%1@%2 — FreeSCP</source>
@@ -1583,8 +1803,44 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verbindungsaufbau abgebrochen</translation>
     </message>
     <message>
+        <source>Timeout</source>
+        <translation>Zeitüberschreitung</translation>
+    </message>
+    <message>
         <source>Connection failed</source>
         <translation>Verbindung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Expected HTTP %1, received %2</source>
+        <translation>HTTP %1 erwartet, %2 erhalten</translation>
+    </message>
+    <message>
+        <source>Deployment checks</source>
+        <translation>Deployment-Prüfungen</translation>
+    </message>
+    <message>
+        <source>Relative path per line, optionally preceded by SHA-256 and two spaces</source>
+        <translation>Relativer Pfad pro Zeile, optional vorangestellt SHA-256 und zwei Leerzeichen</translation>
+    </message>
+    <message>
+        <source>Required files</source>
+        <translation>Erforderliche Dateien</translation>
+    </message>
+    <message>
+        <source>Expected status</source>
+        <translation>Erwarteter Status</translation>
+    </message>
+    <message>
+        <source>Timeout (s)</source>
+        <translation>Zeitlimit (s)</translation>
+    </message>
+    <message>
+        <source>Check relative paths and URL. No credentials, query or fragment.</source>
+        <translation>Relative Pfade und URL prüfen. Keine Zugangsdaten, Abfrage oder Fragment.</translation>
+    </message>
+    <message>
+        <source>Approve HEAD requests without redirects to this URL?</source>
+        <translation>HEAD-Anfragen ohne Weiterleitung an diese URL erlauben?</translation>
     </message>
     <message>
         <source>Workspace</source>
@@ -1768,6 +2024,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Transfer statistics</source>
         <translation>Übertragungsstatistik</translation>
+    </message>
+    <message>
+        <source>Waiting for network</source>
+        <translation>Warten auf Netzwerk</translation>
     </message>
     <message>
         <source>Remote-to-remote move is not supported yet.</source>
@@ -2399,8 +2659,36 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verknüpfungsziel bearbeiten…</translation>
     </message>
     <message>
+        <source>Untracked</source>
+        <translation>Nicht verfolgt</translation>
+    </message>
+    <message>
         <source>New</source>
         <translation>Neu</translation>
+    </message>
+    <message>
+        <source>Type changed</source>
+        <translation>Typ geändert</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Kopiert</translation>
+    </message>
+    <message>
+        <source>Renamed</source>
+        <translation>Umbenannt</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>Gelöscht</translation>
+    </message>
+    <message>
+        <source>Staged: %1</source>
+        <translation>Vorgemerkt: %1</translation>
+    </message>
+    <message>
+        <source>Local: %1</source>
+        <translation>Lokal: %1</translation>
     </message>
     <message>
         <source>Cut</source>
@@ -2541,6 +2829,30 @@ Sitzung: %3</translation>
         <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
     </message>
     <message>
+        <source>Offline · resume to review</source>
+        <translation>Offline · zur Prüfung fortsetzen</translation>
+    </message>
+    <message>
+        <source>Offline · scheduled</source>
+        <translation>Offline · geplant</translation>
+    </message>
+    <message>
+        <source>Unlock to continue</source>
+        <translation>Zum Fortsetzen entsperren</translation>
+    </message>
+    <message>
+        <source>Offline · connect matching profile</source>
+        <translation>Offline · passendes Profil verbinden</translation>
+    </message>
+    <message>
+        <source>Offline · profile changed</source>
+        <translation>Offline · Profil geändert</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Wartend</translation>
+    </message>
+    <message>
         <source>Start at or after…</source>
         <translation>Starten ab…</translation>
     </message>
@@ -2553,8 +2865,20 @@ Sitzung: %3</translation>
         <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
     </message>
     <message>
+        <source>Skip %1 unsaved connection(s) in additional windows?</source>
+        <translation>%1 ungespeicherte Verbindungen in weiteren Fenstern überspringen?</translation>
+    </message>
+    <message>
+        <source>Use the integrated terminal for SSH jump servers.</source>
+        <translation>Für SSH-Sprungserver das integrierte Terminal verwenden.</translation>
+    </message>
+    <message>
         <source>The integrated terminal requires SOCKS4, SOCKS5 or HTTP CONNECT and /usr/bin/nc with Unix socket support. Check the proxy address and credentials.</source>
         <translation>Das integrierte Terminal benötigt SOCKS4, SOCKS5 oder HTTP CONNECT und /usr/bin/nc mit Unterstützung für Unix-Sockets. Prüfen Sie die Proxy-Adresse und die Zugangsdaten.</translation>
+    </message>
+    <message>
+        <source>Listing not cached. Check storage and profile.</source>
+        <translation>Liste nicht gesichert. Speicher und Profil prüfen.</translation>
     </message>
     <message>
         <source>S3 folder</source>
@@ -2575,6 +2899,34 @@ Sitzung: %3</translation>
     <message>
         <source>Incomplete S3 operation. Check the history before retrying open steps.</source>
         <translation>S3-Vorgang unvollständig. Prüfen Sie den Verlauf, bevor Sie offene Schritte wiederholen.</translation>
+    </message>
+    <message>
+        <source>Switch to the matching server profile first.</source>
+        <translation>Zuerst zum passenden Serverprofil wechseln.</translation>
+    </message>
+    <message>
+        <source>File changed. Search again.</source>
+        <translation>Datei geändert. Erneut suchen.</translation>
+    </message>
+    <message>
+        <source>Draft locked or missing: %1</source>
+        <translation>Entwurf gesperrt oder fehlt: %1</translation>
+    </message>
+    <message>
+        <source>Profile missing, changed or locked.</source>
+        <translation>Profil fehlt, wurde geändert oder ist gesperrt.</translation>
+    </message>
+    <message>
+        <source>File unavailable</source>
+        <translation>Datei nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Original changed or unavailable. Draft retained.</source>
+        <translation>Original geändert oder nicht verfügbar. Entwurf bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>Original changed. Showing current contents.</source>
+        <translation>Original geändert. Aktueller Inhalt wird angezeigt.</translation>
     </message>
     <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
@@ -3101,6 +3453,26 @@ Sitzung: %3</translation>
         <translation>Auswahl &amp;aufheben</translation>
     </message>
     <message>
+        <source>Offline folders</source>
+        <translation>Offline-Ordner</translation>
+    </message>
+    <message>
+        <source>Unlock protected storage to cache listings.</source>
+        <translation>Geschützten Speicher für Verzeichnislisten entsperren.</translation>
+    </message>
+    <message>
+        <source>Queue offline transfer</source>
+        <translation>Übertragung offline vormerken</translation>
+    </message>
+    <message>
+        <source>Reopen internal editors on startup</source>
+        <translation>Interne Editoren beim Start wieder öffnen</translation>
+    </message>
+    <message>
+        <source>Save encrypted editor drafts</source>
+        <translation>Editorentwürfe verschlüsselt sichern</translation>
+    </message>
+    <message>
         <source>Recent files and folders</source>
         <translation>Zuletzt verwendete Dateien und Ordner</translation>
     </message>
@@ -3597,12 +3969,32 @@ Sitzung: %3</translation>
         <translation>Täglich anli-xsigns/FreeSCP prüfen. Die automatische Installation erfordert ein signiertes Paket und eine selbst verwaltete Kopie.</translation>
     </message>
     <message>
+        <source>Check the backup and open the matching writable session.</source>
+        <translation>Sicherung prüfen und die passende Sitzung mit Schreibzugriff öffnen.</translation>
+    </message>
+    <message>
         <source>Notification rules</source>
         <translation>Benachrichtigungsregeln</translation>
     </message>
     <message>
         <source>Webhook settings</source>
         <translation>Webhook-Einstellungen</translation>
+    </message>
+    <message>
+        <source>Nextcloud</source>
+        <translation>Nextcloud</translation>
+    </message>
+    <message>
+        <source>Open a direct HTTPS WebDAV connection under /remote.php/dav/files/USER/ first.</source>
+        <translation>Zuerst direkte HTTPS-WebDAV-Verbindung unter /remote.php/dav/files/USER/ öffnen.</translation>
+    </message>
+    <message>
+        <source>NFS mounts</source>
+        <translation>NFS-Einhängepunkte</translation>
+    </message>
+    <message>
+        <source>SMB shares</source>
+        <translation>SMB-Freigaben</translation>
     </message>
     <message>
         <source>Session logging</source>
@@ -3873,6 +4265,10 @@ Sitzung: %3</translation>
     <message>
         <source>Stopping transfers safely…</source>
         <translation>Übertragungen werden sicher angehalten…</translation>
+    </message>
+    <message>
+        <source>Could not save workspace checkpoint.</source>
+        <translation>Arbeitsstand konnte nicht gesichert werden.</translation>
     </message>
     <message>
         <source>Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.</source>
@@ -4435,6 +4831,18 @@ Benötigter temporärer Speicherplatz: %3 Byte.</translation>
         <translation>Zoom zurücksetzen</translation>
     </message>
     <message>
+        <source>Check syntax</source>
+        <translation>Syntax prüfen</translation>
+    </message>
+    <message>
+        <source>Format structured text</source>
+        <translation>Strukturierten Text formatieren</translation>
+    </message>
+    <message>
+        <source>External formatter</source>
+        <translation>Externer Formatierer</translation>
+    </message>
+    <message>
         <source>Line endings</source>
         <translation>Zeilenenden</translation>
     </message>
@@ -4515,8 +4923,16 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation> (gemischt, beim Speichern vereinheitlichen)</translation>
     </message>
     <message>
+        <source> (format changed)</source>
+        <translation> (Format geändert)</translation>
+    </message>
+    <message>
         <source>Editor</source>
         <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Keep encrypted draft</source>
+        <translation>Verschlüsselten Entwurf behalten</translation>
     </message>
     <message>
         <source>The file &quot;%1&quot; was modified. Save the changes?</source>
@@ -4555,6 +4971,46 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Nur Text</translation>
     </message>
     <message>
+        <source>Original lines</source>
+        <translation>Ursprüngliche Zeilen</translation>
+    </message>
+    <message>
+        <source>Inserted lines</source>
+        <translation>Eingefügte Zeilen</translation>
+    </message>
+    <message>
+        <source>+ inserted, ~ changed, − deleted</source>
+        <translation>+ eingefügt, ~ geändert, − gelöscht</translation>
+    </message>
+    <message>
+        <source>Automatic indentation</source>
+        <translation>Automatische Einrückung</translation>
+    </message>
+    <message>
+        <source>Local word completion</source>
+        <translation>Lokale Wortvervollständigung</translation>
+    </message>
+    <message>
+        <source>Toggle block</source>
+        <translation>Block ein- oder ausklappen</translation>
+    </message>
+    <message>
+        <source>Fold all blocks</source>
+        <translation>Alle Blöcke einklappen</translation>
+    </message>
+    <message>
+        <source>Expand all blocks</source>
+        <translation>Alle Blöcke ausklappen</translation>
+    </message>
+    <message>
+        <source>Next change</source>
+        <translation>Nächste Änderung</translation>
+    </message>
+    <message>
+        <source>Previous change</source>
+        <translation>Vorherige Änderung</translation>
+    </message>
+    <message>
         <source>Line numbers</source>
         <translation>Zeilennummern</translation>
     </message>
@@ -4573,18 +5029,6 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Navigation commands and toolbar settings</source>
         <translation>Navigationsbefehle und Werkzeugleisteneinstellungen</translation>
-    </message>
-    <message>
-        <source>File…	Shift+F4</source>
-        <translation>Datei…	Shift+F4</translation>
-    </message>
-    <message>
-        <source>Directory…	F7</source>
-        <translation>Ordner…	F7</translation>
-    </message>
-    <message>
-        <source>Link…	Ctrl+Alt+F6</source>
-        <translation>Verknüpfung…	Ctrl+Alt+F6</translation>
     </message>
     <message>
         <source>Reset column order and widths</source>
@@ -4651,14 +5095,6 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Eigenschaften der Auswahl (F9)</translation>
     </message>
     <message>
-        <source>Create a file, a directory or a link</source>
-        <translation>Datei, Ordner oder Verknüpfung erstellen</translation>
-    </message>
-    <message>
-        <source>New ▾</source>
-        <translation>Neu ▾</translation>
-    </message>
-    <message>
         <source>Select files by mask (Ctrl++)</source>
         <translation>Dateien nach Maske auswählen (Ctrl++)</translation>
     </message>
@@ -4709,6 +5145,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Local note</source>
         <translation>Lokale Notiz</translation>
+    </message>
+    <message>
+        <source>Git status unavailable</source>
+        <translation>Git-Status nicht verfügbar</translation>
     </message>
     <message>
         <source> · Disk usage</source>
@@ -4907,8 +5347,36 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Wählen Sie einen vorhandenen absoluten Ordnerpfad ohne symbolische Verknüpfungen.</translation>
     </message>
     <message>
+        <source>Draft not secured. Check protected storage and free space.</source>
+        <translation>Entwurf nicht gesichert. Geschützten Speicher und freien Platz prüfen.</translation>
+    </message>
+    <message>
+        <source>Encrypted draft saved</source>
+        <translation>Verschlüsselter Entwurf gesichert</translation>
+    </message>
+    <message>
+        <source>Drafts</source>
+        <translation>Entwürfe</translation>
+    </message>
+    <message>
+        <source>Unlock protected storage to read drafts.</source>
+        <translation>Geschützten Speicher zum Lesen der Entwürfe entsperren.</translation>
+    </message>
+    <message>
+        <source>Recover editor drafts</source>
+        <translation>Editorentwürfe wiederherstellen</translation>
+    </message>
+    <message>
         <source>Saved</source>
         <translation>Gespeichert</translation>
+    </message>
+    <message>
+        <source>Opening a draft does not write to the original. Locked or unreadable: %1</source>
+        <translation>Öffnen ändert das Original nicht. Gesperrt oder unlesbar: %1</translation>
+    </message>
+    <message>
+        <source>Discard the selected draft permanently?</source>
+        <translation>Ausgewählten Entwurf endgültig verwerfen?</translation>
     </message>
     <message>
         <source>Cannot save settings.</source>
@@ -4931,8 +5399,40 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Neuer absoluter Dateipfad</translation>
     </message>
     <message>
+        <source>Restore selected</source>
+        <translation>Auswahl wiederherstellen</translation>
+    </message>
+    <message>
+        <source>No verified changes available for this target.</source>
+        <translation>Für dieses Ziel liegen keine geprüften Änderungen vor.</translation>
+    </message>
+    <message>
         <source>Restored</source>
         <translation>Wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>Not verified</source>
+        <translation>Nicht geprüft</translation>
+    </message>
+    <message>
+        <source>Changed or blocked</source>
+        <translation>Geändert oder gesperrt</translation>
+    </message>
+    <message>
+        <source>Remove new file</source>
+        <translation>Neue Datei entfernen</translation>
+    </message>
+    <message>
+        <source>Pending: %1</source>
+        <translation>Ausstehend: %1</translation>
+    </message>
+    <message>
+        <source>Restore stopped. Review pending files.</source>
+        <translation>Wiederherstellung angehalten. Offene Dateien prüfen.</translation>
+    </message>
+    <message>
+        <source>Files only. Commands and database changes are not reversed.</source>
+        <translation>Nur Dateien. Befehlswirkungen und Datenbankänderungen bleiben bestehen.</translation>
     </message>
     <message>
         <source>Not restored. Check access, conflicts, backup settings and version contents.</source>
@@ -5219,8 +5719,104 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Symbolische Verknüpfung</translation>
     </message>
     <message>
+        <source>Regular expression ($1 for groups, $$ for a dollar)</source>
+        <translation>Regulärer Ausdruck ($1 für Gruppen, $$ für ein Dollarzeichen)</translation>
+    </message>
+    <message>
+        <source>Backwards</source>
+        <translation>Rückwärts</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Suchen</translation>
+    </message>
+    <message>
+        <source>Replace selected</source>
+        <translation>Auswahl ersetzen</translation>
+    </message>
+    <message>
+        <source>Search across files</source>
+        <translation>Dateiübergreifend suchen</translation>
+    </message>
+    <message>
+        <source>Open documents</source>
+        <translation>Offene Dokumente</translation>
+    </message>
+    <message>
+        <source>Local folder</source>
+        <translation>Lokaler Ordner</translation>
+    </message>
+    <message>
+        <source>Remote folder</source>
+        <translation>Entfernter Ordner</translation>
+    </message>
+    <message>
+        <source>Search in</source>
+        <translation>Suchen in</translation>
+    </message>
+    <message>
         <source>Folder</source>
         <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Exclude names (wildcards separated by commas)</source>
+        <translation>Namen ausschließen (Platzhalter mit Kommas trennen)</translation>
+    </message>
+    <message>
+        <source>Path / line</source>
+        <translation>Pfad / Zeile</translation>
+    </message>
+    <message>
+        <source>Check the search text, folder and connection.</source>
+        <translation>Suchtext, Ordner und Verbindung prüfen.</translation>
+    </message>
+    <message>
+        <source>Download matching files up to %1 MiB each (64 MiB total)?</source>
+        <translation>Passende Dateien bis jeweils %1 MiB herunterladen (insgesamt 64 MiB)?</translation>
+    </message>
+    <message>
+        <source>Size limit</source>
+        <translation>Größenlimit</translation>
+    </message>
+    <message>
+        <source>Unreadable</source>
+        <translation>Nicht lesbar</translation>
+    </message>
+    <message>
+        <source>Binary or unsupported</source>
+        <translation>Binärdatei oder nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Open document</source>
+        <translation>Offenes Dokument</translation>
+    </message>
+    <message>
+        <source>Closed file</source>
+        <translation>Geschlossene Datei</translation>
+    </message>
+    <message>
+        <source>%1 matches</source>
+        <translation>%1 Treffer</translation>
+    </message>
+    <message>
+        <source>Incomplete search</source>
+        <translation>Suche unvollständig</translation>
+    </message>
+    <message>
+        <source>Write the selected changes to closed files? Open documents stay unsaved.</source>
+        <translation>Ausgewählte Änderungen in geschlossene Dateien schreiben? Offene Dokumente bleiben ungespeichert.</translation>
+    </message>
+    <message>
+        <source>Modified in editor</source>
+        <translation>Im Editor geändert</translation>
+    </message>
+    <message>
+        <source>Written</source>
+        <translation>Geschrieben</translation>
+    </message>
+    <message>
+        <source>%1 changed · %2 skipped · %3 pending</source>
+        <translation>%1 geändert · %2 übersprungen · %3 ausstehend</translation>
     </message>
     <message>
         <source>File</source>
@@ -5889,8 +6485,56 @@ Aktion: %2</translation>
         <translation>Aktion fehlgeschlagen. Prüfen Sie Rechte und Zustand.</translation>
     </message>
     <message>
+        <source>Formatter failed or returned invalid UTF-8 text.</source>
+        <translation>Formatierung fehlgeschlagen oder ungültige UTF-8-Ausgabe.</translation>
+    </message>
+    <message>
+        <source>Formatting locally…</source>
+        <translation>Lokale Formatierung läuft…</translation>
+    </message>
+    <message>
+        <source>Formatter time or output limit exceeded.</source>
+        <translation>Zeit- oder Ausgabegrenze überschritten.</translation>
+    </message>
+    <message>
+        <source>Supports selected text</source>
+        <translation>Unterstützt markierten Text</translation>
+    </message>
+    <message>
         <source>Program</source>
         <translation>Programm</translation>
+    </message>
+    <message>
+        <source>File mask</source>
+        <translation>Dateimaske</translation>
+    </message>
+    <message>
+        <source>Arguments (one per line)</source>
+        <translation>Argumente (eines pro Zeile)</translation>
+    </message>
+    <message>
+        <source>Timeout (seconds)</source>
+        <translation>Zeitlimit (Sekunden)</translation>
+    </message>
+    <message>
+        <source>Run trusted programs only. The program receives your text on standard input and must return UTF-8 on standard output.</source>
+        <translation>Nur vertrauenswürdige Programme starten. Das Programm erhält den Text über die Standardeingabe und muss UTF-8 über die Standardausgabe zurückgeben.</translation>
+    </message>
+    <message>
+        <source>Save rule</source>
+        <translation>Regel speichern</translation>
+    </message>
+    <message>
+        <source>Remove rule</source>
+        <translation>Regel entfernen</translation>
+    </message>
+    <message>
+        <source>Format document</source>
+        <translation>Dokument formatieren</translation>
+    </message>
+    <message>
+        <source>Format selection</source>
+        <translation>Auswahl formatieren</translation>
     </message>
     <message>
         <source>State</source>
@@ -6080,8 +6724,52 @@ Aktion: %2</translation>
         <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
     </message>
     <message>
+        <source>Local version history</source>
+        <translation>Lokaler Versionsverlauf</translation>
+    </message>
+    <message>
+        <source>Keep encrypted versions for this application profile</source>
+        <translation>Versionen für dieses Programmprofil verschlüsselt aufbewahren</translation>
+    </message>
+    <message>
         <source>Retention in days</source>
         <translation>Aufbewahrungsdauer in Tagen</translation>
+    </message>
+    <message>
+        <source>Versions per file</source>
+        <translation>Versionen pro Datei</translation>
+    </message>
+    <message>
+        <source>Profile limit (MiB)</source>
+        <translation>Profilgrenze (MiB)</translation>
+    </message>
+    <message>
+        <source>Apply history settings</source>
+        <translation>Historieneinstellungen übernehmen</translation>
+    </message>
+    <message>
+        <source>Compare selected version</source>
+        <translation>Ausgewählte Version vergleichen</translation>
+    </message>
+    <message>
+        <source>Version storage is locked, unavailable or damaged.</source>
+        <translation>Versionsspeicher ist gesperrt, nicht verfügbar oder beschädigt.</translation>
+    </message>
+    <message>
+        <source>Current editor text</source>
+        <translation>Aktueller Editorinhalt</translation>
+    </message>
+    <message>
+        <source>Clear file history</source>
+        <translation>Dateiverlauf leeren</translation>
+    </message>
+    <message>
+        <source>Delete version</source>
+        <translation>Version löschen</translation>
+    </message>
+    <message>
+        <source>Local version could not be saved.</source>
+        <translation>Lokale Version konnte nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Enable automatic cleanup…</source>
@@ -6354,6 +7042,38 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Separator</source>
         <translation>Trennlinie</translation>
+    </message>
+    <message>
+        <source>SSH jump servers</source>
+        <translation>SSH-Sprungserver</translation>
+    </message>
+    <message>
+        <source>SFTP only. Add up to six servers in connection order. Verify each public host key independently.</source>
+        <translation>Nur SFTP. Bis zu sechs Server in Verbindungsreihenfolge hinzufügen. Jeden öffentlichen Hostschlüssel unabhängig prüfen.</translation>
+    </message>
+    <message>
+        <source>OpenSSH key file</source>
+        <translation>OpenSSH-Schlüsseldatei</translation>
+    </message>
+    <message>
+        <source>Absolute path, no passphrase prompt</source>
+        <translation>Absoluter Pfad, keine Passphrasenabfrage</translation>
+    </message>
+    <message>
+        <source>Host name</source>
+        <translation>Hostname</translation>
+    </message>
+    <message>
+        <source>Private key</source>
+        <translation>Privater Schlüssel</translation>
+    </message>
+    <message>
+        <source>Public host key</source>
+        <translation>Öffentlicher Hostschlüssel</translation>
+    </message>
+    <message>
+        <source>Check the jump server, identity and public host key.</source>
+        <translation>Sprungserver, Identität und öffentlichen Hostschlüssel prüfen.</translation>
     </message>
     <message>
         <source>Up</source>
@@ -6680,8 +7400,32 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Alle Aktionen</translation>
     </message>
     <message>
+        <source>Parallel uploads within transfer limits</source>
+        <translation>Parallel hochladen innerhalb der Übertragungsgrenzen</translation>
+    </message>
+    <message>
+        <source>Open the matching SFTP tabs first. Select one project root. No deletions or commands.</source>
+        <translation>Zuerst passende SFTP-Tabs öffnen. Einen Projektordner wählen. Keine Löschungen oder Befehle.</translation>
+    </message>
+    <message>
+        <source>Check access, conflicts, overlapping targets, source filters and size limits.</source>
+        <translation>Zugriff, Konflikte, überlappende Ziele, Quellfilter und Größenlimits prüfen.</translation>
+    </message>
+    <message>
+        <source>Binary uploads. Local backups are unencrypted and kept for 30 days after completion.</source>
+        <translation>Binärübertragung. Lokale Sicherungen bleiben nach Abschluss 30 Tage unverschlüsselt gespeichert.</translation>
+    </message>
+    <message>
+        <source>Deploy to multiple servers</source>
+        <translation>Auf mehreren Servern bereitstellen</translation>
+    </message>
+    <message>
         <source>Target</source>
         <translation>Ziel</translation>
+    </message>
+    <message>
+        <source>Deploy to %1 selected targets?</source>
+        <translation>Auf %1 ausgewählten Zielen bereitstellen?</translation>
     </message>
     <message>
         <source>Undo of</source>
@@ -6772,8 +7516,48 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Messstände je Reihe: </translation>
     </message>
     <message>
+        <source>Remember listings for 7 days (8 MiB total)</source>
+        <translation>Listen 7 Tage speichern (insgesamt 8 MiB)</translation>
+    </message>
+    <message>
+        <source>Offline · no saved listing</source>
+        <translation>Offline · keine gespeicherte Liste</translation>
+    </message>
+    <message>
+        <source>Offline · retrieved %1</source>
+        <translation>Offline · abgerufen am %1</translation>
+    </message>
+    <message>
+        <source>Folder · unknown</source>
+        <translation>Ordner · unbekannt</translation>
+    </message>
+    <message>
+        <source>Clear profile cache</source>
+        <translation>Profilspeicher leeren</translation>
+    </message>
+    <message>
+        <source>Filter by name</source>
+        <translation>Nach Namen filtern</translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Queue download</source>
+        <translation>Download vormerken</translation>
+    </message>
+    <message>
+        <source>Clear all saved listings for this profile?</source>
+        <translation>Alle gespeicherten Listen dieses Profils löschen?</translation>
+    </message>
+    <message>
+        <source>Could not clear listings.</source>
+        <translation>Listen konnten nicht gelöscht werden.</translation>
+    </message>
+    <message>
+        <source>Download queued</source>
+        <translation>Download vorgemerkt</translation>
     </message>
     <message>
         <source>Save current analysis</source>
@@ -6950,6 +7734,18 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Review changes</source>
         <translation>Änderungen ansehen</translation>
+    </message>
+    <message>
+        <source>No text differences</source>
+        <translation>Keine Textunterschiede</translation>
+    </message>
+    <message>
+        <source>Apply to editor</source>
+        <translation>In Editor übernehmen</translation>
+    </message>
+    <message>
+        <source>The source changed or is unavailable. Review again.</source>
+        <translation>Die Quelle wurde geändert oder ist nicht verfügbar. Bitte erneut prüfen.</translation>
     </message>
     <message>
         <source>Update…</source>
@@ -7648,8 +8444,36 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Detailgrad</translation>
     </message>
     <message>
+        <source>Review offline transfer</source>
+        <translation>Vorgemerkte Übertragung prüfen</translation>
+    </message>
+    <message>
+        <source>Use the current source (%1 bytes)?</source>
+        <translation>Aktuelle Quelle (%1 Byte) verwenden?</translation>
+    </message>
+    <message>
+        <source>Start automatically after checks</source>
+        <translation>Nach Prüfung automatisch starten</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Richtung</translation>
+    </message>
+    <message>
         <source>Browse…</source>
         <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Earliest start</source>
+        <translation>Frühester Start</translation>
+    </message>
+    <message>
+        <source>Server, content and permissions are not checked yet. Connect the saved profile before starting.</source>
+        <translation>Server, Inhalt und Berechtigungen sind noch ungeprüft. Vor dem Start das gespeicherte Profil verbinden.</translation>
+    </message>
+    <message>
+        <source>Check the saved profile, absolute paths and local time.</source>
+        <translation>Gespeichertes Profil, absolute Pfade und Ortszeit prüfen.</translation>
     </message>
     <message>
         <source>Maximum KiB per file</source>
@@ -8798,6 +9622,351 @@ Auswahl:
     <message>
         <source>At most free</source>
         <translation>Maximal frei</translation>
+    </message>
+    <message>
+        <source>Cannot read this repository, commit or file. Check the selection and limits.</source>
+        <translation>Repository, Commit oder Datei nicht lesbar. Auswahl und Grenzen prüfen.</translation>
+    </message>
+    <message>
+        <source>Resolve Git conflicts before transferring.</source>
+        <translation>Vor der Übertragung Git-Konflikte lösen.</translation>
+    </message>
+    <message>
+        <source>Link or submodule skipped</source>
+        <translation>Link oder Submodul übersprungen</translation>
+    </message>
+    <message>
+        <source>Working copy</source>
+        <translation>Arbeitskopie</translation>
+    </message>
+    <message>
+        <source>Source changed or unavailable. Review the selection again.</source>
+        <translation>Quelle geändert oder nicht verfügbar. Auswahl erneut prüfen.</translation>
+    </message>
+    <message>
+        <source>Reading Git changes…</source>
+        <translation>Git-Änderungen werden gelesen…</translation>
+    </message>
+    <message>
+        <source>Upload Git changes</source>
+        <translation>Git-Änderungen hochladen</translation>
+    </message>
+    <message>
+        <source>Base commit</source>
+        <translation>Ausgangscommit</translation>
+    </message>
+    <message>
+        <source>Target commit</source>
+        <translation>Zielcommit</translation>
+    </message>
+    <message>
+        <source>Exclude patterns (;)</source>
+        <translation>Ausschlussmuster (;)</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Änderung</translation>
+    </message>
+    <message>
+        <source>Previous path</source>
+        <translation>Früherer Pfad</translation>
+    </message>
+    <message>
+        <source>Old paths are never deleted. Select a working copy explicitly.</source>
+        <translation>Frühere Pfade werden nie gelöscht. Arbeitskopien ausdrücklich auswählen.</translation>
+    </message>
+    <message>
+        <source>Operation failed. Check the connection and permissions. A partial copy may remain.</source>
+        <translation>Vorgang fehlgeschlagen. Verbindung und Rechte prüfen. Eine Teilkopie kann verbleiben.</translation>
+    </message>
+    <message>
+        <source>Matching share unavailable. Check the account, folder and system login.</source>
+        <translation>Passende Freigabe nicht verfügbar. Konto, Ordner und Systemanmeldung prüfen.</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Freigabe</translation>
+    </message>
+    <message>
+        <source>Subfolder</source>
+        <translation>Unterordner</translation>
+    </message>
+    <message>
+        <source>Check server, share, subfolder and user.</source>
+        <translation>Server, Freigabe, Unterordner und Benutzer prüfen.</translation>
+    </message>
+    <message>
+        <source>System login</source>
+        <translation>Systemanmeldung</translation>
+    </message>
+    <message>
+        <source>After system login, choose Open.</source>
+        <translation>Nach der Systemanmeldung „Öffnen“ wählen.</translation>
+    </message>
+    <message>
+        <source>System login unavailable</source>
+        <translation>Systemanmeldung nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Permanently delete this item?</source>
+        <translation>Dieses Element endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>View cancelled. Check any writes already started.</source>
+        <translation>Ansicht abgebrochen. Bereits gestartete Schreibvorgänge prüfen.</translation>
+    </message>
+    <message>
+        <source>Too many pending requests</source>
+        <translation>Zu viele ausstehende Anfragen</translation>
+    </message>
+    <message>
+        <source>NFS export missing or changed. Check the mount point.</source>
+        <translation>NFS-Export fehlt oder wurde geändert. Einhängepunkt prüfen.</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Wird geladen…</translation>
+    </message>
+    <message>
+        <source>Absolute local file path</source>
+        <translation>Absoluter lokaler Dateipfad</translation>
+    </message>
+    <message>
+        <source>Nextcloud functions unavailable.</source>
+        <translation>Nextcloud-Funktionen nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Remove server favorite</source>
+        <translation>Serverfavorit entfernen</translation>
+    </message>
+    <message>
+        <source>Add server favorite</source>
+        <translation>Serverfavorit hinzufügen</translation>
+    </message>
+    <message>
+        <source>Change unconfirmed. Check rights and conflicts.</source>
+        <translation>Änderung unbestätigt. Rechte und Konflikte prüfen.</translation>
+    </message>
+    <message>
+        <source>Nextcloud trash unavailable.</source>
+        <translation>Nextcloud-Papierkorb nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Public links unavailable for this item.</source>
+        <translation>Öffentliche Links für diesen Eintrag nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Links grant read access. Nothing is sent automatically.</source>
+        <translation>Links gewähren Lesezugriff. Kein automatischer Versand.</translation>
+    </message>
+    <message>
+        <source>Public link</source>
+        <translation>Öffentlicher Link</translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation>Ablauf</translation>
+    </message>
+    <message>
+        <source>Nextcloud trash</source>
+        <translation>Nextcloud-Papierkorb</translation>
+    </message>
+    <message>
+        <source>Server name</source>
+        <translation>Servername</translation>
+    </message>
+    <message>
+        <source>Create read-only link</source>
+        <translation>Leselink erstellen</translation>
+    </message>
+    <message>
+        <source>Allow anyone with the link to read %1 until %2?</source>
+        <translation>Allen mit dem Link bis %2 Lesezugriff auf %1 geben?</translation>
+    </message>
+    <message>
+        <source>Revoke link</source>
+        <translation>Link widerrufen</translation>
+    </message>
+    <message>
+        <source>Revoke the selected public link for %1?</source>
+        <translation>Ausgewählten öffentlichen Link für %1 widerrufen?</translation>
+    </message>
+    <message>
+        <source>Restore %1 from Nextcloud trash?</source>
+        <translation>%1 aus dem Nextcloud-Papierkorb wiederherstellen?</translation>
+    </message>
+    <message>
+        <source>Recover after unexpected exit</source>
+        <translation>Nach unerwartetem Ende wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Last checkpoint: %1</source>
+        <translation>Letzte Sicherung: %1</translation>
+    </message>
+    <message>
+        <source>Previous recovery interrupted. Nothing starts automatically.</source>
+        <translation>Vorherige Wiederherstellung unterbrochen. Nichts startet automatisch.</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Editor drafts</source>
+        <translation>Editorentwürfe</translation>
+    </message>
+    <message>
+        <source>Pending transfers</source>
+        <translation>Offene Übertragungen</translation>
+    </message>
+    <message>
+        <source>Selected transfers remain paused for review. Unselected drafts stay on disk.</source>
+        <translation>Ausgewählte Übertragungen bleiben zur Prüfung pausiert. Abgewählte Entwürfe bleiben gespeichert.</translation>
+    </message>
+    <message>
+        <source>Start empty</source>
+        <translation>Leer starten</translation>
+    </message>
+    <message>
+        <source>Remove %1 unselected transfers from the queue? Files will not be deleted.</source>
+        <translation>%1 abgewählte Aufträge aus der Warteschlange entfernen? Dateien bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>Move to another window</source>
+        <translation>In anderes Fenster verschieben</translation>
+    </message>
+    <message>
+        <source>At end</source>
+        <translation>Am Ende</translation>
+    </message>
+    <message>
+        <source>Before %1 · %2</source>
+        <translation>Vor %1 · %2</translation>
+    </message>
+    <message>
+        <source>Finish the current operation or reconnect the tab before moving it.</source>
+        <translation>Laufenden Vorgang abschließen oder den Tab vor dem Verschieben neu verbinden.</translation>
+    </message>
+    <message>
+        <source>First window</source>
+        <translation>Erstes Fenster</translation>
+    </message>
+    <message>
+        <source>Move to new window</source>
+        <translation>In neues Fenster verschieben</translation>
+    </message>
+    <message>
+        <source>Close editors and finish transfers before replacing these windows.</source>
+        <translation>Vor dem Ersetzen der Fenster Editoren schließen und Übertragungen abschließen.</translation>
+    </message>
+    <message>
+        <source>Replace all open windows and tabs, including pinned tabs?</source>
+        <translation>Alle offenen Fenster und Tabs einschließlich angehefteter Tabs ersetzen?</translation>
+    </message>
+    <message>
+        <source>Window %1, tab %2</source>
+        <translation>Fenster %1, Tab %2</translation>
+    </message>
+    <message>
+        <source>Profile missing or unavailable.</source>
+        <translation>Profil fehlt oder ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Login failed or cancelled.</source>
+        <translation>Anmeldung fehlgeschlagen oder abgebrochen.</translation>
+    </message>
+    <message>
+        <source>Unavailable directory</source>
+        <translation>Verzeichnis nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Dock editor here</source>
+        <translation>Editor hier andocken</translation>
+    </message>
+    <message>
+        <source>Undock editor</source>
+        <translation>Editor abdocken</translation>
+    </message>
+    <message>
+        <source>Show or hide editor</source>
+        <translation>Editor ein- oder ausblenden</translation>
+    </message>
+    <message>
+        <source>Editor panes</source>
+        <translation>Editorbereiche</translation>
+    </message>
+    <message>
+        <source>Move tab to other pane</source>
+        <translation>Tab in den anderen Bereich verschieben</translation>
+    </message>
+    <message>
+        <source>Scroll together</source>
+        <translation>Gemeinsam scrollen</translation>
+    </message>
+    <message>
+        <source>Join panes</source>
+        <translation>Bereiche zusammenführen</translation>
+    </message>
+    <message>
+        <source>Pattern error at %1: %2</source>
+        <translation>Musterfehler an Stelle %1: %2</translation>
+    </message>
+    <message>
+        <source>Invalid group at %1. Use $1 for a group and $$ for a dollar.</source>
+        <translation>Ungültige Gruppe an Stelle %1. $1 für eine Gruppe, $$ für ein Dollarzeichen verwenden.</translation>
+    </message>
+    <message>
+        <source>Too many matches. Narrow the search.</source>
+        <translation>Zu viele Treffer. Suche eingrenzen.</translation>
+    </message>
+    <message>
+        <source>Replacement text is too large.</source>
+        <translation>Ersetzungstext zu groß.</translation>
+    </message>
+    <message>
+        <source>Pattern matching stopped. Simplify the pattern.</source>
+        <translation>Mustersuche beendet. Muster vereinfachen.</translation>
+    </message>
+    <message>
+        <source>Document exceeds the size or nesting limit.</source>
+        <translation>Dokument überschreitet die Größen- oder Verschachtelungsgrenze.</translation>
+    </message>
+    <message>
+        <source>Expected one JSON value.</source>
+        <translation>Ein JSON-Wert wurde erwartet.</translation>
+    </message>
+    <message>
+        <source>Document type and entity references are disabled.</source>
+        <translation>Dokumenttyp und Entitätsverweise sind deaktiviert.</translation>
+    </message>
+    <message>
+        <source>Select JSON, XML or YAML in the language list.</source>
+        <translation>Bitte JSON, XML oder YAML in der Sprachliste wählen.</translation>
+    </message>
+    <message>
+        <source>Line %1, column %2
+%3</source>
+        <translation>Zeile %1, Spalte %2
+%3</translation>
+    </message>
+    <message>
+        <source>Go to error</source>
+        <translation>Zum Fehler</translation>
+    </message>
+    <message>
+        <source>Valid syntax. Safe formatting is unavailable for this structure.</source>
+        <translation>Gültige Syntax. Für diese Struktur ist keine sichere Formatierung verfügbar.</translation>
+    </message>
+    <message>
+        <source>No syntax errors.</source>
+        <translation>Keine Syntaxfehler.</translation>
+    </message>
+</context>
+<context>
+    <name>localGit::Transfer</name>
+    <message>
+        <source>Upload selected</source>
+        <translation>Auswahl hochladen</translation>
     </message>
 </context>
 </TS>

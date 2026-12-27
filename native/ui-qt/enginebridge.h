@@ -89,6 +89,11 @@ struct ConnectResult
 enum class Protocol { Sftp = 0, Scp = 1, WebDav = 2, S3 = 3, Ftp = 4 };
 
 // Everything the Login dialog can configure for one connection.
+struct Jump {
+  std::string host,user,identity,pin;
+  int port=22;
+  bool agent=false;
+};
 struct ConnectOptions
 {
   std::string host; int port = 22;
@@ -114,6 +119,7 @@ struct ConnectOptions
   std::string agentIdentity;       // base64 SSH public blob, empty for automatic selection
   bool useAgent = true;           // SSH: try the keys of the running ssh-agent first (also for the tunnel)
   // SSH tunnel (jump host): the session is opened through a local port forwarded by this SSH server.
+  std::vector<Jump> jumps;
   bool tunnel = false;
   std::string tunnelHost; int tunnelPort = 22;
   std::string tunnelUser, tunnelPassword, tunnelKeyFile;   // tunnelPassword = key passphrase if a key is set
@@ -425,6 +431,8 @@ LogProbe logProbe(int sessionId,const std::string &path);
 using ArchiveCommand = std::function<std::string(const std::string &, const std::string &, const std::function<bool()> &)>;
 ArchiveCommand archiveCommand(int sessionId);
 using ResourceProbe = std::function<std::vector<std::string>()>;
+ResourceProbe deploymentCommand(int sessionId,const std::string &directory,
+    const std::vector<std::string> &args,const std::function<bool()> &cancel);
 enum class ServerAction { Start, Stop, Restart };
 struct ServerItem {
   std::string name,state,identity;
@@ -521,11 +529,13 @@ bool canDetachTransfer();
 // Read an open session without switching the active terminal. Never persist this copy.
 bool connectedSession(int index, ConnectOptions * options = nullptr);
 std::string sessionLabel(int i);    // "user@host" for tab i
-void switchSession(int i);          // make session i active (subsequent remote calls target it)
+void switchSession(int i);          // make session i active (-1 clears the foreground binding) (subsequent remote calls target it)
 void closeSession(int i);           // close + remove session i
 
 //--- parallel-transfer connection pool (extra connections to the same server) ---
 // Open an additional connection to the primary's server. Returns a handle (>=1) or 0 on failure.
+using DeploymentStage=std::function<bool()>;
+DeploymentStage deploymentStage(int session,const std::string &source,const std::string &dir,const TransferSettings &settings);
 bool parallelSupported();
 std::shared_ptr<std::mutex> ftpSocket(int handle);
 int openParallelConnection(std::string * error = nullptr);

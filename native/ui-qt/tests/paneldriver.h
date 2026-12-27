@@ -1,3 +1,763 @@
+  uiCmd["nextcloud-test"]=[&](const QStringList &){
+    using syncTest::require;
+    portable::root=qEnvironmentVariable("SYNC_ROOT")+"/private";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="alpha";o.port=qEnvironmentVariableIntValue("NC_PORT");
+    o.password=qgetenv("NC_SECRET").toStdString();o.protocol=engine::Protocol::WebDav;
+    auto name=qEnvironmentVariable("NC_PATH");
+    bool unlocked=true;
+    nextcloud::Dialog d;
+    auto &s=d.service;
+    require(s.init(o,"/remote.php/dav/files/alpha/"+name,[&]{return unlocked;}),"init");
+    d.reload();
+    require(s.supported && s.trash && d.file.owner=="alpha","discover");
+    require(s.favorite(true) && s.inspect(s.path).favorite=="1","favorite");
+    nextcloud::Service other;
+    o.user="beta";
+    require(other.init(o,"/remote.php/dav/files/beta/"+name,[]{return true;}) &&
+      other.discover() && other.inspect(other.path).favorite=="0","separate");
+    require(s.favorite(false) && s.inspect(s.path).favorite=="0","unfavorite");
+    d.reload();
+    require(d.create->isEnabled(),"share enabled");
+    auto expires=QDate::currentDate().addDays(3);
+    require(s.create(d.file,qEnvironmentVariable("NC_PWD"),expires),"create");
+    d.reload();
+    require(d.urls->topLevelItemCount()==1,"list");
+    auto *url=d.urls->topLevelItem(0);
+    require(url->text(1)==expires.toString(Qt::ISODate) && (url->text(2)=="1" || url->text(2)=="17"),"rights expiry");
+    nextcloud::Service publicDav;
+    publicDav.server=s.server;
+    auto token=QUrl(url->text(0)).fileName().toUtf8();
+    publicDav.authorization="Basic "+(token+":invalid").toBase64();
+    require(publicDav.send("GET","/public.php/webdav").status!=200,"password required");
+    publicDav.authorization="Basic "+(token+":"+qgetenv("NC_PWD")).toBase64();
+    require(publicDav.send("GET","/public.php/webdav").body=="original","public read");
+    require(publicDav.send("PUT","/public.php/webdav","forbidden").status!=204 &&
+            s.send("GET",s.files()+s.path).body=="original","public write denied");
+    require(s.revoke(d.file,url->data(0,Qt::UserRole).toLongLong()),"revoke");
+    d.reload();
+    require(d.urls->topLevelItemCount()==0 && publicDav.send("GET","/public.php/webdav").status!=200,"revoked");
+    auto path=s.files()+s.path;
+    require(s.send("DELETE",path,{},d.file.etag.toUtf8()).status==204,"one native deletion");
+    d.reload();
+    QList<nextcloud::Deleted> rows;
+    for (auto row:d.deleted) if (row.original==s.path) rows.append(row);
+    require(rows.size()==1,"single native entry");
+    auto row=rows.first();
+    unlocked=false;
+    require(!s.restore(row),"production");
+    unlocked=true;
+    QSettings().setValue(protectedPaths::key(true),QVariantMap{{path,true}});
+    require(!s.restore(row),"path lock");
+    QSettings().remove(protectedPaths::key(true));
+    require(s.send("PUT",path,"conflict").status==201 && !s.restore(row) &&
+            s.send("GET",path).body=="conflict","collision");
+    require(s.send("MOVE",path,{},{},path+".other").status==201,"clear conflict");
+    d.show();
+    for (int width:{540,850}) {
+      d.resize(width,560);QCoreApplication::processEvents();
+      d.grab().save(qEnvironmentVariable("DASH_SHOT")+"/nc"+QString::number(width)+".png");
+    }
+    d.hide();
+    require(s.restore(row) && s.send("GET",path).body=="original","restore");
+    require(!s.restore(row),"no replay");
+    o.port=qEnvironmentVariableIntValue("PLAIN_PORT");
+    nextcloud::Service plain;
+    require(plain.init(o,"/remote.php/dav/files/beta/"+name,[]{return true;}) &&
+      !plain.discover() && !plain.restore(row) && !plain.favorite(true),"no fallback");
+    qInfo()<<"PASS two accounts, favorite, password link, expiry, revoke, native trash, conflict, locks, restore and plain DAV";
+  };
+  uiCmd["deploy-multi-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    namespace m=deployment::multi;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    QList<m::Connection> connections;
+    QList<m::Destination> all;
+    transfer::Limits limits;
+    limits.global=2;
+    for (int i=0;i<3;++i) {
+      engine::ConnectOptions o;
+      o.host="127.0.0.1";o.user="test";o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+      auto name=QString("Web%1").arg(i);
+      require(saveSite(name,o) && siteMetadata(name,o),"site");
+      o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
+      require(connectWith(o),"session");
+      auto site=u8(o.siteId);
+      deployment::Profile p{{},"Website",root+"/project",site,deployment::fingerprint(o),"/target",{},"",i,1};
+      if (qEnvironmentVariableIsSet("CHECK_HTTP")) {
+        p.checks.files=QString::fromLatin1(editguard::digest("new"))+"  index\nkeep";
+        p.checks.url=qEnvironmentVariable("CHECK_HTTP")+"/ok";
+        p.checks.seconds=1;
+      }
+      require(deployment::store(p),"profile");
+      connections.append({site,p.endpoint,transfer::serverKey(Endpoint{o.host,o.user,o.port}),visibleSession()});
+      all<<m::Destination{p,connections.last()};
+    }
+    require(!m::prepare(all),"production denied");
+    production::grant(all.last().profile.site,all.last().connection.session,10);
+    auto copy=all;
+    copy[1]=copy[0];
+    require(!m::prepare(copy),"duplicate");
+    limits.servers.insert(transfer::Limits::key(copy.first().connection.server),1);
+    require(m::wave(copy,0,limits,true)==1 && m::wave(all,0,limits,true)==2 &&
+            m::wave(all,0,limits,false)==1,"limits");
+    require(m::prepare(all),"prepare");
+    {
+      m::Dialog view(&window,connections,limits);
+      view.show();
+      for (int i=0;i<3;++i) view.tree->topLevelItem(i)->setCheckState(0,Qt::Checked);
+      for (auto *button:view.findChildren<QPushButton*>()) if (button->text()==FscText::tr("Preview")) button->click();
+      require(view.tree->topLevelItem(0)->childCount()>0,"target overview");
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if (!dir.isEmpty()) for (int width:{960,580}) {
+        view.resize(width,540);
+        view.grab().save(dir+"/multi"+QString::number(width)+".png");
+      }
+      view.close();
+    }
+    if (qEnvironmentVariableIsSet("CHECK_HTTP")) {
+      auto base=qEnvironmentVariable("CHECK_HTTP");
+      require(!deployment::Checks{"../escape"}.valid() &&
+        !deployment::Checks{{},"https://name@example.invalid/path"}.valid() &&
+        !deployment::Checks{{},base+"?key=bad"}.valid(),"invalid check");
+      auto &p=all.first().profile;
+      p.checks.url=base+"/fail";
+      require(deployment::store(p) && m::prepare(all),"change approved URL");
+      require(!m::run(all,limits,false) && all[1].status==FscText::tr("Skipped") &&
+        all[0].status.contains("503"),"failed health gate");
+      auto file=root+"/0/right/target/index";
+      auto time=QFileInfo(file).metadataChangeTime();
+      m::Session firstSession(connections.first().session);
+      auto check=[&](QString path,QString url) {
+        p.checks.url=base+url;
+        p.checks.files=path;
+        require(deployment::store(p),"save checks");
+        auto plan=deployment::scan(p,connections.first().session);
+        deployment::history::Record log(p,{});
+        return deployment::verify(plan,log);
+      };
+      require(check("missing","/ok").contains(FscText::tr("Missing file")),"missing");
+      require(check(QString(64,'0')+"  index","/ok").contains(FscText::tr("Checksum mismatch")),"hash");
+      require(check("index","/slow").contains(FscText::tr("Timeout")),"timeout");
+      require(check("index","/redirect").contains("302"),"no redirect");
+      require(check(QString::fromLatin1(editguard::digest("new"))+"  index","/ok").isEmpty(),"recheck");
+      deployment::Preview review(&window,p,connections.first().session);
+      review.show();
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if (!dir.isEmpty()) for (int width:{850,540}) {
+        review.resize(width,630);
+        review.grab().save(dir+"/health"+QString::number(width)+".png");
+      }
+      for (auto *b:review.findChildren<QPushButton*>()) if (b->text()==FscText::tr("Recheck only")) b->click();
+      require(review.findChild<QLabel*>("deployResult")->text()==FscText::tr("OK") &&
+          QFileInfo(file).metadataChangeTime()==time,"recheck only");
+      review.close();
+      require(QFile::remove(root+"/1/.write-fail"),"allow");
+      require(m::prepare(all) && m::run(all,limits,false),"all healthy");
+      int logged=0;
+      for (auto id:deployment::history::ids()) {
+        auto results=QSettings().value(deployment::history::key(id)+"checks").toStringList();
+        for (auto &line:results) if (QDateTime::fromString(line.section(' ',0,0),Qt::ISODateWithMs).isValid()) ++logged;
+      }
+      require(logged>=18 && QFileInfo(file).metadataChangeTime()==time,"timestamped checks");
+      qInfo()<<"PASS missing, checksum, timeout, status, no redirect, stop, recheck and three targets";
+      return;
+    }
+    auto first=root+"/0/right/target/index";
+    require(!m::run(all,limits,false) && all[0].success && !all[1].success &&
+      all[2].status==FscText::tr("Skipped"),"stop after failure");
+    auto modified=QFileInfo(first).metadataChangeTime();
+    require(QFile::remove(root+"/1/.write-fail"),"retry");
+    QList<m::Destination> retry{all[1],all[2]};
+    require(m::prepare(retry),"fresh retry");
+    bool ok=m::run(retry,limits,true);
+    for (auto &d:retry) qInfo()<<d.status;
+    require(ok && modified==QFileInfo(first).metadataChangeTime(),"parallel retry");
+    require(m::prepare(all) && all[0].changes.empty() && all[1].changes.empty() && all[2].changes.empty(),"inventory");
+    require(engine::activeSessionId()==visibleSession(),"session restored");
+    qInfo()<<"PASS multi deployment, limits, duplicate, production, stop, retry and inventory";
+  };
+  uiCmd["deploy-history-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    namespace h=deployment::history;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    QSettings db;
+    if (args.first()=="seed") {
+      deployment::Profile p{"one","Website",root+"/repo","site","digest","/var/www",{},"",1};
+      {
+        h::Record good(p,{"a","b"});
+        good.update("backup","fixture");
+        good.verified();good.verified();good.outcome=h::Complete;
+      }
+      QFile f(root+"/repo/a");
+      require(f.open(QIODevice::Append) && f.write("SECRET-CONTENT")==14,"fixture");
+      f.close();
+      {
+        h::Record cancelled(p,{"b"});
+        cancelled.outcome=h::Cancelled;
+      }
+      {
+        h::Record partial(p,{"a","b"},h::original("fixture"));
+        partial.verified();
+      }
+      p.environment=0;
+      p.name="Store";
+      QString lost;
+      {
+        h::Record dropped(p,{"a"});
+        lost=dropped.prefix;
+      }
+      db.remove(lost+"end");
+      db.remove(lost+"outcome");
+      db.setValue("deploymentRuns/fixture/verified",2);
+      db.sync();
+    } else {
+      h::Dialog dialog(&window);
+      dialog.show();
+      auto count=[&]{return dialog.tree->topLevelItemCount();};
+      const bool actual=args.first()=="actual";
+      if (actual) {
+        bool partial=false,complete=false,linked=false,cancel=false;
+        for (const auto &id:h::ids()) {
+          auto k=h::key(id);
+          int state=db.value(k+"outcome").toInt();
+          partial|=state==h::Partial;
+          complete|=state==h::Complete;
+          cancel|=state==h::Cancelled;
+          auto parent=db.value(k+"original").toString();
+          if (!parent.isEmpty() && db.contains(h::key(parent)+"backup")) linked=true;
+        }
+        require(partial && complete && cancel && linked,"actual outcomes");
+      } else {
+        require(count()==4,"restart");
+        dialog.project->setText("web");
+        require(count()==3,"project");
+        dialog.environment->setCurrentIndex(1);
+        require(!count(),"environment");
+        dialog.environment->setCurrentIndex(2);
+        dialog.outcome->setCurrentIndex(1+h::Complete);
+        require(count()==1,"result");
+        auto id=dialog.tree->topLevelItem(0)->data(0,Qt::UserRole).toString();
+        auto clean=db.value(h::key(id)+"source").toString();
+        require(clean.contains(FscText::tr("Unchanged")) && clean.size()>40,"commit");
+        dialog.outcome->setCurrentIndex(1+h::Cancelled);
+        require(count()==1 && dialog.findChild<QPlainTextEdit*>()->toPlainText().contains(FscText::tr("Local changes")),"dirty");
+        dialog.to->setDate(QDate::currentDate().addDays(-1));
+        require(!count(),"date");
+        dialog.to->setDate(QDate::currentDate());
+        dialog.environment->setCurrentIndex(0);
+        dialog.project->clear();
+        dialog.outcome->setCurrentIndex(1+h::Unknown);
+        require(count()==1,"interruption");
+        dialog.outcome->setCurrentIndex(0);
+        const auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) for (int width:{900,560}) {
+          dialog.resize(width,620);
+          dialog.grab().save(shots+"/history"+QString::number(width)+".png");
+        }
+        for (const auto &k:db.allKeys()) require(!db.value(k).toString().contains("SECRET-CONTENT"),"no content");
+        h::trim(2);
+        require(h::ids().size()==2,"retention");
+        h::trim(0);
+        require(h::ids().empty() && db.value("deploymentRuns/fixture/verified").toInt()==2,"independent clear");
+      }
+      dialog.close();
+    }
+    qInfo()<<"PASS deployment history"<<args.first();
+  };
+  uiCmd["deploy-commands-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    using namespace deployment;
+    const bool shell=args.first()=="ssh";
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="test";o.port=qgetenv("TEST_PORT").toInt();
+    require(saveSite("Example",o) && siteMetadata("Example",o),"site");
+    o.password=qgetenv("TEST_PASS").toStdString();
+    require(connectWith(o),"connect");
+    const auto site=deployment::sites().first();
+    Profile p{{},"Example",root+"/project",site.id,site.endpoint,shell?"/home/test/target":"/target",{},"",0,1};
+    require(deployment::store(p),"profile");
+    const QString special="a '$; &.txt";
+    commands::Command before{{},"Verify","/bin/test",false,{"-f","{path}"}};
+    commands::Command after{{},"After","/usr/bin/test",true,{"-f","{selection}"}};
+    require(commands::store(before) && commands::store(after),"commands");
+    deployment::Preview view(&window,p,visibleSession());
+    view.show();
+    auto picker=view.findChild<QComboBox*>();
+    require(picker && picker->currentIndex()==0,"no defaults");
+    const auto shots=qEnvironmentVariable("DASH_SHOT");
+    if (!shots.isEmpty()) for (int width:{840,550}) {
+      view.resize(width,530);
+      view.grab().save(shots+"/hooks"+QString::number(width)+".png");
+    }
+    view.close();
+    auto plan=deployment::scan(p,visibleSession());
+    require(plan.files.size()==1 && plan.files.first().path==special,"special path");
+    QStringList done;
+    auto run=[&](hooks::Steps steps) {
+      done.clear();
+      QString text;
+      require(hooks::prepare(steps,plan,plan.files,text) && text.contains(p.path),"preview");
+      return deployment::execute(plan,plan.files,done,steps,&window);
+    };
+    auto fail=before;
+    fail.program="/bin/false";
+    fail.args.clear();
+    require(!run({{fail}}).isEmpty() && done.empty(),"precondition failure");
+    auto mutate=before;
+    mutate.program="/bin/chmod";
+    mutate.args=QStringList{"700","{path}"};
+    require(run({{mutate}})==deployment::stale() && done.empty(),"command changed input");
+    plan=deployment::scan(p,visibleSession());
+    if (!shell) {
+      auto remote=before;
+      remote.remote=true;
+      remote.program="/bin/true";
+      remote.args.clear();
+      require(!run({{remote}}).isEmpty() && done.empty(),"shell denied");
+      require(!run({{before},{fail,true}}).isEmpty() && done.size()==1,"post failure separate");
+    } else {
+      auto secret=before;
+      secret.remote=true;secret.program="/bin/echo";secret.args=QStringList{"FSC_PRIVATE_FIXTURE"};
+      auto remoteFail=fail;
+      remoteFail.remote=true;
+      require(!run({{remoteFail}}).isEmpty() && done.empty(),"remote failure");
+      auto error=run({{before},{secret},{after,true}});
+      qInfo()<<error;
+      require(error.isEmpty() && done.size()==1,"pinned shell and literal paths");
+    }
+    qInfo()<<"PASS deployment commands"<<args.first();
+  };
+  uiCmd["deploy-preview-test"]=[&](const QStringList &args) {
+    const bool rollbackTest=args.first()=="rollback";
+    const bool withBackup=args.first()=="backup" || rollbackTest;
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="test";o.port=qgetenv("TEST_PORT").toInt();
+    require(saveSite("Example",o) && siteMetadata("Example",o),"site");
+    o.password=qgetenv("TEST_PASS").toStdString();
+    require(connectWith(o),"connect");
+    auto site=deployment::sites().first();
+    deployment::Profile p{{},"Example",root+"/project",site.id,site.endpoint,"/target",{},"*.skip",0};
+    if (withBackup) {
+      portable::root=root+"/private";
+      auto prod=p;
+      prod.environment=2;
+      require(prod.backupEnabled() && !p.backupEnabled(),"production default");
+      p.backup=1;
+    }
+    require(deployment::store(p),"profile");
+    if (withBackup) {
+      using namespace deployment::backup;
+      auto plan=deployment::scan(p,visibleSession());
+      QList<deployment::File> files;
+      for (const auto &item:plan.files) if (item.selectable()) files<<item;
+      require(files.size()==4,"backup scope");
+      Run full,interrupted,denied,damaged,active,expired;
+      require(!full.save(plan,files,[]{return false;},0),"space");
+      int n=0;
+      require(!interrupted.save(plan,files,[&]{return ++n==files.size()+2;}) &&
+              !QFileInfo::exists(deployment::backup::path(interrupted.id)),"abort before commit");
+      QFile deny(root+"/.read-fail");
+      require(deny.open(QIODevice::WriteOnly),"fixture");
+      deny.close();
+      require(!denied.save(plan,files),"read denial");
+      require(deny.remove(),"restore reads");
+      require(damaged.save(plan,files) && active.save(plan,files) && expired.save(plan,files),"save");
+      QFile corrupt(deployment::backup::path(damaged.id));
+      require(corrupt.open(QIODevice::Append) && corrupt.write("x")==1,"damage");
+      corrupt.close();
+      QSettings settings;
+      for (auto id:{expired.id,damaged.id}) settings.setValue(deployment::backup::key(id)+"completed",1);
+      expire(p);
+      require(!QFileInfo::exists(deployment::backup::path(expired.id)) && QFileInfo::exists(deployment::backup::path(active.id)) &&
+        QFileInfo::exists(deployment::backup::path(damaged.id)) && load(p,damaged.id).isEmpty(),"safe expiry");
+      require(!QFileInfo::exists(root+"/right/target/nested") && QFileInfo::exists(root+"/right/target/obsolete"),"safe failure");
+      qInfo()<<"PASS space, read refusal, interruption, registry and retention";
+    }
+    deployment::Preview view(&window,p,visibleSession());
+    view.show();
+    auto row=[&](QString path) {
+      auto found=view.tree->findItems(path,Qt::MatchExactly,1);
+      require(found.size()==1,"preview row");
+      return found.first();
+    };
+    auto button=[&](const char *name){return view.findChild<QPushButton*>(name);};
+    auto result=view.findChild<QLabel*>("deployResult");
+    qInfo()<<result->text();
+    for (auto path:{"link","Case","case"}) require(row(path)->text(0)==deployment::kindName(deployment::Kind::Conflict),"conflict");
+    require(row("same")->text(0)==deployment::kindName(deployment::Kind::Same) &&
+            row("excluded.skip")->text(0)==deployment::kindName(deployment::Kind::Excluded),"classification");
+    require(row("obsolete")->checkState(0)==Qt::Unchecked,"deletion default");
+    view.tree->setCurrentItem(row("changed"));
+    auto shots=qEnvironmentVariable("DASH_SHOT");
+    if (!shots.isEmpty()) for (int width:{850,540}) {
+      view.resize(width,500);
+      view.grab().save(shots+(withBackup?"/backup":"/preview")+QString::number(width)+".png");
+    }
+    bool compared=false;
+    QTimer::singleShot(0,&view,[&]{
+      auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      require(dialog && dialog->findChildren<QPlainTextEdit*>().size()==2,"text comparison");
+      compared=true;
+      dialog->accept();
+    });
+    button("compareFiles")->click();
+    require(compared,"compare");
+    auto select=[&] {
+      auto total=view.findChild<QLabel*>("deployTotals");
+      auto before=total->text();
+      row("new")->setCheckState(0,Qt::Unchecked);
+      require(total->text()!=before,"totals");
+    };
+    auto answer=[&](bool accept) {
+      auto box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      require(box!=nullptr,"confirmation");
+      box->button(accept?QMessageBox::Ok:QMessageBox::Cancel)->click();
+    };
+    auto run=[&](bool remove,bool accept) {
+      select();
+      if (remove) row("obsolete")->setCheckState(0,Qt::Checked);
+      QTimer::singleShot(0,&view,[&] {
+        answer(true);
+        if (remove) QTimer::singleShot(0,&view,[&]{answer(accept);});
+      });
+      button("deploy")->click();
+      qInfo()<<result->text();
+    };
+    auto change=[&](QString name,QByteArray bytes) {
+      QFile f(root+name);
+      require(f.open(QIODevice::WriteOnly) && f.write(bytes)==bytes.size(),"fixture");
+    };
+    auto untouched=[&]{
+      require(!QFileInfo::exists(root+"/right/target/nested") && QFileInfo::exists(root+"/right/target/obsolete"),"no writes");
+    };
+    run(true,false);
+    untouched();
+    view.reload();
+    change("/project/changed","NEW");
+    run(false,true);
+    require(result->text().contains(deployment::stale()),"source drift");
+    untouched();
+    change("/right/target/changed","OLD");
+    run(false,true);
+    require(result->text().contains(deployment::stale()),"target drift");
+    untouched();
+    QSettings db;
+    db.setValue(protectedPaths::key(true),QVariantMap{{"/target/changed",true}});
+    run(false,true);
+    require(!(row("changed")->flags()&Qt::ItemIsUserCheckable),"new lock");
+    untouched();
+    db.remove(protectedPaths::key(true));
+    view.reload();
+    run(true,true);
+    require(row("changed")->text(0)==deployment::kindName(deployment::Kind::Same) &&
+            !QFileInfo::exists(root+"/right/target/obsolete"),"apply");
+    view.close();
+    if (withBackup) {
+      using namespace deployment::backup;
+      db.beginGroup("deploymentRuns");
+      auto runs=db.childGroups();
+      db.endGroup();
+      int complete=0;
+      for (const auto &id:runs) {
+        if (db.value(deployment::backup::key(id)+"verified").toInt()!=3) continue;
+        auto files=load(p,id)["files"].toArray();
+        require(files.size()==3 && db.value(deployment::backup::key(id)+"completed").toLongLong()>1,"journal");
+        for (auto f:files) {
+          auto item=f.toObject();
+          auto name=item["path"].toString();
+          if (name=="nested/binary") require(!item["exists"].toBool(),"absent");
+          else require(QByteArray::fromBase64(item["data"].toString().toLatin1())==(name=="changed"?"OLD":"gone") &&
+            !item["mode"].toString().isEmpty() && item["mtime"].toString().toLongLong()>0,"original");
+        }
+        if (rollbackTest) {
+          auto plan=deployment::scan(p,visibleSession());
+          auto wrong=p;
+          wrong.path="/other";
+          require(load(wrong,id).isEmpty(),"foreign backup");
+          auto binary=root+"/right/target/nested/binary";
+          const auto mode=QFile::permissions(binary);
+          require(QFile::setPermissions(binary,mode|QFile::ExeOwner),"change metadata");
+          {
+            deployment::Restore check(&window,plan);
+            auto rows=check.tree->findItems("nested/binary",Qt::MatchExactly,1);
+            require(rows.size()==1 && !(rows.first()->flags()&Qt::ItemIsUserCheckable),"later edit");
+          }
+          require(QFile::setPermissions(binary,mode),"fixture mode");
+          auto prefix=deployment::backup::key(id);
+          db.setValue(prefix+"verified",1);
+          {
+            deployment::Restore partial(&window,plan);
+            require(!(partial.tree->topLevelItem(1)->flags()&Qt::ItemIsUserCheckable),"partial deployment");
+          }
+          db.setValue(prefix+"verified",3);
+          deployment::Restore restore(&window,plan);
+          restore.show();
+          auto removeRow=[&] {return restore.tree->findItems("nested/binary",Qt::MatchExactly,1).first();};
+          auto restoreNow=[&] {
+            auto button=restore.findChild<QPushButton*>("restoreSelected");
+            require(button && button->isEnabled(),"can retry");
+            require(removeRow()->checkState(0)==Qt::Unchecked,"delete opt in");
+            removeRow()->setCheckState(0,Qt::Checked);
+            QTimer::singleShot(0,&restore,[&]{
+              answer(true);
+              QTimer::singleShot(0,&restore,[&]{answer(true);});
+            });
+            button->click();
+          };
+          if (!shots.isEmpty()) for (auto width:{780,540}) {
+            restore.resize(width,480);
+            restore.grab().save(shots+"/rollback"+QString::number(width)+".png");
+          }
+          require(QFile::setPermissions(binary,mode|QFile::ExeOwner),"change after preview");
+          restoreNow();
+          require(db.value(prefix+"done/0").toBool() && !db.value(prefix+"done/1").toBool() &&
+                  db.value(prefix+"restoring").toBool(),"restore interrupted");
+          auto original=root+"/right/target/changed";
+          auto modified=QFileInfo(original).metadataChangeTime();
+          require(QFile::setPermissions(binary,mode),"reset mode");
+          restore.close();
+          deployment::Restore retry(&window,plan);
+          retry.show();
+          require(!(retry.tree->topLevelItem(0)->flags()&Qt::ItemIsUserCheckable),"no replay");
+          retry.tree->topLevelItem(1)->setCheckState(0,Qt::Checked);
+          QTimer::singleShot(0,&retry,[&]{
+            answer(true);
+            QTimer::singleShot(0,&retry,[&]{answer(true);});
+          });
+          retry.findChild<QPushButton*>("restoreSelected")->click();
+          require(!db.value(prefix+"restoring").toBool() && !QFileInfo::exists(binary) &&
+                  modified==QFileInfo(original).metadataChangeTime(),"resumed rollback");
+          retry.close();
+          qInfo()<<"PASS protected edits, partial run, retry, exact metadata, foreign target and removal";
+        }
+        ++complete;
+      }
+      require(complete==1,"one completed run");
+      qInfo()<<"PASS backup inventory, mode, timestamps, digests and completion";
+    }
+    qInfo()<<"PASS preview";
+  };
+  uiCmd["deployment-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    QStringList sites;
+    QSettings settings;
+    if (args.first()=="seed") {
+      for (int i=0;i<3;++i) {
+        engine::ConnectOptions o;
+        o.host="127.0.0.1";
+        o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+        o.user="test";
+        require(saveSite(QString("Saved%1").arg(i),o),"saved");
+      }
+      const auto presetId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+      require(saveTransferPresets({{presetId,TransferPreset{"Example",{}}}}),"template");
+      for (int i=0;i<3;++i) {
+        const auto s=deployment::sites().at(i);
+        deployment::Profile p{{},"Same",root+(i==0?"/repo":"/plain"),s.id,s.endpoint,
+              "/target"+QString::number(i),presetId,"*.secret",i};
+        require(deployment::store(p),"save");
+        require(production::marked(p.site)==(i==2),"production applied");
+        if (i==2) {
+          p.id.clear();
+          p.environment=0;
+          p.name="Another";
+          require(deployment::store(p) && p.protectedTarget(),"copy cannot bypass");
+        }
+      }
+    } else {
+      auto list=deployment::read();
+      const bool final=args.first()=="final";
+      require(list.size()==(final?3:4),"saved after restart");
+      for (const auto &saved:list) {
+        auto p=saved;
+        if (p.name=="Another") {
+          require(p.protectedTarget() && !p.matches(p.site,p.endpoint,123),"duplicate protected");
+          require(deployment::store(p,true),"remove only duplicate");
+          continue;
+        }
+        const int i=p.environment;
+        if (final) {
+          require(p.name==(i==1?"Edited":"Same"),"separate edits");
+          if (i==1) {
+            auto key="sites/"+p.resolve().name;
+            settings.setValue(key+"/port",1);
+            require(!p.valid(),"changed endpoint");
+            settings.setValue(key+"/port",qgetenv("TEST_PORTS").split(',')[i].toInt());
+            settings.setValue(key+"/siteId",QUuid::createUuid().toString(QUuid::WithoutBraces));
+            require(!p.valid(),"same name replacement");
+          }
+          continue;
+        }
+        require(p.name=="Same" && p.valid() && p.exclude=="*.secret" && !p.preset.isEmpty(),"profile identity");
+        require(p.summary().contains("test@127.0.0.1:") && p.summary().contains(p.path),"visible target");
+        const auto ref=p.resolve();
+        engine::ConnectOptions o;
+        require(siteMetadata(ref.name,o) && o.password.empty(),"metadata only");
+        o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
+        require(connectWith(o) && right->navigate(p.path),"separate roots");
+        require(!p.matches(p.site,"wrong",visibleSession()),"endpoint mismatch");
+        if (i==2) {
+          require(!engine::sessionWriteAllowed() && !p.matches(p.site,p.endpoint,visibleSession()),"locked");
+          production::grant(p.site,visibleSession(),10);
+        }
+        require(p.matches(p.site,p.endpoint,visibleSession()),"correct target");
+        if (i==1) {
+          p.name="Edited";
+          require(deployment::store(p),"edit");
+        }
+      }
+      if (!final) {
+        deployment::Editor editor(&window,root+"/plain",transferSite(),right->path());
+        editor.show();
+        auto *saved=editor.findChildren<QComboBox*>().first();
+        saved->setCurrentIndex(1);
+        const auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) {
+          editor.grab().save(shots+"/deployment.png");
+          editor.resize(480,410);
+          editor.grab().save(shots+"/deployment-small.png");
+        }
+        editor.close();
+      }
+    }
+    qInfo()<<"PASS deployment profiles"<<args.first();
+  };
+  uiCmd["git-upload-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.user="test";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    require(connectWith(o) && left->navigate(root+"/repo"),"Git SFTP");
+    auto before=nextJob;
+    auto exercise=[&](QString mode) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *view=dynamic_cast<localGit::Transfer*>(QApplication::activeModalWidget());
+        require(view,"Git dialog");
+        view->exclude->setText("*.secret");
+        view->preview->click();
+        qInfo()<<"preview"<<view->info->text();
+        require(view->send->isEnabled() && view->plan.target.size()==40 && view->plan.base!=view->plan.target,"commits");
+        QSet<QString> kinds;
+        int edited=0;
+        for (int i=0;i<view->tree->topLevelItemCount();++i) {
+          auto *item=view->tree->topLevelItem(i);
+          const auto file=item->text(1);
+          kinds.insert(item->text(0));
+          require(!file.endsWith(".secret") && !file.startsWith(".git/"),"exclusions");
+          if (item->text(0)=="Working copy") {
+            require(item->checkState(0)==Qt::Unchecked,"opt-in");
+            if (file=="explicit") item->setCheckState(0,Qt::Checked);
+          }
+          if (file=="edited") ++edited;
+          if (file=="escape" || file=="gone") require(item->isDisabled(),"skipped");
+        }
+        require(edited==2 && kinds.contains("New") && kinds.contains("Modified") && kinds.contains("Renamed") &&
+                kinds.contains("Deleted") && kinds.contains("Link or submodule skipped"),"changes");
+        if (mode=="cancel") {view->reject();return;}
+        if (mode=="stale") {
+          QFile f(root+"/repo/explicit");
+          require(f.open(QIODevice::Append) && f.write("!")>0,"working copy edit");
+          f.close();
+          view->send->click();
+          require(!view->send->isEnabled() && view->info->text().contains("changed"),"stale selection");
+          view->reject();
+          return;
+        }
+        auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) {
+          QApplication::processEvents();
+          view->grab().save(shots+"/git-transfer.png");
+          view->resize(580,490);
+          view->grab().save(shots+"/git-small.png");
+        }
+        view->send->click();
+        require(!view->isVisible(),"accepted");
+      });
+      uploadGit();
+    };
+    exercise("cancel");
+    exercise("stale");
+    require(nextJob==before,"no dispatch");
+    exercise("send");
+    require(nextJob>before,"submitted");
+    QElapsedTimer timer;
+    timer.start();
+    while ((!pendingTransfers.empty() || !running.empty() || gTransferRunning.load()) && timer.elapsed()<35000) {
+      QApplication::processEvents();
+      QThread::msleep(10);
+    }
+    require(pendingTransfers.empty() && running.empty(),"Git completion");
+    qInfo()<<"PASS selected Git changes, no stale or cancelled jobs";
+  };
+  uiCmd["git-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    auto *grid=left->view();
+    auto *model=grid->model();
+    auto *header=grid->horizontalHeader();
+    require(left->navigate(root+"/first"),"open local");
+    header->customContextMenuRequested(QPoint(10,10));
+    auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    require(popup && popup->actions()[4]->text()=="Git" && !popup->actions()[4]->isChecked(),"optional Git");
+    popup->actions()[4]->trigger();
+    popup->close();
+    auto state=[&](QString file) {
+      for (int i=0;i<model->rowCount();++i)
+        if (model->index(i,0).data().toString()==file) return model->index(i,4).data().toString();
+      return QString();
+    };
+    auto wait=[&](QString file) {
+      QElapsedTimer t;
+      t.start();
+      while (state(file)=="…" && t.elapsed()<20000) {QApplication::processEvents();QThread::msleep(10);}
+      require(state(file)!="…","responsive");
+    };
+    wait("both");
+    for (auto file:{"both","added","untracked","clean","conflict","changed","new ü name","ignored"})
+      qInfo()<<file<<state(QString::fromUtf8(file));
+    require(state("both")=="Staged: Modified · Local: Modified" && state("clean")=="Unchanged" &&
+       state("untracked")=="Untracked" && state("conflict")=="Conflict" && state("added")=="Staged: New" &&
+       state("changed")=="Local: Modified" && state(QString::fromUtf8("new ü name"))=="Staged: Renamed" &&
+       state("ignored")=="—","Git states");
+    auto shots=qEnvironmentVariable("DASH_SHOT");
+    if (!shots.isEmpty()) {
+      for (int width:{1280,940}) {
+        window.resize(width,640);
+        grid->scrollTo(model->index(1,4));
+        QApplication::processEvents();
+        grid->grab().save(shots+"/git"+QString::number(width)+".png");
+      }
+    }
+    require(left->navigate(root+"/large"),"large");
+    require(state("first")=="…","asynchronous");
+    require(left->navigate(root+"/second"),"switch");
+    wait("both");
+    require(state("both")=="Unchanged","second repo");
+    QFile f(root+"/change");
+    require(f.open(QIODevice::WriteOnly),"external signal");
+    QElapsedTimer delay;delay.start();
+    while (!QFileInfo::exists(root+"/done") && delay.elapsed()<5000) {QApplication::processEvents();QThread::msleep(10);}
+    left->refresh();
+    wait("both");
+    require(state("both")=="Local: Modified","refresh");
+    require(left->navigate(root+"/second/inner"),"subdir");
+    wait("tracked");
+    require(state("tracked")=="Local: Modified","relative");
+    require(left->navigate(root),"outside");
+    wait("change");
+    require(state("change")=="—","no false clean");
+    qInfo()<<"PASS Git status, staged and working, conflicts, rename, switch, refresh, large, outside";
+  };
   uiCmd["panel-test"] = [&](const QStringList & args) {
     using syncTest::require;
     QList<int> tabs;
@@ -636,7 +1396,7 @@
     }
     auto menu = [&](FilePanel * pane, int index, bool hidden, bool trigger) {
       auto * header = pane->view()->horizontalHeader();
-      const int n = pane->isRemote() ? 7 : 5;
+      const int n = pane->isRemote() ? 7 : 6;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
       require(popup && popup->actions().size()==n+5,"columns");

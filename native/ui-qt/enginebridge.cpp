@@ -3,6 +3,7 @@
 // enginebridge.cpp — the ONLY UI TU compiled with engine flags (-fshort-wchar -fms-extensions).
 // Calls the ported engine/rtlcompat and converts UnicodeString <-> UTF-8 std::string.
 //---------------------------------------------------------------------------
+#include "jumproute.h"
 #include "enginebridge.h"
 #include "writeguard.h"
 
@@ -167,6 +168,7 @@ struct ConnParams { engine::ConnectOptions o; bool valid = false; bool interacti
 // g_password/g_lastParams macros below, so the ~70 existing call sites are unchanged. When no session
 // is active, AS() returns a static empty Sess (null term) so remoteConnected() is simply false.
 struct Sess {
+  jumpRoute::Files chain;
   std::unique_ptr<TTerminal> term;
   std::unique_ptr<TSessionData> data;
   UnicodeString password;
@@ -571,7 +573,7 @@ bool directTarget(const engine::ConnectOptions &o)
   return false;
 }
 
-void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, std::vector<std::string> & temps)
+void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, std::vector<std::string> & temps,jumpRoute::Files &chain)
 {
   using engine::Protocol;
   d->Default();
@@ -660,6 +662,14 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
     {
       d->TunnelPassword = FromU8(o.tunnelPassword);
     }
+  }
+  if (!o.jumps.empty()) {
+    auto problem=chain.prepare(o);
+    if (!problem.empty()) throw Exception(FromU8(problem));
+    d->ProxyMethod=pmCmd;
+    d->ProxyLocalhost=true;
+    d->ProxyDNS=asOn;
+    d->ProxyLocalCommand=FromU8(chain.program());
   }
   if (o.proxyMethod!=0)
   {
@@ -1147,7 +1157,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->password = FromU8(o.password);
 
     self->data.reset(new TSessionData(L""));
-    ConfigureSessionData(self->data.get(), o, self->tempKeys);
+    ConfigureSessionData(self->data.get(), o, self->tempKeys,self->chain);
     if (g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
     {
       PinVerifiedKeys(self->data.get(), *g_reconnectPin);
@@ -1345,7 +1355,11 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     LogLine("  connect: unknown exception");
   }
   openingTerminal = nullptr;
-  if (!r.ok && pending.session) RemoveTempKeys(pending.session->tempKeys);
+  if (!r.ok && pending.session) {
+    RemoveTempKeys(pending.session->tempKeys);
+    auto error=pending.session->chain.failure(o);
+    if (!error.empty()) r.error=error;
+  }
   return r;
 }
 
@@ -1743,6 +1757,7 @@ TRemoteFile * FindInListing(const UnicodeString & name)
 namespace {
 struct ParConn
 {
+  jumpRoute::Files chain;
   std::shared_ptr<std::mutex> socket=std::make_shared<std::mutex>();
   std::unique_ptr<TSessionData> data;
   std::unique_ptr<TTerminal> term;
@@ -1767,7 +1782,7 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     engine::ConnectOptions po = params.o;
     po.forwardAgent=false; // parallel transfers, probes and background sessions
     if (probe) po.timeout = probeTimeout;   // includes a password typed at the login prompt
-    ConfigureSessionData(c->data.get(), po, c->tempKeys);
+    ConfigureSessionData(c->data.get(), po, c->tempKeys,c->chain);
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
     c->term.reset(new TTerminal(c->data.get(), Configuration));
@@ -1929,6 +1944,59 @@ static ResourceProbe changeRemote(bool container,int sessionId,ServerItem item,S
   };
 }
 
+// Execute one explicitly approved argv on a fresh, pinned SSH session.
+// Never return stdout, stderr or command text to the deployment log.
+ResourceProbe deploymentCommand(int sessionId,const std::string &directory,
+    const std::vector<std::string> &args,const std::function<bool()> &cancel)
+{
+  using Result=std::vector<std::string>;
+  auto valid=[](const std::string &s) {
+    return s.find_first_of("\r\n")==std::string::npos && s.find('\0')==std::string::npos;
+  };
+  if (directory.empty() || directory.front()!='/' || !valid(directory) ||
+      args.empty() || args.front().empty() || args.front().front()!='/') return {};
+  auto quote=[](const std::string &s) {
+    std::string out="'";
+    for (char c:s) {
+      if (c=='\'') out+="'\\''";
+      else out+=c;
+    }
+    return out+"'";
+  };
+  auto line="(cd "+quote(directory)+" && exec";
+  for (const auto &arg:args) {
+    if (!valid(arg)) return {};
+    line+=" "+quote(arg);
+  }
+  line+=" </dev/null) >/dev/null 2>&1";
+  if (line.size()>24000) return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") || credentialsLocked || sessionId<=0 || activeSessionId()!=sessionId || !remoteConnected() ||
+      !sessionWriteAllowed()) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() || params.o.protocol!=Protocol::Sftp) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,sessionId,line,cancel]() -> Result {
+    try {
+      if (cancel()) return {};
+      auto connection=openPrivateTerminal(params,true,60);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {};
+      {
+        std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+        if (!guard || cancel() || credentialsLocked || activeSessionId()!=sessionId ||
+            !remoteConnected() || !sessionWriteAllowed()) return {};
+      }
+      connection->term->OnShowExtendedException=[](TTerminal *,Exception *,void *) {};
+      bool success=false;
+      connection->term->AnyCommand(FromU8(line),[&](const UnicodeString &value,TCaptureOutputType type) {
+        if (type==cotExitCode) success=ToU8(value)=="0";
+      });
+      if (success && !cancel()) return {"ok"};
+    } catch (...) {}
+    return {};
+  };
+}
+
 ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
 {
   return changeRemote(false,sessionId,item,action,cancel);
@@ -2032,6 +2100,37 @@ SpaceProbe spaceProbe(int sessionId, const std::string & path)
     };
   }
   return {};
+}
+
+// Capture the verified endpoint on the session thread. The worker can
+// only upload a unique sibling. Publication stays on the owning session.
+DeploymentStage deploymentStage(int session,const std::string &source,const std::string &dir,const TransferSettings &settings)
+{
+  ENGINE_LOCK;
+  if (credentialsLocked || session<=0 || activeSessionId()!=session || !editorSftp() ||
+      !sessionWriteAllowed() || settings.targetName.rfind(".freescp-",0)!=0 ||
+      settings.targetName.find('/')!=std::string::npos ||
+      !writeGuard::allow(true,dir+"/"+settings.targetName)) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() || params.o.protocol!=Protocol::Sftp) return {};
+  return [session,params,source,dir,settings] {
+    auto allowed=[&] {
+      return !credentialsLocked && (!writeGuard::production || writeGuard::production(params.o.siteId,session,false));
+    };
+    try {
+      if (!allowed()) return false;
+      auto c=openPrivateTerminal(params,true,60);
+      if (!allowed()) return false;
+      c->sink=[&](const TransferProgress &){return !allowed();};
+      std::unique_ptr<TStrings> files(new TStringList());
+      files->Add(FromU8(source));
+      TCopyParamType cp;
+      FillCopyParam(cp,&settings);
+      g_lastTransferError.clear();
+      return c->term->CopyToRemote(files.get(),UnixIncludeTrailingBackslash(FromU8(dir)),&cp,cpNoConfirmation,nullptr)
+          && g_lastTransferError.empty();
+    } catch (...) {return false;}
+  };
 }
 
 int openParallelConnection(std::string * error)
@@ -3691,7 +3790,7 @@ bool sessionWriteAllowed() {
 
 int activeSessionId() { ENGINE_LOCK; return (g_active >= 0 && g_active < (int)g_sess.size()) ? g_sess[g_active]->id : 0; }
 std::string sessionLabel(int i) { ENGINE_LOCK; return (i >= 0 && i < (int)g_sess.size()) ? g_sess[i]->label : std::string(); }
-void switchSession(int i) { ENGINE_LOCK; if (i >= 0 && i < (int)g_sess.size()) g_active = i; }
+void switchSession(int i) { ENGINE_LOCK; if (i >= -1 && i < (int)g_sess.size()) g_active = i; }
 bool connectedSession(int index, ConnectOptions * options)
 {
   ENGINE_LOCK;

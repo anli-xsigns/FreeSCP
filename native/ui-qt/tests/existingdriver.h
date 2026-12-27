@@ -25,10 +25,18 @@
       });
       doKeepUpToDate();
       require(original && !original->isVisible() && activeWatches().size()==1,"background");
+      networkState.update(true);
       edit("equal","watch");
+      wait(1200);
+      QFile target(root+"/right/equal");
+      require(target.open(QFile::ReadOnly) && target.readAll()=="before","offline watch held");
+      target.close();
+      networkState.update(false);
+      for (int cycle=1;cycle<=4;++cycle) networkState.sample(cycle*60000,false);
+      require(activeWatches().size()==1,"single watch after wake");
       edit("ignored.log","ignored");
       edit("not-there","new");
-      wait(3500);
+      wait(4800);
       require(!watchStatus->isHidden() && watchStatus->toolTip().contains("local"),"status");
       QTimer::singleShot(0,&window,[&]{
         require(QApplication::activeModalWidget()==original,"reattach");

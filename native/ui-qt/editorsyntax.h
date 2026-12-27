@@ -24,16 +24,18 @@ public:
       if (extensions.split(' ').contains(ext)) list->setCurrentIndex(list->count()-1);
     };
     add("PHP","php phtml"); add("HTML","html htm"); add("CSS","css");
-    add("JavaScript","js mjs cjs"); add("JSON","json"); add("XML","xml svg"); add("Shell","sh bash zsh");
+    add("JavaScript","js mjs cjs"); add("JSON","json"); add("YAML","yaml yml"); add("XML","xml svg"); add("Shell","sh bash zsh");
     toolbar->addWidget(list);
     auto select=[this,list] {
       mode=list->currentData().toString();
+      edit->setProperty("syntaxMode",mode);
       const auto strings=QStringLiteral(R"rx("(?:\\.|[^"\\])*+"|'(?:\\.|[^'\\])*+')rx");
       const auto code=QStringLiteral(R"rx(\b(?:class|public|private|static|function|return|if|else|foreach|for|while|new|echo|namespace|use|const|let|var|import|export|async|await|true|false|null)\b|\$\w+|\b\d+)rx");
       QString pattern;
       if (mode=="HTML" || mode=="XML") pattern="<!--|"+strings+R"rx(|</?[\w:-]+|[\w:-]+(?=\s*=))rx";
       else if (mode=="Shell") pattern=R"rx(#.*|)rx"+strings+R"rx(|\b(?:if|then|else|fi|for|do|done|case|esac|while|in|echo|export|function)\b|\$\w+)rx";
       else if (mode=="CSS") pattern=R"rx(/\*|)rx"+strings+R"rx(|\b[\w-]+(?=\s*:)|#[\da-fA-F]+|\b\d+)rx";
+      else if (mode=="YAML") pattern=strings+R"rx(|#.*|\b(?:true|false|null)\b|[\w-]+(?=:))rx";
       else if (mode=="JSON") pattern=strings+R"rx(|\b(?:true|false|null|\d+)\b)rx";
       else pattern=QStringLiteral(R"rx(/\*|//.*|)rx")+(mode=="PHP" ? "#.*|" : "\\x60|")+strings+"|"+code;
       tokens=QRegularExpression(pattern);

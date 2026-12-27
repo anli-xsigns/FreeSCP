@@ -13,6 +13,7 @@
 #ifndef WINSCP_UIQT_FILEPANEL_H
 #define WINSCP_UIQT_FILEPANEL_H
 
+#include "gitstatus.h"
 #include "translations.h"
 #include "filemarks.h"
 #include "protectedpaths.h"
@@ -175,7 +176,7 @@ public:
 class FilePanel : public QWidget
 {
 public:
-  enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup, ColUsage };
+  enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup, ColUsage, ColGit };
 
   std::function<void(bool)> onClipboardCopy;
   std::function<void()> onClipboardPaste;
@@ -183,6 +184,9 @@ public:
   void markCutItems() { FModel->refreshColumn(0); }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
   std::function<void(const QString &,qint64)> spaceMeasured;
+  // A tab handoff reuses the listing session. Defer the separate free-space
+  // connection until an ordinary refresh or navigation.
+  inline static bool movingTab=false;
   int spaceSession = 0; // paired panel, otherwise use the active session at navigation
   static QThreadPool & spaceWorkers() {
     static QThreadPool pool;
@@ -192,6 +196,7 @@ public:
     return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
   }
   std::function<void(const QString &)> onDirectoryChange;
+  std::function<void(int,const QString &,const std::vector<engine::DirEntry> &)> onListing;
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -396,30 +401,40 @@ public:
     navLay->addWidget(more);
 
     // --- operations bar ---
-    auto * ops = new QWidget;
+    auto * ops = FOperations = new QWidget;
+    ops->setObjectName("panelOperations");
     auto * opsLay = new QHBoxLayout(ops);
     opsLay->setContentsMargins(2, 0, 2, 2); opsLay->setSpacing(1);
-    ops->setStyleSheet(kFlatButtons);
+    ops->setStyleSheet(QString(kFlatButtons)+"QToolButton:enabled { color:palette(button-text); }");
     FTransferBtn = toolBtn("upload", FscText::tr("Copy the selected files to the other panel (F5)"), FscText::tr("Upload"));
     auto * editBtn = toolBtn("edit", FscText::tr("Edit the selected file (F4)"), FscText::tr("Edit"));
     auto * delBtn = toolBtn("delete", FscText::tr("Delete the selected files (F8)"));
     auto * propsBtn = toolBtn("properties", FscText::tr("Properties of the selected files (F9)"), FscText::tr("Properties"));
-    auto * newBtn = toolBtn("newfile", FscText::tr("Create a file, a directory or a link"), FscText::tr("New \xE2\x96\xBE"));
-    newBtn->setPopupMode(QToolButton::InstantPopup);
-    auto * newMenu = new QMenu(newBtn);
-    newMenu->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), [this] { activateSelf(); if (onCommand) onCommand("newfile"); });
-    newMenu->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), [this] { activateSelf(); if (onCommand) onCommand("newdir"); });
-    FNewLinkAct = newMenu->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), [this] { activateSelf(); if (onCommand) onCommand("newlink"); });
-    newBtn->setMenu(newMenu);
+    auto create = [&](QString id,QString icon,QString label) {
+      auto button=toolBtn(icon,label);
+      button->setObjectName(id);
+      command(button,id);
+      return button;
+    };
+    auto *fileBtn=create("newfile","newfile",FscText::tr("New file"));
+    auto *folderBtn=create("newdir","newdir",FscText::tr("New folder"));
+    FNewLinkBtn=create("newlink","link",FscText::tr("New link"));
     auto * selBtn = toolBtn("select", FscText::tr("Select files by mask (Ctrl++)"));
     auto * unselBtn = toolBtn("unselect", FscText::tr("Unselect files by mask (Ctrl+-)"));
     auto * allBtn = toolBtn("selectall", FscText::tr("Select all (Ctrl+A)"));
-    opsLay->addWidget(FTransferBtn); opsLay->addWidget(editBtn); opsLay->addWidget(delBtn); opsLay->addWidget(propsBtn);
-    opsLay->addWidget(newBtn); opsLay->addWidget(sep());
-    opsLay->addWidget(selBtn); opsLay->addWidget(unselBtn); opsLay->addWidget(allBtn); opsLay->addStretch(1);
+    auto group=[&](QList<QWidget*> widgets){
+      auto row=new QHBoxLayout;
+      row->setSpacing(1);
+      for(auto w:widgets) row->addWidget(w);
+      row->addStretch(1);opsLay->addLayout(row);
+    };
+    group({FTransferBtn,editBtn,delBtn,propsBtn});
+    group({fileBtn,folderBtn,FNewLinkBtn,sep(),selBtn,unselBtn,allBtn});
+    opsLay->setSizeConstraint(QLayout::SetNoConstraint);
+    ops->installEventFilter(this);
 
     if (pair) {
-      for (auto * button : {editBtn, delBtn, propsBtn, newBtn, selBtn, unselBtn, openBtn, findBtn, FFilterBtn})
+      for (auto * button : {editBtn, delBtn, propsBtn, fileBtn, folderBtn, FNewLinkBtn, selBtn, unselBtn, openBtn, findBtn, FFilterBtn})
         button->hide();
     }
     // --- path caption ---
@@ -796,7 +811,7 @@ public:
   QString label() const { return FLabel; }
   // The other panel is remote: this (local) panel's transfer button uploads; otherwise it copies.
   void setTransferCaption(const QString & text, const QString & icon) { FTransferBtn->setText(text); FTransferBtn->setIcon(appIcon(icon)); }
-  void setLinkEnabled(bool on) { FNewLinkAct->setEnabled(on); }
+  void setLinkEnabled(bool on) { FNewLinkBtn->setEnabled(on); }
 
   void setActive(bool a) { FActive = a; FCaption->setActive(a); }
   bool isActive() const { return FActive; }
@@ -928,6 +943,8 @@ public:
       std::vector<size_t>().swap(visibleOrder);
     }
     FAll = std::move(entries);
+    if (FRemote && listError.empty() && onListing) onListing(spaceOwner,FPath,FAll);
+    refreshGit();
     followListing();
     applyFilters();
     if (listError.empty()) { restoreSelection(); addRecent(FPath); }
@@ -993,6 +1010,7 @@ public:
         case ColChanged: c = (a.mtimeSecs < b.mtimeSecs) ? -1 : (a.mtimeSecs > b.mtimeSecs) ? 1 : 0; break;
         case ColRights: c = QString::compare(u8(a.rights), u8(b.rights)); break;
         case ColOwner: c = QString::compare(ownerOf(a), ownerOf(b)); break;
+        case ColGit: c = git.states.value(u8(a.name)).xy.compare(git.states.value(u8(b.name)).xy); break;
         case ColGroup: c = QString::compare(u8(a.groupName), u8(b.groupName)); break;
         case ColType: c = QString::compare(typeOf(a), typeOf(b), Qt::CaseInsensitive); break;
         default: break;
@@ -1066,6 +1084,24 @@ public:
     }
   };
 
+  localGit::Reader git{[this] {
+    auto pos=std::find(FColumns.begin(),FColumns.end(),ColGit);
+    if (FRemote || pos==FColumns.end()) return;
+    int index=int(pos-FColumns.begin());
+    if (FSortCol==index) {
+      const auto selected=selectedItems();
+      sortEntries();
+      renderEntries();
+      if (!selected.isEmpty()) selectNames(selected);
+    } else FModel->refreshColumn(index);
+  }};
+  void refreshGit() {
+    auto pos=std::find(FColumns.begin(),FColumns.end(),ColGit);
+    git.clear();
+    if (FRemote || FPath.isEmpty() || pos==FColumns.end() || FView->isColumnHidden(int(pos-FColumns.begin()))) return;
+    git.read(FPath);
+    FModel->refreshColumn(int(pos-FColumns.begin()));
+  }
   QVariantMap marks,notes;
   QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
     QStandardItem * it = nullptr;
@@ -1107,6 +1143,12 @@ public:
       case ColChanged: it = new QStandardItem(e.isParent ? QString() : formatPanelTime(e.mtimeSecs, e.mtimeHasSeconds)); break;
       case ColRights: it = new QStandardItem(u8(e.rights)); break;
       case ColOwner: it = new QStandardItem(ownerOf(e)); break;
+      case ColGit: {
+        const auto text=e.isParent || e.isDir?QString():git.pending()?QString("…"):git.states.value(u8(e.name)).text();
+        it=new QStandardItem(text);
+        it->setToolTip(text=="—"?FscText::tr("Git status unavailable"):text);
+        break;
+      }
       case ColGroup: it = new QStandardItem(u8(e.groupName)); break;
       case ColUsage: {
         it = new QStandardItem;
@@ -1354,8 +1396,24 @@ public:
   void goUp() { if (FPath == "/") return; const QString before = FPath; navigate(u8(engine::parentDir(s8(FPath)))); if (FPath != before && onLeaveDir) onLeaveDir(); }
 
 protected:
+  void changeEvent(QEvent *event) override {
+    QWidget::changeEvent(event);
+    if(FOperations && event->type()==QEvent::PaletteChange){
+      FOperations->setPalette(palette());
+      FOperations->setStyleSheet(FOperations->styleSheet());
+    }
+  }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if(obj==FOperations && (ev->type()==QEvent::Resize || ev->type()==QEvent::LayoutRequest || ev->type()==QEvent::Show)){
+      auto layout=static_cast<QHBoxLayout*>(FOperations->layout());
+      const auto a=layout->itemAt(0)->sizeHint(),b=layout->itemAt(1)->sizeHint();
+      const bool wrap=FOperations->width()<a.width()+b.width()+5;
+      layout->setDirection(wrap?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+      int height=wrap?a.height()+b.height()+3:qMax(a.height(),b.height())+2;
+      if(FOperations->minimumHeight()!=height) FOperations->setFixedHeight(height);
+      FOperations->setMinimumWidth(qMax(a.width(),b.width())+4);
+    }
     if (obj==quick) {
       if (ev->type()==QEvent::FocusIn) activateSelf();
       if (ev->type()==QEvent::KeyPress && static_cast<QKeyEvent*>(ev)->key()==Qt::Key_Escape) {
@@ -1500,13 +1558,13 @@ private:
   static QString columnTitle(Column c)
   {
     switch (c) { case ColName: return FscText::tr("Name"); case ColSize: return FscText::tr("Size"); case ColType: return FscText::tr("Type");
-                 case ColChanged: return FscText::tr("Changed"); case ColRights: return FscText::tr("Rights"); case ColOwner: return FscText::tr("Owner"); case ColGroup: return FscText::tr("Group"); case ColUsage: return FscText::tr("Storage share"); }
+                 case ColChanged: return FscText::tr("Changed"); case ColRights: return FscText::tr("Rights"); case ColOwner: return FscText::tr("Owner"); case ColGroup: return FscText::tr("Group"); case ColUsage: return FscText::tr("Storage share"); case ColGit: return "Git"; }
     return QString();
   }
   static int defaultWidth(Column c)
   {
     switch (c) { case ColName: return 180; case ColSize: return 72; case ColType: return 118;
-                 case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; case ColUsage: return 178; }
+                 case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; case ColUsage: return 178; case ColGit: return 210; }
     return 80;
   }
   // WinSCP's default columns: local = Name, Size, Type, Changed; remote = Name, Size, Changed, Rights, Owner, Group.
@@ -1518,6 +1576,7 @@ private:
     FModel->replace(0);
     if (!usageBar) usageBar=new storage::Bar(FView);
     if (usageColumn>=0) FView->setItemDelegateForColumn(usageColumn,nullptr);
+    if (!FRemote) FColumns.push_back(ColGit);
     usageColumn=int(FColumns.size());
     FColumns.push_back(ColUsage);
     FView->setItemDelegateForColumn(usageColumn,usageBar);
@@ -1595,7 +1654,8 @@ private:
     FConfiguring = true;
     QSettings settings;
     for (int i=0; i<int(FColumns.size()); ++i)
-      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),FColumns[i]!=ColUsage).toBool());
+      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),FColumns[i]!=ColUsage && FColumns[i]!=ColGit).toBool());
+    refreshGit();
     FConfiguring = false;
     if (FView->isColumnHidden(FSortCol)) changeSort(0,true);
   }
@@ -1667,7 +1727,8 @@ private:
   PathCaption * FCaption;
   QComboBox * FDirCombo;
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;
-  QAction * FNewLinkAct = nullptr;
+  QToolButton * FNewLinkBtn = nullptr;
+  QWidget * FOperations = nullptr;
   QTableView * FView;
   Listing * FModel;
   QLabel * FStatus, * FStatusRight, * FSpace;
@@ -1683,7 +1744,7 @@ private:
     const auto path = FPath;
     const int id = !FRemote ? 0 : spaceSession ? spaceSession : engine::activeSessionId();
     spaceOwner = id;
-    if (FRemote && !id) return;
+    if (FRemote && (!id || movingTab)) return;
     QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
       if (generation!=spaceGeneration) return;
       auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();

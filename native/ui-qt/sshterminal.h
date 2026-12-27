@@ -1,4 +1,5 @@
 #pragma once
+#include "jumproute.h"
 #include "enginebridge.h"
 #include "terminalprofiles.h"
 #include "terminallogic.h"
@@ -159,6 +160,7 @@ protected:
 };
 
 class Session final: public QWidget {
+  jumpRoute::Files jumps;
   QTemporaryDir dir;
   std::unique_ptr<Route> route;
   int fd=-1;
@@ -327,6 +329,10 @@ public:
     const auto target=host(t.host,t.user,t.port,t.key);
     if (target.isEmpty() || (t.tunnel && t.tunnelHost.empty())) return false;
     QString config="Host freescp-destination\n"+target;
+    if (options && !options->jumps.empty()) {
+      if (t.host!=options->host || t.port!=options->port || !jumps.prepare(*options).empty()) return false;
+      config+=" ProxyCommand "+QString::fromStdString(jumps.program())+"\n";
+    }
     if (t.tunnel) {
       const auto jump=host(t.tunnelHost,t.tunnelUser,t.tunnelPort,t.tunnelKey);
       if (jump.isEmpty()) return false;
