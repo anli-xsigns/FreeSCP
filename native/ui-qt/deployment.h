@@ -13,6 +13,8 @@
 #include <QPushButton>
 #include <QMessageBox>
 
+#include "deploychecks.h"
+
 namespace deployment {
 inline QStringList environments() {
   return {FscText::tr("Development"),FscText::tr("Staging"),FscText::tr("Production")};
@@ -38,6 +40,7 @@ struct Profile {
   QString id,name,root,site,endpoint,path,preset,exclude;
   int environment=0;
   int backup=0;
+  Checks checks;
   bool backupEnabled() const {return backup==1 || protectedTarget();}
   bool protectedTarget() const {return environment==2 || production::marked(site);}
   Site resolve() const {
@@ -49,7 +52,7 @@ struct Profile {
     return found;
   }
   bool valid() const {
-    return (backup==0 || backup==1) && !name.trimmed().isEmpty() && QFileInfo(root).isDir() && QFileInfo(root).canonicalFilePath()==root &&
+    return checks.valid() && (backup==0 || backup==1) && !name.trimmed().isEmpty() && QFileInfo(root).isDir() && QFileInfo(root).canonicalFilePath()==root &&
       protectedPaths::absolute(path) && environment>=0 && environment<=2 && !resolve().id.isEmpty() &&
       (preset.isEmpty() || loadTransferPresets().contains(preset));
   }
@@ -71,7 +74,8 @@ inline QList<Profile> read() {
     auto m=it.value().toMap();
     if (QUuid(it.key()).isNull()) continue;
     result.append({it.key(),m["name"].toString(),m["root"].toString(),m["site"].toString(),
-      m["endpoint"].toString(),m["path"].toString(),m["preset"].toString(),m["exclude"].toString(),m.value("environment",-1).toInt(),m.value("backup",0).toInt()});
+      m["endpoint"].toString(),m["path"].toString(),m["preset"].toString(),m["exclude"].toString(),m.value("environment",-1).toInt(),m.value("backup",0).toInt(),
+      {m["required"].toString(),m["url"].toString(),m.value("status",200).toInt(),m.value("seconds",5).toInt()}});
   }
   return result;
 }
@@ -87,7 +91,8 @@ inline bool store(Profile &p,bool remove=false) {
     if (p.environment==2 && !production::marked(p.site) && !production::set(p.site,true)) return false;
     if (p.id.isEmpty()) p.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
     all[p.id]=QVariantMap{{"name",p.name},{"root",p.root},{"site",p.site},{"endpoint",p.endpoint},
-        {"path",p.path},{"preset",p.preset},{"exclude",p.exclude},{"environment",p.environment},{"backup",p.backup}};
+        {"path",p.path},{"preset",p.preset},{"exclude",p.exclude},{"environment",p.environment},{"backup",p.backup},
+        {"required",p.checks.files},{"url",p.checks.url},{"status",p.checks.status},{"seconds",p.checks.seconds}};
   }
   db.setValue("deployment/profiles",all);
   db.sync();
@@ -103,10 +108,11 @@ class Editor final:public QDialog {
   QPushButton *open=new QPushButton(FscText::tr("Open folders")),*copy=new QPushButton(FscText::tr("Duplicate")),
               *remove=new QPushButton(FscText::tr("Remove")),*save=new QPushButton(FscText::tr("Save"));
   QComboBox *backup=new QComboBox;
+  Checks checks;
   Profile form() const {
     auto site=available.value(connection->currentIndex()-1);
     return {saved->currentData().toString(),name->text().trimmed(),root->text(),site.id,site.endpoint,
-            path->text(),preset->currentData().toString(),exclude->text(),env->currentIndex(),backup->currentIndex()};
+            path->text(),preset->currentData().toString(),exclude->text(),env->currentIndex(),backup->currentIndex(),checks};
   }
   void updateTarget() {
     const auto p=form();
@@ -115,7 +121,7 @@ class Editor final:public QDialog {
     const auto original=profiles.value(saved->currentIndex()-1);
     open->setEnabled(existing && p.valid() && preset->currentIndex()>=0 && p.site==original.site && p.endpoint==original.endpoint &&
       p.path==original.path && p.root==original.root && p.name==original.name && p.exclude==original.exclude &&
-      p.preset==original.preset && p.environment==original.environment && p.backup==original.backup);
+      p.preset==original.preset && p.environment==original.environment && p.backup==original.backup && p.checks==original.checks);
     preview->setEnabled(open->isEnabled());
     remove->setEnabled(existing);
     copy->setEnabled(existing);
@@ -127,6 +133,7 @@ class Editor final:public QDialog {
     name->setText(p.name);
     root->setText(p.root);
     env->setCurrentIndex(p.environment);
+    checks=p.checks;
     backup->setCurrentIndex(p.backup);
     connection->setCurrentIndex(0);
     for (int i=0;i<available.size();++i)
@@ -171,6 +178,9 @@ public:
     formLayout->addRow(FscText::tr("Exclude patterns (;)"),exclude);
     backup->addItems({FscText::tr("Production only"),FscText::tr("Always")});
     formLayout->addRow(FscText::tr("Local backup"),backup);
+    auto *configure=new QPushButton(FscText::tr("Deployment checks"));
+    formLayout->addRow(configure);
+    connect(configure,&QPushButton::clicked,this,[this]{if (checks.edit(this)) updateTarget();});
     layout->addLayout(formLayout);
     target->setWordWrap(true);
     target->setTextFormat(Qt::PlainText);

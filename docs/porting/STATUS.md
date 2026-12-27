@@ -2559,3 +2559,21 @@ tests/deploymulti.py covers three isolated SFTP servers, overlap, protection,
 admission limits, a denied write at the second destination, a skipped third
 server and a two-server retry with a barrier proving concurrent uploads.
 Run the other six deployment scripts and the native non-sync suite as well.
+
+### FSC-255 · Per-target deployment checks
+
+In Deployment profiles choose Deployment checks, approve any URL and save
+the profile. Enter up to 64 relative file paths (8 KiB total), optionally
+prefixed by a 64-digit SHA-256 digest and two spaces. Checking a digest can
+read the entire remote file. The optional HTTP(S) HEAD request has a 1–60 s
+timeout and checks one exact status code. No redirects, URL credentials,
+queries or fragments. Use a trusted endpoint, prefer HTTPS and do not put
+secrets in paths. HEAD does not validate application content.
+
+Checks run after verified transfers and post-commands, also on unchanged
+multi-server targets. Failures stop new destinations. History records checks
+and UTC times. Recheck only in the single-target preview performs no transfer
+or command. Restore remains a separate action. tests/deploychecks.py uses
+three loopback SFTP servers and a local HTTP server for status, redirects,
+timeouts, missing files, SHA-256, no-transfer recheck and continuation rules.
+Run with the seven other deployment scripts and the non-sync suite.

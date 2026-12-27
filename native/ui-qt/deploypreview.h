@@ -48,7 +48,7 @@ struct Plan {
         profile.protectedTarget()!=production || !profile.valid()) return false;
     for (const auto &p:read()) if (p.id==profile.id)
       return p.site==profile.site && p.endpoint==profile.endpoint && p.path==profile.path && p.root==profile.root &&
-             p.preset==profile.preset && p.exclude==profile.exclude && p.environment==profile.environment && p.backup==profile.backup;
+             p.preset==profile.preset && p.exclude==profile.exclude && p.environment==profile.environment && p.backup==profile.backup && p.checks==profile.checks;
     return false;
   }
   bool allowed() const {
@@ -201,6 +201,38 @@ inline bool parents(const Plan &plan,const File &file) {
 #include "deploycommands.h"
 #include "deployhistory.h"
 namespace deployment {
+inline QString verify(const Plan &plan,history::Record &log) {
+  const auto &checks=plan.profile.checks;
+  if (checks.empty()) return {};
+  QStringList report;
+  bool passed=true;
+  auto note=[&](QString name,QString error) {
+    report<<history::now()+" · "+name+" · "+(error.isEmpty()?FscText::tr("OK"):error);
+    if (!log.update("checks",report) || !error.isEmpty()) passed=false;
+  };
+  for (const auto &item:checks.entries()) {
+    if (!plan.current()) return stale();
+    auto dst=QDir(plan.profile.path).filePath(item.first);
+    std::string error;
+    if (!protectedPaths::unambiguous(true,dst)) {note(item.first,FscText::tr("Cannot verify file"));continue;}
+    auto meta=transfer::inspectPath(dst,true,error);
+    QString result;
+    if (!error.empty() || meta.folder || meta.link) result=FscText::tr("Cannot verify file");
+    else if (!meta.exists) result=FscText::tr("Missing file");
+    else if (!item.second.isEmpty()) {
+      auto hash=editguard::version(dst,true);
+      if (hash.size()!=64) result=FscText::tr("Cannot verify file");
+      else if (hash!=item.second.toLatin1()) result=FscText::tr("Checksum mismatch");
+    }
+    note(item.first+(item.second.isEmpty()?QString():" · SHA-256"),result);
+  }
+  if (!checks.url.isEmpty()) {
+    if (!plan.current()) return stale();
+    note("HEAD "+QUrl(checks.url).host()+" · "+QString::number(checks.status),checks.http());
+  }
+  if (!passed) return FscText::tr("Deployment checks failed.")+"\n"+report.join("\n");
+  return {};
+}
 inline QString execute(const Plan &plan,const QList<File> &selected,QStringList &completed,
                        const hooks::Steps &steps={},QWidget *parent=nullptr,std::function<void()> concurrent={},bool whole=false) {
   history::Record log(plan.profile,history::changes(selected));
@@ -267,6 +299,8 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
   }
   if (!commandsFor(true))
     return FscText::tr("Files verified. Post-deployment command stopped or outcome unknown. Check before retrying.");
+  auto checks=verify(plan,log);
+  if (!checks.isEmpty()) return checks;
   log.outcome=history::Complete;
   if (!run.id.isEmpty()) backup::expire(plan.profile);
   return {};
@@ -360,6 +394,22 @@ public:
       label->setWordWrap(true);
     }
     layout->addWidget(header);
+    if (!profile.checks.empty()) {
+      auto *list=new QPlainTextEdit(profile.checks.summary());
+      list->setReadOnly(true);
+      list->setMaximumHeight(95);
+      layout->addWidget(list);
+      auto *again=new QPushButton(FscText::tr("Recheck only"));
+      layout->addWidget(again,0,Qt::AlignLeft);
+      again->setAutoDefault(false);
+      connect(again,&QPushButton::clicked,this,[this] {
+        if (!plan.current()) {result->setText(stale());return;}
+        history::Record log(plan.profile,{FscText::tr("Recheck only")});
+        auto error=verify(plan,log);
+        if (error.isEmpty()) log.outcome=history::Complete;
+        result->setText(error.isEmpty()?FscText::tr("OK"):error);
+      });
+    }
     tree->setRootIsDecorated(false);
     tree->setAlternatingRowColors(true);
     tree->setHeaderLabels({FscText::tr("Change"),FscText::tr("Path"),FscText::tr("Working copy"),FscText::tr("Target")});
@@ -424,7 +474,7 @@ public:
         history::Record log(plan.profile,history::changes(selected));
         log.outcome=history::Cancelled;
       };
-      if (!confirm(summary->text())) return cancelled();
+      if (!confirm(summary->text()+"\n"+plan.profile.checks.summary())) return cancelled();
       if (!removed.empty() && (!confirm(FscText::tr("Permanently delete the selected target files?")+"\n"+names.mid(0,12).join("\n")) ||
           !deletionReview::approve(this,removed,windowTitle(),[this]{return plan.allowed();}))) return cancelled();
       auto steps=picker->take();

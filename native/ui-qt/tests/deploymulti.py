@@ -4,7 +4,7 @@ from pathlib import Path
 from contextlib import AsyncExitStack
 from sync_servers import backend
 
-async def run(root):
+async def run(root,http=""):
     (root/".sync-test").touch()
     (root/"project").mkdir()
     (root/"project"/"index").write_text("new")
@@ -31,12 +31,14 @@ async def run(root):
             server=await stack.enter_async_context(backend("sftp",d))
             servers.append(server)
             server.edit_fixture=True
-            if i:
+            if i and not http:
                 server.concurrent_write=lambda i=i:barrier(i)
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),SYNC_ROOT=str(root),
             FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",WINSCP_UITEST="deploy-multi-test|run",
             DASH_SHOT=os.getenv("DASH_SHOT",""),WINSCP_QUERY_ANSWER="Connect Once",
             TEST_PASS=",".join(s.password for s in servers),TEST_PORTS=",".join(str(s.port) for s in servers))
+        if http:
+            env["CHECK_HTTP"]=http
         proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
         try:
             out,_=await asyncio.wait_for(proc.communicate(),90)
@@ -46,11 +48,12 @@ async def run(root):
                 await proc.wait()
         assert all(s.password.encode() not in out for s in servers)
         print(out.decode()[-630:],flush=True)
-        assert proc.returncode==0 and b"PASS" in out and both.is_set()
+        assert proc.returncode==0 and b"PASS" in out and (http or both.is_set())
         for i in range(3):
             folder=root/str(i)/"right"/"target"
             assert {f.name:f.read_text() for f in folder.iterdir()}=={"index":"new","keep":str(i)}
-        print("PASS simultaneous writes at two targets and three verified inventories")
+        print("PASS three verified inventories")
 
-with tempfile.TemporaryDirectory() as tmp:
-    asyncio.run(run(Path(tmp).resolve()))
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        asyncio.run(run(Path(tmp).resolve()))

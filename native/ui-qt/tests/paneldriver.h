@@ -16,6 +16,11 @@
       require(connectWith(o),"session");
       auto site=u8(o.siteId);
       deployment::Profile p{{},"Website",root+"/project",site,deployment::fingerprint(o),"/target",{},"",i,1};
+      if (qEnvironmentVariableIsSet("CHECK_HTTP")) {
+        p.checks.files=QString::fromLatin1(editguard::digest("new"))+"  index\nkeep";
+        p.checks.url=qEnvironmentVariable("CHECK_HTTP")+"/ok";
+        p.checks.seconds=1;
+      }
       require(deployment::store(p),"profile");
       connections.append({site,p.endpoint,transfer::serverKey(Endpoint{o.host,o.user,o.port}),visibleSession()});
       all<<m::Destination{p,connections.last()};
@@ -41,6 +46,54 @@
         view.grab().save(dir+"/multi"+QString::number(width)+".png");
       }
       view.close();
+    }
+    if (qEnvironmentVariableIsSet("CHECK_HTTP")) {
+      auto base=qEnvironmentVariable("CHECK_HTTP");
+      require(!deployment::Checks{"../escape"}.valid() &&
+        !deployment::Checks{{},"https://name@example.invalid/path"}.valid() &&
+        !deployment::Checks{{},base+"?key=bad"}.valid(),"invalid check");
+      auto &p=all.first().profile;
+      p.checks.url=base+"/fail";
+      require(deployment::store(p) && m::prepare(all),"change approved URL");
+      require(!m::run(all,limits,false) && all[1].status==FscText::tr("Skipped") &&
+        all[0].status.contains("503"),"failed health gate");
+      auto file=root+"/0/right/target/index";
+      auto time=QFileInfo(file).metadataChangeTime();
+      m::Session firstSession(connections.first().session);
+      auto check=[&](QString path,QString url) {
+        p.checks.url=base+url;
+        p.checks.files=path;
+        require(deployment::store(p),"save checks");
+        auto plan=deployment::scan(p,connections.first().session);
+        deployment::history::Record log(p,{});
+        return deployment::verify(plan,log);
+      };
+      require(check("missing","/ok").contains(FscText::tr("Missing file")),"missing");
+      require(check(QString(64,'0')+"  index","/ok").contains(FscText::tr("Checksum mismatch")),"hash");
+      require(check("index","/slow").contains(FscText::tr("Timeout")),"timeout");
+      require(check("index","/redirect").contains("302"),"no redirect");
+      require(check(QString::fromLatin1(editguard::digest("new"))+"  index","/ok").isEmpty(),"recheck");
+      deployment::Preview review(&window,p,connections.first().session);
+      review.show();
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if (!dir.isEmpty()) for (int width:{850,540}) {
+        review.resize(width,630);
+        review.grab().save(dir+"/health"+QString::number(width)+".png");
+      }
+      for (auto *b:review.findChildren<QPushButton*>()) if (b->text()==FscText::tr("Recheck only")) b->click();
+      require(review.findChild<QLabel*>("deployResult")->text()==FscText::tr("OK") &&
+          QFileInfo(file).metadataChangeTime()==time,"recheck only");
+      review.close();
+      require(QFile::remove(root+"/1/.write-fail"),"allow");
+      require(m::prepare(all) && m::run(all,limits,false),"all healthy");
+      int logged=0;
+      for (auto id:deployment::history::ids()) {
+        auto results=QSettings().value(deployment::history::key(id)+"checks").toStringList();
+        for (auto &line:results) if (QDateTime::fromString(line.section(' ',0,0),Qt::ISODateWithMs).isValid()) ++logged;
+      }
+      require(logged>=18 && QFileInfo(file).metadataChangeTime()==time,"timestamped checks");
+      qInfo()<<"PASS missing, checksum, timeout, status, no redirect, stop, recheck and three targets";
+      return;
     }
     auto first=root+"/0/right/target/index";
     require(!m::run(all,limits,false) && all[0].success && !all[1].success &&

@@ -1245,6 +1245,22 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>SFTP-Projekt nicht vollständig lesbar. Zugriff und Größenlimits prüfen.</translation>
     </message>
     <message>
+        <source>Cannot verify file</source>
+        <translation>Datei nicht prüfbar</translation>
+    </message>
+    <message>
+        <source>Missing file</source>
+        <translation>Datei fehlt</translation>
+    </message>
+    <message>
+        <source>Checksum mismatch</source>
+        <translation>Prüfsumme weicht ab</translation>
+    </message>
+    <message>
+        <source>Deployment checks failed.</source>
+        <translation>Deployment-Prüfungen fehlgeschlagen.</translation>
+    </message>
+    <message>
         <source>Cannot write deployment history.</source>
         <translation>Deployment-Verlauf kann nicht gespeichert werden.</translation>
     </message>
@@ -1275,6 +1291,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Compare</source>
         <translation>Vergleichen</translation>
+    </message>
+    <message>
+        <source>Recheck only</source>
+        <translation>Nur erneut prüfen</translation>
     </message>
     <message>
         <source>Deploy selected</source>
@@ -1759,8 +1779,44 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verbindungsaufbau abgebrochen</translation>
     </message>
     <message>
+        <source>Timeout</source>
+        <translation>Zeitüberschreitung</translation>
+    </message>
+    <message>
         <source>Connection failed</source>
         <translation>Verbindung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Expected HTTP %1, received %2</source>
+        <translation>HTTP %1 erwartet, %2 erhalten</translation>
+    </message>
+    <message>
+        <source>Deployment checks</source>
+        <translation>Deployment-Prüfungen</translation>
+    </message>
+    <message>
+        <source>Relative path per line, optionally preceded by SHA-256 and two spaces</source>
+        <translation>Relativer Pfad pro Zeile, optional vorangestellt SHA-256 und zwei Leerzeichen</translation>
+    </message>
+    <message>
+        <source>Required files</source>
+        <translation>Erforderliche Dateien</translation>
+    </message>
+    <message>
+        <source>Expected status</source>
+        <translation>Erwarteter Status</translation>
+    </message>
+    <message>
+        <source>Timeout (s)</source>
+        <translation>Zeitlimit (s)</translation>
+    </message>
+    <message>
+        <source>Check relative paths and URL. No credentials, query or fragment.</source>
+        <translation>Relative Pfade und URL prüfen. Keine Zugangsdaten, Abfrage oder Fragment.</translation>
+    </message>
+    <message>
+        <source>Approve HEAD requests without redirects to this URL?</source>
+        <translation>HEAD-Anfragen ohne Weiterleitung an diese URL erlauben?</translation>
     </message>
     <message>
         <source>Workspace</source>
