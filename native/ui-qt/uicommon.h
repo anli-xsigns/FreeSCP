@@ -199,6 +199,10 @@ inline int execDialog(QDialog & d, const QString & name)
     const bool accept = qEnvironmentVariable("WINSCP_DIALOG_ACCEPT").split(',').contains(name);
     QTimer::singleShot(60, &d, [&d, name] { applyDialogPresets(d, name); });
     QTimer::singleShot(250, &d, [&d, dir, name, accept] {
+#ifdef FREESCP_SYNC_TEST
+      // Interactive test drivers make their own decision, including on slow VMs.
+      if (d.property("testControlsDecision").toBool()) return;
+#endif
       if (!dir.isEmpty()) d.grab().save(dir + "/" + name + ".png");
       // WINSCP_DIALOG_DUMP=1: what the named fields hold (and a drop-down's choices), for scripted checks
       if (!qEnvironmentVariableIsEmpty("WINSCP_DIALOG_DUMP"))

@@ -127,6 +127,7 @@
       QTimer::singleShot(0,&window,[&] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
         require(d!=nullptr,"preferences");
+        d->setProperty("testControlsDecision",true);
         for (QString key : {QString("lists"),QString("tools")}) {
           if (n<0) d->findChild<QPushButton*>(key+"IconReset")->click();
           else d->findChild<QComboBox*>(key+"Icons")->setCurrentIndex(key=="lists"?n:2-n);
@@ -183,6 +184,8 @@
     auto set=[&](int font,int icon,bool accept){
       QTimer::singleShot(0,&window,[&]{
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d!=nullptr,"toolbar preferences");
+        d->setProperty("testControlsDecision",true);
         auto *choice=d->findChild<QComboBox*>("toolbarFont");
         auto *icons=d->findChild<QComboBox*>("toolsIcons");
         icons->setCurrentIndex(icon);

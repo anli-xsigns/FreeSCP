@@ -170,6 +170,7 @@
       QTimer::singleShot(0,&window,[&] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
         require(d!=nullptr,"preferences");
+        d->setProperty("testControlsDecision",true);
         auto *tabs=d->findChild<QTabWidget*>();
         auto *search=d->findChild<QLineEdit*>("settingsSearch");
         auto *results=d->findChild<QListWidget*>("settingsResults");
@@ -192,6 +193,14 @@
         find(german ? "aRsTeLl" : "pPeArAn");
         require(mode->isVisible() && mode->findChild<QFrame*>("settingHighlight"),"focus and highlight");
         mode->setCurrentIndex(initial ? 2 : 1);
+        // Exercise the transition after the scripted screenshot timer would have fired.
+        if (!initial && !accept) {
+          QEventLoop pause;
+          QTimer::singleShot(350,&pause,&QEventLoop::quit);
+          pause.exec();
+          require(d->isVisible(),"preferences must stay open until a decision");
+          qInfo()<<"PASS preferences still open after 350 ms";
+        }
         find(german ? "sIcher" : "SECuri");
         require(d->findChild<QLineEdit*>("agentSocket")->isVisible(),"category");
         find(german ? "parallele Über" : "parallel tran");
