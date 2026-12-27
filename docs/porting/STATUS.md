@@ -2634,3 +2634,25 @@ A delayed worker simulates a stalled request while another view loads.
 SFTP connection tests, sessions, reconnect and the integrated terminal
 support up to six explicitly pinned OpenSSH hops. See PROXIES.md for
 requirements, unsupported combinations and isolated test procedures.
+
+### FSC-259 — Azure Blob Storage
+
+Tabs → Azure Blob Storage opens an independent container browser and serial
+queue. Save stores only the account, public Azure endpoint, container and
+optional directory prefix. Enter a short-lived container SAS for each session.
+Grant list/read and only the required write/delete rights. Read only starts
+enabled. Use More for continuation pages, Refresh after mutations and Retry on
+a selected failed job after checking the object. Reconnect with a fresh SAS
+for the same container. Close the dialog to discard its queue. Stopping a
+request cannot roll back a server change. Avoid concurrent local writers.
+Single block blobs and local files up to 64 MiB are buffered. No snapshot,
+version, lease, encoded XML name, custom endpoint or sovereign cloud support.
+
+REST references for [listing](https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs),
+[reading](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob),
+[writing](https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob)
+and [deleting](https://learn.microsoft.com/en-us/rest/api/storageservices/delete-blob).
+Run native/ui-qt/tests/azure.py with the test_sync_ui binary. The loopback
+fixture checks two containers, conditional changes, interruption, empty and
+binary content, access errors and exclusion of SAS from logs and settings.
+Live Azure authorization and interoperability remain unverified.

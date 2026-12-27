@@ -1,3 +1,66 @@
+  uiCmd["azure-test"]=[&](const QStringList &){
+    using syncTest::require;
+    using namespace azure;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    Browser b;
+    auto wait=[&]{
+      QElapsedTimer timer;timer.start();
+      while ((b.busy || !b.pending.empty()) && timer.elapsed()<5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents,25);
+      require(!b.busy && b.pending.empty(),"queue timeout");
+    };
+    auto login=[&](QString token){
+      b.sas->setText("sig="+token);b.begin();wait();
+    };
+    b.account->setText("fixture");b.bucket->setText("one");b.start->setText("docs");
+    require(remember(b.choice()) && profiles().first().root=="docs/","profile");
+    login("PRIVATE-SAS&comp=delete");require(b.client.token.isEmpty(),"unexpected SAS parameters");
+    login("expired");require(b.entries.isEmpty() && b.status->text().contains("denied"),"expiry");
+    login("PRIVATE-SAS");
+    require(b.entries.size()==2 && b.more->isEnabled(),"first page");
+    b.list(b.prefix,true);wait();
+    require(b.entries.size()==3 && !b.more->isEnabled(),"marker");
+    auto entry=b.entries[1];
+    b.list(b.entries.first().key);wait();
+    require(b.entries.size()==1 && b.entries.first().key=="docs/sub/report","folder");
+    b.list("docs/");wait();
+    auto path=root+"/data";
+    b.enqueue(Download,entry,path);wait();
+    require(b.jobs.last().failed && !QFileInfo::exists(path),"short body");
+    b.retry(0);wait();
+    QByteArray bytes;
+    require(!b.jobs[0].failed && readFile(path,bytes) && bytes==QByteArray("a\0b",3),"binary retry");
+    b.enqueue(Upload,entry,path);wait();require(b.jobs.last().failed,"read only");
+    b.readonly->setChecked(false);
+    b.confirm=[](QString){return false;};
+    b.enqueue(DeleteBlob,entry);wait();require(b.jobs.last().failed,"declined");
+    b.confirm=[](QString){return true;};
+    b.enqueue(Upload,{"docs/new #+.txt",{},{}},path);
+    b.enqueue(Upload,{"docs/empty",{},{}},root+"/empty");
+    wait();require(!b.jobs[3].failed && !b.jobs[4].failed,"queue uploads");
+    b.enqueue(Download,{"docs/empty","\"v1\"","0"},root+"/zero");wait();
+    require(!b.jobs.last().failed && QFileInfo(root+"/zero").size()==0,"zero");
+    b.enqueue(Upload,entry,path);wait();require(b.jobs.last().failed,"race");
+    b.retry(6);wait();require(b.jobs[6].failed,"changed on retry");
+    b.enqueue(Upload,{"docs/denied",{},{}},path);wait();require(b.jobs.last().failed,"permissions");
+    b.enqueue(DeleteBlob,{"docs/empty","\"v1\"","0"});wait();require(!b.jobs.last().failed,"deleted");
+    b.enqueue(Upload,{"docs/new #+.txt",{},{}},path);wait();require(!b.jobs.last().failed,"overwrite");
+    b.show();
+    for (int width:{540,850}) {
+      b.resize(width,720);QCoreApplication::processEvents();
+      b.grab().save(qEnvironmentVariable("DASH_SHOT")+"/azure"+QString::number(width)+".png");
+    }
+    b.hide();
+    Browser other;
+    other.account->setText("fixture");other.bucket->setText("two");other.start->setText("docs");
+    other.sas->setText("sig=PRIVATE-SAS");other.begin();
+    QElapsedTimer timer;timer.start();
+    while (other.busy && timer.elapsed()<5000) QCoreApplication::processEvents();
+    require(other.entries.size()==1 && other.entries.first().bytes=="9","container isolation");
+    require(!safeKey("a/../b") && !Profile{"bad.invalid","one",""}.valid(),"endpoint");
+    qInfo()<<"PASS scoped profile, expiry, paging, folders, binary, empty, interruption, retry, race, denial and deletion";
+  };
   uiCmd["deploy-multi-test"]=[&](const QStringList &) {
     using syncTest::require;
     namespace m=deployment::multi;

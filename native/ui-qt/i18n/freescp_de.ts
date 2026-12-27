@@ -1651,6 +1651,82 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Alle fortsetzen</translation>
     </message>
     <message>
+        <source>Read only</source>
+        <translation>Schreibgeschützt</translation>
+    </message>
+    <message>
+        <source>Saved connections</source>
+        <translation>Gespeicherte Verbindungen</translation>
+    </message>
+    <message>
+        <source>Check the account, container, prefix and SAS.</source>
+        <translation>Konto, Container, Präfix und SAS prüfen.</translation>
+    </message>
+    <message>
+        <source>Objects and folders: %1</source>
+        <translation>Objekte und Ordner: %1</translation>
+    </message>
+    <message>
+        <source>Access denied. Check permissions or enter a fresh SAS.</source>
+        <translation>Zugriff verweigert. Rechte prüfen oder neue SAS eingeben.</translation>
+    </message>
+    <message>
+        <source>Incomplete or changed target (HTTP %1). Check before retrying.</source>
+        <translation>Unvollständig oder Ziel geändert (HTTP %1). Vor erneutem Versuch prüfen.</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Wartend</translation>
+    </message>
+    <message>
+        <source>Check target</source>
+        <translation>Ziel prüfen</translation>
+    </message>
+    <message>
+        <source>Overwrite %1?</source>
+        <translation>%1 überschreiben?</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>%1 löschen?</translation>
+    </message>
+    <message>
+        <source>Azure Blob Storage</source>
+        <translation>Azure Blob Storage</translation>
+    </message>
+    <message>
+        <source>Invalid profile</source>
+        <translation>Ungültiges Profil</translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Storage account</source>
+        <translation>Speicherkonto</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>Container</translation>
+    </message>
+    <message>
+        <source>Start prefix</source>
+        <translation>Startpräfix</translation>
+    </message>
+    <message>
+        <source>SAS (session only)</source>
+        <translation>SAS (nur Sitzung)</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Blob</source>
+        <translation>Blob</translation>
+    </message>
+    <message>
         <source>Retry</source>
         <translation>Erneut versuchen</translation>
     </message>
