@@ -3084,3 +3084,58 @@ Linux AppImages ran in fresh ARM64 and emulated x86_64 containers.
 Installation, profile retention, help, SFTP, damaged update rejection,
 rollback and removal passed. Requalify each distribution candidate.
 These fixture results grant no release approval.
+
+### FSC-259 — Azure Blob Storage
+
+Tabs → Azure Blob Storage opens an independent container browser and serial
+queue. Save stores only the account, public Azure endpoint, container and
+optional directory prefix. Enter a short-lived container SAS for each session.
+Grant list/read and only the required write/delete rights. Read only starts
+enabled. Use More for continuation pages, Refresh after mutations and Retry on
+a selected failed job after checking the object. Reconnect with a fresh SAS
+for the same container. Close the dialog to discard its queue. Stopping a
+request cannot roll back a server change. Avoid concurrent local writers.
+Single block blobs and local files up to 64 MiB are buffered. No snapshot,
+version, lease, encoded XML name, custom endpoint or sovereign cloud support.
+
+REST references for [listing](https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs),
+[reading](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob),
+[writing](https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob)
+and [deleting](https://learn.microsoft.com/en-us/rest/api/storageservices/delete-blob).
+Run native/ui-qt/tests/azure.py with the test_sync_ui binary. The loopback
+fixture checks two containers, conditional changes, interruption, empty and
+binary content, access errors and exclusion of SAS from logs and settings.
+Live Azure authorization and interoperability remain unverified.
+
+### FSC-261 — OneDrive
+
+Open Tabs → OneDrive with the public client ID of a Microsoft desktop app
+registered for the desired accounts and http://localhost as its loopback
+redirect. The [authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
+uses PKCE, User.Read and Files.ReadWrite. Save after checking the identity.
+Only the profile is saved. Disconnect clears the in-memory authorization.
+Sign in again for a saved profile. The system browser maintains its own cookies.
+
+Browse the [default drive](https://learn.microsoft.com/en-us/graph/api/drive-get?view=graph-rest-1.0)
+and [children](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children?view=graph-rest-1.0).
+Run one action at a time. The activity list lasts until the window closes.
+Choose unused names for transfers. Regular files up to 128 MiB are buffered.
+[Upload sessions](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)
+use 3200 KiB chunks. Stop discards local progress and incomplete sessions
+expire on the service. Refresh and check the target before resubmitting.
+[Downloads](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0)
+recheck the item version before publishing a new file.
+No bearer is forwarded to pre-authorized data URLs. Shared shortcuts are skipped.
+[Delete](https://learn.microsoft.com/en-us/graph/api/driveitem-delete?view=graph-rest-1.0) and
+[rename](https://learn.microsoft.com/en-us/graph/api/driveitem-update?view=graph-rest-1.0) require confirmation.
+[New folders](https://learn.microsoft.com/en-us/graph/api/driveitem-post-children?view=graph-rest-1.0) request conflict failure.
+
+Run native/ui-qt/tests/onedrive.py with test_sync_ui. Loopback tests cover
+personal and business fixtures, cross-account rejection, redirects, expiry,
+cancellation, interrupted downloads, binary one- and two-part uploads,
+conflicts and mutations. Real accounts and interactive consent remain untested.
+
+For FSC-259 and FSC-261 the project owner accepted loopback simulations
+as the functional evidence. No live Azure tenant, Microsoft account,
+browser consent screen, or production permission policy was tested.
+Validate provider configuration separately before operational use.

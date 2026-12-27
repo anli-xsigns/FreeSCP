@@ -1651,6 +1651,82 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Alle fortsetzen</translation>
     </message>
     <message>
+        <source>Read only</source>
+        <translation>Schreibgeschützt</translation>
+    </message>
+    <message>
+        <source>Saved connections</source>
+        <translation>Gespeicherte Verbindungen</translation>
+    </message>
+    <message>
+        <source>Check the account, container, prefix and SAS.</source>
+        <translation>Konto, Container, Präfix und SAS prüfen.</translation>
+    </message>
+    <message>
+        <source>Objects and folders: %1</source>
+        <translation>Objekte und Ordner: %1</translation>
+    </message>
+    <message>
+        <source>Access denied. Check permissions or enter a fresh SAS.</source>
+        <translation>Zugriff verweigert. Rechte prüfen oder neue SAS eingeben.</translation>
+    </message>
+    <message>
+        <source>Incomplete or changed target (HTTP %1). Check before retrying.</source>
+        <translation>Unvollständig oder Ziel geändert (HTTP %1). Vor erneutem Versuch prüfen.</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Wartend</translation>
+    </message>
+    <message>
+        <source>Check target</source>
+        <translation>Ziel prüfen</translation>
+    </message>
+    <message>
+        <source>Overwrite %1?</source>
+        <translation>%1 überschreiben?</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>%1 löschen?</translation>
+    </message>
+    <message>
+        <source>Azure Blob Storage</source>
+        <translation>Azure Blob Storage</translation>
+    </message>
+    <message>
+        <source>Invalid profile</source>
+        <translation>Ungültiges Profil</translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Storage account</source>
+        <translation>Speicherkonto</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>Container</translation>
+    </message>
+    <message>
+        <source>Start prefix</source>
+        <translation>Startpräfix</translation>
+    </message>
+    <message>
+        <source>SAS (session only)</source>
+        <translation>SAS (nur Sitzung)</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Blob</source>
+        <translation>Blob</translation>
+    </message>
+    <message>
         <source>Retry</source>
         <translation>Erneut versuchen</translation>
     </message>
@@ -2849,10 +2925,6 @@ Sitzung: %3</translation>
         <translation>Offline · Profil geändert</translation>
     </message>
     <message>
-        <source>Waiting</source>
-        <translation>Wartend</translation>
-    </message>
-    <message>
         <source>Start at or after…</source>
         <translation>Starten ab…</translation>
     </message>
@@ -3987,6 +4059,10 @@ Sitzung: %3</translation>
     <message>
         <source>Open a direct HTTPS WebDAV connection under /remote.php/dav/files/USER/ first.</source>
         <translation>Zuerst direkte HTTPS-WebDAV-Verbindung unter /remote.php/dav/files/USER/ öffnen.</translation>
+    </message>
+    <message>
+        <source>OneDrive</source>
+        <translation>OneDrive</translation>
     </message>
     <message>
         <source>NFS mounts</source>
@@ -7540,6 +7616,46 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Nach Namen filtern</translation>
     </message>
     <message>
+        <source>Choose another Microsoft account</source>
+        <translation>Anderes Microsoft-Konto wählen</translation>
+    </message>
+    <message>
+        <source>Session expired. Disconnect and sign in again.</source>
+        <translation>Sitzung abgelaufen. Trennen und neu anmelden.</translation>
+    </message>
+    <message>
+        <source>Incomplete (HTTP %1). Refresh and check the target.</source>
+        <translation>Unvollständig (HTTP %1). Aktualisieren und Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>%1 entries · %2 unsupported</source>
+        <translation>%1 Einträge · %2 nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Rename %1 to %2?</source>
+        <translation>%1 in %2 umbenennen?</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Neuer Ordner</translation>
+    </message>
+    <message>
+        <source>File exceeds 128 MiB.</source>
+        <translation>Datei ist größer als 128 MiB.</translation>
+    </message>
+    <message>
+        <source>Choose a new file name.</source>
+        <translation>Neuen Dateinamen wählen.</translation>
+    </message>
+    <message>
+        <source>Public client ID</source>
+        <translation>Öffentliche Client-ID</translation>
+    </message>
+    <message>
+        <source>Sign in via browser</source>
+        <translation>Im Browser anmelden</translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -7558,6 +7674,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Download queued</source>
         <translation>Download vorgemerkt</translation>
+    </message>
+    <message>
+        <source>Account</source>
+        <translation>Konto</translation>
     </message>
     <message>
         <source>Save current analysis</source>

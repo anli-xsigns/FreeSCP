@@ -1,3 +1,66 @@
+  uiCmd["azure-test"]=[&](const QStringList &){
+    using syncTest::require;
+    using namespace azure;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    Browser b;
+    auto wait=[&]{
+      QElapsedTimer timer;timer.start();
+      while ((b.busy || !b.pending.empty()) && timer.elapsed()<5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents,25);
+      require(!b.busy && b.pending.empty(),"queue timeout");
+    };
+    auto login=[&](QString token){
+      b.sas->setText("sig="+token);b.begin();wait();
+    };
+    b.account->setText("fixture");b.bucket->setText("one");b.start->setText("docs");
+    require(remember(b.choice()) && profiles().first().root=="docs/","profile");
+    login("PRIVATE-SAS&comp=delete");require(b.client.token.isEmpty(),"unexpected SAS parameters");
+    login("expired");require(b.entries.isEmpty() && b.status->text().contains("denied"),"expiry");
+    login("PRIVATE-SAS");
+    require(b.entries.size()==2 && b.more->isEnabled(),"first page");
+    b.list(b.prefix,true);wait();
+    require(b.entries.size()==3 && !b.more->isEnabled(),"marker");
+    auto entry=b.entries[1];
+    b.list(b.entries.first().key);wait();
+    require(b.entries.size()==1 && b.entries.first().key=="docs/sub/report","folder");
+    b.list("docs/");wait();
+    auto path=root+"/data";
+    b.enqueue(Download,entry,path);wait();
+    require(b.jobs.last().failed && !QFileInfo::exists(path),"short body");
+    b.retry(0);wait();
+    QByteArray bytes;
+    require(!b.jobs[0].failed && readFile(path,bytes) && bytes==QByteArray("a\0b",3),"binary retry");
+    b.enqueue(Upload,entry,path);wait();require(b.jobs.last().failed,"read only");
+    b.readonly->setChecked(false);
+    b.confirm=[](QString){return false;};
+    b.enqueue(DeleteBlob,entry);wait();require(b.jobs.last().failed,"declined");
+    b.confirm=[](QString){return true;};
+    b.enqueue(Upload,{"docs/new #+.txt",{},{}},path);
+    b.enqueue(Upload,{"docs/empty",{},{}},root+"/empty");
+    wait();require(!b.jobs[3].failed && !b.jobs[4].failed,"queue uploads");
+    b.enqueue(Download,{"docs/empty","\"v1\"","0"},root+"/zero");wait();
+    require(!b.jobs.last().failed && QFileInfo(root+"/zero").size()==0,"zero");
+    b.enqueue(Upload,entry,path);wait();require(b.jobs.last().failed,"race");
+    b.retry(6);wait();require(b.jobs[6].failed,"changed on retry");
+    b.enqueue(Upload,{"docs/denied",{},{}},path);wait();require(b.jobs.last().failed,"permissions");
+    b.enqueue(DeleteBlob,{"docs/empty","\"v1\"","0"});wait();require(!b.jobs.last().failed,"deleted");
+    b.enqueue(Upload,{"docs/new #+.txt",{},{}},path);wait();require(!b.jobs.last().failed,"overwrite");
+    b.show();
+    for (int width:{540,850}) {
+      b.resize(width,720);QCoreApplication::processEvents();
+      b.grab().save(qEnvironmentVariable("DASH_SHOT")+"/azure"+QString::number(width)+".png");
+    }
+    b.hide();
+    Browser other;
+    other.account->setText("fixture");other.bucket->setText("two");other.start->setText("docs");
+    other.sas->setText("sig=PRIVATE-SAS");other.begin();
+    QElapsedTimer timer;timer.start();
+    while (other.busy && timer.elapsed()<5000) QCoreApplication::processEvents();
+    require(other.entries.size()==1 && other.entries.first().bytes=="9","container isolation");
+    require(!safeKey("a/../b") && !Profile{"bad.invalid","one",""}.valid(),"endpoint");
+    qInfo()<<"PASS scoped profile, expiry, paging, folders, binary, empty, interruption, retry, race, denial and deletion";
+  };
   uiCmd["nextcloud-test"]=[&](const QStringList &){
     using syncTest::require;
     portable::root=qEnvironmentVariable("SYNC_ROOT")+"/private";
@@ -66,6 +129,80 @@
     require(plain.init(o,"/remote.php/dav/files/beta/"+name,[]{return true;}) &&
       !plain.discover() && !plain.restore(row) && !plain.favorite(true),"no fallback");
     qInfo()<<"PASS two accounts, favorite, password link, expiry, revoke, native trash, conflict, locks, restore and plain DAV";
+  };
+  uiCmd["onedrive-test"]=[&](const QStringList &){
+    using syncTest::require;
+    namespace d=cloudDrive;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    d::Browser b;
+    auto wait=[&]{
+      QElapsedTimer timer;timer.start();
+      while (b.busy && timer.elapsed()<6000) QCoreApplication::processEvents(QEventLoop::AllEvents,20);
+      require(!b.busy,"drive timeout");
+    };
+    QUrl login;
+    b.open=[&](QUrl url){login=url;return true;};
+    b.app->setText("11111111-2222-3333-4444-555555555555");
+    auto reply=[&](QString code,bool valid=true){
+      QUrlQuery q(login);
+      require(q.queryItemValue("code_challenge_method")=="S256" &&
+              q.queryItemValue("code_challenge").size()==43,"PKCE");
+      QTcpSocket s;
+      s.connectToHost(QHostAddress::LocalHost,b.auth.listener.serverPort());
+      require(s.waitForConnected(1000),"callback");
+      auto state=valid?q.queryItemValue("state").toUtf8():QByteArray("invalid");
+      s.write("GET /?code="+code.toUtf8()+"&state="+state+" HTTP/1.1\r\nHost: localhost\r\n\r\n");
+      s.flush();
+      QElapsedTimer timer;timer.start();
+      while (!s.bytesAvailable() && timer.elapsed()<1000) QCoreApplication::processEvents();
+      require(s.readAll().contains(valid?"200 OK":"400 Bad"),"callback state");
+    };
+    b.signIn();reply("private",false);
+    require(!b.current.valid() && d::profiles().isEmpty(),"foreign login");
+    b.stop();require(!b.auth.listener.isListening(),"cancel");
+    b.signIn();reply("private");wait();
+    require(b.current.drive=="private" && b.entries.size()==2 && !b.next.isEmpty(),"personal");
+    b.remember->click();require(d::profiles().size()==1,"save");
+    b.list(true);wait();require(b.entries.size()==3 && b.next.isEmpty(),"pagination");
+    auto report=b.entries[0];
+    b.parents.append(b.entries[1]);b.list();wait();
+    require(b.entries.size()==1 && b.entries[0].name=="nested","navigate");
+    b.parents.clear();b.list();wait();
+    b.modify({},"test");wait();require(b.entries.size()==3,"mkdir");
+    b.confirm=[](QString){return true;};
+    b.modify(b.entries.last(),"renamed");wait();require(b.entries.last().name=="renamed","rename");
+    b.confirm=[](QString){return false;};
+    b.modify(b.entries.last(),{},true);require(!b.busy && b.entries.size()==3,"declined");
+    b.confirm=[](QString){return true;};
+    b.modify(b.entries.last(),{},true);wait();require(b.entries.size()==2,"delete");
+    b.download(report,root+"/local");wait();
+    require(!QFileInfo::exists(root+"/local"),"broken download");
+    b.download(report,root+"/local");wait();
+    QFile file(root+"/local");require(file.open(QFile::ReadOnly) && file.readAll()=="private","download");
+    for (auto name:{"tiny","multi"}) {
+      b.upload(root+"/"+name);wait();
+      require(b.history->topLevelItem(b.history->topLevelItemCount()-1)->text(2)=="Done","upload");
+    }
+    b.upload(root+"/tiny");wait();
+    require(b.status->text().contains("409"),"duplicate");
+    b.show();
+    for (int width:{550,820}) {
+      b.resize(width,600);QCoreApplication::processEvents();
+      b.grab().save(qEnvironmentVariable("DASH_SHOT")+"/drive"+QString::number(width)+".png");
+    }
+    b.hide();b.leave();
+    b.saved->setCurrentIndex(1);
+    b.signIn();reply("business");wait();require(!b.current.valid(),"mismatched login");
+    b.saved->setCurrentIndex(0);b.app->setText("11111111-2222-3333-4444-555555555555");
+    b.signIn();reply("business");wait();
+    require(b.current.drive=="business" && b.entries[0].name==report.name,"same name");
+    b.download(b.entries[0],root+"/corp");wait();
+    QFile corp(root+"/corp");require(corp.open(QFile::ReadOnly) && corp.readAll()=="business","drive bound");
+    b.modify({},"forbidden");wait();require(b.status->text().contains("403"),"rights");
+    b.modify({},"expired");wait();require(b.status->text().contains("expired"),"expiry");
+    b.leave();require(!b.current.valid() && b.entries.isEmpty(),"disconnect");
+    qInfo()<<"PASS state, cancel, profile binding, pagination, navigation, mutations, downloads, multipart, collision, denial and expiry";
   };
   uiCmd["deploy-multi-test"]=[&](const QStringList &) {
     using syncTest::require;
