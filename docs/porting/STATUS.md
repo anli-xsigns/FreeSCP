@@ -3059,3 +3059,15 @@ tests/sidebar.py exercises the source predicate and dispatch separately,
 window count, lock, independent active tab titles, minimize, restore and close.
 The isolated Cocoa run also checks NSWindow titles. These tests do not establish
 how an installed Sidebar version delivers an action to a pinned build.
+
+The signed 6.8.3 build crashed during QMacAccessibilityElement deallocation
+after closing a window on the host. Qt 6.9.3 retains the macOS 12 deployment
+target and passes the same Sidebar 2.3.2 open, select, minimize, restore and
+close sequence. The VM archive pairs the official universal qtbase and qtsvg
+packages with the existing static OpenSSL build. Check its digest against
+the reviewed controller before installing it.
+
+Sidebar binds settings to a bundle path. Enable “New window in context menu
+via shortcut” under Customize → Application specific settings on that entry.
+Use Open when FreeSCP is closed. In tests the shortcut on a closed app did
+not launch a process. Keep the application path stable across updates.
