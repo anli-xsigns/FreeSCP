@@ -3385,6 +3385,10 @@ Sitzung: %3</translation>
         <translation>Server vergleichen</translation>
     </message>
     <message>
+        <source>Server processes</source>
+        <translation>Serverprozesse</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -5793,6 +5797,34 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Stopped</source>
         <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programm</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Zustand</translation>
+    </message>
+    <message>
+        <source>Filter by user</source>
+        <translation>Nach Benutzer filtern</translation>
+    </message>
+    <message>
+        <source>Filter by program</source>
+        <translation>Nach Programm filtern</translation>
+    </message>
+    <message>
+        <source>No process data. Check SSH shell access, permissions and Linux ps support.</source>
+        <translation>Keine Prozessdaten. Prüfen Sie SSH-Shell-Zugriff, Berechtigungen und Linux-ps-Unterstützung.</translation>
+    </message>
+    <message>
+        <source>Only visible processes. CPU is the lifetime average. Live refresh every 5 seconds.</source>
+        <translation>Nur sichtbare Prozesse. CPU als Durchschnitt seit Prozessstart. Live-Aktualisierung alle 5 Sekunden.</translation>
+    </message>
+    <message>
+        <source>Partial list. Check permissions and output limits.</source>
+        <translation>Unvollständige Liste. Prüfen Sie Berechtigungen und Ausgabelimits.</translation>
     </message>
     <message>
         <source>Review again</source>

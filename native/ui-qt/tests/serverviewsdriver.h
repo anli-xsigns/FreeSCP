@@ -19,6 +19,48 @@
       while (!predicate() && t.elapsed()<13000) {QApplication::processEvents();QThread::msleep(8);}
       require(predicate(),message);
     };
+    auto selectSession=[&](int index) {
+      for (int i=0;i<int(tabSessions.size());++i)
+        if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
+      require(visibleSession()==ids[index],"selected session");
+    };
+    if (args.first()=="processes") {
+      selectSession(0);
+      openProcesses();
+      auto &view=*processes;
+      auto *table=view.table;
+      waitFor([&]{return view.refresh->isEnabled();},"process read");
+      require(table->topLevelItemCount()==2 && table->topLevelItem(0)->text(0)=="42","CPU order");
+      table->sortItems(5,Qt::DescendingOrder);
+      require(table->topLevelItem(0)->text(0)=="27","resident memory order");
+      view.user->setText("api");
+      require(!table->topLevelItem(0)->isHidden() && table->topLevelItem(1)->isHidden(),"user");
+      view.user->clear();
+      view.program->setText("HTTP");
+      require(table->topLevelItem(0)->isHidden() && !table->topLevelItem(1)->isHidden(),"program");
+      view.program->clear();
+      view.refresh->click();
+      waitFor([&]{return view.refresh->isEnabled();},"process refresh");
+      require(table->topLevelItem(0)->text(0)=="54" && table->topLevelItem(0)->text(2)=="queue worker","new PID");
+      view.live->click();
+      waitFor([&]{return view.refresh->isEnabled();},"live processes");
+      const auto shots=qEnvironmentVariable("DASH_SHOT");
+      if (!shots.isEmpty()) view.grab().save(shots+"/processes.png");
+      view.refresh->click();
+      selectSession(2);
+      view.sync();
+      require(!view.live->isChecked() && !table->topLevelItemCount(),"switch and invalidate");
+      view.refresh->click();
+      waitFor([&]{return view.refresh->isEnabled();},"SFTP restricted");
+      require(view.status->text().contains("No process data") && !table->topLevelItemCount(),"no shell");
+      selectSession(0);
+      view.sync();
+      view.live->click();
+      view.close();
+      require(!view.live->isChecked() && engine::remoteConnected(),"stop on close");
+      qInfo()<<"PASS read-only processes numeric order, scoped filters, PID changes, live, stale and SFTP-only";
+      return;
+    }
     if (args.first()=="compare") {
       openComparison();
       auto &view=*comparison;

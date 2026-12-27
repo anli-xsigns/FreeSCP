@@ -425,7 +425,7 @@ LogProbe logProbe(int sessionId,const std::string &path);
 using ArchiveCommand = std::function<std::string(const std::string &, const std::string &, const std::function<bool()> &)>;
 ArchiveCommand archiveCommand(int sessionId);
 using ResourceProbe = std::function<std::vector<std::string>()>;
-enum class ResourceView { System, Load, Comparison };
+enum class ResourceView { System, Load, Comparison, Processes };
 ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel);
 ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;

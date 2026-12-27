@@ -1874,6 +1874,8 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
       auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::Processes)
+        query="LC_ALL=C; export LC_ALL; ps -eo pid=,user:32=,state=,pcpu=,rss=,comm= 2>/dev/null && echo FSC_OK; :";
       if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
         if (cancel() || credentialsLocked) return {};
@@ -1882,7 +1884,7 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
           if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
-          if (type==cotOutput && result.size()<512 && value.Length()<4096) result.push_back(ToU8(value));
+          if (type==cotOutput && result.size()<(view==ResourceView::Processes?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;
       } catch (...) {return {};}

@@ -16,6 +16,19 @@ async def run(root,phase):
                 server.before()
                 docker("exec",server.container,"sh","-c",
                        'printf \'#!/bin/sh\\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\\necho "disk 2048 50 %d 10%%%% /"\\n\' > /usr/local/bin/df && chmod 755 /usr/local/bin/df' % (100+index*900))
+                if phase=="processes" and index==0:
+                    script=b"""#!/bin/sh
+[ "$*" = "-eo pid=,user:32=,state=,pcpu=,rss=,comm=" ] || exit 42
+if [ -f /tmp/first ]; then
+  echo '  54   api S 12.0 50000 queue worker'
+else
+  echo '  27   api R 9.5 100000 server'
+  touch /tmp/first
+fi
+echo '  42   web S 80.1 200 httpd'
+"""
+                    docker("exec","-i",server.container,"sh","-c",
+                           "cat > /usr/local/bin/ps && chmod 755 /usr/local/bin/ps",data=script)
             servers.append(server)
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),FREESCP_KEYCHAIN="off",
                  QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),WINSCP_QUERY_ANSWER="Connect Once",

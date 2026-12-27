@@ -169,6 +169,7 @@
 #include "serverresources.h"
 #include "serverdashboard.h"
 #include "servercompare.h"
+#include "serverinspector.h"
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
@@ -5056,6 +5057,12 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  QPointer<serverResources::Processes> processes;
+  auto openProcesses=[&] {
+    if (!processes) processes=new serverResources::Processes(&window,dashboardTarget);
+    processes->show();
+    processes->raise();
+  };
   QPointer<serverResources::Comparison> comparison;
   auto openComparison=[&] {
     if (!comparison) {
@@ -7156,6 +7163,7 @@ int main(int argc, char ** argv)
     mTabs->addSeparator();
     mTabs->addAction(appIcon("info"),FscText::tr("Server dashboard"),openDashboard);
     mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
+    mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);

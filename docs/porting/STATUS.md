@@ -2227,3 +2227,14 @@ tests/serverviews.py runs two disposable SSH containers with distinct free-space
 fixtures and a restricted SFTP endpoint under the same display name. Offscreen
 checks cover independent results, sorting, filtering, navigation, locked access,
 a slow simulated reply and cancellation. tests/resources.py covers the dashboard.
+
+### FSC-237 — Server processes
+
+The tab menu opens a read-only Linux process table. A fixed ps request
+asks for PID, user, state, average CPU percentage over the process lifetime,
+RSS in KiB and comm. No arguments or environment. The list is limited to
+visible processes and 8192 output lines. Select Start live to refresh at
+five-second intervals. Switching tabs or closing stops the reader.
+tests/serverviews.py with the processes argument checks a fixed ps fixture
+on a private Linux SSH server, numeric order and filters, changing IDs,
+manual and live refresh, stale results and restricted SFTP access.
