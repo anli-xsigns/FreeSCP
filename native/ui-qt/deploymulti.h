@@ -93,6 +93,7 @@ inline bool run(QList<Destination> &batch,const transfer::Limits &limits,bool pa
         else for (int i=0;i<fresh.files.size();++i)
           if (!fresh.files[i].same(d.plan.files[i])) {error=stale();break;}
         history::Record log(d.profile,{});
+        if (error.isEmpty()) error=verify(d.plan,log);
         if (error.isEmpty()) log.outcome=history::Complete;
       } else {
         error=execute(d.plan,d.changes,done,{},nullptr,next<end?start:std::function<void()>{},true);
@@ -143,6 +144,8 @@ class Dialog final:public QDialog {
         new QTreeWidgetItem(row,{file.path,kindName(file.kind),QLocale().formattedDataSize(file.source.size())});
         bytes+=file.target.size();
       }
+      if (!d.profile.checks.empty()) for (auto check:d.profile.checks.summary().split('\n',Qt::SkipEmptyParts))
+        new QTreeWidgetItem(row,{FscText::tr("Deployment checks"),check});
       row->setText(3,QString::number(d.changes.size()));
       if (d.profile.backupEnabled()) row->setText(2,FscText::tr("Local backup")+"\n"+
           QLocale().formattedDataSize(backup::estimate(d.changes.size(),bytes)));

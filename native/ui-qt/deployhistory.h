@@ -98,6 +98,7 @@ class Dialog final:public QDialog {
       FscText::tr("After deployment")+" · "+db.value("after","—").toString(),
       FscText::tr("Verified changes: %1").arg(verified)};
     if (!db.value("original").toString().isEmpty()) lines<<FscText::tr("Original run")+" · "+db.value("original").toString();
+    lines+=db.value("checks").toStringList();
     int i=0;
     for (auto path:db.value("paths").toStringList()) lines<<(i++<verified?"✓ ":"· ")+path;
     details->setPlainText(lines.join("\n"));
