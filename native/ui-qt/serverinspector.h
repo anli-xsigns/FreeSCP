@@ -1,6 +1,7 @@
 #pragma once
 #include "servercompare.h"
 #include <QComboBox>
+#include <QCheckBox>
 #include <QMessageBox>
 #include <QRegularExpression>
 
@@ -53,7 +54,7 @@ protected:
       actions->insertWidget(actions->count()-3,button);
       auto update=[this,button,op,selected] {
         const auto item=selected();
-        const bool running=item.state=="active";
+        const bool running=item.state=="active" || item.state=="running";
         button->setEnabled(refresh->isEnabled() && !item.name.empty() &&
           (running?op!=Action::Start:op==Action::Start));
       };
@@ -329,6 +330,47 @@ public:
     if (units.isEmpty()) return FscText::tr("No services available. Check systemd, permissions and SSH shell access.");
     return lines.back()=="FSC_END"?FscText::tr("Services: %1").arg(units.size()):
       FscText::tr("Partial list. Check permissions and output limits.");
+  }
+};
+
+class Containers final:public Inspector {
+public:
+  QCheckBox *stopped=new QCheckBox(FscText::tr("Show stopped containers"));
+  QLineEdit *name;
+  Containers(QWidget *parent,std::function<Target()> current)
+    :Inspector(parent,current,engine::ResourceView::Containers,FscText::tr("Docker containers"),
+        {FscText::tr("Name"),FscText::tr("Container ID"),FscText::tr("Image"),
+         FscText::tr("State"),FscText::tr("Uptime / status"),FscText::tr("Ports")}) {
+    name=search(FscText::tr("Filter by name, ID or image"));
+    filters->addWidget(stopped);
+    connect(stopped,&QCheckBox::toggled,this,[this]{filter();});
+    buttonsFor(engine::changeContainer,[this] {
+      auto *row=table->currentItem();
+      if (!row || row->isHidden()) return engine::ServerItem{};
+      auto state=row->text(3);
+      if (state!="running" && state!="created" && state!="exited") return engine::ServerItem{};
+      return engine::ServerItem{row->text(0).toStdString(),state.toStdString(),row->toolTip(1).toStdString()};
+    });
+  }
+  bool matches(QTreeWidgetItem *item) override {
+    if (!stopped->isChecked() && (item->text(3)=="exited" || item->text(3)=="created" || item->text(3)=="dead")) return false;
+    return (item->text(0)+" "+item->toolTip(1)+" "+item->text(2)).contains(name->text(),Qt::CaseInsensitive);
+  }
+  QString populate(const Lines &lines) override {
+    if (lines.empty() || lines.back()!="FSC_END")
+      return FscText::tr("Cannot list containers. Check Docker, socket permissions and SSH access on the server.");
+    static const QRegularExpression id("^[a-f0-9]{64}$");
+    for (const auto &line:lines) {
+      if (line=="FSC_END") continue;
+      auto fields=QString::fromStdString(line).split('|');
+      if (fields.size()!=6 || !id.match(fields[0]).hasMatch()) {
+        table->clear();
+        return FscText::tr("Partial list. Check permissions and output limits.");
+      }
+      auto *row=new QTreeWidgetItem(table,{fields[1],fields[0].left(12),fields[2],fields[3],fields[4],fields[5]});
+      row->setToolTip(1,fields[0]);
+    }
+    return FscText::tr("Containers: %1").arg(table->topLevelItemCount());
   }
 };
 }

@@ -430,7 +430,8 @@ struct ServerItem {
   std::string name,state,identity;
 };
 ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
-enum class ResourceView { System, Load, Comparison, Processes, Services };
+ResourceProbe changeContainer(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
+enum class ResourceView { System, Load, Comparison, Processes, Services, Containers };
 ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel);
 ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;

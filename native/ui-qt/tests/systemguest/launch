@@ -10,4 +10,6 @@ if file "$k"|grep -q gzip;then gzip -dc "$k" >/kernel;else cp "$k" /kernel;fi
 file /kernel
 find . -path './var/cache' -prune -o -path './var/lib/apt' -prune -o -path './boot' -prune -o -path './usr/share/doc' -prune -o -path './usr/share/locale' -prune -o -print0 | cpio --null -o -H newc >/guest.cpio
 cd /
-exec qemu-system-aarch64 -machine virt -cpu max -m 900 -smp 2 -nographic -monitor none -no-reboot -kernel /kernel -initrd /guest.cpio -append 'console=ttyAMA0 quiet random.trust_cpu=on' -netdev user,id=n,restrict=on,hostfwd=tcp::2222-:22 -device virtio-net-pci,netdev=n,romfile= -device virtio-rng-pci
+ram=900
+if [ -x /guest/usr/sbin/dockerd ];then ram=1800;fi
+exec qemu-system-aarch64 -machine virt -cpu max -m "$ram" -smp 2 -nographic -monitor none -no-reboot -kernel /kernel -initrd /guest.cpio -append 'console=ttyAMA0 quiet random.trust_cpu=on' -netdev user,id=n,restrict=on,hostfwd=tcp::2222-:22 -device virtio-net-pci,netdev=n,romfile= -device virtio-rng-pci

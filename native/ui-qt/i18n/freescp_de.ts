@@ -3393,6 +3393,10 @@ Sitzung: %3</translation>
         <translation>Systemdienste</translation>
     </message>
     <message>
+        <source>Docker containers</source>
+        <translation>Docker-Container</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -5891,6 +5895,38 @@ Aktion: %2</translation>
     <message>
         <source>Services: %1</source>
         <translation>Dienste: %1</translation>
+    </message>
+    <message>
+        <source>Show stopped containers</source>
+        <translation>Gestoppte Container anzeigen</translation>
+    </message>
+    <message>
+        <source>Container ID</source>
+        <translation>Container-ID</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <source>Uptime / status</source>
+        <translation>Laufzeit / Status</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>Ports</translation>
+    </message>
+    <message>
+        <source>Filter by name, ID or image</source>
+        <translation>Nach Name, ID oder Image filtern</translation>
+    </message>
+    <message>
+        <source>Cannot list containers. Check Docker, socket permissions and SSH access on the server.</source>
+        <translation>Containerliste nicht verfügbar. Docker, Socket-Berechtigungen und SSH-Zugriff auf dem Server prüfen.</translation>
+    </message>
+    <message>
+        <source>Containers: %1</source>
+        <translation>Container: %1</translation>
     </message>
     <message>
         <source>Review again</source>

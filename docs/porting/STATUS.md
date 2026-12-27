@@ -2272,3 +2272,23 @@ tests/serverviews.py with the actions argument uses the disposable Debian
 guest described above. Its generated administrative and unprivileged accounts
 exercise start, stop, restart, denial, production locking and expiry, cancellation,
 a tab switch and a simulated missing reply after an actual restart.
+
+### FSC-240 — Docker containers over SSH
+
+Tabs → Docker containers reads the Docker CLI list on the selected SSH server.
+It targets unix:///var/run/docker.sock explicitly. No local fallback, environment
+dump, privilege escalation or Docker context switching. The full ID appears in
+the tooltip and confirmation. Start, stop and restart operate on the full ID only,
+after checking the original name, state, active session and production grant.
+Restart requires a changed start time. An ambiguous result needs manual refresh.
+Concurrent external changes after validation remain possible. Docker policies,
+hooks and the privileges of the remote socket account still apply.
+
+Build the disposable ARM64 test image with docker build --build-arg
+GUEST_PACKAGES=docker.io -t freescp-docker-guest:240 native/ui-qt/tests/systemguest.
+Run tests/serverviews.py with the test_sync_ui path and containers argument.
+Two separate Debian guests run their own Docker engines without the host socket.
+Their test containers have no network and no published ports. The test covers
+matching names across servers, a replacement by rename, a missing reply, the
+production lock and a shell-less server. The SSH action timeout is 55 seconds
+to allow cold starts in emulation. No automatic replay on timeout.

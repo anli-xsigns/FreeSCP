@@ -7,8 +7,8 @@
       o.host="127.0.0.1";
       o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
       o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
-      o.user=i==0 && args.first()=="actions"?"root":"test";
-      if (args.first()=="actions" && i==0) o.siteId="test-admin";
+      o.user=((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
+      if (o.user=="root" && i==0) o.siteId="test-admin";
       o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
       require(connectWith(o),"comparison endpoint");
       ids<<visibleSession();
@@ -17,7 +17,7 @@
     auto waitFor=[&](auto predicate,const char *message) {
       QElapsedTimer t;
       t.start();
-      while (!predicate() && t.elapsed()<40000) {QApplication::processEvents();QThread::msleep(8);}
+      while (!predicate() && t.elapsed()<(args.first()=="containers"?90000:40000)) {QApplication::processEvents();QThread::msleep(8);}
       require(predicate(),message);
     };
     auto selectSession=[&](int index) {
@@ -25,6 +25,79 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="containers") {
+      selectSession(0);
+      openContainers();
+      auto &view=*containers;
+      auto *table=view.table;
+      auto *outcome=view.findChild<QLabel*>("serverOutcome");
+      auto ready=[&]{waitFor([&]{return view.refresh->isEnabled();},"docker list");};
+      auto findRow=[&](QString name) {
+        auto rows=table->findItems(name,Qt::MatchExactly);
+        require(rows.size()==1,"expected container");
+        return rows.first();
+      };
+      ready();
+      qInfo()<<view.status->text();
+      const auto id=findRow("twin")->toolTip(1);
+      const auto other=findRow("parked")->toolTip(1);
+      require(id.size()==64 && other!=id && findRow("parked")->isHidden() &&
+              findRow("twin")->text(2)=="fixture:local" && !findRow("twin")->text(4).isEmpty(),"container fields");
+      view.stopped->setChecked(true);
+      require(!findRow("parked")->isHidden(),"show stopped");
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) {
+        view.grab().save(path+"/containers.png");
+        view.resize(580,400);
+        view.grab().save(path+"/narrow.png");
+      }
+      auto action=[&](QString button,QString mode) {
+        table->setCurrentItem(findRow("twin"));
+        auto *b=view.findChild<QPushButton*>(button);
+        waitFor([&]{return b->isEnabled();},"enabled docker action");
+        if (mode!="locked") QTimer::singleShot(0,&view,[&] {
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box && box->text().contains(id) && box->text().contains("twin") &&
+                  box->text().contains("@127.0.0.1:") && box->text().contains(b->text()),"full container confirmation");
+          box->button(mode=="cancel"?QMessageBox::Cancel:QMessageBox::Ok)->click();
+        });
+        b->click();
+        ready();
+        qInfo()<<button<<mode<<outcome->text();
+        if (mode=="ok") require(outcome->text().contains("verified") && findRow("twin")->toolTip(1)==id &&
+             findRow("twin")->text(3)==(button=="serverStop"?"exited":"running"),"container result");
+      };
+      require(production::set("test-admin",true),"production");
+      action("serverStop","locked");
+      require(outcome->text().contains("locked"),"production locked");
+      production::grant("test-admin",ids[0],10);
+      action("serverStop","cancel");
+      action("serverStop","ok");
+      auto switchTo=[&](int i){selectSession(i);view.sync();view.refresh->click();ready();};
+      switchTo(1);
+      require(findRow("twin")->toolTip(1)!=id && findRow("twin")->text(3)=="running","other server intact");
+      switchTo(0);
+      action("serverStart","ok");
+      action("serverRestart","ok");
+      view.discardActionReply=true;
+      action("serverRestart","lost");
+      require(outcome->text().contains("unknown") && !table->topLevelItemCount(),"unknown result");
+      view.discardActionReply=false;
+      view.refresh->click();
+      ready();
+      const auto home=qEnvironmentVariable("SYNC_ROOT");
+      QFile signal(home+"/change");
+      require(signal.open(QIODevice::WriteOnly),"fixture change");
+      waitFor([&]{return QFileInfo::exists(home+"/changed");},"external rename");
+      action("serverStop","changed");
+      require(outcome->text().contains("target changed") && findRow("original")->text(3)=="running" &&
+              findRow("twin")->toolTip(1)==other && findRow("twin")->text(3)=="created","replacement untouched");
+      switchTo(2);
+      require(!table->topLevelItemCount() && view.status->text().contains("Docker"),"shell unavailable");
+      view.close();
+      qInfo()<<"PASS two Docker servers, IDs, lock, cancel, stop, start, restart, unknown, replacement and unavailable";
+      return;
+    }
     if (args.first()=="actions") {
       selectSession(0);
       openServices();

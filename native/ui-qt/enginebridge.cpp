@@ -1845,11 +1845,16 @@ ArchiveCommand archiveCommand(int sessionId)
 
 // Capture only an already authenticated session and its pinned keys. Neither
 // the target nor the requested operation is accepted as shell syntax.
-ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+static ResourceProbe changeRemote(bool container,int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
 {
   using Result=std::vector<std::string>;
   const auto &name=item.name;
-  if (name.size()<=8 || name.size()>255 || name[0]=='-' || name.substr(name.size()-8)!=".service" ||
+  if (action!=ServerAction::Start && action!=ServerAction::Stop && action!=ServerAction::Restart) return {};
+  if (container) {
+    if (item.identity.size()!=64 || item.identity.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+        name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=std::string::npos ||
+        (action==ServerAction::Start ? item.state!="exited" && item.state!="created" : item.state!="running")) return {};
+  } else if (name.size()<=8 || name.size()>255 || name[0]=='-' || name.substr(name.size()-8)!=".service" ||
       name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:@-")!=std::string::npos)
     return {};
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
@@ -1859,7 +1864,7 @@ ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,co
   if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
       (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
   params.o.protocol=Protocol::Scp;
-  return [params,sessionId,item,action,cancel]() -> Result {
+  return [params,sessionId,item,action,cancel,container]() -> Result {
     const auto allowed=[&] {
       std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
       return guard && !cancel() && !credentialsLocked && activeSessionId()==sessionId &&
@@ -1867,7 +1872,7 @@ ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,co
     };
     if (!allowed()) return {"blocked"};
     try {
-      auto connection=openPrivateTerminal(params,true,15);
+      auto connection=openPrivateTerminal(params,true,container?55:15);
       if (!connection->term->IsCapable[fcAnyCommand]) return {"blocked"};
       auto run=[&](const std::string &cmd) {
         Result result;
@@ -1877,6 +1882,25 @@ ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,co
         });
         return result;
       };
+      const auto verb=action==ServerAction::Start?"start":action==ServerAction::Stop?"stop":"restart";
+      if (container) {
+        const std::string docker="LC_ALL=C docker --host unix:///var/run/docker.sock container ";
+        auto inspect=[&](const std::string &state) -> std::string {
+          auto lines=run(docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.StartedAt}}' "+
+                         item.identity+" 2>/dev/null; :");
+          auto prefix=item.identity+"|/"+item.name+"|"+state+"|";
+          if (lines.size()!=1 || lines.front().compare(0,prefix.size(),prefix)!=0) return {};
+          return lines.front().substr(prefix.size());
+        };
+        auto before=inspect(item.state);
+        if (before.empty()) return {"changed"};
+        if (!allowed()) return {"blocked"};
+        auto result=run(docker+verb+" "+item.identity+" >/dev/null 2>&1 && echo FSC_OK || echo FSC_FAILED");
+        if (result!=Result{"FSC_OK"} || cancel()) return {};
+        auto after=inspect(action==ServerAction::Stop?"exited":"running");
+        if (after.empty() || (action==ServerAction::Restart && before==after)) return {};
+        return {"verified"};
+      }
       const std::string system="LC_ALL=C systemctl --no-pager --no-ask-password ";
       const std::string unit=" -- '"+item.name+"' 2>/dev/null";
       auto inspect=[&] {
@@ -1891,7 +1915,6 @@ ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,co
       if (before["Id"]!=item.name || before["LoadState"]!="loaded" ||
           before["ActiveState"]!=(item.state=="unloaded"?"inactive":item.state) ||
           (!item.identity.empty() && before["SubState"]!=item.identity)) return {"changed"};
-      const auto verb=action==ServerAction::Start?"start":action==ServerAction::Stop?"stop":"restart";
       if (!allowed()) return {"blocked"};
       auto result=run(system+verb+unit+" && echo FSC_OK || echo FSC_FAILED");
       if (result==Result{"FSC_FAILED"}) return {"failed"};
@@ -1904,6 +1927,16 @@ ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,co
       return {"verified"};
     } catch (...) {return {};}
   };
+}
+
+ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+{
+  return changeRemote(false,sessionId,item,action,cancel);
+}
+
+ResourceProbe changeContainer(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+{
+  return changeRemote(true,sessionId,item,action,cancel);
 }
 
 ResourceProbe resourceProbe(int sessionId,bool load)
@@ -1937,6 +1970,9 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
       auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::Containers)
+        query="LC_ALL=C docker --host unix:///var/run/docker.sock container ls --all --no-trunc "
+          "--format '{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}' 2>/dev/null && echo FSC_END; :";
       if (view==ResourceView::Services)
         query="LC_ALL=C; export LC_ALL; { "
           "systemctl --no-pager --no-ask-password --all --plain --full --no-legend "
@@ -1948,12 +1984,12 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
       if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
         if (cancel() || credentialsLocked) return {};
-        auto connection=openPrivateTerminal(params,true,view==ResourceView::Services?15:4);
+        auto connection=openPrivateTerminal(params,true,(view==ResourceView::Services || view==ResourceView::Containers)?15:4);
         if (!connection->term->IsCapable[fcAnyCommand] || cancel() || credentialsLocked) return {};
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
           if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
-          if (type==cotOutput && result.size()<(view==ResourceView::Services?32768u:view==ResourceView::Processes?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
+          if (type==cotOutput && result.size()<(view==ResourceView::Services?32768u:(view==ResourceView::Processes || view==ResourceView::Containers)?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;
       } catch (...) {return {};}

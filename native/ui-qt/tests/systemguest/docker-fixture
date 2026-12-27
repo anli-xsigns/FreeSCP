@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+exec >/tmp/docker.log 2>&1
+mkdir -p /var/lib/docker /run/containerd
+mount -t tmpfs tmpfs /var/lib/docker
+containerd >/tmp/containerd.log 2>&1 &
+for i in $(seq 1 60); do [ -S /run/containerd/containerd.sock ] && break; sleep 1; done
+/usr/sbin/dockerd --containerd=/run/containerd/containerd.sock --iptables=false --bridge=none --ip-forward=false --ip-masq=false --storage-driver=vfs --exec-opt native.cgroupdriver=cgroupfs &
+daemon=$!
+for i in $(seq 1 60); do [ -S /var/run/docker.sock ] && break; sleep 1; done
+cd /
+tar cf - -C /usr bin/busybox | docker import - fixture:local
+docker run --name twin --network none -d fixture:local /bin/busybox sh -c 'echo hello; exec /bin/busybox sleep 2400'
+docker create --name parked --network none fixture:local /bin/busybox sleep 2400
+touch /tmp/docker-ready
+wait "$daemon"
