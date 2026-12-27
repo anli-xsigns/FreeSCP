@@ -2128,3 +2128,19 @@ without copying** on a retained row to compare current contents without
 rewriting the target or removing the source. The original sessions must
 still exist. Tests use isolated SFTP fixtures, timestamp-preserving
 single-byte edits, consent refusal, text and binary transfers and a relay.
+
+### FSC-228 — Scheduled bandwidth limits
+
+Choose **Limits → Bandwidth schedules**. Select local weekdays, start
+(inclusive), end (exclusive) and a positive rate in KiB/s. Leaving the
+connection box clear applies the window globally. Connection windows
+require a saved site. Overnight windows belong to the starting weekday.
+The smallest active cap applies together with the manual job, site and
+global budgets. Disable by clearing the check beside a window, or remove
+it. Confirm the schedule and the enclosing limits dialog to save.
+
+The queue displays active names and the next change. Re-evaluation every
+two seconds and at dispatch uses local civil time, including repeated
+hours and wake from sleep, without opening sessions or submitting jobs.
+The limits test with `--rates --windows` measures live SFTP traffic and
+checks restart, overlapping windows, week boundaries and DST.

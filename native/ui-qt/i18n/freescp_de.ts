@@ -2071,6 +2071,30 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Geöffnet: </translation>
     </message>
     <message>
+        <source>Next rate change: %1</source>
+        <translation>Nächster Limitwechsel: %1</translation>
+    </message>
+    <message>
+        <source>Bandwidth schedules</source>
+        <translation>Bandbreitenzeitpläne</translation>
+    </message>
+    <message>
+        <source>Global</source>
+        <translation>Global</translation>
+    </message>
+    <message>
+        <source>Current connection</source>
+        <translation>Aktuelle Verbindung</translation>
+    </message>
+    <message>
+        <source>Other connection</source>
+        <translation>Andere Verbindung</translation>
+    </message>
+    <message>
+        <source>Choose a name, weekdays and different start and end times.</source>
+        <translation>Wähle einen Namen, Wochentage und unterschiedliche Anfangs- und Endzeiten.</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
     </message>
@@ -2579,6 +2603,10 @@ Sitzung: %3</translation>
     <message>
         <source>Selected transfer (KB/s):</source>
         <translation>Gewählte Übertragung (KB/s):</translation>
+    </message>
+    <message>
+        <source>Could not save bandwidth schedules.</source>
+        <translation>Die Bandbreitenzeitpläne konnten nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>System language</source>

@@ -39,6 +39,24 @@
               !gLimits.save(2, server, -1) && !gLimits.save(2, server, 10), "limits range");
       require(gLimits.save(3, server, 1), "store limits");
       bandwidth.save(1000, "profile-A", 0, 600);
+      if (qEnvironmentVariableIsSet("TEST_RATE_WINDOWS")) {
+        transfer::RateSchedule calendar;
+        calendar.windows={{"Sun","",64,1380,60,900,true},{"A","profile-A",1,0,60,240,true}};
+        require(calendar.save(),"save rate schedule");
+        const QTimeZone zone("Europe/Berlin");
+        calendar.windows={{"DST","",64,135,165,120,true}};
+        auto test=[&](QString utc,bool expected) {
+          const auto date=QDateTime::fromString(utc,Qt::ISODate).toTimeZone(zone);
+          calendar.update(date,true);
+          require((!calendar.caps.isEmpty())==expected,"DST");
+        };
+        test("2026-03-29T00:59:00Z",false);
+        test("2026-03-29T01:01:00Z",false);
+        test("2026-10-25T00:20:00Z",true);
+        test("2026-10-25T00:55:00Z",false);
+        test("2026-10-25T01:20:00Z",true);
+        qInfo()<<"PASS missing and repeated local hour";
+      }
     } else if (args.first() == "rates") {
       require(bandwidth.global == 1000 && bandwidth.connection("profile-A", 0) == 600, "saved rates");
       gLimits.save(3, server, 0);
@@ -93,12 +111,43 @@
         qInfo() << "Measured KB/s" << elapsed << kb;
         return kb;
       };
+      if (qEnvironmentVariableIsSet("TEST_RATE_WINDOWS")) {
+        rateNow=[] {return QDateTime(QDate(2026,12,27),QTime(22,0));};
+        refreshRates(true);
+      }
       adjust(200, 1000, 600);
       resumeAll->trigger();
       require(running.size() == 3, "three active jobs");
       const auto rates = measure(30000);
       require(rates[0] > 120 && rates[0] <= 220 && rates[1] > 200 && rates[2] > 200 &&
               rates[0] + rates[1] <= 660 && rates[0] + rates[1] + rates[2] <= 1100, "combined rates");
+      if (qEnvironmentVariableIsSet("TEST_RATE_WINDOWS")) {
+        auto &schedule=bandwidth.schedule;
+        require(schedule.windows.size()==2,"time windows after restart");
+        auto at=[&](int minutes) {
+          const auto date=QDateTime(QDate(2026,12,27),QTime(22,0)).addSecs(minutes*60);
+          rateNow=[date]{return date;};
+          refreshRates(false);
+        };
+        at(60);
+        require(schedule.caps.value("")==900 && schedule.next.time()==QTime(0,0),"Sunday evening");
+        at(130);
+        require(schedule.caps.value("")==900 && schedule.caps.value("profile-A")==240 &&
+                rateSummary->text().contains("Sun") && !schedule.summary().isEmpty(),"overnight and overlap");
+        require(running.size()==3 && records[id].rate->load()<=120*1024,"live cap");
+        auto limited=measure(6000);
+        require(limited[0]+limited[1]<310 && limited[0]+limited[1]>130,"scheduled rate");
+        schedule.windows[1].enabled=false;
+        refreshRates(true);
+        require(schedule.caps.value("")==900 && schedule.caps.size()==1,"disable only profile");
+        at(600);
+        require(schedule.caps.isEmpty() && schedule.next.isValid(),"wake after boundary");
+        schedule.windows.clear();
+        require(schedule.save(),"remove schedules");
+        refreshRates(true);
+        require(bandwidth.global==1000 && bandwidth.connection("profile-A",0)==600,"manual unaffected");
+        qInfo()<<"PASS measured rate, overnight, week boundary, overlap, wake and removal";
+      }
       adjust(100, 1000, 600);
       const auto lower = measure(6000);
       require(lower[0] < 135 && lower[0] > 50, "live decrease");

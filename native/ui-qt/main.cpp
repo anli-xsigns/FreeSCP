@@ -1154,6 +1154,21 @@ int main(int argc, char ** argv)
   bool poolOpen = false;
   transfer::QueueStore store;
   auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
+  auto *rateSummary=new QLabel;
+  rateSummary->setTextFormat(Qt::PlainText);
+  rateSummary->setWordWrap(true);
+  queueLay->insertWidget(1,rateSummary);
+  std::function<QDateTime()> rateNow=[] {return QDateTime::currentDateTime();};
+  auto refreshRates=[&](bool force){
+    if (!bandwidth.schedule.update(rateNow(),force)) return;
+    rateSummary->setText(bandwidth.schedule.summary());
+    rateSummary->setVisible(!rateSummary->text().isEmpty());
+    redistribute();
+  };
+  auto *rateTimer=new QTimer(&window);
+  QObject::connect(rateTimer,&QTimer::timeout,&window,[&]{refreshRates(false);});
+  rateTimer->start(2000);
+  refreshRates(true);
   QSet<quint64> suspending;
   bool savingExit = false;
   auto persistQueue = [&](bool verify) {
@@ -2185,6 +2200,7 @@ int main(int argc, char ** argv)
       gTransferRunning = true;
     }
     if (!running.isEmpty() && !poolOpen) return;
+    refreshRates(false);
     const int limit = gLimits.global;
     while (!pendingTransfers.isEmpty() && !queuePaused) {
       int activeCount = running.size() - parked.size();
@@ -5995,6 +6011,11 @@ int main(int argc, char ** argv)
     dialog.setWindowTitle(FscText::tr("Transfer limits"));
     auto * form = new QFormLayout(&dialog);
     auto apply = limitFields(form);
+    auto draft=bandwidth.schedule;
+    auto *schedules=new QPushButton(FscText::tr("Bandwidth schedules"));
+    schedules->setObjectName("rateWindows");
+    form->addRow(schedules);
+    QObject::connect(schedules,&QPushButton::clicked,&dialog,[&]{draft.edit(&dialog,transferSite());});
     const auto ids = selectedIds();
     const auto id = ids.size() == 1 ? ids.first() : 0;
     auto * speed = transfer::Bandwidth::field(records.value(id).settings.speedLimitKB, "jobKB");
@@ -6005,6 +6026,8 @@ int main(int argc, char ** argv)
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() == QDialog::Accepted && apply()) {
+      if (draft.save()) { bandwidth.schedule=draft; refreshRates(true); }
+      else QMessageBox::warning(&window,dialog.windowTitle(),FscText::tr("Could not save bandwidth schedules."));
       if (id && records.contains(id) && speed->isEnabled() && canCancel(statusOf(id))) {
         records[id].settings.speedLimitKB = speed->value();
         saveQueue();
