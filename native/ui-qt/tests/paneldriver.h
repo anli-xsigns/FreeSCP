@@ -32,6 +32,14 @@
       require(!site.isEmpty() && !right->productionButton->isHidden() &&
               tabBar->findChild<QLabel*>("productionLabel") && !engine::sessionWriteAllowed() &&
               !engine::remoteMakeDir("blocked",&error),"production starts locked");
+      const auto previous=connOpts;
+      connOpts.proxyMethod=3;
+      connOpts.proxyHost="127.0.0.1";
+      connOpts.proxyPort=1;
+      connOpts.proxyLocalhost=true;
+      integratedTerminal();
+      require(!embedded,"production gate before terminal proxy");
+      connOpts=previous;
       if (args.first()=="productionRestart") {
         QTimer::singleShot(0,&window,[&] {
           auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());

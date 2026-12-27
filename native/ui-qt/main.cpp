@@ -3947,8 +3947,8 @@ int main(int argc, char ** argv)
       return;
     }
     if (engine::credentialsLocked) return;
-    if (internal && connOpts.proxyMethod!=0) {
-      appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("This proxy configuration is not supported by the integrated terminal."));
+    if (internal && !sshTerminal::Route::supported(connOpts)) {
+      appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("The integrated terminal requires SOCKS4, SOCKS5 or HTTP CONNECT and /usr/bin/nc with Unix socket support. Check the proxy address and credentials."));
       return;
     }
     if (!engine::remoteConnected() || !connSsh)
@@ -4014,7 +4014,7 @@ int main(int argc, char ** argv)
     }
     if (internal) {
       embedded=new sshTerminal::Session;
-      if (!embedded->start(tg,temps,connOpts.useAgent,root)) {
+      if (!embedded->start(tg,temps,connOpts.useAgent,root,&connOpts)) {
         delete embedded.data();
         appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("Could not start SSH."));
         return;

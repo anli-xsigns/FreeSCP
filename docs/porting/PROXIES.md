@@ -27,3 +27,20 @@ The program terminates when its socket closes.
 Run \`tests/proxyroutes.py\` from native/ui-qt with the absolute UI build
 directory as its argument and asyncssh installed. It runs local SSH, SOCKS,
 HTTP and Telnet fixtures plus a temporary executable and isolated Qt profiles.
+
+## Integrated SSH terminal
+
+Each terminal tab uses the active file profile and its direct-list and localhost
+rules. With ProxyJump the proxy connects to the jump server only. OpenSSH still
+checks both original host names and port numbers. The private config contains a
+ProxyCommand only on the proxied hop. External terminals are unchanged.
+
+For SOCKS4/4a (user ID), SOCKS5 (anonymous or username/password) and HTTP
+CONNECT (anonymous or Basic), a per-tab relay connects only to the configured
+proxy. Use a trusted network since these proxy protocols do not encrypt the
+proxy credentials. No proxy secret is passed to SSH, the config or nc.
+The system /usr/bin/nc must support -U (OpenBSD netcat). It connects OpenSSH
+to a single-use Unix socket inside a private temporary directory. A refused
+request, timeout or missing dependency closes the route without a direct
+retry. Telnet proxies and local proxy programs are unsupported for the
+integrated terminal. Existing open shells keep their original route.
