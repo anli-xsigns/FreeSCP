@@ -433,7 +433,7 @@ LogProbe containerLogProbe(int sessionId,ServerItem item);
 ResourceProbe userCron(int sessionId,std::string expected,std::string encoded,const std::function<bool()> &cancel);
 ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
 ResourceProbe changeContainer(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
-enum class ResourceView { System, Load, Comparison, Processes, Services, Containers };
+enum class ResourceView { System, Load, Comparison, Processes, Services, Containers, Mounts };
 ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel);
 ResourceProbe resourceProbe(int sessionId,bool load=false);
 using SpaceProbe = std::function<bool(SpaceInfo &)>;

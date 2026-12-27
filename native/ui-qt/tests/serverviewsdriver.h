@@ -2,7 +2,7 @@
     using syncTest::require;
     using namespace serverResources;
     QList<int> ids;
-    for (int i=0;i<((args.first()=="logs" || args.first()=="cron")?1:3);++i) {
+    for (int i=0;i<((args.first()=="logs" || args.first()=="cron" || args.first()=="mounts")?1:3);++i) {
       engine::ConnectOptions o;
       o.host="127.0.0.1";
       o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
@@ -25,6 +25,53 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="mounts") {
+      const QString parent="/mnt/test data",nested=parent+"/nest";
+      require(right->navigate(nested+"/child"),"fixture path");
+      require(!Mount{nested,{},{},{}}.covers(nested+"ed"),"directory boundary");
+      Mounts view(&window,dashboardTarget,[&]{return right->path();},[&](QString path){
+        QString error;
+        return right->navigate(path,&error);
+      });
+      view.show();
+      auto ready=[&]{
+        waitFor([&]{return view.refresh->isEnabled();},"mounts");
+        qInfo()<<view.status->text();
+      };
+      ready();
+      auto find=[&](QString path) {
+        auto rows=view.table->findItems(path,Qt::MatchExactly);
+        require(rows.size()==1,"mount path");
+        return rows.first();
+      };
+      require(view.table->currentItem()==find(nested) && find(nested)->font(0).bold(),"longest mount");
+      require(find(nested)->text(1)=="tmpfs" && find(nested)->text(2)!="Unknown" &&
+              find("/mnt/ro")->text(5)=="Read-only","stats and ro");
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) {
+        view.grab().save(path+"/mounts.png");
+        view.resize(570,380);
+        view.grab().save(path+"/mount-small.png");
+      }
+      view.table->setCurrentItem(find("/mnt/deny"));
+      view.open->click();
+      require(view.isVisible() && right->path()==nested+"/child","denied still here");
+      const auto home=qEnvironmentVariable("SYNC_ROOT");
+      QFile flag(home+"/delay");
+      require(flag.open(QIODevice::WriteOnly),"slow probe");
+      waitFor([&]{return QFileInfo::exists(home+"/ready");},"delay enabled");
+      view.refresh->click();
+      view.stop->click();
+      require(view.refresh->isEnabled() && view.status->text()=="Stopped","cancel");
+      view.refresh->click();
+      ready();
+      require(find(nested)->text(2)=="Unknown" && view.status->text().contains("unavailable"),"timed out");
+      view.table->setCurrentItem(find(parent));
+      view.open->click();
+      require(!view.isVisible() && right->path()==parent,"open in same pane");
+      qInfo()<<"PASS nested tmpfs, spaces, prefix, read-only, access denied, cancellation, timeout and open";
+      return;
+    }
     if (args.first()=="cron") {
       require(CronLine::valid("*/5 2 1,3 * 0-4") && !CronLine::valid("* 24 * * *") &&
         !CronLine::valid("1-0 * * * *") && !CronLine::valid("*/0 * * * *"),"cron syntax");

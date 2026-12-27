@@ -1970,6 +1970,10 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
       auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::Mounts)
+        query="LC_ALL=C; export LC_ALL; "
+          "findmnt --list --json --bytes --output TARGET,FSTYPE,VFS-OPTIONS,MAJ:MIN 2>/dev/null && echo FSC_MOUNTS && "
+          "timeout -k 1 6 findmnt --list --json --bytes --output TARGET,FSTYPE,MAJ:MIN,SIZE,USED,AVAIL 2>/dev/null && echo FSC_END; :";
       if (view==ResourceView::Containers)
         query="LC_ALL=C docker --host unix:///var/run/docker.sock container ls --all --no-trunc "
           "--format '{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}' 2>/dev/null && echo FSC_END; :";
@@ -1984,12 +1988,12 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
       if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
         if (cancel() || credentialsLocked) return {};
-        auto connection=openPrivateTerminal(params,true,(view==ResourceView::Services || view==ResourceView::Containers)?15:4);
+        auto connection=openPrivateTerminal(params,true,(view==ResourceView::Services || view==ResourceView::Containers || view==ResourceView::Mounts)?15:4);
         if (!connection->term->IsCapable[fcAnyCommand] || cancel() || credentialsLocked) return {};
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
           if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
-          if (type==cotOutput && result.size()<(view==ResourceView::Services?32768u:(view==ResourceView::Processes || view==ResourceView::Containers)?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
+          if (type==cotOutput && result.size()<((view==ResourceView::Services || view==ResourceView::Mounts)?32768u:(view==ResourceView::Processes || view==ResourceView::Containers)?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;
       } catch (...) {return {};}

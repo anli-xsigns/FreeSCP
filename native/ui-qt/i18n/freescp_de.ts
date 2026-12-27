@@ -3413,6 +3413,10 @@ Sitzung: %3</translation>
         <translation>Meine Crontab</translation>
     </message>
     <message>
+        <source>Server file systems</source>
+        <translation>Server-Dateisysteme</translation>
+    </message>
+    <message>
         <source>Docker containers</source>
         <translation>Docker-Container</translation>
     </message>
@@ -8694,6 +8698,50 @@ Auswahl:
     <message>
         <source>Check the schedule and single-line command.</source>
         <translation>Zeitangabe und einzeiligen Befehl prüfen.</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation>Schreibgeschützt</translation>
+    </message>
+    <message>
+        <source>Read/write</source>
+        <translation>Lesen/Schreiben</translation>
+    </message>
+    <message>
+        <source>Mount point</source>
+        <translation>Einhängepunkt</translation>
+    </message>
+    <message>
+        <source>Capacity</source>
+        <translation>Kapazität</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Belegt</translation>
+    </message>
+    <message>
+        <source>Available</source>
+        <translation>Verfügbar</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Zugriff</translation>
+    </message>
+    <message>
+        <source>Cannot open this mount point.</source>
+        <translation>Dieser Einhängepunkt lässt sich nicht öffnen.</translation>
+    </message>
+    <message>
+        <source>No mount points available. Check findmnt and SSH access.</source>
+        <translation>Keine Einhängepunkte verfügbar. findmnt und SSH-Zugriff prüfen.</translation>
+    </message>
+    <message>
+        <source>Some file system measurements are unavailable.</source>
+        <translation>Einige Dateisystemmessungen sind nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Mount points: %1</source>
+        <translation>Einhängepunkte: %1</translation>
     </message>
 </context>
 </TS>

@@ -2323,3 +2323,17 @@ Avoid concurrent editors. Installed jobs run independently of FreeSCP locks.
 Build tests/cronguest as freescp-cron-guest:242 and run tests/cron.py with
 the test_sync_ui path. Debian SSH fixture, cron daemon stopped. Includes
 concurrent edits, denial, missing CLI, cancellation and production rules.
+
+### FSC-243 — Server file systems
+
+Tabs → Server file systems reads Linux findmnt JSON on demand. The first
+pass lists mount points, including the VFS read-only flag. It does not
+indicate per-user permissions. A second pass uses GNU timeout for capacity
+data. Unmatched or missing values remain unknown. Stop discards the result
+without waiting for SSH. Opening a selected path uses normal pane navigation.
+No mount changes or recursive scans. An unresponsive kernel file system can
+outlive the remote timeout. The SSH view can differ from a chrooted SFTP view.
+
+tests/mounts.py uses test_sync_ui and the FSC-242 image with nested temporary
+mounts. Covers spaces, read-only flags, inaccessible directories, cancellation,
+a delayed findmnt, the longest segment match and navigation.

@@ -171,6 +171,7 @@
 #include "servercompare.h"
 #include "serverinspector.h"
 #include "usercron.h"
+#include "mounts.h"
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
@@ -5058,6 +5059,13 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  auto openMounts=[&] {
+    serverResources::Mounts dialog(&window,dashboardTarget,[&]{return right->path();},[&](QString path){
+      QString error;
+      return right->isRemote() && right->navigate(path,&error);
+    });
+    dialog.exec();
+  };
   auto openCron=[&] {
     serverResources::Cron dialog(&window,dashboardTarget());
     dialog.exec();
@@ -7183,6 +7191,7 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);
     mTabs->addAction(appIcon("info"),FscText::tr("System services"),openServices);
     mTabs->addAction(appIcon("info"),FscText::tr("My crontab"),openCron);
+    mTabs->addAction(appIcon("info"),FscText::tr("Server file systems"),openMounts);
     mTabs->addAction(appIcon("info"),FscText::tr("Docker containers"),openContainers);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();

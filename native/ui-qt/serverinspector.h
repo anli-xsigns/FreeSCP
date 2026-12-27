@@ -207,6 +207,12 @@ public:
     if (!table->topLevelItemCount()) live->setChecked(false);
     status->setText(QDateTime::currentDateTime().toString("HH:mm:ss")+" · "+message);
   }
+  void cancelRead() {
+    if (!task || changing) return;
+    task.reset();
+    refresh->setEnabled(owner.id!=0);
+    status->setText(FscText::tr("Stopped"));
+  }
   void read() {
     if (task || !isVisible()) return;
     sync();
