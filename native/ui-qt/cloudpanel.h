@@ -52,6 +52,7 @@ public:
   virtual void get(Row row,QString path,QString format)=0;
   virtual void erase(Row row)=0;
   virtual void edit(Row,QString) {fail();}
+  virtual bool replaceExisting() const {return true;}
   virtual bool dropbox() const {return false;}
   virtual void identify() {
     request("https://openidconnect.googleapis.com/v1/userinfo","GET",{},[this](Object o){
@@ -76,9 +77,10 @@ public:
   void remember() {
     if(user.isEmpty() || busy) return;
     QVariantList list{QVariant(profile())};
-    for(int i=1;i<saved->count();++i)
-      if(saved->itemData(i).toStringList()!=profile()) list.append(saved->itemData(i));
-    QSettings db;db.setValue(key(),list);db.sync();refresh();
+    QSettings db;
+    for(auto item:db.value(key()).toList())
+      if(item.toStringList()!=profile()) list.append(item);
+    db.setValue(key(),list);db.sync();refresh();saved->setCurrentIndex(1);
     status->setText(db.status()==QSettings::NoError?trc("Saved"):trc("Save failed"));
   }
   Row selected() const {
@@ -88,6 +90,7 @@ public:
   void controls() {
     bool online=!user.isEmpty(),ready=online && !busy;
     for(auto *field:{app,secret,project,bucket,root}) field->setEnabled(!busy && !online);
+    app->setReadOnly(!binding.isEmpty());
     saved->setEnabled(!busy && !online);
     login->setEnabled(!online && !busy);leave->setEnabled(online);
     stop->setEnabled(busy);more->setEnabled(ready && !cursor.isEmpty());
@@ -106,7 +109,7 @@ public:
     active=nullptr;
     for(auto &j:pending) j.line->setText(1,trc("Cancelled"));
     pending.clear();busy=working=false;
-    if(user.isEmpty()) token.clear();
+    if(user.isEmpty()) {token.clear();secret->clear();}
     secret->clear();status->setText(trc("Cancelled"));controls();
   }
   void disconnectAccount() {
@@ -119,13 +122,14 @@ public:
       code==409 || code==412?trc("Target changed. Refresh before retrying."):
       trc("Operation failed (HTTP %1)").arg(code);
     if(expired) {
-      if(!pending.empty()) pending.front().line->setText(1,msg);
+      auto *failed=pending.empty()?nullptr:pending.front().line;
       disconnectAccount();
+      if(failed) failed->setText(1,msg);
     }
     for(auto &j:pending) j.line->setText(1,trc("Cancelled"));
     if(!pending.empty()) pending.front().line->setText(1,msg);
     pending.clear();working=busy=false;
-    if(user.isEmpty()) token.clear();
+    if(user.isEmpty()) {token.clear();secret->clear();}
     status->setText(msg);controls();
   }
   void run() {
@@ -147,8 +151,17 @@ public:
     working=busy=false;status->setText(trc("Completed"));controls();
   }
   using Raw=std::function<void(QByteArray,QNetworkReply*)>;
+  qint64 resumeAt=0;
   void send(QString url,QByteArray method,QByteArray body,Raw cb,
-            QByteArray type={},bool bearer=true,QByteArray arg={}) {
+            QByteArray type={},bool bearer=true,QByteArray arg={},bool retried=false) {
+    auto delay=resumeAt-QDateTime::currentMSecsSinceEpoch();
+    if(delay>0) {
+      status->setText(trc("Rate limited. Waiting…"));
+      QTimer::singleShot(int(qMin<qint64>(delay,60000)),this,[=,epoch=generation]{
+        if(epoch==generation) send(url,method,body,cb,type,bearer,arg,retried);
+      });
+      return;
+    }
     QUrl u=QUrl::fromEncoded(url.toUtf8(),QUrl::StrictMode);
     if(engine::credentialsLocked || !u.isValid() || u.scheme()!="https" ||
        (bearer && token.isEmpty())) return fail();
@@ -168,10 +181,17 @@ public:
     auto *r=manager.sendCustomRequest(req,method,body);
     active=r;
     connect(r,&QIODevice::readyRead,this,[r]{if(r->bytesAvailable()>azure::limit) r->abort();});
-    connect(r,&QNetworkReply::finished,this,[this,r,epoch=generation,cb]{
+    connect(r,&QNetworkReply::finished,this,[=,epoch=generation]{
       r->deleteLater();if(epoch!=generation) return;
       active=nullptr;
       int code=r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+      if(code==429 && dropbox()) {
+        bool ok=false;
+        auto seconds=r->rawHeader("Retry-After").toUInt(&ok);
+        resumeAt=QDateTime::currentMSecsSinceEpoch()+1000LL*(ok?qMax(1u,seconds):60u);
+        if(!retried && ok && seconds<=120) return send(url,method,body,cb,type,bearer,arg,true);
+        return fail(code);
+      }
       if(r->error() || code<200 || code>=300 || engine::credentialsLocked || r->bytesAvailable()>azure::limit)
         return fail(code);
       cb(r->readAll(),r);
@@ -187,11 +207,16 @@ public:
   }
   void signIn() {
     auto id=app->text().trimmed();
-    if(busy || !user.isEmpty() || !validTarget() || !validId(id) ||
+    if(busy || !user.isEmpty() || (!binding.empty() && binding.first()!=id) || !validTarget() || !validId(id) ||
        (!dropbox() && (!id.endsWith(".apps.googleusercontent.com") || secret->text().isEmpty())))
       return fail();
     busy=true;controls();
-    if(auth.begin(id).isEmpty()) return fail();
+    quint16 port=dropbox()?53687:0;
+#ifdef FREESCP_SYNC_TEST
+    port=0;
+#endif
+    ++generation;
+    if(auth.begin(id,port).isEmpty()) return fail();
     auth.redirect.replace("localhost","127.0.0.1");
     auto challenge=QCryptographicHash::hash(auth.verifier,QCryptographicHash::Sha256)
       .toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals);
@@ -232,7 +257,7 @@ public:
     seen.insert(row.id);
     auto *item=new QTreeWidgetItem(view,{row.name,row.type,row.size<0?QString():QString::number(row.size),row.id});
     item->setIcon(0,style()->standardIcon(row.folder?QStyle::SP_DirIcon:QStyle::SP_FileIcon));
-    item->setData(0,Qt::UserRole,rows.size());item->setToolTip(3,row.id);rows.append(row);
+    item->setToolTip(1,row.type);item->setData(0,Qt::UserRole,rows.size());item->setToolTip(3,row.id);rows.append(row);
   }
   void listed(QString next) {
     if(!next.isEmpty() && pages.contains(next)) return fail();
@@ -283,6 +308,7 @@ public:
         if(!found.id.isEmpty() || r.folder) {status->setText(trc("Target changed. Refresh before retrying."));return;}
         found=r;
       }
+      if(!found.id.isEmpty() && !replaceExisting()) {status->setText(trc("Choose an unused name."));return;}
       if(!found.id.isEmpty() && !confirm(trc("Overwrite %1?").arg(found.name))) return;
       enqueue(path,[this,path,found]{put(path,found);});
     });
@@ -316,7 +342,7 @@ public:
       auto r=selected();if(!busy && r.folder){parents.append({folder,r.name});browse(r.id);}
     });
     connect(saved,&QComboBox::activated,this,[this](int i){
-      binding=saved->itemData(i).toStringList();app->setText(binding.value(0));
+      binding=saved->itemData(i).toStringList();secret->clear();app->setText(binding.value(0));controls();
       project->setText(binding.value(1));bucket->setText(binding.value(2));root->setText(binding.value(3));
     });
     refresh();controls();

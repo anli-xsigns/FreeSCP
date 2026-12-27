@@ -93,3 +93,34 @@
     });
     qInfo()<<"PASS Google Drive: object IDs, paging, shortcut, export, transfer, folder, rename, trash, conflict and restart";
   };
+  uiCmd["dbx-test"]=[&](const QStringList &){
+    using syncTest::require;
+    cloudPanel::Dropbox b;
+    cloudFixture(b,[&](QString root,auto wait){
+      require(b.cursor=="page2","cursor");b.more->click();wait();
+      require(b.rows.size()==3 && b.rows[1].name=="Ä #+.txt","unicode page");
+      auto file=b.rows[1];
+      b.enqueue("get",[&]{b.get(file,root+"/out",{});});
+      b.enqueue("mkdir",[&]{b.edit({},"folder");});
+      b.enqueue("rename",[&]{b.edit(b.rows[0],"Case");});
+      b.enqueue("small",[&]{b.put(root+"/new",{});});
+      b.enqueue("large",[&]{b.put(root+"/large",{});});wait();
+      require(b.status->text()=="Completed","uploads");
+      b.enqueue("revision",[&]{b.put(root+"/"+file.name,file);});wait();
+      require(b.status->text().contains("changed"),"stale revision");
+      b.enqueue("delete",[&]{b.erase(file);});wait();require(b.status->text()=="Completed","delete");
+      b.enqueue("cancel",[&]{b.edit({},"pause");});
+      QElapsedTimer timer;timer.start();
+      while(!b.resumeAt && timer.elapsed()<2000) QCoreApplication::processEvents();
+      require(b.resumeAt>0,"throttle");b.cancel();
+      b.enqueue("retry",[&]{b.edit({},"pause");});wait();
+      require(b.status->text()=="Completed","retry");
+      b.enqueue("limit",[&]{b.edit({},"limit");});wait();
+      require(b.status->text().contains("429"),"bounded retry");
+      cloudPanel::Dropbox restart;restart.saved->setCurrentIndex(1);restart.saved->activated(1);
+      require(restart.app->text()=="fixture" && restart.app->isReadOnly() && restart.initial().isEmpty(),"saved scope");
+      restart.app->setText("another");restart.signIn();
+      require(!restart.busy && !restart.auth.listener.isListening(),"scope substitution");
+    });
+    qInfo()<<"PASS Dropbox: scope, cursor, Unicode, case rename, CRUD, revision, chunks, throttle, cancel and retry cap";
+  };

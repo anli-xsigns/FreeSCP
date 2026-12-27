@@ -61,6 +61,7 @@ public:
     "openid email https://www.googleapis.com/auth/drive") {
     root->setPlaceholderText(trc("My Drive"));
   }
+  bool replaceExisting() const override {return false;}
   bool validTarget() const override {return root->text().isEmpty() || validId(root->text());}
   QString initial() const override {return root->text().isEmpty()?QString("root"):root->text();}
   void list() override {

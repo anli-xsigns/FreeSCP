@@ -10157,6 +10157,22 @@ Auswahl:
         <source>No export available</source>
         <translation>Kein Export verfügbar</translation>
     </message>
+    <message>
+        <source>App scope</source>
+        <translation>App-Bereich</translation>
+    </message>
+    <message>
+        <source>Choose an unused name.</source>
+        <translation>Einen freien Namen wählen.</translation>
+    </message>
+    <message>
+        <source>Dropbox App Folder key</source>
+        <translation>Dropbox-App-Schlüssel für App-Ordner</translation>
+    </message>
+    <message>
+        <source>Rate limited. Waiting…</source>
+        <translation>Anfragelimit erreicht. Warte…</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

@@ -186,6 +186,7 @@
 #include "azureblob.h"
 #include "nextcloud.h"
 #include "onedrive.h"
+#include "dropboxpanel.h"
 #include "googledrive.h"
 #include "googlebucket.h"
 #include "storagecomparison.h"
@@ -7770,6 +7771,11 @@ int main(int argc, char ** argv)
     });
     mTabs->addAction("Google Drive",[&] {
       auto *browser=new cloudPanel::Drive(&window);
+      browser->setAttribute(Qt::WA_DeleteOnClose);
+      browser->show();
+    });
+    mTabs->addAction("Dropbox",[&] {
+      auto *browser=new cloudPanel::Dropbox(&window);
       browser->setAttribute(Qt::WA_DeleteOnClose);
       browser->show();
     });

@@ -3177,3 +3177,33 @@ Run tests/gdrive.py with test_sync_ui. The owner accepted loopback coverage
 of duplicate names, pagination, shortcuts, denied access, saved folder,
 binary transfers, mutations and document export. Actual browser consent,
 provider policies and document conversion remain untested.
+
+### FSC-263 — Dropbox
+
+Tabs → Dropbox requires a dedicated **App Folder** app key. Configure
+http://127.0.0.1:53687/ as the exact callback and grant account_info.read,
+files.metadata.read, files.content.read and files.content.write. A free
+loopback port 53687 is required. Dropbox controls the visible root. FreeSCP
+cannot distinguish a Full Dropbox key from an App Folder key. Do not use a
+Full Dropbox key for a restricted connection. The saved app key and account
+ID must match. Browser PKCE and session-only tokens require a new login
+after disconnect or restart. The connection shows the app root and account.
+
+Use the serial transfer queue with new local names and files up to 64 MiB.
+Uploads above 4 MiB use upload sessions. Refresh after changes. Conflicts
+do not auto-rename files. HTTP 429 pauses the panel for Retry-After and
+retries a request once for delays up to 120 seconds. Other failures require
+inspection before resubmitting. Cancellation cannot undo a committed write.
+Incomplete upload sessions are left to expire. Avoid concurrent renames.
+
+Run tests/dbx.py with test_sync_ui. The owner accepted simulated coverage of
+the restricted root, account binding, names, revisions, chunk transfers,
+throttling and cancellation. Actual app permissions, browser consent, service
+responses and provider quotas remain unverified. No live approval.
+
+Provider tests use a temporary home and Qt offscreen. For example, from
+native/ui-qt after building test_sync_ui run the following with Python 3.
+
+    for suite in azure onedrive gcs gdrive dbx; do
+        python3 "tests/$suite.py" ../build/ui-qt/test_sync_ui || exit 1
+    done
