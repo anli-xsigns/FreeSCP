@@ -30,10 +30,16 @@ A damaged file must fail the installation digest check.
 
 ## macOS
 
-Use the isolated Tart base configured for macos-vm.py and a separate matching
-Qt offscreen plugin. Pass trusted, signed local .app paths. OUT must be new.
+Use the isolated Tart base configured for macos-vm.py and trusted ditto ZIPs with
+a signed FreeSCP.app at the root. Match each external offscreen plugin to
+the Qt version and signing requirements of its bundle. OUT must be new.
+The host verifies both signatures and checks the candidate with stapler
+(which may contact Apple) and Gatekeeper. The offline guest verifies the
+installed signatures and prints hashes of the exact ZIPs it unpacked.
+Keep verification.json next to probe. It binds the host checks to the
+candidate ZIP and the completed guest log. Use a guest with Rosetta.
 
-    python3 check-mac.py OLD_APP NEW_APP OFFSCREEN_PLUGIN OUT > manifest.json
+    python3 check-mac.py OLD_ZIP NEW_ZIP OLD_OFFSCREEN_PLUGIN NEW_OFFSCREEN_PLUGIN OUT > manifest.json
     python3 report.py DIR OUT/fixture.tgz OUT/probe OLD_TEST_MERGE NEW_TEST_MERGE
 
 Run the report only after the test commands exit successfully. The last two

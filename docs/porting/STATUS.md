@@ -3072,8 +3072,15 @@ via shortcut” under Customize → Application specific settings on that entry.
 Use Open when FreeSCP is closed. In tests the shortcut on a closed app did
 not launch a process. Keep the application path stable across updates.
 
-### FSC-199 — Package qualification in progress
+### FSC-199 — Package qualification
 
-See [offline package qualification](../../native/scripts/qualification/README.md).
-Development fixtures passed the Linux and macOS functional checks. No stapled
-notarization ticket was proven. The combined report remains blocked.
+The [package checks](../../native/scripts/qualification/README.md) passed
+for the #203 test merge (5128b627f3a1) using #202 (fff6f1c0ccab) as the
+predecessor fixture. Apple accepted the Xsigns Developer ID candidate.
+Stapler and Gatekeeper verified the repacked macOS ZIP on the host
+(SHA-256 6e3f5ea7346cb179d3fdf236ce33b154b84e154b01faa14a12d86ae3a3b67bf6).
+The offline macOS guest exercised arm64 and Rosetta version checks.
+Linux AppImages ran in fresh ARM64 and emulated x86_64 containers.
+Installation, profile retention, help, SFTP, damaged update rejection,
+rollback and removal passed. Requalify each distribution candidate.
+These fixture results grant no release approval.

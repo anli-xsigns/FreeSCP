@@ -5,12 +5,17 @@ set -euo pipefail
 work=$(mktemp -d)
 cd "$work"
 tar xzf /tmp/freescp-qualification.tgz
+for slot in previous candidate; do
+  echo "$slot package $(shasum -a 256 "$slot.zip" | cut -d' ' -f1)"
+  ditto -x -k "$slot.zip" "$slot"
+  mv "$slot/FreeSCP.app" "$slot.app"
+done
 mkdir -p profile/Portable Applications
 printf '[sites]\nTest\\host=127.0.0.1\n[qualification]\nkeep=42\n' >profile/Portable/WinSCP.ini
 echo other >foreign
 export QT_QPA_PLATFORM=offscreen FREESCP_KEYCHAIN=off FREESCP_LANGUAGE=en_US
 export WINSCP_SETTINGS_ORG=Qualification WINSCP_QUERY_ANSWER="Connect Once"
-export QT_QPA_PLATFORM_PLUGIN_PATH="$work/plugins"
+export QT_QPA_PLATFORM_PLUGIN_PATH="$work/oldplugins"
 app=Applications/FreeSCP.app
 binary="$app/Contents/MacOS/winscp-qt"
 check() {
@@ -26,9 +31,9 @@ cp -R candidate.app damaged.app
 printf 'bad' >>damaged.app/Contents/MacOS/winscp-qt
 if codesign --verify --deep --strict damaged.app 2>/dev/null; then exit 41; fi
 echo 'PASS damaged copy rejected'
+export QT_QPA_PLATFORM_PLUGIN_PATH="$work/plugins"
 mv candidate.app "$app"
 check
-if /usr/bin/xcrun stapler validate "$app" >staple.log 2>&1; then echo 'ticket valid'; else echo 'NO ticket proof'; fi
 /usr/bin/arch -arm64 "$binary" --version --json
 if /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
   /usr/bin/arch -x86_64 "$binary" --version --json
@@ -56,6 +61,7 @@ test -s start.png
 cmp sample /tmp/dlq/sample || { tail -c 420 run.log;exit 1; }
 echo 'PASS login and SFTP'
 mv "$app" removed.app
+export QT_QPA_PLATFORM_PLUGIN_PATH="$work/oldplugins"
 mv rollback.app "$app"
 check
 mv "$app" removed-previous.app
