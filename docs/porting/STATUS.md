@@ -2801,3 +2801,27 @@ with identical paths. No data opens, recursive listing or offline requests.
 Checked profile isolation, lock, filter, sort, navigation, queueing, failed
 and successful refresh, quota, expiry and individual clearing. Re-ran
 tests/offline.py and the non-sync CTest suite.
+
+### FSC-271 — Additional main windows
+
+Tabs → New Window (Ctrl+Shift+N, Cmd+Shift+N on macOS) opens a two-pane
+browser in the same process. Each page owns its panels, navigation, selection
+and tree visibility. The additional windows currently offer local and remote
+tabs, browsing, refresh, copying and the shared queue. Advanced commands,
+destination-name review and production unlock remain in the first window.
+Closing that window while others exist hides it and keeps its tabs alive.
+Queue shows it again. Closing the last window uses the existing application
+close policy. Explicit Quit checks all jobs and editors.
+
+No second scheduler, settings owner or worker pool. Session IDs survive changes
+in engine indices. The originating page supplies both the endpoint and the
+source metadata. A non-detachable job uses the engine exclusively. The first
+window retains the shared queue view and timer controls.
+
+Offscreen tests/windows.py uses two isolated SFTP servers with the same login,
+paths and tab labels. A read barrier measured two concurrent reads with a
+global cap of two, then one at a cap of one. Checked exact bytes and open counts,
+selection and view isolation, switching sides during confirmation, dialog
+ownership, cancelling quit, closing the first window and reindexing a live
+session. Reviewed 980 and 1320 px captures. This does not test a native window
+manager or Sidebar.
