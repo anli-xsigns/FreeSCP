@@ -1395,8 +1395,20 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Protokoll rotiert oder neu geschrieben</translation>
     </message>
     <message>
+        <source>Log window changed · Some lines may be missing</source>
+        <translation>Protokollausschnitt geändert · Zeilen können fehlen</translation>
+    </message>
+    <message>
+        <source>Disconnected · Some lines may be missing</source>
+        <translation>Verbindung getrennt · Zeilen können fehlen</translation>
+    </message>
+    <message>
         <source>Read denied or partial access unavailable.</source>
         <translation>Lesen verweigert oder Teilzugriff nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Container logs unavailable or interrupted. Some lines may be missing. Select the container again.</source>
+        <translation>Containerprotokolle nicht verfügbar oder unterbrochen. Zeilen können fehlen. Container erneut auswählen.</translation>
     </message>
     <message>
         <source>Pause</source>
@@ -1409,6 +1421,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Last 64 KiB · Up to 512 KiB in memory</source>
         <translation>Letzte 64 KiB · Bis zu 512 KiB im Speicher</translation>
+    </message>
+    <message>
+        <source>Last 200 lines · Up to 64 KiB in memory</source>
+        <translation>Letzte 200 Zeilen · Bis zu 64 KiB im Speicher</translation>
     </message>
     <message>
         <source>Filter loaded lines</source>
@@ -3391,6 +3407,14 @@ Sitzung: %3</translation>
     <message>
         <source>System services</source>
         <translation>Systemdienste</translation>
+    </message>
+    <message>
+        <source>My crontab</source>
+        <translation>Meine Crontab</translation>
+    </message>
+    <message>
+        <source>Server file systems</source>
+        <translation>Server-Dateisysteme</translation>
     </message>
     <message>
         <source>Docker containers</source>
@@ -5919,6 +5943,10 @@ Aktion: %2</translation>
     <message>
         <source>Filter by name, ID or image</source>
         <translation>Nach Name, ID oder Image filtern</translation>
+    </message>
+    <message>
+        <source>Container logs</source>
+        <translation>Containerprotokolle</translation>
     </message>
     <message>
         <source>Cannot list containers. Check Docker, socket permissions and SSH access on the server.</source>
@@ -8630,6 +8658,90 @@ Auswahl:
     <message>
         <source>Read failed</source>
         <translation>Lesen fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Aktivieren</translation>
+    </message>
+    <message>
+        <source>Disabled</source>
+        <translation>Deaktiviert</translation>
+    </message>
+    <message>
+        <source>Saved and verified.</source>
+        <translation>Gespeichert und geprüft.</translation>
+    </message>
+    <message>
+        <source>Empty crontab</source>
+        <translation>Leere Crontab</translation>
+    </message>
+    <message>
+        <source>Requires crontab and Python 3 on the server.</source>
+        <translation>Erfordert crontab und Python 3 auf dem Server.</translation>
+    </message>
+    <message>
+        <source>The crontab changed. Refresh and review it again.</source>
+        <translation>Die Crontab wurde geändert. Aktualisieren und erneut prüfen.</translation>
+    </message>
+    <message>
+        <source>The server rejected this crontab.</source>
+        <translation>Der Server hat diese Crontab abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Cannot read crontab. Check access, UTF-8 and the 24 KiB limit.</source>
+        <translation>Crontab nicht lesbar. Zugriff, UTF-8 und die Grenze von 24 KiB prüfen.</translation>
+    </message>
+    <message>
+        <source>Crontab exceeds 24 KiB.</source>
+        <translation>Crontab überschreitet 24 KiB.</translation>
+    </message>
+    <message>
+        <source>Check the schedule and single-line command.</source>
+        <translation>Zeitangabe und einzeiligen Befehl prüfen.</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation>Schreibgeschützt</translation>
+    </message>
+    <message>
+        <source>Read/write</source>
+        <translation>Lesen/Schreiben</translation>
+    </message>
+    <message>
+        <source>Mount point</source>
+        <translation>Einhängepunkt</translation>
+    </message>
+    <message>
+        <source>Capacity</source>
+        <translation>Kapazität</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Belegt</translation>
+    </message>
+    <message>
+        <source>Available</source>
+        <translation>Verfügbar</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Zugriff</translation>
+    </message>
+    <message>
+        <source>Cannot open this mount point.</source>
+        <translation>Dieser Einhängepunkt lässt sich nicht öffnen.</translation>
+    </message>
+    <message>
+        <source>No mount points available. Check findmnt and SSH access.</source>
+        <translation>Keine Einhängepunkte verfügbar. findmnt und SSH-Zugriff prüfen.</translation>
+    </message>
+    <message>
+        <source>Some file system measurements are unavailable.</source>
+        <translation>Einige Dateisystemmessungen sind nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Mount points: %1</source>
+        <translation>Einhängepunkte: %1</translation>
     </message>
 </context>
 </TS>

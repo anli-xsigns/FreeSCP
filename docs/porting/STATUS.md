@@ -2292,3 +2292,48 @@ Their test containers have no network and no published ports. The test covers
 matching names across servers, a replacement by rename, a missing reply, the
 production lock and a shell-less server. The SSH action timeout is 55 seconds
 to allow cold starts in emulation. No automatic replay on timeout.
+
+### FSC-241 — Container logs
+
+The selected container opens a memory-only rolling window on demand, limited
+to 200 lines and 64 KiB. It polls the pinned SSH connection every two seconds
+with one read outstanding at most. The remote shell needs tail, base64 and
+fold. No session logging. The ID is fixed and a changed name stops the view.
+Polling can miss bursts. Restart, interrupted reads, resume and lost overlap
+warn of possible gaps. Up to four additional reads are allowed for temporary
+log errors on the same live connection. Closing stops polling and discards
+pending output. An in-flight SSH read can finish within its timeout.
+
+tests/dockerlogs.py takes the test_sync_ui path and uses the FSC-240 guest.
+It checks split UTF-8, multiline order, filter, pause, search, a real restart,
+interrupted SSH via a local proxy and continued operation after closing.
+
+### FSC-242 — Personal crontab
+
+Tabs → My crontab targets only the SSH login account. Requires Python 3 with
+subprocess support, a compatible crontab CLI and no session logging. UTF-8,
+newline-terminated tables up to 24 KiB. Numeric five-field expressions and
+common @ aliases are editable. Unknown syntax, comments and assignments are
+preserved. Disabled entries use the reserved "# FreeSCP disabled: " prefix.
+Review the full line difference before installation. Treat commands as sensitive.
+The remote helper checks the original digest just before invoking crontab and
+reads back the exact result. There is no atomic crontab compare-and-swap.
+Avoid concurrent editors. Installed jobs run independently of FreeSCP locks.
+
+Build tests/cronguest as freescp-cron-guest:242 and run tests/cron.py with
+the test_sync_ui path. Debian SSH fixture, cron daemon stopped. Includes
+concurrent edits, denial, missing CLI, cancellation and production rules.
+
+### FSC-243 — Server file systems
+
+Tabs → Server file systems reads Linux findmnt JSON on demand. The first
+pass lists mount points, including the VFS read-only flag. It does not
+indicate per-user permissions. A second pass uses GNU timeout for capacity
+data. Unmatched or missing values remain unknown. Stop discards the result
+without waiting for SSH. Opening a selected path uses normal pane navigation.
+No mount changes or recursive scans. An unresponsive kernel file system can
+outlive the remote timeout. The SSH view can differ from a chrooted SFTP view.
+
+tests/mounts.py uses test_sync_ui and the FSC-242 image with nested temporary
+mounts. Covers spaces, read-only flags, inaccessible directories, cancellation,
+a delayed findmnt, the longest segment match and navigation.

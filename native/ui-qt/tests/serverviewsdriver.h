@@ -2,13 +2,13 @@
     using syncTest::require;
     using namespace serverResources;
     QList<int> ids;
-    for (int i=0;i<3;++i) {
+    for (int i=0;i<((args.first()=="logs" || args.first()=="cron" || args.first()=="mounts")?1:3);++i) {
       engine::ConnectOptions o;
       o.host="127.0.0.1";
       o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
       o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
-      o.user=((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
-      if (o.user=="root" && i==0) o.siteId="test-admin";
+      o.user=args.first()=="logs" || ((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
+      if ((o.user=="root" || args.first()=="cron") && i==0) o.siteId="test-admin";
       o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
       require(connectWith(o),"comparison endpoint");
       ids<<visibleSession();
@@ -17,7 +17,7 @@
     auto waitFor=[&](auto predicate,const char *message) {
       QElapsedTimer t;
       t.start();
-      while (!predicate() && t.elapsed()<(args.first()=="containers"?90000:40000)) {QApplication::processEvents();QThread::msleep(8);}
+      while (!predicate() && t.elapsed()<((args.first()=="containers" || args.first()=="logs")?105000:40000)) {QApplication::processEvents();QThread::msleep(8);}
       require(predicate(),message);
     };
     auto selectSession=[&](int index) {
@@ -25,6 +25,197 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="mounts") {
+      const QString parent="/mnt/test data",nested=parent+"/nest";
+      require(right->navigate(nested+"/child"),"fixture path");
+      require(!Mount{nested,{},{},{}}.covers(nested+"ed"),"directory boundary");
+      Mounts view(&window,dashboardTarget,[&]{return right->path();},[&](QString path){
+        QString error;
+        return right->navigate(path,&error);
+      });
+      view.show();
+      auto ready=[&]{
+        waitFor([&]{return view.refresh->isEnabled();},"mounts");
+        qInfo()<<view.status->text();
+      };
+      ready();
+      auto find=[&](QString path) {
+        auto rows=view.table->findItems(path,Qt::MatchExactly);
+        require(rows.size()==1,"mount path");
+        return rows.first();
+      };
+      require(view.table->currentItem()==find(nested) && find(nested)->font(0).bold(),"longest mount");
+      require(find(nested)->text(1)=="tmpfs" && find(nested)->text(2)!="Unknown" &&
+              find("/mnt/ro")->text(5)=="Read-only","stats and ro");
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) {
+        view.grab().save(path+"/mounts.png");
+        view.resize(570,380);
+        view.grab().save(path+"/mount-small.png");
+      }
+      view.table->setCurrentItem(find("/mnt/deny"));
+      view.open->click();
+      require(view.isVisible() && right->path()==nested+"/child","denied still here");
+      const auto home=qEnvironmentVariable("SYNC_ROOT");
+      QFile flag(home+"/delay");
+      require(flag.open(QIODevice::WriteOnly),"slow probe");
+      waitFor([&]{return QFileInfo::exists(home+"/ready");},"delay enabled");
+      view.refresh->click();
+      view.stop->click();
+      require(view.refresh->isEnabled() && view.status->text()=="Stopped","cancel");
+      view.refresh->click();
+      ready();
+      require(find(nested)->text(2)=="Unknown" && view.status->text().contains("unavailable"),"timed out");
+      view.table->setCurrentItem(find(parent));
+      view.open->click();
+      require(!view.isVisible() && right->path()==parent,"open in same pane");
+      qInfo()<<"PASS nested tmpfs, spaces, prefix, read-only, access denied, cancellation, timeout and open";
+      return;
+    }
+    if (args.first()=="cron") {
+      require(CronLine::valid("*/5 2 1,3 * 0-4") && !CronLine::valid("* 24 * * *") &&
+        !CronLine::valid("1-0 * * * *") && !CronLine::valid("*/0 * * * *"),"cron syntax");
+      Cron view(&window,dashboardTarget());
+      view.show();
+      auto ready=[&]{
+        waitFor([&]{return view.refresh->isEnabled();},"crontab response");
+        qInfo()<<view.status->text();
+      };
+      auto select=[&](int row){view.table->setCurrentItem(view.table->topLevelItem(row));};
+      auto change=[&](QPushButton *button,bool accept=true) {
+        require(button->isEnabled(),"command enabled");
+        QTimer::singleShot(0,&view,[&]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box && box->text().contains("test@127.0.0.1:") && box->text().contains(button->text()) &&
+            box->text().contains(button==view.remove?"- ":"+ "),"diff");
+          box->button(accept?QMessageBox::Ok:QMessageBox::Cancel)->click();
+        });
+        button->click();
+        ready();
+      };
+      auto external=[&](QString name) {
+        auto home=qEnvironmentVariable("SYNC_ROOT");
+        QFile flag(home+"/"+name);
+        require(flag.open(QIODevice::WriteOnly),"stage");
+        waitFor([&]{return QFileInfo::exists(home+"/"+name+".done");},"stage done");
+      };
+      ready();
+      require(view.status->text().contains("Empty"),"empty");
+      external("seed");
+      view.refresh->click();
+      ready();
+      require(view.table->topLevelItemCount()==4,"all entries");
+      select(2);
+      require(!view.edit->isEnabled(),"special read only");
+      select(3);
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) {
+        view.grab().save(path+"/cron.png");
+        view.resize(520,380);
+        view.grab().save(path+"/cron-small.png");
+      }
+      view.schedule->setText("99 * * * *");
+      view.edit->click();
+      require(view.status->text().contains("Check"),"invalid");
+      view.schedule->setText("@weekly");
+      view.command->setText("echo 'do not execute' > /tmp/forbidden");
+      require(production::set("test-admin",true),"production");
+      view.add->click();
+      require(view.status->text().contains("blocked"),"lock");
+      production::grant("test-admin",ids[0],10);
+      change(view.add,false);
+      require(view.table->topLevelItemCount()==4,"cancel");
+      change(view.add);
+      require(view.table->topLevelItemCount()==5,"added");
+      select(4);
+      view.schedule->setText("0 3 * * 1");
+      change(view.edit);
+      select(4);
+      require(view.schedule->text()=="0 3 * * 1","edited");
+      change(view.toggle);
+      select(4);
+      require(view.table->currentItem()->text(2)=="Disabled","disabled");
+      change(view.toggle);
+      select(4);
+      require(view.table->currentItem()->text(2)=="Enabled","enabled");
+      change(view.remove);
+      require(view.table->topLevelItemCount()==4,"removed");
+      select(3);
+      external("race");
+      change(view.remove);
+      require(view.status->text().contains("changed"),"conflict");
+      view.refresh->click();
+      ready();
+      select(3);
+      external("deny");
+      change(view.remove);
+      require(!view.add->isEnabled(),"denied");
+      view.refresh->click();
+      ready();
+      require(view.status->text().contains("Cannot read"),"read failure");
+      external("missing");
+      view.refresh->click();
+      ready();
+      require(view.status->text().contains("Requires"),"unsupported");
+      view.close();
+      qInfo()<<"PASS own cron preview, cancel, lock, edit, add, disable, enable, remove, conflict, denied, missing";
+      return;
+    }
+    if (args.first()=="logs") {
+      openContainers();
+      auto &view=*containers;
+      waitFor([&]{return view.refresh->isEnabled();},"Docker log list");
+      auto rows=view.table->findItems("twin",Qt::MatchExactly);
+      require(rows.size()==1,"source");
+      auto id=rows.first()->toolTip(1);
+      view.table->setCurrentItem(rows.first());
+      auto signal=[](QString step) {
+        QFile file(qEnvironmentVariable("SYNC_ROOT")+"/"+step);
+        syncTest::require(file.open(QIODevice::WriteOnly),"control");
+      };
+      QTimer::singleShot(0,&view,[&] {
+        auto *v=dynamic_cast<liveLog::Viewer*>(QApplication::activeModalWidget());
+        require(v,"viewer");
+        auto content=[&]{return v->output->toPlainText();};
+        waitFor([&]{return content().contains("hello") || !v->pause->isEnabled();},"first log");
+        qInfo()<<v->status->text();
+        require(content().contains("hello"),"initial tail");
+        bool source=false;
+        for (auto label:v->findChildren<QLabel*>()) source|=label->text().contains(id) && label->text().contains("twin");
+        require(source,"visible identity");
+        v->pause->click();
+        signal("emit");
+        waitFor([&]{return QFileInfo::exists(qEnvironmentVariable("SYNC_ROOT")+"/emitted");},"fixture stream");
+        require(!content().contains("alpha"),"pause");
+        v->pause->click();
+        waitFor([&]{return content().contains("omega");},"log update");
+        require(content().contains(QString::fromUtf8("alpha\nGrüße 🌍\nomega")) && content().count("alpha")==1,"order and unicode");
+        v->filter->setText("alpha");
+        require(content()=="alpha","filter");
+        v->filter->clear();
+        v->search->setText("omega");
+        for (auto b:v->findChildren<QPushButton*>()) if (b->text()=="Next") b->click();
+        require(v->output->textCursor().selectedText()=="omega","find");
+        const auto path=qEnvironmentVariable("DASH_SHOT");
+        if (!path.isEmpty()) {
+          v->grab().save(path+"/logs.png");
+          v->resize(540,370);
+          v->grab().save(path+"/small.png");
+        }
+        signal("restart");
+        waitFor([&]{return content().count("hello")>=2 || !v->pause->isEnabled();},"restart");
+        qInfo()<<"restart"<<content().count("hello")<<v->status->text()<<v->pause->isEnabled();
+        require(content().count("hello")==2 && v->status->text().contains("missing"),"restart gap");
+        signal("drop");
+        waitFor([&]{return !v->pause->isEnabled();},"disconnection");
+        require(v->status->text().contains("missing"),"gap warning");
+        v->reject();
+      });
+      view.findChild<QPushButton*>("containerLogs")->click();
+      view.close();
+      qInfo()<<"PASS container logs, pause, multiline UTF-8, filter, find, restart, connection loss";
+      return;
+    }
     if (args.first()=="containers") {
       selectSession(0);
       openContainers();

@@ -1970,6 +1970,10 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
       auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::Mounts)
+        query="LC_ALL=C; export LC_ALL; "
+          "findmnt --list --json --bytes --output TARGET,FSTYPE,VFS-OPTIONS,MAJ:MIN 2>/dev/null && echo FSC_MOUNTS && "
+          "timeout -k 1 6 findmnt --list --json --bytes --output TARGET,FSTYPE,MAJ:MIN,SIZE,USED,AVAIL 2>/dev/null && echo FSC_END; :";
       if (view==ResourceView::Containers)
         query="LC_ALL=C docker --host unix:///var/run/docker.sock container ls --all --no-trunc "
           "--format '{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}' 2>/dev/null && echo FSC_END; :";
@@ -1984,12 +1988,12 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
       if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
         if (cancel() || credentialsLocked) return {};
-        auto connection=openPrivateTerminal(params,true,(view==ResourceView::Services || view==ResourceView::Containers)?15:4);
+        auto connection=openPrivateTerminal(params,true,(view==ResourceView::Services || view==ResourceView::Containers || view==ResourceView::Mounts)?15:4);
         if (!connection->term->IsCapable[fcAnyCommand] || cancel() || credentialsLocked) return {};
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
           if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
-          if (type==cotOutput && result.size()<(view==ResourceView::Services?32768u:(view==ResourceView::Processes || view==ResourceView::Containers)?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
+          if (type==cotOutput && result.size()<((view==ResourceView::Services || view==ResourceView::Mounts)?32768u:(view==ResourceView::Processes || view==ResourceView::Containers)?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;
       } catch (...) {return {};}
@@ -3145,6 +3149,113 @@ bool replaceRemoteLink(const std::string & path, const std::string & temporary,
     }
   } catch (...) {}
   return false;
+}
+
+// Compare on the remote side immediately before installation. Crontab has no
+// atomic compare-and-swap. Never interpolate a command line or a user name.
+ResourceProbe userCron(int sessionId,std::string expected,std::string encoded,const std::function<bool()> &cancel)
+{
+  const bool write=!expected.empty();
+  if ((!write && !encoded.empty()) || (write && (expected.size()!=64 ||
+      expected.find_first_not_of("0123456789abcdef")!=std::string::npos)) ||
+      encoded.size()>32768 || encoded.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")!=std::string::npos)
+    return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") ||
+      !remoteConnected() || sessionId<=0 || sessionId!=activeSessionId() || (write && !sessionWriteAllowed())) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,expected,encoded,cancel,sessionId,write]() -> std::vector<std::string> {
+    if (cancel() || credentialsLocked) return {};
+    try {
+      auto connection=openPrivateTerminal(params,true,15);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {"unsupported"};
+      const std::string script=R"PY(import base64,hashlib,os,pwd,shutil,subprocess,sys
+def stop(reason):
+    print(reason)
+    sys.exit()
+if not shutil.which("crontab"): stop("unsupported")
+def read():
+    p=subprocess.run(["crontab","-l"],capture_output=True,timeout=8)
+    if not p.returncode: return p.stdout
+    if p.stderr.strip()==b"no crontab for "+os.fsencode(pwd.getpwuid(os.getuid()).pw_name): return b""
+    stop("denied")
+def digest(data): return hashlib.sha256(data).hexdigest()
+data=read()
+if sys.argv[1]:
+    if digest(data)!=sys.argv[1]: stop("changed")
+    new=base64.b64decode(sys.stdin.buffer.read(),validate=True)
+    if subprocess.run(["crontab","-"],input=new,capture_output=True,timeout=8).returncode: stop("rejected")
+    data=read()
+    if data!=new: stop("unknown")
+if len(data)>24576: stop("limit")
+print(digest(data))
+body=base64.b64encode(data).decode()
+for n in range(0,len(body),128): print(body[n:n+128])
+print("end")
+)PY";
+      std::string command="if command -v python3 >/dev/null 2>&1; then printf %s '"+encoded+
+        "' | LC_ALL=C python3 -I -c 'exec(\"";
+      for (char ch:script) {
+        if (ch=='\n') command+="\\n";
+        else {
+          if (ch=='"') command+='\\';
+          command+=ch;
+        }
+      }
+      command+="\")' '"+expected+"' 2>/dev/null; else echo unsupported; fi; :";
+      {
+        std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+        if (!guard || cancel() || credentialsLocked || !remoteConnected() || sessionId!=activeSessionId() ||
+            (write && !sessionWriteAllowed())) return {"blocked"};
+      }
+      std::vector<std::string> lines;
+      connection->term->AnyCommand(FromU8(command),[&](const UnicodeString &line,TCaptureOutputType type) {
+        if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
+        if (type==cotOutput && line.Length()<=128 && lines.size()<259) lines.push_back(ToU8(line));
+      });
+      return lines;
+    } catch (...) {return {};}
+  };
+}
+
+LogProbe containerLogProbe(int sessionId,ServerItem item)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") ||
+      !remoteConnected() || sessionId<=0 || sessionId!=activeSessionId() || item.identity.size()!=64 ||
+      item.identity.find_first_not_of("0123456789abcdef")!=std::string::npos) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,item,connection=std::shared_ptr<ParConn>()](std::int64_t) mutable -> LogChunk {
+    if (credentialsLocked) return {};
+    try {
+      if (!connection) connection=openPrivateTerminal(params,true,45);
+      auto *term=connection->term.get();
+      if (!term->Active || !term->IsCapable[fcAnyCommand]) return {};
+      const std::string docker="LC_ALL=C docker --host unix:///var/run/docker.sock container ";
+      // Only a validated full ID is interpolated. A bounded encoded frame keeps
+      // arbitrary bytes and partial UTF-8 out of the SSH line protocol.
+      const std::string query=docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.StartedAt}}' "+
+        item.identity+" 2>/dev/null && { "+docker+"logs --tail 200 "+item.identity+
+        " 2>&1 && printf '\\nFSC_OK' || printf '\\nFSC_NO'; } | tail -c 65544 | base64 | fold -w 76; :";
+      LogChunk result;
+      term->AnyCommand(FromU8(query),[&](const UnicodeString &line,TCaptureOutputType type) {
+        if (credentialsLocked || line.Length()>1024 || result.bytes.size()>88000) throw Exception(UnicodeString(L"Cancelled"));
+        if (type!=cotOutput) return;
+        if (result.identity.empty()) result.identity=ToU8(line);
+        else result.bytes+=ToU8(line);
+      });
+      auto prefix=item.identity+"|/"+item.name+"|";
+      if (result.identity.compare(0,prefix.size(),prefix)!=0 || result.bytes.empty()) return {};
+      result.total=result.bytes.size();
+      return result;
+    } catch (...) {return {};}
+  };
 }
 
 // Owned and destroyed by the single reader thread of a log viewer.
