@@ -2367,3 +2367,7 @@ count covers loaded units, the cron count excludes comments and assignments.
 No automatic live sampling on restore. The scroll area keeps all sections
 reachable at narrow widths. The layout phase of tests/serverviews.py uses
 two launches in a private home and independent shell and SFTP-only sessions.
+
+### FSC-197 — Eight-hour recovery test
+
+See [the measured run and reproduction steps](SOAK.md).
