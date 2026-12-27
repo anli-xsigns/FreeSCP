@@ -64,6 +64,10 @@
         if (result==FscText::tr("Skipped")) ++skipped;
         log(group,name,result);
       };
+      QSettings().setValue("prefs/deleteCount",1);
+      require(!trash.cleanDue(after) && reports==7 && QFile::exists(root+normal),"unattended threshold");
+      QSettings().remove("prefs/deleteCount");
+      reports=skipped=failed=0;
       auto removed=trash.cleanDue(after);
       qInfo()<<"retention removed/reported/skipped/failed"<<removed<<reports<<skipped<<failed;
       require(removed==2 && reports==7 && skipped==4 && failed==1 && QFile::exists(root+restricted),"only verified unchanged items removed");

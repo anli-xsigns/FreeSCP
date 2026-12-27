@@ -2044,3 +2044,20 @@ profiles for the same host do not share it.
 The offscreen panels suite uses two disposable SFTP roots, equal tab titles,
 a duplicated session, a simulated clock offset and screen lock callback,
 an actual reconnect and a second process with the saved profiles.
+
+### FSC-223 — Review large deletions
+
+Preferences sets the inclusive item count and known size in MiB for an
+additional confirmation (defaults 100 entries or 1024 MiB). The scan counts
+folders and links once, without descending into links. A partial listing
+also requires review. The details include paths and session IDs (0 local).
+Changes to the selection invalidate the action. After approval the listing
+is checked again. This is a scope check, not an atomic filesystem snapshot.
+Concurrent writes and inaccessible contents cannot be fully detected.
+
+Direct deletion, moving to trash, purging tracked items and interactive
+synchronization share the limits. Unattended cleanup and mirror actions
+skip a batch requiring confirmation. CLI sync reports
+`deletion-review-required` even with explicit delete permission. A write
+lock takes precedence. Tests cover threshold boundaries, a changed tree
+and selection, incomplete permissions, SFTP links, cleanup and CLI sync.

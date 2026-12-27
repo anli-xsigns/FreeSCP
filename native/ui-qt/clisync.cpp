@@ -1,3 +1,4 @@
+#include "deletionreview.h"
 #include <QApplication>
 #include "commandline.h"
 #include "logindialog.h"
@@ -124,6 +125,15 @@ Result comparePair(const NamedPair &p,QString approval,bool allowDelete)
     if (!execute) return finish(Ok,"preview");
     if (approval.toLatin1()!=seal) return finish(Stale,"stale");
     if (deleting && (!allowDelete || !mirror)) return finish(Conflict,"deletion-blocked");
+    QList<int> all;
+    for (int i=0;i<audit.changes.size();++i) all.append(i);
+    const auto targets=session ? deletionReview::changes(preview->items,p.left,p.right,!sides[1].local)
+                               : audit.deletions(all);
+    if (!targets.isEmpty()) {
+      const auto scope=deletionReview::scan(targets);
+      if (scope.blocked) return finish(Failed,"write-blocked");
+      if (scope.needsReview()) return finish(Conflict,"deletion-review-required");
+    }
     applying=true;
     bool changed=false;
     if (session) {

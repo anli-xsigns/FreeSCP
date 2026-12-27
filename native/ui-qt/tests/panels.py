@@ -21,7 +21,11 @@ async def run(root):
         (folder / ".folder").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
-        for phase in ("guard","initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews", "scroll", "marks", "marksRestart", "production", "productionRestart"):
+        for phase in ("guard","initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews", "scroll", "marks", "marksRestart", "production", "productionRestart", "bulk"):
+            if phase=="bulk":
+                (src/"tree/sub").mkdir(parents=True)
+                (src/"tree/sub/leaf").write_bytes(b"data")
+                (src/"tree/link").symlink_to("../.folder")
             if phase=="quick":
                 (src/"quick/Alpha dir").mkdir(parents=True)
                 for name in ("Alpha.txt","Alpha.bin","beta.txt",".alpha"):

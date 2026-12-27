@@ -1,3 +1,4 @@
+#include "deletionreview.h"
 #pragma once
 #include "writeguard.h"
 #include "transfermetadata.h"
@@ -217,6 +218,16 @@ public:
     saveUnchanged();
     return true;
   }
+  deletionReview::Targets deletions(const QList<int> &selected) const {
+    deletionReview::Targets result;
+    for (int row:selected) {
+      const auto &c=changes[row];
+      if (c.action!=DeleteLeft && c.action!=DeleteRight) continue;
+      const int side=c.action==DeleteLeft?0:1;
+      result.append(deletionReview::Target{full(side,c.path),sides[side].local?0:sides[side].session});
+    }
+    return result;
+  }
   bool apply(const Change & c) {
     if (!complete || c.action == Ignore || cancelled()) return false;
     const bool remove = c.action == DeleteLeft || c.action == DeleteRight;
@@ -361,6 +372,7 @@ class Preview : public QDialog {
     if (deletes && (!remove->isChecked() || QMessageBox::question(this,windowTitle(),
         FscText::tr("Permanently delete %1 selected entries?").arg(deletes),
         QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel) != QMessageBox::Yes)) return;
+    if (!deletionReview::approve(this,plan.deletions(selected),FscText::tr("Permanent deletion"))) return;
     handedOff=true;
     busy(true);
     syncLog::Run record(syncLog::Manual,pair.left,pair.right,direction->currentIndex(),pair.name);
