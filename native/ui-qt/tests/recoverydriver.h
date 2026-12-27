@@ -1,3 +1,57 @@
+  uiCmd["edit-tabs"]=[&](const QStringList &){
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    auto open=[&](FilePanel *pane,QString dir){
+      require(pane->navigate(dir),"path");
+      pane->onActivated();pane->selectNames({"same.txt"});editFile(true);
+      return editorTabs->current();
+    };
+    auto *one=open(left,root+"/first"),*two=open(left,root+"/second");
+    require(one && two && one!=two && open(left,root+"/first")==one && editorTabs->count()==2,"one local per path");
+    auto *input=one->findChild<QPlainTextEdit*>();
+    input->insertPlainText("draft");
+    auto cursor=input->textCursor();
+    cursor.setPosition(1);cursor.setPosition(4,QTextCursor::KeepAnchor);input->setTextCursor(cursor);
+    EditorWindow *remote[2]={};
+    for (int i=0;i<2;++i) {
+      engine::ConnectOptions o;
+      o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+      o.password="fixture";
+      require(connectWith(o),"connect");
+      remote[i]=open(right,"/");
+      require(remote[i] && open(right,"/")==remote[i],"remote duplicate");
+    }
+    require(editorTabs->count()==4 && remote[0]!=remote[1] && remote[0]->text()=="Alpha" &&
+            remote[1]->text()=="Beta","distinct servers");
+    auto *strip=editorTabs->findChild<QTabBar*>();
+    require(strip && strip->tabText(0).startsWith("*") && strip->tabText(2)!=strip->tabText(3),"labels");
+    editorTabs->activate(one);
+    require(input->textCursor().selectedText()=="raf" && input->document()->isUndoAvailable(),"selection undo");
+    input->undo();
+    require(one->text()=="first\n","undo first");
+    editorTabs->activate(two);
+    two->setText("edited\n");require(two->save(),"save local");
+    editorTabs->activate(remote[0]);
+    remote[0]->setText("changed");require(remote[0]->save(),"save original session");
+    remote[1]->setText("retain");
+    editorTabs->activate(remote[1]);
+    for (int width:{680,1180}) {
+      editorTabs->resize(width,410);QApplication::processEvents();
+      editorTabs->grab().save(qEnvironmentVariable("DASH_SHOT")+"/tabs"+QString::number(width)+".png");
+    }
+    strip->moveTab(2,0);
+    require(editorTabs->page(0)==remote[0] && editorTabs->current()==remote[1],"tab order");
+    QTimer cancel;
+    QObject::connect(&cancel,&QTimer::timeout,&window,[]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box && box->button(QMessageBox::Cancel)) box->button(QMessageBox::Cancel)->click();
+    });
+    cancel.start(10);
+    require(!remote[1]->closeForSession() && remote[1]->isModified() && editorTabs->count()==4,"close veto");
+    cancel.stop();
+    require(two->close() && editorTabs->count()==3 && remote[1]->text()=="retain","close one only");
+    qInfo()<<"PASS four tabs, identity, undo, selection, active target, cancel";
+  };
   uiCmd["screens-test"]=[&](const QStringList &){
     using syncTest::require;
     using namespace displayLayout;
