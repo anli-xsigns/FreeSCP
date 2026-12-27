@@ -136,6 +136,7 @@ public:
     }
   }
 #endif
+  static constexpr int Note=Qt::UserRole+146;
   static constexpr int Mark=Qt::UserRole+145;
   static constexpr int Hidden = Qt::UserRole + 81;
   void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
@@ -147,6 +148,15 @@ public:
     }
     QStyledItemDelegate::paint(painter,option,index);
     if (dim) painter->restore();
+    if (index.data(Note).toBool()) {
+      painter->save();
+      const auto corner=option.rect.topLeft()+QPoint(2,1);
+      painter->setPen(QColor("#664c0b"));
+      painter->setBrush(QColor("#ffdf73"));
+      painter->drawRect(QRect(corner,QSize(10,9)));
+      for (int y:{3,6}) painter->drawLine(corner+QPoint(2,y),corner+QPoint(7,y));
+      painter->restore();
+    }
     const int id=index.data(Mark).toInt();
     if (id) {
       painter->save();
@@ -650,6 +660,10 @@ public:
 
   QString path() const { return FPath; }
   QString markScope() const { return viewScope; }
+  void refreshNotes() {
+    notes=fileMarks::notes(viewScope);
+    FModel->repaintNames();
+  }
   void setMark(int id) {
     fileMarks::set(viewScope,FPath,selectedItems(),id);
     marks=fileMarks::read(viewScope);
@@ -888,6 +902,7 @@ public:
     FListedSession = spaceOwner;
     FListedPath = FPath;
     marks=fileMarks::read(viewScope);
+    notes=fileMarks::notes(viewScope);
     const auto prefix=folderPrefix();
     const auto wanted=QSettings().value(prefix+"saved",false).toBool()?prefix:QString();
     if (customLayout!=wanted) {
@@ -1039,7 +1054,7 @@ public:
     }
   };
 
-  QVariantMap marks;
+  QVariantMap marks,notes;
   QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
     QStandardItem * it = nullptr;
     switch (c)
@@ -1051,13 +1066,22 @@ public:
           it->setData(u8(e.name),localArtwork::Loader::PathRole);
 #endif
         if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
-        if (!e.isParent && !marks.isEmpty()) {
+        if (!e.isParent && (!marks.isEmpty() || !notes.isEmpty())) {
           const auto name=u8(e.name);
-          const int id=marks.value(QDir(FPath).filePath(name)).toInt();
+          const auto path=QDir(FPath).filePath(name);
+          const int id=marks.value(path).toInt();
+          QStringList hints;
           if (id>=1 && id<=5) {
             it->setData(id,FileNameDelegate::Mark);
-            it->setData(name+" · "+fileMarks::label(id),Qt::AccessibleTextRole);
-            it->setToolTip(fileMarks::label(id));
+            hints<<fileMarks::label(id);
+          }
+          if (notes.contains(path)) {
+            it->setData(true,FileNameDelegate::Note);
+            hints<<FscText::tr("Local note");
+          }
+          if (!hints.isEmpty()) {
+            it->setData(name+" · "+hints.join(" · "),Qt::AccessibleTextRole);
+            it->setToolTip(hints.join(" · "));
           }
         }
         if (e.isLink && !e.linkTarget.empty()) it->setToolTip((it->toolTip().isEmpty()?QString():it->toolTip()+" · ")+u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));

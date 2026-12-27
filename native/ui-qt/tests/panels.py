@@ -50,6 +50,8 @@ async def run(root):
                     (folder/"marks/item").write_bytes(b"fixture")
                 (root/"marks/sub").mkdir(parents=True)
                 (root/"marks/item").write_bytes(b"fixture")
+                original={f:(f.read_bytes(), f.stat().st_mtime_ns) for f in
+                          (root/"marks/item", src/"marks/item", dst/"marks/item")}
             env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                        FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                        WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="panel-test|" + phase,
@@ -62,6 +64,9 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+            if phase=="marks":
+                assert all((f.read_bytes(),f.stat().st_mtime_ns)==before for f,before in original.items())
+                print("PASS note edits preserve bytes and timestamps")
         assert not any(op in ("filter-list","upload") for server in (first,second) for op,_ in server.operations)
         print("PASS no remote listings or transfers while filtering")
         assert not any(op=="download" for server in (first,second) for op,_ in server.operations)

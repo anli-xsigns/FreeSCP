@@ -18,6 +18,8 @@ struct PropsRequest
 {
   QStringList names;            // the selected entries (one or more)
   QString location;             // directory they are in
+  bool canAnnotate=false;
+  QString note;
   bool s3Object=false;
   bool remote = true;
   bool anyDirectory = false;    // offers "recursively" / "add X to directories"
@@ -34,6 +36,7 @@ struct PropsRequest
 };
 struct PropsResult
 {
+  QString note;
   bool accepted = false;
   bool rightsChanged = false; QString octal; bool addXToDirs = false;
   bool ownerChanged = false;  QString owner;

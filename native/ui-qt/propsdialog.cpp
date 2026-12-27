@@ -281,6 +281,24 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
   });
   lay->addStretch(1);
 
+  QPlainTextEdit *note=nullptr;
+  if (single && rq.canAnnotate) {
+    auto *page=new QWidget;
+    tabs->addTab(page,FscText::tr("Local note"));
+    auto *layout=new QVBoxLayout(page);
+    auto *notice=new QLabel(FscText::tr("Stored locally in plain text. Do not enter passwords or other secrets."));
+    notice->setWordWrap(true);
+    layout->addWidget(notice);
+    note=new QPlainTextEdit;
+    note->setObjectName("fileNote");
+    note->setAccessibleName(FscText::tr("Local note"));
+    note->setPlainText(rq.note);
+    layout->addWidget(note);
+    auto *clear=new QPushButton(FscText::tr("Remove note"));
+    clear->setAutoDefault(false);
+    QObject::connect(clear,&QPushButton::clicked,note,&QPlainTextEdit::clear);
+    layout->addWidget(clear,0,Qt::AlignLeft);
+  }
   auto * bb = okCancel(d);
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
@@ -291,10 +309,11 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 
   if (execDialog(d, "properties") != QDialog::Accepted) return res;
   res.accepted = true;
+  if (note) res.note=note->document()->toRawText().replace(QChar::ParagraphSeparator, QChar::LineFeed);
   res.timeChanged = rq.canChangeTime && timeToggle->isChecked();
   res.modified = when->dateTime();
   res.octal = octEdit->text();
-  res.recursive = cbRec->isVisibleTo(&d) ? cbRec->isChecked() : false;
+  res.recursive = rq.anyDirectory && rq.remote && cbRec->isChecked();
   res.addXToDirs = cbAddX->isChecked() && rq.anyDirectory;
   // Several files, or a recursive change: the permissions shown are only the first file's, so an
   // untouched grid must not be applied to everything. They are sent when edited or when asked for

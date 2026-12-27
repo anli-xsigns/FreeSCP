@@ -34,17 +34,36 @@ inline void set(QString scope,QString dir,QStringList names,int id) {
   }
   QSettings().setValue(key(scope),marks);
 }
+inline QString noteKey(const QString &scope) { return "fileNotes/"+scope+"/paths"; }
+inline QVariantMap notes(const QString &scope) {
+  return scope.isEmpty()?QVariantMap():QSettings().value(noteKey(scope)).toMap();
+}
+inline bool saveNote(const QString &scope,const QString &path,const QString &text) {
+  if (scope.isEmpty()) return false;
+  auto values=notes(scope);
+  if (text.isEmpty()) values.remove(path);
+  else values.insert(path,text);
+  QSettings db;
+  if (values.isEmpty()) db.remove(noteKey(scope));
+  else db.setValue(noteKey(scope),values);
+  db.sync();
+  return db.status()==QSettings::NoError;
+}
 // Only confirmed operations call this. A directory move includes marked children.
 inline void relocate(QString scope,QString from,QString to={}) {
   if (scope.isEmpty() || from.isEmpty() || from==to) return;
-  const auto original=read(scope);
-  if (original.isEmpty()) return;
-  auto marks=original;
-  for (auto it=original.cbegin();it!=original.cend();++it)
-    if (it.key()==from || it.key().startsWith(from+"/")) {
-      marks.remove(it.key());
-      if (!to.isEmpty()) marks.insert(to+it.key().mid(from.size()),it.value());
-    }
-  if (original!=marks) QSettings().setValue(key(scope),marks);
+  auto movePaths=[&](QString setting) {
+    const auto original=QSettings().value(setting).toMap();
+    if (original.isEmpty()) return;
+    auto marks=original;
+    for (auto it=original.cbegin();it!=original.cend();++it)
+      if (it.key()==from || it.key().startsWith(from+"/")) {
+        marks.remove(it.key());
+        if (!to.isEmpty()) marks.insert(to+it.key().mid(from.size()),it.value());
+      }
+    if (original!=marks) QSettings().setValue(setting,marks);
+  };
+  movePaths(key(scope));
+  movePaths(noteKey(scope));
 }
 }
