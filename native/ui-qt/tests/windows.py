@@ -16,6 +16,8 @@ async def run(root):
     class Audit(asyncssh.SFTPServer):
         def open(self,path,*args):
             calls.append(("open",path))
+            if path.startswith(b"/search/"):
+                (root/"read-started").touch()
             return super().open(path,*args)
         async def read(self,*args):
             nonlocal active,peak
@@ -58,7 +60,7 @@ async def run(root):
             sftp_factory=lambda ch,d=directory:Audit(ch,chroot=os.fsencode(d))))
     try:
         key=os.urandom(32).hex()
-        for phase in ("parallel","serial","move","layout-seed","layout-restart","layout-isolated","edit-tabs"):
+        for phase in ("parallel","serial","move","layout-seed","layout-restart","layout-isolated","edit-tabs","search-docs"):
             active=peak=0
             both=asyncio.Event()
             env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),SYNC_ROOT=str(root),
@@ -72,6 +74,22 @@ async def run(root):
                 env["WINSCP_UITEST"]="edit-tabs"
                 for folder in ("first","second"):
                     (root/folder/"same.txt").write_bytes((folder+"\r\n").encode())
+            if phase=="search-docs":
+                env["WINSCP_UITEST"]="search-docs"
+                tree=root/"tree"
+                tree.mkdir()
+                (tree/"open.txt").write_bytes(b"original")
+                (tree/"closed.txt").write_bytes(b"\xef\xbb\xbfhit hit\r\n")
+                (tree/"change.txt").write_bytes(b"hit")
+                (tree/"excluded.tmp").write_bytes(b"hit")
+                (tree/"binary").write_bytes(b"\x00\x00\x00hit\x00")
+                (tree/"locked").mkdir()
+                (tree/"locked/safe.txt").write_bytes(b"hit")
+                (tree/"latin.txt").write_bytes(b"\xe9 hit\r\n")
+                (tree/"wide.txt").write_bytes("hit\n".encode("utf-16"))
+                (root/"Alpha/search").mkdir()
+                (root/"Alpha/search/remote.txt").write_bytes(b"hit")
+                (root/"Alpha/search/omit.tmp").write_bytes(b"hit")
             count=len(calls)
             app=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
             try:
@@ -86,6 +104,17 @@ async def run(root):
                 assert (root/"first/same.txt").read_bytes()==b"first\r\n"
                 assert (root/"second/same.txt").read_bytes()==b"edited\r\n"
                 print("PASS local CRLF, isolated server writes and tab targets")
+                continue
+            if phase=="search-docs":
+                assert (tree/"open.txt").read_bytes()==b"original"
+                assert (tree/"closed.txt").read_bytes()==b"\xef\xbb\xbfnew hit\r\n"
+                assert (tree/"change.txt").read_bytes()==b"later"
+                assert (tree/"locked/safe.txt").read_bytes()==b"hit"
+                assert (tree/"latin.txt").read_bytes()==b"\xe9 new\r\n"
+                assert (tree/"wide.txt").read_bytes()=="new\n".encode("utf-16")
+                assert (root/"Alpha/search/remote.txt").read_bytes()==b"new"
+                assert all(b"omit.tmp" not in path for op,path in calls[count:] if op=="open")
+                print("PASS verified local and SFTP replacements, encoding, protected paths, conflict and exclusion")
                 continue
             if phase.startswith("layout"):
                 continue

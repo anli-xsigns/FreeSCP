@@ -34,6 +34,8 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
+  static std::optional<QString> decodeText(const QByteArray &bytes);
+  bool roundTrips(const QByteArray &original);
   QVariantMap viewportState() const;
   void applyViewport(const QVariantMap &state);
   bool closeForSession();

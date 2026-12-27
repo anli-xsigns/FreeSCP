@@ -209,6 +209,33 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   resize(820, 600);
 }
 
+static QString decodeBody(const QByteArray &bytes,const editorlogic::FileKind &k)
+{
+  const QByteArray body = bytes.mid(static_cast<qsizetype>(k.bomSize));
+  QString text;
+  switch (k.encoding)
+  {
+    case Encoding::Utf8: case Encoding::Utf8Bom: text = QString::fromUtf8(body); break;
+    case Encoding::Latin1: text = QString::fromLatin1(body); break;
+    case Encoding::Utf16LE: { QStringDecoder d(QStringConverter::Utf16LE); text = d(body); break; }
+    case Encoding::Utf16BE: { QStringDecoder d(QStringConverter::Utf16BE); text = d(body); break; }
+  }
+  text.replace("\r\n", "\n"); text.replace('\r', '\n');
+  return text;
+}
+
+std::optional<QString> EditorWindow::decodeText(const QByteArray &bytes) {
+  auto k=editorlogic::detect(std::string(bytes.constData(),size_t(bytes.size())));
+  if (k.binary) return {};
+  return decodeBody(bytes,k);
+}
+
+bool EditorWindow::roundTrips(const QByteArray &original) {
+  if (FKind.mixedEol) return false;
+  bool cancelled=false;
+  return encoded(&cancelled)==original && !cancelled;
+}
+
 bool EditorWindow::load(const QByteArray & bytes, QString * refusal, std::optional<Encoding> encoding)
 {
   const std::string raw(bytes.constData(), static_cast<size_t>(bytes.size()));
@@ -230,16 +257,7 @@ bool EditorWindow::load(const QByteArray & bytes, QString * refusal, std::option
     }
     k.encoding=*encoding;
   }
-  const QByteArray body = bytes.mid(static_cast<qsizetype>(k.bomSize));
-  QString text;
-  switch (k.encoding)
-  {
-    case Encoding::Utf8: case Encoding::Utf8Bom: text = QString::fromUtf8(body); break;
-    case Encoding::Latin1: text = QString::fromLatin1(body); break;
-    case Encoding::Utf16LE: { QStringDecoder d(QStringConverter::Utf16LE); text = d(body); break; }
-    case Encoding::Utf16BE: { QStringDecoder d(QStringConverter::Utf16BE); text = d(body); break; }
-  }
-  text.replace("\r\n", "\n"); text.replace('\r', '\n');
+  auto text=decodeBody(bytes,k);
   FKind = k;
   FFormatChanged=false;
   FEdit->setPlainText(text);

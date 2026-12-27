@@ -1,3 +1,58 @@
+  uiCmd["search-docs"]=[&](const QStringList &){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT"),tree=root+"/tree";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[0].toInt();
+    o.password="fixture";o.localDir=s8(tree);
+    require(connectWith(o),"login");
+    left->navigate(tree);left->selectNames({"open.txt"});left->onActivated();
+    editFile(true);
+    auto *ed=editorTabs->current();
+    require(ed,"source");
+    ed->setText("draft\nhit");
+    documentSearch::Review d(&window,editorTabs,tree,"/search",visibleSession(),"Alpha",{},transfer::endpointId(tabSessions[curTab].endpoint));
+    configureSearch(d);
+    d.show();
+    d.needle->setText("hit");d.replacement->setText("new");d.exclude->setText("*.tmp");
+    d.search();
+    require(d.docs.size()==1 && d.docs[0].source.editor==ed,"draft once");
+    d.jump(d.docs[0].source,d.docs[0].hits[0].offset);
+    require(ed->viewportState()["cursor"].toInt()==6,"jump");
+    d.scope->setCurrentIndex(1);d.search();
+    require(d.docs.size()==6 && d.results->topLevelItemCount()==8,"tree");
+    for (auto &doc:d.docs) if (doc.source.path.endsWith("/closed.txt")) {
+      require(doc.hits.size()==2 && doc.hits.front().item->text(3)=="new hit","preview");
+      doc.hits[1].item->setCheckState(0,Qt::Unchecked);
+    }
+    for(int width:{720,1040}) {
+      d.resize(width,520);QApplication::processEvents();
+      d.grab().save(qEnvironmentVariable("DASH_SHOT")+"/search"+QString::number(width)+".png");
+    }
+    QFile changed(tree+"/change.txt");
+    require(changed.open(QIODevice::WriteOnly) && changed.write("later")==5,"change");changed.close();
+    require(protectedPaths::save(false,tree+"/locked",true,false),"protection");
+    bool approve=false;
+    int decisions=0;
+    QTimer answer;
+    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box || !box->button(QMessageBox::Yes)) return;
+      ++decisions;
+      box->button(approve?QMessageBox::Yes:QMessageBox::Cancel)->click();
+    });
+    answer.start(10);d.commit();
+    require(decisions==1 && ed->text()=="draft\nhit","decline");
+    approve=true;d.commit();
+    require(ed->isModified() && ed->text()=="draft\nnew" && d.summary->text().contains("2 skipped"),"partial");
+    d.scope->setCurrentIndex(2);approve=false;d.search();
+    require(!QFile::exists(root+"/read-started") && d.docs.isEmpty(),"no remote before consent");
+    approve=true;d.search();
+    require(d.docs.size()==1 && QFile::exists(root+"/read-started"),"approved read");
+    d.commit();
+    require(d.summary->text().contains("1 changed"),"write");
+    answer.stop();d.hide();
+    qInfo()<<"PASS search preview, current buffer, partial writes, stale originals, consent";
+  };
   uiCmd["edit-tabs"]=[&](const QStringList &){
     using syncTest::require;
     auto root=qEnvironmentVariable("SYNC_ROOT");
@@ -23,7 +78,7 @@
     }
     require(editorTabs->count()==4 && remote[0]!=remote[1] && remote[0]->text()=="Alpha" &&
             remote[1]->text()=="Beta","distinct servers");
-    auto *strip=editorTabs->findChild<QTabBar*>();
+    auto *strip=editorTabs->findChild<QTabBar*>("primaryDocuments");
     require(strip && strip->tabText(0).startsWith("*") && strip->tabText(2)!=strip->tabText(3),"labels");
     editorTabs->activate(one);
     require(input->textCursor().selectedText()=="raf" && input->document()->isUndoAvailable(),"selection undo");
@@ -93,6 +148,40 @@
     require(!remote[1]->closeForSession() && remote[1]->isModified() && editorTabs->count()==4,"close veto");
     cancel.stop();
     require(two->close() && editorTabs->count()==3 && remote[1]->text()=="retain","close one only");
+    auto *second=remote[1]->findChild<QPlainTextEdit*>();
+    QString wide,shorter;
+    for (int i=1;i<=240;++i) {
+      wide+=QString("Long file · %1\n").arg(i);
+      if (i<=80) shorter+=QString("Short file · %1\n").arg(i);
+    }
+    one->setText(wide);remote[1]->setText(shorter);
+    editorTabs->activate(one);
+    editorTabs->activate(remote[1]);
+    editorTabs->moveCurrent();
+    editorTabs->activate(one);
+    auto *firstScroll=input->verticalScrollBar(),*otherScroll=second->verticalScrollBar();
+    for (int docked:{0,1}) {
+      if (docked) editorTabs->attach(&window,360);
+      QApplication::processEvents();
+      require(editorTabs->split() && one->isVisible() && remote[1]->isVisible(),"two sides");
+      firstScroll->setValue(0);otherScroll->setValue(0);
+      firstScroll->setValue(20);require(!otherScroll->value(),"not linked");
+      editorTabs->link(true);firstScroll->setValue(24);
+      require(otherScroll->value()==24,"same line");
+      firstScroll->setValue(210);
+      require(otherScroll->value()==otherScroll->maximum(),"short document limit");
+      otherScroll->setValue(8);require(firstScroll->value()==8,"reverse scroll");
+      editorTabs->link(false);otherScroll->setValue(13);
+      require(firstScroll->value()==8,"unlink");
+      editorTabs->activate(remote[1]);
+      second->insertPlainText("edit");
+      second->undo();
+      require(remote[1]->text()==shorter && one->text()==wide,"independent undo");
+      editorTabs->grab().save(qEnvironmentVariable("DASH_SHOT")+"/panes"+QString::number(docked)+".png");
+    }
+    editorTabs->join();
+    require(!editorTabs->split() && editorTabs->count()==3 && remote[1]->isModified() && one->isModified(),"join preserves");
+    qInfo()<<"PASS split, both hosts, linked and independent scroll, undo and join";
     qInfo()<<"PASS four tabs, identity, undo, selection, active target, cancel";
   };
   uiCmd["screens-test"]=[&](const QStringList &){

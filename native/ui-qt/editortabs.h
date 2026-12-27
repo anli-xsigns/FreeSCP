@@ -3,6 +3,10 @@
 #include <QFileInfo>
 #include <QScopedValueRollback>
 #include <QTabWidget>
+#include <QSplitter>
+#include <QToolButton>
+#include <QScrollBar>
+#include <QTextBlock>
 #include <QCloseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -13,7 +17,40 @@
 
 // Each page keeps its own document, codec, undo stack and save callbacks.
 class EditorTabs final : public QMainWindow {
-  QTabWidget *tabs=new QTabWidget;
+  QSplitter *panes=new QSplitter(Qt::Horizontal);
+  QTabWidget *primary=new QTabWidget,*secondary=new QTabWidget,*tabs=primary;
+  bool linking=false,scrolling=false,moving=false;
+  QTabWidget *sideOf(EditorWindow *ed) const {
+    if (primary->indexOf(ed)>=0) return primary;
+    return secondary->indexOf(ed)>=0?secondary:nullptr;
+  }
+  void focusPane(QTabWidget *side) {
+    if (moving || !side || !side->count()) return;
+    tabs=side;
+    if (auto *ed=current()) {
+      label(ed);
+      if (selected) selected(ed);
+    }
+  }
+  void transfer(EditorWindow *ed,QTabWidget *to) {
+    QScopedValueRollback<bool> guard(moving,true);
+    auto *from=sideOf(ed);
+    from->removeTab(from->indexOf(ed));
+    to->addTab(ed,QString());label(ed);
+  }
+  void follow(EditorWindow *ed) {
+    if (!linking || scrolling || moving || !ed->isVisible()) return;
+    auto *from=sideOf(ed);
+    if (!from || from->currentWidget()!=ed) return;
+    auto *to=from==primary?secondary:primary;
+    if (!to->currentWidget()) return;
+    QScopedValueRollback<bool> guard(scrolling,true);
+    auto *input=ed->findChild<QPlainTextEdit*>();
+    auto *other=to->currentWidget()->findChild<QPlainTextEdit*>();
+    const int line=input->cursorForPosition(QPoint(1,1)).blockNumber();
+    auto target=other->document()->findBlockByNumber(qMin(line,other->blockCount()-1));
+    other->verticalScrollBar()->setValue(target.firstLineNumber());
+  }
   bool closing=false;
   QPointer<QMainWindow> home;
   QPointer<QDockWidget> dock;
@@ -43,6 +80,8 @@ class EditorTabs final : public QMainWindow {
     return false;
   }
   void label(EditorWindow *ed) {
+    auto *tabs=sideOf(ed);
+    if (!tabs) return;
     int i=tabs->indexOf(ed);
     if (i<0) return;
     auto path=ed->property("documentPath").toString();
@@ -105,26 +144,70 @@ public:
   }
   explicit EditorTabs(QMainWindow *parent):QMainWindow(parent,Qt::Window),home(parent) {
     qApp->installEventFilter(this);
-    setCentralWidget(tabs);
-    tabs->setTabsClosable(true);tabs->setMovable(true);
-    tabs->setElideMode(Qt::ElideNone);tabs->setUsesScrollButtons(true);
-    tabs->setDocumentMode(true);
+    setCentralWidget(panes);panes->setChildrenCollapsible(false);
+    for (auto *side:{primary,secondary}) {
+      panes->addWidget(side);
+      if (side==primary) side->tabBar()->setObjectName("primaryDocuments");
+      side->setTabsClosable(true);side->setMovable(true);
+      side->setElideMode(Qt::ElideNone);side->setUsesScrollButtons(true);
+      side->setDocumentMode(true);
+      auto *tools=new QToolButton(side);
+      tools->setText("⋯");tools->setAutoRaise(true);
+      tools->setToolTip(FscText::tr("Editor panes"));
+      tools->setAccessibleName(tools->toolTip());
+      tools->setPopupMode(QToolButton::InstantPopup);
+      auto *menu=new QMenu(tools);
+      auto *move=menu->addAction(FscText::tr("Move tab to other pane"),this,[this,side]{
+        focusPane(side);moveCurrent();
+      });
+      auto *sync=menu->addAction(FscText::tr("Scroll together"));
+      sync->setCheckable(true);
+      connect(sync,&QAction::triggered,this,[this](bool on){link(on);});
+      auto *combine=menu->addAction(FscText::tr("Join panes"),this,[this,side]{focusPane(side);join();});
+      connect(menu,&QMenu::aboutToShow,this,[this,side,move,sync,combine]{
+        move->setEnabled(side->count()>1 || split());
+        sync->setChecked(linking);sync->setEnabled(split());combine->setEnabled(split());
+      });
+      tools->setMenu(menu);side->setCornerWidget(tools);
+      connect(side,&QTabWidget::tabCloseRequested,this,[this,side](int i){
+        auto *ed=static_cast<EditorWindow*>(side->widget(i));
+        if (ed) {activate(ed);ed->close();}
+      });
+      connect(side,&QTabWidget::currentChanged,this,[this,side](int){focusPane(side);});
+    }
+    secondary->hide();
+    connect(qApp,&QApplication::focusChanged,this,[this](QWidget*,QWidget *w){
+      if (!w) return;
+      for (auto *side:{primary,secondary}) if (side->isAncestorOf(w)) focusPane(side);
+    });
     resize(940,640);
-    connect(tabs,&QTabWidget::tabCloseRequested,this,[this](int i){
-      auto *ed=page(i);
-      if (ed) {activate(ed);ed->close();}
-    });
-    connect(tabs,&QTabWidget::currentChanged,this,[this](int){
-      if (auto *ed=current()) {
-        label(ed);
-        if (selected) selected(ed);
-      }
-    });
   }
-  EditorWindow *page(int i) const {return static_cast<EditorWindow*>(tabs->widget(i));}
-  EditorWindow *current() const {return page(tabs->currentIndex());}
-  int count() const {return tabs->count();}
-  bool contains(EditorWindow *ed) const {return tabs->indexOf(ed)>=0;}
+  bool split() const {return secondary->count()>0;}
+  void link(bool on) {linking=on && split();}
+  void join() {
+    auto *keep=current();
+    linking=false;
+    while (secondary->count()) transfer(static_cast<EditorWindow*>(secondary->widget(0)),primary);
+    tabs=primary;secondary->hide();
+    if (keep) activate(keep);
+  }
+  void moveCurrent() {
+    auto *ed=current();
+    if (!ed || count()<2) return;
+    bool first=!split();
+    auto *to=tabs==primary?secondary:primary;
+    transfer(ed,to);
+    if (!primary->count() || !secondary->count()) {join();activate(ed);return;}
+    secondary->show();
+    if (first) panes->setSizes({500,500});
+    activate(ed);
+  }
+  EditorWindow *page(int i) const {
+    return static_cast<EditorWindow*>(i<primary->count()?primary->widget(i):secondary->widget(i-primary->count()));
+  }
+  EditorWindow *current() const {return static_cast<EditorWindow*>(tabs->currentWidget());}
+  int count() const {return primary->count()+secondary->count();}
+  bool contains(EditorWindow *ed) const {return sideOf(ed)!=nullptr;}
   EditorWindow *find(const QStringList &key) const {
     for (int i=0;i<count();++i)
       if (page(i)->property("documentIdentity").toStringList()==key) return page(i);
@@ -132,7 +215,9 @@ public:
   }
   void activate(EditorWindow *ed) {
     if (!contains(ed)) return;
+    tabs=sideOf(ed);
     tabs->setCurrentWidget(ed);
+    focusPane(tabs);
     if (dock) {
       const bool opening=dock->isHidden();
       dock->show();show();
@@ -157,8 +242,12 @@ public:
     }
     tabs->addTab(ed,QString());
     connect(ed,&QWidget::windowTitleChanged,this,[this,ed]{label(ed);});
+    auto *input=ed->findChild<QPlainTextEdit*>();
+    connect(input->verticalScrollBar(),&QScrollBar::valueChanged,this,[this,ed]{follow(ed);});
     ed->acceptedClose=[this,ed]{
-      tabs->removeTab(tabs->indexOf(ed));
+      auto *side=sideOf(ed);
+      side->removeTab(side->indexOf(ed));
+      if (side->count()==0) join();
       if (!count()) {hide();if (dock) dock->hide();}
     };
     label(ed);activate(ed);
