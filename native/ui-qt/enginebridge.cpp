@@ -2514,7 +2514,7 @@ OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
 }
 
 bool s3Request(int session,S3Action action,const std::string &bucket,const std::string &key,
-               const std::string &argument,S3Result &result,std::string &error)
+               const std::string &argument,S3Result &result,std::string &error,const S3Write &write)
 {
   ENGINE_LOCK;
   result={};
@@ -2528,6 +2528,11 @@ bool s3Request(int session,S3Action action,const std::string &bucket,const std::
     if (path.back()=='/') path.pop_back();
     return writeGuard::allow(true,path,&error);
   };
+  if ((action==S3Action::SetTags || action==S3Action::Restore) &&
+      (!guarded(key) || write.match.empty() || write.match.find_first_of("\r\n")!=std::string::npos)) return false;
+  if ((action==S3Action::Restore || action==S3Action::VersionStat || action==S3Action::SetTags ||
+       action==S3Action::Tags) && (argument.size()>1024 ||
+       argument.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~%")!=std::string::npos)) return false;
   if (action==S3Action::Copy && (argument.empty() || argument.size()>1024 ||
       !guarded(argument))) return false;
   if (action==S3Action::Remove && (argument.empty() || argument.find_first_of("\r\n")!=std::string::npos ||
@@ -2536,8 +2541,8 @@ bool s3Request(int session,S3Action action,const std::string &bucket,const std::
     auto *fs=dynamic_cast<TS3FileSystem*>(g_terminal->GetFileSystemForCapability(fcAclChangingFiles));
     if (!fs) return false;
     extern void runNativeS3(TS3FileSystem &,S3Action,const UnicodeString &,const std::string &,
-                            const std::string &,S3Result &);
-    runNativeS3(*fs,action,FromU8(bucket),key,argument,result);
+                            const std::string &,S3Result &,const S3Write &);
+    runNativeS3(*fs,action,FromU8(bucket),key,argument,result,write);
     error.clear();
     return true;
   } catch (Exception &e) { error=ExceptionToU8(e); }

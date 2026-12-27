@@ -6,6 +6,7 @@
 #include "translations.h"
 #include "propsdialog.h"
 #include "s3acl.h"
+#include "s3object.h"
 
 #include <QCompleter>
 #include <QSignalBlocker>
@@ -83,6 +84,10 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
     acl->setObjectName("openAcl");
     QObject::connect(acl,&QPushButton::clicked,&d,[&]{ s3acl::show(&d,rq.names.first()); });
     lay->addWidget(acl);
+    auto *details=new QPushButton(FscText::tr("S3 object details"));
+    details->setObjectName("openObject");
+    QObject::connect(details,&QPushButton::clicked,&d,[&]{s3Object::show(&d,rq.names.first(),rq.s3Report);});
+    lay->addWidget(details);
   }
 
   // --- what it is ---

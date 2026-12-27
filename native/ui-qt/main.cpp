@@ -4736,6 +4736,7 @@ int main(int argc, char ** argv)
     const auto bundle=OperationHistory::group();
     const auto scope=panel->markScope();
     const auto path=QDir(rq.location).filePath(sel.first());
+    rq.s3Report=[&](QString action,bool ok) {logAction(panel,bundle,action,path,path,ok);};
     rq.canAnnotate=sel.size()==1 && !scope.isEmpty();
     if (rq.canAnnotate) rq.note=fileMarks::notes(scope).value(path).toString();
     const PropsResult r = showPropertiesDialog(&window, rq);

@@ -21,6 +21,7 @@ struct PropsRequest
   bool canAnnotate=false;
   QString note;
   bool s3Object=false;
+  std::function<void(QString,bool)> s3Report;
   bool remote = true;
   bool anyDirectory = false;    // offers "recursively" / "add X to directories"
   QString sizeText;             // "1.2 KiB", or "3 files" style text
