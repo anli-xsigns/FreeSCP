@@ -2607,3 +2607,24 @@ For detach on Linux, lazily unmount after ready and signal detached in the
 fixture directory. Verify no underlying local file. Tested with real CIFS
 in Debian arm64 QEMU and smbfs in macOS Sequoia Tart, separate temporary
 accounts and Qt 6.4 / 6.8.3. System prompts were not driven interactively.
+
+### FSC-257 · NFS mounts
+
+Use Tabs → NFS mounts for existing kernel mounts only. Save an export with
+its local mount point and optional relative subfolder. Refresh reads the
+mount table. Open checks server, export and local path. Directory descriptors
+stay on the mounted filesystem. No mounts, configuration changes or unmounts
+are performed. Upload and download take an absolute local filename and never
+overwrite an existing file. Deletion is permanent after confirmation.
+
+Listing and file operations run on workers. Cancel discards that request's
+view, including late replies. In-flight system calls can outlive the window
+and dispatched writes can still finish. Four pending requests are allowed.
+The OS mount flag does not itself grant write permission.
+
+tests/nfsshares.cpp with Qt Widgets offscreen in isolated Debian arm64 QEMU
+uses NFSv4.1 127.0.0.1:/alpha (rw) and :/beta (ro) at /mnt/a and /mnt/b,
+each with sub, the first containing file. Run as an unprivileged test user
+with /tmp/f/.fixture and /tmp/f/input. Run seed, then normal, compare output
+and run reject after unmounting and again after substituting beta at /mnt/a.
+A delayed worker simulates a stalled request while another view loads.

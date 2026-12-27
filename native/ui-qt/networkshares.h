@@ -23,6 +23,7 @@
 #include <QScopeGuard>
 #include <QRegularExpression>
 #include <cstring>
+#include <vector>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -42,10 +43,13 @@ inline bool leaf(QString value) {
   return true;
 }
 struct Profile {
-  QString host,share,folder,user;
+  QString host,share,folder,user,mountPoint;
   bool valid() const {
     static const QRegularExpression server("^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$");
-    if (!server.match(host).hasMatch() || host.contains("..") || !leaf(share) ||
+    if (!mountPoint.isEmpty()) {
+      if (!mountPoint.startsWith('/') || host.isEmpty() || !share.startsWith('/') ||
+          QDir::cleanPath(mountPoint)!=mountPoint || QDir::cleanPath(share)!=share) return false;
+    } else if (!server.match(host).hasMatch() || host.contains("..") || !leaf(share) ||
         !leaf(user) || user.contains('@')) return false;
     if (!folder.isEmpty()) for (auto part:folder.split('/')) if (!leaf(part)) return false;
     return true;
@@ -83,9 +87,55 @@ struct Mount {
   bool readOnly=false;
   bool gvfs=false;
 };
+struct Export {
+  Profile profile;
+  bool ro;
+  QString label() const {
+    return profile.host+":"+profile.share+" → "+profile.mountPoint+(ro?" · "+FscText::tr("Read-only"):" · "+FscText::tr("Read/write"));
+  }
+};
+inline QList<Export> exports() {
+  QList<Export> result;
+  auto add=[&](QString src,QString dir,bool ro) {
+    int colon=src.indexOf(":/");
+    if (colon<=0 || dir.isEmpty()) return;
+    Profile p{src.left(colon),src.mid(colon+1),{},{},dir};
+    if (p.valid()) result.append({p,ro});
+  };
+#ifdef Q_OS_MACOS
+  int count=getfsstat(nullptr,0,MNT_NOWAIT);
+  if (count<0) return {};
+  std::vector<struct statfs> rows(count+8);
+  int n=getfsstat(rows.data(),int(rows.size()*sizeof(struct statfs)),MNT_NOWAIT);
+  for (int i=0;i<n && i<int(rows.size());++i) {
+    const auto &row=rows[i];
+    if (QByteArray(row.f_fstypename)=="nfs")
+      add(QFile::decodeName(row.f_mntfromname),QFile::decodeName(row.f_mntonname),row.f_flags&MNT_RDONLY);
+  }
+#else
+  FILE *table=setmntent("/proc/self/mounts","r");
+  if (!table) return {};
+  struct mntent entry{};
+  char buffer[32768];
+  while (getmntent_r(table,&entry,buffer,sizeof(buffer))) {
+    auto type=QByteArray(entry.mnt_type);
+    if (type=="nfs" || type=="nfs4") add(QFile::decodeName(entry.mnt_fsname),
+      QFile::decodeName(entry.mnt_dir),QByteArray(entry.mnt_opts).split(',').contains("ro"));
+  }
+  endmntent(table);
+#endif
+  return result;
+}
 inline QList<Mount> find(const Profile &profile) {
   QList<Mount> result;
   if (!profile.valid()) return result;
+  if (!profile.mountPoint.isEmpty()) {
+    for (const auto &item:exports()) if (item.profile.mountPoint==profile.mountPoint) {
+      if (item.profile.host!=profile.host || item.profile.share!=profile.share) return {};
+      result.append({profile.mountPoint,item.ro,false});
+    }
+    return result;
+  }
   auto add=[&](QString host,QString share,QString user,QString path,bool ro,bool gvfs=false) {
     if (host.compare(profile.host,Qt::CaseInsensitive)==0 && share.normalized(QString::NormalizationForm_C)==
         profile.share.normalized(QString::NormalizationForm_C) && user==profile.user && path.startsWith('/'))
@@ -165,9 +215,10 @@ struct Folder {
     struct statfs fs{};
     if (::fstat(next,&st) || ::fstatfs(next,&fs)) return false;
 #ifdef Q_OS_MACOS
-    if (QByteArray(fs.f_fstypename)!="smbfs") return false;
+    if (QByteArray(fs.f_fstypename)!=(p.mountPoint.isEmpty()?"smbfs":"nfs")) return false;
 #else
-    if (quint32(fs.f_type)!=(chosen.gvfs?0x65735546U:0xff534d42U) && quint32(fs.f_type)!=0xfe534d42U) return false;
+    if (!p.mountPoint.isEmpty()) {if (quint32(fs.f_type)!=0x6969U) return false;}
+    else if (quint32(fs.f_type)!=(chosen.gvfs?0x65735546U:0xff534d42U) && quint32(fs.f_type)!=0xfe534d42U) return false;
 #endif
     auto dev=st.st_dev;
     if (!sub.isEmpty()) for (auto part:sub.split('/')) {
@@ -192,6 +243,11 @@ struct Folder {
       if (item.st_dev==dev && (S_ISREG(item.st_mode) || S_ISDIR(item.st_mode)))
         list.append({name,bool(S_ISDIR(item.st_mode)),item.st_size,item.st_ino});
     }
+    const auto confirmed=find(p);
+    struct stat live{};
+    if (confirmed.size()!=1 || confirmed.first().path!=chosen.path || confirmed.first().readOnly!=chosen.readOnly ||
+        ::lstat(QFile::encodeName(sub.isEmpty()?chosen.path:chosen.path+"/"+sub).constData(),&live) ||
+        live.st_dev!=st.st_dev || live.st_ino!=st.st_ino) return false;
     if (fd>=0) ::close(fd);
     fd=next;next=-1;
     device=dev;inode=st.st_ino;profile=p;mount=chosen;relative=sub;entries=list;
