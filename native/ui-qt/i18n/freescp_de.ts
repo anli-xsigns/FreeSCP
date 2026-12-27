@@ -2809,8 +2809,24 @@ Sitzung: %3</translation>
         <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
     </message>
     <message>
+        <source>Offline · resume to review</source>
+        <translation>Offline · zur Prüfung fortsetzen</translation>
+    </message>
+    <message>
+        <source>Offline · scheduled</source>
+        <translation>Offline · geplant</translation>
+    </message>
+    <message>
         <source>Unlock to continue</source>
         <translation>Zum Fortsetzen entsperren</translation>
+    </message>
+    <message>
+        <source>Offline · connect matching profile</source>
+        <translation>Offline · passendes Profil verbinden</translation>
+    </message>
+    <message>
+        <source>Offline · profile changed</source>
+        <translation>Offline · Profil geändert</translation>
     </message>
     <message>
         <source>Waiting</source>
@@ -3403,6 +3419,10 @@ Sitzung: %3</translation>
     <message>
         <source>&amp;Clear Selection</source>
         <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>Queue offline transfer</source>
+        <translation>Übertragung offline vormerken</translation>
     </message>
     <message>
         <source>Reopen internal editors on startup</source>
@@ -8108,8 +8128,36 @@ Prüfen Sie beide Fingerabdrücke unabhängig voneinander.</translation>
         <translation>Detailgrad</translation>
     </message>
     <message>
+        <source>Review offline transfer</source>
+        <translation>Vorgemerkte Übertragung prüfen</translation>
+    </message>
+    <message>
+        <source>Use the current source (%1 bytes)?</source>
+        <translation>Aktuelle Quelle (%1 Byte) verwenden?</translation>
+    </message>
+    <message>
+        <source>Start automatically after checks</source>
+        <translation>Nach Prüfung automatisch starten</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Richtung</translation>
+    </message>
+    <message>
         <source>Browse…</source>
         <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Earliest start</source>
+        <translation>Frühester Start</translation>
+    </message>
+    <message>
+        <source>Server, content and permissions are not checked yet. Connect the saved profile before starting.</source>
+        <translation>Server, Inhalt und Berechtigungen sind noch ungeprüft. Vor dem Start das gespeicherte Profil verbinden.</translation>
+    </message>
+    <message>
+        <source>Check the saved profile, absolute paths and local time.</source>
+        <translation>Gespeichertes Profil, absolute Pfade und Ortszeit prüfen.</translation>
     </message>
     <message>
         <source>Maximum KiB per file</source>

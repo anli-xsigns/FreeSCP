@@ -1,3 +1,83 @@
+  uiCmd["offline-test"]=[&](const QStringList &args){
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    qint64 now=2000000000;
+    startClock=[&]{return now;};
+    auto cleanup=qScopeGuard([&]{startClock=[] {return QDateTime::currentSecsSinceEpoch();};});
+    auto wait=[&]{
+      QElapsedTimer elapsed;elapsed.start();
+      while (gTransferRunning.load() && elapsed.elapsed()<10000) {
+        QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+      }
+      require(!gTransferRunning.load(),"queue idle");
+    };
+    if (args.first()=="create") {
+      for (int i=0;i<2;++i) {
+        engine::ConnectOptions o;
+        o.host="127.0.0.1";o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();o.user="fixture";
+        require(saveSite(i?"Beta":"Alpha",o),"site");
+      }
+      offline::Dialog d(&window);
+      require(d.sites.size()==2,"metadata");
+      d.local->setText(root+"/input");d.remote->setText("/");
+      d.show();
+      for (int width:{500,820}) {
+        d.resize(width,355);QCoreApplication::processEvents();
+        d.grab().save(qEnvironmentVariable("DASH_SHOT")+"/offline"+QString::number(width)+".png");
+      }
+      d.hide();
+      auto add=[&](QString name,bool automatic,bool up,int site=0){
+        transfer::Job j;
+        require(offline::prepare(j,d.sites[site],up,up?root+"/"+name:root+"/out",up?"/":"/"+name,now+60,automatic),"prepare");
+        require(queueOffline(j),"persist");
+      };
+      add("input",true,true);add("changed",true,true);add("manual",false,true);
+      add("download",true,false,1);add("never",true,true);
+      queueView->selectRow(4);removeSelected->trigger();
+      require(pendingTransfers.size()==4 && !gTransferRunning.load(),"offline remove");
+      require(!engine::remoteConnected(),"no login");
+      QSettings().sync();
+      qInfo()<<"PASS offline prepare and remove";
+      return;
+    }
+    require(pendingTransfers.size()==4 && !queuePaused,"restart");
+    dueTransfers();
+    require(!gTransferRunning.load(),"no slot");
+    auto login=[&](QString name){
+      engine::ConnectOptions o;
+      require(siteMetadata(name,o),"identity");o.password="fixture";
+      require(connectWith(o),"login");
+    };
+    login("Alpha");
+    auto remote=root+"/Alpha/";
+    auto selected=records.value(pendingTransfers.first());
+    selected.site=QUuid::createUuid().toString();
+    require(!offlineReady(selected) && !offline::profile(selected),"replaced profile");
+    dueTransfers();require(!gTransferRunning.load(),"not before time");
+    now+=61;
+    int changes=0,downloads=0;
+    QTimer answer;
+    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box) return;
+      require(box->objectName()=="offlineReview","source decision");
+      if (box->text().contains("/changed")) {++changes;box->button(QMessageBox::No)->click();}
+      else {++downloads;box->button(QMessageBox::Yes)->click();}
+    });
+    answer.start(10);
+    networkState.update(true);dueTransfers();
+    require(!gTransferRunning.load(),"hold during outage");
+    networkState.update(false);networkState.update(false);
+    QEventLoop loop;QTimer::singleShot(2300,&loop,&QEventLoop::quit);loop.exec();
+    wait();
+    require(changes==1 && !downloads && QFile::exists(remote+"input") &&
+            !QFile::exists(remote+"changed") && !QFile::exists(remote+"manual"),"manual and changed");
+    queueView->selectRow(2);resumeSelected->trigger();wait();
+    require(QFile::exists(remote+"manual"),"manual resume");
+    login("Beta");dueTransfers();wait();dueTransfers();wait();
+    require(downloads==1 && QFile::exists(root+"/out/download") && changes==1,"download once");
+    qInfo()<<"PASS server identity, schedule, manual approval, changed upload, downtime and confirmed download";
+  };
 // Test commands registered inside main, with the same controls as the production queue.
   uiCmd["recover-test"] = [&](const QStringList & args) {
     using syncTest::require;
