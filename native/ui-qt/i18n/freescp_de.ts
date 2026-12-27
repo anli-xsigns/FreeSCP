@@ -4911,6 +4911,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation> (gemischt, beim Speichern vereinheitlichen)</translation>
     </message>
     <message>
+        <source> (format changed)</source>
+        <translation> (Format geändert)</translation>
+    </message>
+    <message>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -4955,6 +4959,18 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Nur Text</translation>
     </message>
     <message>
+        <source>Original lines</source>
+        <translation>Ursprüngliche Zeilen</translation>
+    </message>
+    <message>
+        <source>Inserted lines</source>
+        <translation>Eingefügte Zeilen</translation>
+    </message>
+    <message>
+        <source>+ inserted, ~ changed, − deleted</source>
+        <translation>+ eingefügt, ~ geändert, − gelöscht</translation>
+    </message>
+    <message>
         <source>Automatic indentation</source>
         <translation>Automatische Einrückung</translation>
     </message>
@@ -4973,6 +4989,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Expand all blocks</source>
         <translation>Alle Blöcke ausklappen</translation>
+    </message>
+    <message>
+        <source>Next change</source>
+        <translation>Nächste Änderung</translation>
+    </message>
+    <message>
+        <source>Previous change</source>
+        <translation>Vorherige Änderung</translation>
     </message>
     <message>
         <source>Line numbers</source>
@@ -6660,8 +6684,44 @@ Aktion: %2</translation>
         <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
     </message>
     <message>
+        <source>Local version history</source>
+        <translation>Lokaler Versionsverlauf</translation>
+    </message>
+    <message>
+        <source>Keep encrypted versions for this application profile</source>
+        <translation>Versionen für dieses Programmprofil verschlüsselt aufbewahren</translation>
+    </message>
+    <message>
         <source>Retention in days</source>
         <translation>Aufbewahrungsdauer in Tagen</translation>
+    </message>
+    <message>
+        <source>Versions per file</source>
+        <translation>Versionen pro Datei</translation>
+    </message>
+    <message>
+        <source>Profile limit (MiB)</source>
+        <translation>Profilgrenze (MiB)</translation>
+    </message>
+    <message>
+        <source>Apply history settings</source>
+        <translation>Historieneinstellungen übernehmen</translation>
+    </message>
+    <message>
+        <source>Version storage is locked, unavailable or damaged.</source>
+        <translation>Versionsspeicher ist gesperrt, nicht verfügbar oder beschädigt.</translation>
+    </message>
+    <message>
+        <source>Clear file history</source>
+        <translation>Dateiverlauf leeren</translation>
+    </message>
+    <message>
+        <source>Delete version</source>
+        <translation>Version löschen</translation>
+    </message>
+    <message>
+        <source>Local version could not be saved.</source>
+        <translation>Lokale Version konnte nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Enable automatic cleanup…</source>

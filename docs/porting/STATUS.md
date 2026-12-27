@@ -2981,3 +2981,25 @@ scanner skips quotes, backticks and comments. It is lexical and does not
 parse regular expression literals or heredocs. Editing clears folds.
 tests/codeassist.py checks nesting, incomplete blocks, mouse toggling,
 navigation, dirty state and complete save bytes even while collapsed.
+
+### FSC-282 · Saved text comparison
+
+The editor gutter uses +, ~ and − against the last load or confirmed save.
+Alt+F7 and Alt+Shift+F7 jump between blocks and reveal hidden lines. Format
+offers an original lines preview. Format-only changes appear in the status bar.
+tests/codeassist.py covers preview, navigation, undo/redo, failed and successful
+save callbacks. tests/editguard.py covers actual local/SFTP conflicts.
+
+### FSC-283 · Encrypted editor version history
+
+Enable under Format → Local version history. A separate profile key protects
+loaded bytes and successful saves in authenticated envelopes. The editor
+retains the loaded bytes for opt-in during editing. Failed saves and draft
+recovery do not create versions. Unavailable secure storage skips recording
+and reports a warning. Defaults are 30 days, 20 versions per target and 128
+MiB per profile. Retention is enforced when recording or applying settings.
+Disabling stops recording. Delete or clear separately. Diagnostics and normal
+exports do not collect the private version store.
+
+Offscreen tests/editorversions.py checks two endpoints, isolated profiles,
+failed and duplicate writes, wrong key, lock, expiry, count, space and deletion.

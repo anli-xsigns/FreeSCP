@@ -44,7 +44,7 @@ public:
   std::function<bool()> draftFailed;
   void recoverText(const QString &value,editorlogic::FileKind kind);
   void reloadConfirmed() { FReloadConfirmed=true; }
-  std::function<void(const QByteArray &)> onLoaded;
+  std::function<void(const QByteArray &)> onLoaded,onSaved;
   bool reload(std::optional<editorlogic::Encoding> encoding = {});
   bool isModified() const;
   QString text() const;                       // with "\n" line ends

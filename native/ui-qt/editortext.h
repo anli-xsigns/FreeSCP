@@ -1,5 +1,6 @@
 #pragma once
 #include "translations.h"
+#include "textdiff.h"
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QMenu>
@@ -100,6 +101,52 @@ class EditorText : public QPlainTextEdit {
     c.beginEditBlock();c.insertText(value.mid(prefix.size()));c.endEditBlock();setTextCursor(c);
   }
 
+  QString baseline;
+  QTimer compare;
+  QMap<int,QString> symbols,original;
+  void differences() {
+    compare.stop();symbols.clear();original.clear();
+    auto now=toPlainText();
+    if(now!=baseline) {
+      auto a=textdiff::splitLines((baseline+"\n").toStdString());
+      auto b=textdiff::splitLines((now+"\n").toStdString());
+      int line=0,start=-1;
+      for(auto row:textdiff::diff(a,b)) {
+        if(row.kind==textdiff::Row::Same) {line=row.right+1;start=-1;continue;}
+        int pos=qMin(line,blockCount()-1);
+        if(start<0) start=pos;
+        auto &preview=original[start];
+        if(row.left>=0) preview+=QString::fromStdString(a[row.left])+"\n";
+        symbols[pos]=row.left<0?"+":row.right<0?"−":"~";
+        if(row.right>=0) line=row.right+1;
+      }
+    }
+    gutter.setProperty("changeBlocks",original.size());
+    gutter.update();
+  }
+  void change(int direction) {
+    if(compare.isActive()) differences();
+    if(original.isEmpty()) return;
+    int here=textCursor().blockNumber();
+    auto it=original.upperBound(here);
+    if(direction>0) {
+      if(it==original.end()) it=original.begin();
+    } else {
+      if(direction<0) it=original.lowerBound(here);
+      if(it==original.begin()) it=original.end();
+      --it;
+    }
+    setTextCursor(QTextCursor(document()->findBlockByNumber(it.key())));
+    reveal();centerCursor();
+    if(!direction) {
+      auto view=new QPlainTextEdit(this);
+      view->setWindowFlags(Qt::Tool);view->setAttribute(Qt::WA_DeleteOnClose);
+      view->setObjectName("originalLines");view->setReadOnly(true);
+      view->setWindowTitle(FscText::tr("Original lines"));
+      view->setPlainText(it.value().isEmpty()?FscText::tr("Inserted lines"):it.value());
+      view->resize(520,220);view->show();
+    }
+  }
   QMap<int,int> ranges;
   QSet<int> closed;
   QTimer rescan;
@@ -166,7 +213,7 @@ class EditorText : public QPlainTextEdit {
     layoutBlocks();
   }
   void margins() {
-    const int size=numbers ? fontMetrics().horizontalAdvance('9')*QString::number(blockCount()).size()+30 : 0;
+    const int size=numbers ? fontMetrics().horizontalAdvance('9')*QString::number(blockCount()).size()+45 : 0;
     setViewportMargins(size,0,0,0);
     gutter.setGeometry(0,viewport()->y(),size,viewport()->height());
     gutter.update();
@@ -229,7 +276,8 @@ protected:
       if (ranges.contains(block.blockNumber())) {
         paint.drawText(0,y,18,fontMetrics().height(),Qt::AlignCenter,closed.contains(block.blockNumber())?"▶":"▼");
       }
-      paint.drawText(18,y,gutter.width()-24,fontMetrics().height(),Qt::AlignRight|Qt::AlignVCenter,
+      paint.drawText(18,y,15,fontMetrics().height(),Qt::AlignCenter,symbols.value(block.blockNumber()));
+      paint.drawText(33,y,gutter.width()-39,fontMetrics().height(),Qt::AlignRight|Qt::AlignVCenter,
                      QString::number(block.blockNumber()+1));
     }
     return true;
@@ -306,7 +354,12 @@ protected:
     }
   }
 public:
+  void saved() {baseline=toPlainText();differences();}
   EditorText() {
+    gutter.setToolTip(FscText::tr("+ inserted, ~ changed, − deleted"));
+    compare.setSingleShot(true);
+    connect(&compare,&QTimer::timeout,this,[this]{differences();});
+    connect(this,&QPlainTextEdit::textChanged,this,[this]{compare.start(220);});
     choices->setObjectName("completions");choices->setFocusPolicy(Qt::NoFocus);choices->hide();
     connect(choices,&QListWidget::itemClicked,this,[this]{acceptChoice();});
     connect(this,&QPlainTextEdit::cursorPositionChanged,choices,&QWidget::hide);
@@ -348,6 +401,9 @@ public:
       layoutBlocks();
     });
     fold("expandAll",FscText::tr("Expand all blocks"),"Ctrl+Alt+]",[this]{closed.clear();layoutBlocks();});
+    fold("nextChange",FscText::tr("Next change"),"Alt+F7",[this]{change(1);});
+    fold("prevChange",FscText::tr("Previous change"),"Alt+Shift+F7",[this]{change(-1);});
+    menu->addAction(FscText::tr("Original lines"),[this]{change(0);})->setObjectName("previewChange");
     auto number=menu->addAction(FscText::tr("Line numbers"));
     number->setObjectName("numbers");
     number->setCheckable(true);
