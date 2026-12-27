@@ -2371,3 +2371,22 @@ two launches in a private home and independent shell and SFTP-only sessions.
 ### FSC-197 — Eight-hour recovery test
 
 See [the measured run and reproduction steps](SOAK.md).
+
+### FSC-246 — Optional local Git column
+
+Enable Git from the local pane header. Manual refresh and folder changes
+request a background snapshot. Git porcelain v1 with NUL separators reports
+staging and working tree changes separately. Only tracked files with an
+available index and successful status can appear unchanged. Folders have
+no aggregate badge. Ignored files, unavailable Git and failed reads show
+a dash. A listing change drops the old reader and its results.
+
+The reader uses /usr/bin/git with optional locks, transports, lazy fetch,
+hooks and filesystem monitor disabled. It does not load global or system Git
+configuration and skips repositories with external clean/process filters or
+partial clone configuration. Per command bounds are 20 s and 64 MiB. This
+is a snapshot across multiple commands. Refresh after concurrent edits.
+
+Run tests/gitstatus.py and tests/panels.py with the test_sync_ui path. These
+use disposable repositories, an unresolved conflict, non-ASCII rename,
+10,000 files, isolated SFTP panes and index/content timestamp comparisons.
