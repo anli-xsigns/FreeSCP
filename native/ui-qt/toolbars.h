@@ -1,5 +1,6 @@
 #pragma once
 #include "translations.h"
+#include "iconsizes.h"
 #include <QDialogButtonBox>
 #include <QDialog>
 #include <QHBoxLayout>
@@ -29,6 +30,7 @@ class ToolbarLayout final : public QObject {
       else continue;
       order.append(id);
     }
+    resizeIcons(bar->iconSize());
   }
 
 public:
@@ -63,7 +65,11 @@ public:
 
   // Embedded toolbars cannot put QWidgetActions into Qt's overflow popup.
   void resizeIcons(QSize size) {
+    const auto font=iconsizes::toolbarFont(iconsizes::fontIndex());
+    bar->setFont(font);
     bar->setIconSize(size);
+    for(auto *a:bar->actions())
+      if(auto *b=qobject_cast<QToolButton*>(bar->widgetForAction(a))) iconsizes::fit(b,size,font);
     for (auto *a : commands)
       if (auto *widget=qobject_cast<QWidgetAction*>(a))
         static_cast<QToolButton*>(widget->defaultWidget())->setIconSize(size);

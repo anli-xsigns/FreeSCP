@@ -176,3 +176,77 @@
     }
     qInfo()<<"PASS toolbar and list icons, color, overlay, capture"<<scale<<args;
   };
+
+  uiCmd["bar-layout"]=[&](const QStringList &args){
+    using syncTest::require;
+    auto settle=[] {for(int i=0;i<6;++i) QApplication::processEvents();};
+    auto set=[&](int font,int icon,bool accept){
+      QTimer::singleShot(0,&window,[&]{
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *choice=d->findChild<QComboBox*>("toolbarFont");
+        auto *icons=d->findChild<QComboBox*>("toolsIcons");
+        icons->setCurrentIndex(icon);
+        if(font<0) d->findChild<QPushButton*>("toolbarFontReset")->click();
+        else choice->setCurrentIndex(font);
+        require(choice->currentIndex()==(font<0?1:font) && icons->currentIndex()==icon,"independent reset");
+        auto preview=d->findChild<QLabel*>("toolbarFontPreview");
+        require(preview->font().pointSizeF()==iconsizes::toolbarFont(choice->currentIndex()).pointSizeF(),"preview");
+        if(accept) d->accept();else d->reject();
+      });
+      showPreferences();settle();
+    };
+    auto standard=QApplication::font().pointSizeF();
+    if(args.first()=="restart") {
+      settle();
+      require(tb->font().pointSizeF()==standard+2 && fkeys->font().pointSizeF()==standard+2 &&
+        left->findChild<QToolButton*>("newdir")->font().pointSizeF()==standard+2,"restart");
+      set(-1,2,true);
+      require(tb->font().pointSizeF()==standard && tb->iconSize().width()==32,"font only reset");
+      qInfo()<<"PASS toolbar restart and reset";return;
+    }
+    set(2,2,false);
+    require(iconsizes::fontIndex()==1 && tb->font().pointSizeF()==standard,"cancel");
+    int cases=0,hidden=0;
+    auto *more=fkeys->findChild<QToolButton*>("functionOverflow");
+    for(int f:{0,1,2}) for(int n:{0,1,2}) {
+      set(f,n,true);
+      const auto point=standard+(f-1)*(f==2?2:1);
+      auto icon=iconsizes::size(n);
+      for(int w:{840,1610,980}) {
+        window.resize(w,660);
+        splitter->setSizes({w/3,2*w/3});settle();
+        auto inspect=[&](QWidget *bar) {
+          QList<QRect> rects;
+          for(auto *b:bar->findChildren<QToolButton*>()) {
+            if(!b->isVisible() || b->objectName()=="qt_toolbar_ext_button") continue;
+            auto rect=QRect(b->mapTo(bar,QPoint()),b->size());
+            if(!bar->rect().contains(rect) || b->font().pointSizeF()!=point || b->width()<b->sizeHint().width()-2)
+              qInfo()<<f<<n<<w<<bar->objectName()<<bar->size()<<b->text()<<rect<<b->sizeHint()<<b->font().pointSizeF();
+            require(bar->rect().contains(rect) && b->font().pointSizeF()==point,"bounds or font");
+            require(b->height()>=qMax(icon.height(),b->fontMetrics().height())+6,"height");
+            if(b->toolButtonStyle()==Qt::ToolButtonIconOnly) require(qAbs(b->width()-b->height())<=2,"square");
+            else require(b->width()>=b->sizeHint().width()-2,"text clipped");
+            for(auto other:rects) if(rect.intersects(other)){qInfo()<<f<<n<<w<<bar->objectName()<<bar->size()<<b->toolTip()<<rect<<other;require(false,"overlap");}
+            rects.append(rect);
+          }
+        };
+        inspect(tb);inspect(fkeys);
+        for(auto *p:{left,right}) {
+          inspect(p->findChild<QToolBar*>());
+          inspect(p->findChild<QWidget*>("panelOperations"));
+          for(auto name:{"newfile","newdir","newlink"})
+            require(p->findChild<QToolButton*>(name)->isVisible(),"direct command");
+        }
+        int missing=0;
+        for(auto *b:fkeys->findChildren<QToolButton*>()) if(b!=more && !b->isVisible()) ++missing;
+        require(more->isVisible()==(missing>0),"overflow visibility");
+        if(missing) {
+          QMetaObject::invokeMethod(more->menu(),"aboutToShow");
+          require(more->menu()->actions().size()==missing,"overflow count");++hidden;
+        }
+        ++cases;
+      }
+    }
+    require(hidden>0 && hidden<cases,"narrow and wide");
+    qInfo()<<"PASS toolbar layouts"<<cases<<"overflow"<<hidden<<qgetenv("FREESCP_LANGUAGE")<<window.devicePixelRatioF();
+  };

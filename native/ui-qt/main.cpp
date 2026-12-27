@@ -842,10 +842,7 @@ int main(int argc, char ** argv)
   centralLay->addWidget(splitter, 1);
 
   // Bottom function-key bar (the iconic WinSCP/Norton-Commander row).
-  auto * fkeys = new QWidget;
-  auto * fkLay = new QHBoxLayout(fkeys);
-  fkLay->setContentsMargins(2, 1, 2, 1);
-  fkLay->setSpacing(0);
+  auto * fkeys = new iconsizes::FunctionBar;
   fkeys->setObjectName("fkeys");
   fkeys->setStyleSheet(QString("QWidget#fkeys { border-top:1px solid palette(mid); } ") + kFlatButtons);
   central->setLayout(centralLay);
@@ -1034,7 +1031,7 @@ int main(int argc, char ** argv)
     const auto tools=iconsizes::tools();
     mainTools->resizeIcons(tools);
     newTabBtn->setIconSize(tools);
-    for (auto *button : fkeys->findChildren<QToolButton*>()) button->setIconSize(tools);
+    fkeys->refresh();
     for (auto *panel : {left,right}) {
       table(panel->view(),lists,18);
       panel->updateIconSizes(tools,iconsizes::lists());
@@ -7939,7 +7936,7 @@ int main(int argc, char ** argv)
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     b->setFocusPolicy(Qt::TabFocus);
     QObject::connect(b, &QToolButton::clicked, fn);
-    fkLay->addWidget(b, 1);
+    fkeys->add(b);
     return b;
   };
   addFKey("rename", FscText::tr("F2 Rename"), doRename);
@@ -7950,6 +7947,7 @@ int main(int argc, char ** argv)
   addFKey("delete", FscText::tr("F8 Delete"), doDelete);
   addFKey("properties", FscText::tr("F9 Properties"), doProps);
   addFKey("quit", FscText::tr("F10 Quit"), doQuit);
+  fkeys->refresh();
 
 #ifdef Q_OS_MACOS
   struct FinderSelection { macServices::Action action; QStringList paths; std::shared_ptr<QTemporaryDir> stage; };
