@@ -235,6 +235,7 @@
 #include "editor.h"
 #include "editordrafts.h"
 #include "workrecovery.h"
+#include "networkstate.h"
 #include "editorfont.h"
 #ifdef FREESCP_SYNC_TEST
 #include "folderstyle.h"
@@ -1336,9 +1337,14 @@ int main(int argc, char ** argv)
   // with "Reconnect", which presses itself after a few seconds (Preferences > Endurance, "if it breaks
   // while idle") and is offered again while reconnecting fails (for "Keep reconnecting for", or
   // until OK). The session reopens in the same tab, back in the directory the panel was showing.
+  connectivity::Monitor networkState;
+  QSet<int> networkSessions;
+  auto *networkHint=new QLabel(FscText::tr("Waiting for network"));
+  networkHint->hide();
+  window.statusBar()->addPermanentWidget(networkHint);
   static bool reconnecting = false;
   auto offerReconnect = [&](const QString & reason, const QString & dir = QString()) -> bool {
-    if (engine::credentialsLocked || reconnecting || gTransferRunning.load() || !engine::sessionLost()) return false;
+    if (networkState.waiting() || engine::credentialsLocked || reconnecting || gTransferRunning.load() || !engine::sessionLost()) return false;
     reconnecting = true;
     engine::acknowledgeLost();                 // offered once: the upkeep timer does not offer it again
     bool ok = false;
@@ -1402,14 +1408,15 @@ int main(int argc, char ** argv)
   };
   auto * idleTimer = new QTimer(&window);
   QObject::connect(idleTimer, &QTimer::timeout, &window, [&] {
-    if (engine::insideEngine() || gTransferRunning.load() || reconnecting || QApplication::activeModalWidget() != nullptr) return;
+    if (networkState.waiting() || engine::insideEngine() || gTransferRunning.load() || reconnecting || QApplication::activeModalWidget() != nullptr) return;
     for (const engine::LostSession & l : engine::idle())
     {
       const auto found = std::find_if(tabSessions.begin(), tabSessions.end(),
         [&](const TabInfo & tab) { return tab.session == l.index; });
       if (found == tabSessions.end()) continue;
       const int index = int(found - tabSessions.begin());
-      if (l.active && tabBar->currentIndex() == index) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
+      if (l.active && networkState.recent()) networkSessions.insert(found->sessionId);
+      if (l.active && !networkSessions.contains(found->sessionId) && tabBar->currentIndex() == index) { QTimer::singleShot(0, &window, [&, l] { afterEngine(&window, [&, l] { offerReconnect(u8(l.reason)); }); }); continue; }
       if (index >= 0 && index < tabBar->count())
       {
         tabSessions.at(index).lost = true;
@@ -1431,7 +1438,13 @@ int main(int argc, char ** argv)
       }
       return false;
     };
-    if (attempt && (!reopenInactive || !gReopenAutoIdleMs || blocked(attempt->id)))
+    const auto automatic=[&](int id){
+      auto active=tabBar->currentIndex();
+      return active>=0 && active<int(tabSessions.size()) && tabSessions[active].sessionId==id ?
+        networkSessions.contains(id) : reopenInactive;
+    };
+    if (attempt && (!automatic(attempt->id) || networkState.waiting() || engine::credentialsLocked ||
+                    !gReopenAutoIdleMs || blocked(attempt->id)))
       attempt->cancelled = true;
     if (engine::insideEngine() || gTransferRunning.load() || reconnecting ||
         QApplication::activeModalWidget() || tabSwitching) return;
@@ -1445,15 +1458,23 @@ int main(int argc, char ** argv)
       try { opening.get(); } catch (...) { done->attention=true; }
       for (int i=0; i<int(tabSessions.size()); ++i) {
         auto &tab=tabSessions[i];
-        if (done->cancelled || i==tabBar->currentIndex() || !tab.lost ||
+        if (done->cancelled || !automatic(tab.sessionId) || !tab.lost ||
             tab.sessionId!=done->id || blocked(tab.sessionId)) continue;
         if (done->pending && engine::replaceLostSession(done->id,done->pending)) {
           tab.lost=false;
+          networkSessions.remove(tab.sessionId);
           tab.retry={};
           auto paths=tabBar->tabData(i).toStringList();
           const auto actual=u8(done->result.currentDir);
           tab.directoryChanged=!done->directory.isEmpty() && done->directory!=actual;
           if (!paths.isEmpty()) { paths[0]=actual; tabBar->setTabData(i,paths); }
+          if (i==tabBar->currentIndex() && right->isRemote()) {
+            const auto id=tab.sessionId;
+            QTimer::singleShot(0,&window,[&,id,actual]{
+              if (!engine::insideEngine() && !gTransferRunning.load() && engine::activeSessionId()==id &&
+                  !engine::credentialsLocked && !networkState.waiting()) right->navigate(actual);
+            });
+          }
           tabBar->setTabToolTip(i, tab.directoryChanged ?
               FscText::tr("Reconnected in %1. The previous folder is unavailable.").arg(actual) : QString());
           tabBar->refreshIcon(i);
@@ -1466,11 +1487,11 @@ int main(int argc, char ** argv)
         }
       }
     }
-    if (engine::credentialsLocked || !reopenInactive || !gReopenAutoIdleMs) return;
+    if (engine::credentialsLocked || networkState.waiting() || !gReopenAutoIdleMs) return;
     for (int i=0; i<int(tabSessions.size()); ++i) {
       auto &tab=tabSessions[i];
       if (!tab.lost || !tab.sessionId || tab.retry.paused || tab.retry.dismissed ||
-          tabBar->currentIndex()==i) continue;
+          !automatic(tab.sessionId)) continue;
       if (blocked(tab.sessionId)) {
         tab.retry={}; // the queue owns recovery until it releases this session
         continue;
@@ -1488,7 +1509,7 @@ int main(int argc, char ** argv)
       if (attempt || plan.elapsed.elapsed()<plan.due) continue;
       attempt=std::make_shared<InactiveAttempt>();
       attempt->id=tab.sessionId;
-      attempt->directory=tabBar->tabData(i).toStringList().value(0);
+      attempt->directory=i==tabBar->currentIndex()?right->path():tabBar->tabData(i).toStringList().value(0);
       tabBar->setTabToolTip(i,FscText::tr("Reconnecting…"));
       opening=std::async(std::launch::async,[job=attempt] {
         job->pending=engine::reopenInactive(job->id,s8(job->directory),
@@ -2268,7 +2289,7 @@ int main(int argc, char ** argv)
     const int row = rowOf(id);
     queueCell(row, 4, {});
     queueCell(row, 5, "unknown");
-    queueStatus(row, job.pause->pending() ? "paused" : job.retryLabel());
+    queueStatus(row, job.pause->pending() ? "paused" : networkState.waiting()?FscText::tr("Waiting for network"):job.retryLabel());
     queueModel->item(row, 6)->setToolTip(Qt::convertFromPlainText(job.retryLabel()));
     QTimer::singleShot(int(delay), Qt::PreciseTimer, &window, [&, id] {
       if (!records.contains(id) || !pendingTransfers.contains(id)) return;
@@ -2285,9 +2306,17 @@ int main(int argc, char ** argv)
       scheduleAgain = false;
       QMetaObject::invokeMethod(&window, [&] { dispatch(); }, Qt::QueuedConnection);
     });
+    if (networkState.waiting() || engine::credentialsLocked) {
+      for (auto id:pendingTransfers) {
+        const auto &j=records[id];
+        if ((j.download || j.upload) && !j.pause->pending() && !j.pause->individual)
+          queueStatus(rowOf(id),networkState.waiting()?FscText::tr("Waiting for network"):FscText::tr("Unlock to continue"));
+      }
+    }
     if (!draining && !pendingTransfers.empty() && std::all_of(pendingTransfers.cbegin(),pendingTransfers.cend(),[&](quint64 id){
           const auto &j=records[id];
-          return j.startAt>startClock() || j.pause->pending() || j.retryAt;
+          return j.startAt>startClock() || j.pause->pending() || j.retryAt ||
+            ((j.upload || j.download) && (networkState.waiting() || engine::credentialsLocked));
         })) return;
     if (!draining) {
       if (queuePaused || pendingTransfers.empty() || gTransferRunning.load()) return;
@@ -2311,6 +2340,11 @@ int main(int argc, char ** argv)
       for (const auto id : waiting) {
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.cancelled->load() || job.startAt>startClock()) continue;
+        if ((job.upload || job.download) && (networkState.waiting() || engine::credentialsLocked)) {
+          if (!job.pause->pending()) queueStatus(rowOf(id),networkState.waiting()?
+            FscText::tr("Waiting for network"):FscText::tr("Unlock to continue"));
+          continue;
+        }
         if (job.startAt && !job.pause->pending()) {
           if (!transfer::timed::allowed(job)) {
             job.pause->individual=true;
@@ -2583,10 +2617,39 @@ int main(int argc, char ** argv)
         tabBar->refreshIcon(tab);
         tabBar->setTabToolTip(tab, "Connection lost");
       }
-    } else refreshPanel(right);
+    } else if (!right->isRemote() || !networkState.waiting()) refreshPanel(right);
     window.statusBar()->showMessage(pendingTransfers.empty() ? FscText::tr("Transfer queue finished") : FscText::tr("Transfers pending"));
   };
 
+  networkState.onChange=[&]{
+    const bool waiting=networkState.waiting();
+    networkHint->setVisible(waiting);
+    if (waiting) {
+      if (attempt) attempt->cancelled=true;
+      production::revoke();
+    }
+    for (int i=0;i<tabBar->count() && i<int(tabSessions.size());++i) {
+      if (!tabSessions[i].sessionId) continue;
+      auto label=FscText::tr("Waiting for network");
+      if (waiting && tabBar->tabToolTip(i).isEmpty()) tabBar->setTabToolTip(i,label);
+      if (!waiting && tabBar->tabToolTip(i)==label) tabBar->setTabToolTip(i,{});
+    }
+    bool ready=false;
+    for (auto id:pendingTransfers) {
+      const auto &job=records[id];
+      if ((!job.upload && !job.download) || job.pause->pending() || job.pause->individual) continue;
+      if (waiting || engine::credentialsLocked)
+        queueStatus(rowOf(id),waiting?FscText::tr("Waiting for network"):FscText::tr("Unlock to continue"));
+      else {
+        queueStatus(rowOf(id),job.retryAt?job.retryLabel():FscText::tr("Waiting"));
+        ready=true;
+      }
+    }
+    if (ready && !queuePaused) QTimer::singleShot(0,&window,[&]{
+      if (!networkState.waiting() && !engine::credentialsLocked && !queuePaused && !savingExit) dispatch();
+    });
+  };
+  networkState.start(!uiScripted());
   auto dueTransfers=[&] {
     if (queuePaused || scheduling || savingExit || QApplication::activeModalWidget() || engine::credentialsLocked) return;
     for (auto id:pendingTransfers) {
@@ -5761,7 +5824,7 @@ int main(int argc, char ** argv)
   };
   QTimer scheduleTimer;
   QObject::connect(&scheduleTimer,&QTimer::timeout,&window,[&] {
-    if (gTransferRunning.load() || scheduling || draining || reconnecting || attempt ||
+    if (networkState.waiting() || gTransferRunning.load() || scheduling || draining || reconnecting || attempt ||
         engine::insideEngine() || QApplication::activeModalWidget()) return;
     gTransferRunning=true;
     const auto release=qScopeGuard([&] { gTransferRunning=false; });
@@ -5807,6 +5870,7 @@ int main(int argc, char ** argv)
     if (!rp->isRemote()) { appMessage(&window, FscText::tr("Keep remote directory up to date"), FscText::tr("Connect a remote session first.")); return; }
     if (busy()) return;
     KeepUpToDateContext ctx;
+    ctx.networkWaiting=[&]{return networkState.waiting();};
     ctx.localDir = lp->path(); ctx.remoteDir = rp->path();
     const auto refs=tabBar->tabData(curTab).toStringList();
     ctx.profileKey=refs.value(2);
@@ -8765,7 +8829,13 @@ int main(int argc, char ** argv)
       [&] { startTransfer(right, left, {"probe.bin"}, false); });
     if (a.value(0) == "ssh") gEndurance.reopenAuto = 300;
     if (a.value(0) == "jobs" || a.value(0) == "ssh")
-      tabTest::jobs(a.value(0) == "ssh", tabBar, left, right, queueModel, btnClear, submit, doDelete);
+      tabTest::jobs(a.value(0) == "ssh", tabBar, left, right, queueModel, btnClear, submit, doDelete,[&](bool offline){
+        networkState.update(offline);
+        if (!offline) {
+          for (int i=1;i<=4;++i) networkState.sample(i*60000,false);
+          syncTest::require(networkState.waiting(),"settling after wake");
+        }
+      });
   };
   uiCmd["sync-test"] = [&](const QStringList &) {
     syncTest::run(left, right, connectWith, doSync);

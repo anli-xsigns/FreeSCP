@@ -2736,3 +2736,29 @@ Run tests/workrecovery.py and tests/recovery.py against test_sync_ui with
 the SFTP fixture dependencies. They cover interrupted navigation and draft
 editing, a killed atomic write, an interrupted preview, partial SFTP upload,
 empty start, damaged tab data, completed job exclusion and byte comparison.
+
+### FSC-268 — Network transitions and wake
+
+Qt Network Information reports reachability, captive portal and transport
+changes where the platform provides a backend. Linux packages include the
+available networkinformation plugins. A wall-clock gap above ten seconds or
+a backward jump also triggers a settling interval. This detects long event
+loop stalls as well as sleep. It does not change system power settings.
+Unknown reachability alone does not block a connection. The normal socket
+error and retry path remains in use without backend notifications.
+
+During an outage new remote queue dispatch, scheduled GUI ticks and watcher
+polls wait. Existing sockets may finish. Local editing remains available.
+Changes revoke temporary production write permissions. When stable for 1.8 s,
+the same queue resumes eligible jobs subject to retry limits and pauses.
+The idle recovery path for a recently affected foreground session uses the
+verified original connection identity and rejects interactive prompts.
+Locked credentials and manual pauses remain gates. The scheduler and
+watchers retain their existing instances. A detected permanent disconnect
+can still stop a watch. The separate scheduled service retains its own
+durable slot and queue claim checks.
+
+Run tests/tab_ssh.py with test_sync_ui and --network, then tests/inactive.py,
+tests/networkwake.py and tests/existing.py with that binary. Uses actual
+loopback SSH drops, simulated reachability and clock jumps. No physical
+sleep, Wi-Fi changes or host login prompts are required.
