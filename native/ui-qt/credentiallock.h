@@ -1,4 +1,5 @@
 #pragma once
+#include "production.h"
 #include "screenlock.h"
 #include "secrets.h"
 #include "translations.h"
@@ -31,6 +32,7 @@ class CredentialLock final: public QObject {
     idle.start();
   }
   void expire() {
+    production::revoke();
     secrets::expire();
     unlock->show();
     idle.restart();
@@ -47,7 +49,7 @@ public:
   void check(qint64 elapsed) {
     if (minutes && elapsed>=minutes*60000LL && !engine::credentialsLocked) expire();
   }
-  void screenLocked() { if (screen) expire(); }
+  void screenLocked() { production::revoke(); if (screen) expire(); }
   explicit CredentialLock(QStatusBar *bar) {
     reload();
     unlock=new QPushButton(FscText::tr("Unlock passwords • Reconnect and schedules paused"));

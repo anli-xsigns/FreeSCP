@@ -496,6 +496,7 @@ int activeSession();                // index of the active session (-1 if none)
 // A number that identifies the active session for as long as its tab exists (the index changes when
 // another tab is closed; a reconnect keeps the id). 0 if there is no session.
 int activeSessionId();
+bool sessionWriteAllowed();
 bool objectAcl(int session,const std::string &folder,const std::string &name,
                std::string &result,std::string &error,const std::string &body={},const std::string &digest={});
 int sessionIndex(int id);

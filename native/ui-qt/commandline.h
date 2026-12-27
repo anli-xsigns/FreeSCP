@@ -1,6 +1,7 @@
 #pragma once
 #include "portable.h"
 #include "protectedpaths.h"
+#include "production.h"
 #include "buildinfo.h"
 #include "webhooks.h"
 #include <QCoreApplication>
@@ -20,6 +21,9 @@ inline void settingsScope()
     : qgetenv("QT_QPA_PLATFORM")=="offscreen" ? QString("WinSCP-native-port-test") : QString("WinSCP-native-port"));
   QCoreApplication::setApplicationName("WinSCP");
   portable::scope();
+  writeGuard::production=production::authorize;
+  writeGuard::revoke=production::revoke;
+  writeGuard::sessionAllowed=engine::sessionWriteAllowed;
   writeGuard::check=protectedPaths::check;
   writeGuard::safeDestination=protectedPaths::safeDestination;
 }
@@ -98,6 +102,9 @@ inline int run(int argc,char **argv)
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,root);
   portable::scope();
+  writeGuard::production=production::authorize;
+  writeGuard::revoke=production::revoke;
+  writeGuard::sessionAllowed=engine::sessionWriteAllowed;
   writeGuard::check=protectedPaths::check;
   writeGuard::safeDestination=protectedPaths::safeDestination;
 #endif

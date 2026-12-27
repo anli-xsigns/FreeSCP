@@ -654,10 +654,27 @@ int main(int argc, char ** argv)
       const int boundary = pinnedCount();
       const bool pin = !metadata[i].pinned;
       metadata[i].pinned = pin;
+      refreshMarker(i);
+      moveTab(i, pin ? boundary : boundary - 1);
+    }
+    void refreshMarker(int i) {
+      const bool pin=metadata[i].pinned;
       const auto side = style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition) == QTabBar::LeftSide
                       ? QTabBar::RightSide : QTabBar::LeftSide;
-      if (pin) {
+      auto *previous=tabButton(i,side);
+      const bool marked=production::marked(metadata[i].siteId);
+      const auto key=marked ? (pin?"productionPinned":"productionLabel") : (pin?"pinLabel":"");
+      if (previous ? previous->objectName()==key : !*key) return;
+      if (previous) previous->deleteLater();
+      if (marked) {
+        auto *label=new QLabel((pin?QStringLiteral("📌 "):QString())+FscText::tr("Production"),this);
+        label->setObjectName(key);
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        label->adjustSize();
+        setTabButton(i,side,label);
+      } else if (pin) {
         auto * marker = new QLabel(this);
+        marker->setObjectName(key);
         marker->setAttribute(Qt::WA_TransparentForMouseEvents);
         marker->setAccessibleName(FscText::tr("Pinned"));
         marker->setFixedSize(14, 16);
@@ -674,11 +691,8 @@ int main(int argc, char ** argv)
         marker->setPixmap(image);
         setTabButton(i, side, marker);
       } else {
-        auto * marker = tabButton(i, side);
         setTabButton(i, side, nullptr);
-        if (marker) marker->deleteLater();
       }
-      moveTab(i, pin ? boundary : boundary - 1);
     }
     void refreshIcon(int index) {
       const auto & t = metadata.at(index);
@@ -1490,6 +1504,67 @@ int main(int argc, char ** argv)
     const int index = tabBar->currentIndex();
     return index >= 0 && index < int(tabSessions.size()) ? tabSessions[index].sessionId : 0;
   };
+  auto productionSite=[&]() -> QString {
+    const auto index=tabBar->currentIndex();
+    if (index<0 || index>=int(tabSessions.size())) return {};
+    const auto &tab=tabSessions[index];
+    return tab.sessionId && production::marked(tab.siteId)?tab.siteId:QString();
+  };
+  auto updateProduction=[&] {
+    for (int i=0;i<tabBar->count() && i<int(tabSessions.size());++i) tabBar->refreshMarker(i);
+    const auto site=productionSite();
+    auto *button=right->productionButton;
+    button->setVisible(!site.isEmpty() && right->isRemote());
+    if (site.isEmpty()) return;
+    const auto id=visibleSession();
+    const auto unlocked=production::permitted(site,id);
+    button->setText(unlocked ? FscText::tr("Production · Writes enabled · Lock now") :
+                               FscText::tr("Production · Read only · Allow writes…"));
+    button->setToolTip(FscText::tr("Existing shells and external programs are outside this protection."));
+  };
+  auto *accessTimer=new QTimer(&window);
+  QObject::connect(accessTimer,&QTimer::timeout,&window,updateProduction);
+  accessTimer->start(1000);
+  QObject::connect(tabBar,&QTabBar::currentChanged,&window,[&]{
+    QTimer::singleShot(0,&window,updateProduction);
+  });
+  QObject::connect(right->productionButton,&QPushButton::clicked,&window,[&]{
+    const auto site=productionSite();
+    const auto id=visibleSession();
+    if (!id || site.isEmpty()) return;
+    if (production::permitted(site,id)) {
+      production::revoke(id);
+      updateProduction();
+      return;
+    }
+    if (busy() || engine::credentialsLocked || !engine::remoteConnected() || id!=engine::activeSessionId()) return;
+    const auto &e=tabSessions[tabBar->currentIndex()].endpoint;
+    const auto generation=production::lockGeneration.load();
+    const auto details=FscText::tr("Allow writes for 10 minutes?\nHost: %1\nUser: %2\nSession: %3")
+        .arg(u8(e.host),u8(e.user),QString::number(id))+"\n"+
+        FscText::tr("Existing shells and external programs are outside this protection.");
+    QMessageBox ask(QMessageBox::Warning,FscText::tr("Production"),details,QMessageBox::Yes|QMessageBox::Cancel,&window);
+    ask.setTextFormat(Qt::PlainText);
+    ask.setDefaultButton(QMessageBox::Cancel);
+    if (ask.exec()==QMessageBox::Yes && productionSite()==site && visibleSession()==id &&
+        !engine::credentialsLocked && engine::remoteConnected() && engine::activeSessionId()==id &&
+        generation==production::lockGeneration.load()) production::grant(site,id,10);
+    updateProduction();
+  });
+  struct ProductionPrompt : QObject {
+    std::function<bool()> active;
+    bool eventFilter(QObject *object,QEvent *event) override {
+      if (event->type()==QEvent::Show && qobject_cast<QMessageBox*>(object) && active()) {
+        auto *box=static_cast<QMessageBox*>(object);
+        const auto label=FscText::tr("Production");
+        if (!box->text().startsWith(label)) box->setText(label+" · "+box->text());
+        if (!box->windowTitle().startsWith(label)) box->setWindowTitle(label+" · "+box->windowTitle());
+      }
+      return false;
+    }
+  } productionPrompt;
+  productionPrompt.active=[&]{return !productionSite().isEmpty();};
+  qApp->installEventFilter(&productionPrompt);
   auto endpointKey=[](const Endpoint &e,const QString &site){
     const auto server=transfer::serverKey(e);
     if (server.isEmpty()) return QString();
@@ -2905,6 +2980,7 @@ int main(int argc, char ** argv)
     curTab = i;
     tabRow->setVisible(true);
     tabSwitching = false;
+    updateProduction();
   };
   // Switch panels to reflect tab i (assumes engine session i is/should be active).
   auto activateTab = [&](int i) {
@@ -3539,6 +3615,10 @@ int main(int argc, char ** argv)
   QPointer<sshTerminal::Session> embedded;
   std::function<void(bool,QString)> openTerminal;
   openTerminal = [&](bool internal,QString root) {
+    if (!engine::sessionWriteAllowed()) {
+      appMessage(&window,FscText::tr("Production"),FscText::tr("Production: write access locked"));
+      return;
+    }
     if (engine::credentialsLocked) return;
     if (internal && connOpts.proxyMethod!=0) {
       appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("This proxy configuration is not supported by the integrated terminal."));
@@ -3599,6 +3679,10 @@ int main(int argc, char ** argv)
       for (const QString & t : temps) QFile::remove(t);
       appMessage(&window, FscText::tr("Open Terminal"), "The host or user name of this session contains characters that "
                  "cannot be passed safely to ssh, so no terminal was opened.");
+      return;
+    }
+    if (!engine::sessionWriteAllowed() || engine::credentialsLocked) {
+      for (const auto &path:temps) QFile::remove(path);
       return;
     }
     if (internal) {
@@ -4040,7 +4124,7 @@ int main(int argc, char ** argv)
         tabSwitching || QApplication::activeModalWidget() || !right->isRemote()) return;
     const auto session=visibleSession();
     const auto now=QDateTime::currentDateTimeUtc();
-    if (!session || nextCleanup.value(session)>now) return;
+    if (!session || !productionSite().isEmpty() || nextCleanup.value(session)>now) return;
     auto trash=serverTrash();
     if (!trash.retentionDays()) return;
     nextCleanup.insert(session,now.addSecs(3600));
@@ -6499,6 +6583,10 @@ int main(int argc, char ** argv)
     mCommands->addAction(FscText::tr("Custom commands"),[&] {
       if (busy() || attempt || !active) return;
       const bool remote=active->isRemote();
+      if (remote && !engine::sessionWriteAllowed()) {
+        appMessage(&window,FscText::tr("Production"),FscText::tr("Production: write access locked"));
+        return;
+      }
       commands::Target target{active->path(),remote ? tabBar->tabText(curTab) : QString(),
         active->selectedItems(),remote ? engine::activeSessionId() : 0,remote};
       gTransferRunning=true;

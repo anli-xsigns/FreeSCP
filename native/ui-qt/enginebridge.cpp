@@ -1203,7 +1203,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
         }
       };
     self->term->OnQueryUser =
-      [](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
+      [self](TObject *, const UnicodeString & Query, TStrings * MoreMessages, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       {
         if (workerLogin && workerLogin->diagnosticOnly) {
           // Tests cannot grant trust, accept changed keys or retry a rejected login.
@@ -1227,6 +1227,11 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
           // the connection lost ("Reconnect" countdown) or a host not communicating: the user on the
           // UI thread, else as nobody answering WinSCP's dialog
         {
+          if (writeGuard::revoke && self->id>0) writeGuard::revoke(self->id);
+          if (writeGuard::production && !writeGuard::production(self->params.o.siteId,self->id,true)) {
+            Answer=(Answers & qaAbort)?qaAbort:qaCancel;
+            return;
+          }
           Answer = AskServerQuery(Query, MoreMessages, Answers, Params, Type, std::this_thread::get_id() == g_pumpThread);
           if (credentialsLocked && Answer==qaRetry) Answer=(Answers & qaAbort) ? qaAbort : qaCancel;
         }
@@ -1402,6 +1407,7 @@ std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &direct
 bool replaceLostSession(int id, const std::shared_ptr<PendingSession> &pending)
 {
   ENGINE_LOCK;
+  if (writeGuard::revoke) writeGuard::revoke(id);
   const int index = sessionIndex(id);
   if (!pending || !pending->session || !pending->session->term->Active ||
       index < 0 || g_sess[index]->term->Active) return false;
@@ -1557,12 +1563,15 @@ bool remoteConnected() { ENGINE_LOCK; return g_terminal && g_terminal->Active; }
 bool sessionLost()
 {
   ENGINE_LOCK;
-  return g_active >= 0 && g_active < (int)g_sess.size() && AS().params.valid && !(g_terminal && g_terminal->Active);
+  const bool lost=g_active >= 0 && g_active < (int)g_sess.size() && AS().params.valid && !(g_terminal && g_terminal->Active);
+  if (lost && writeGuard::revoke) writeGuard::revoke(AS().id);
+  return lost;
 }
 
 ConnectResult reconnect()
 {
   ENGINE_LOCK;
+  if (writeGuard::revoke) writeGuard::revoke(activeSessionId());
   ConnectResult r;
   const int slot = g_active;
   if (slot < 0 || slot >= (int)g_sess.size()) { r.error = "There is no session to reconnect."; return r; }
@@ -1615,6 +1624,7 @@ std::vector<LostSession> idle()
     if (!s->term->Active)
     {
       if (!g_stallReason.empty() && ((int)i == g_active)) { reason = g_stallReason; g_stallReason.clear(); }
+      if (writeGuard::revoke) writeGuard::revoke(s->id);
       s->lostReported = true;
       s->lostReason = reason;
       LogLine("idle: session " + std::to_string(i) + " lost" + (reason.empty() ? std::string() : ": " + reason));
@@ -1729,8 +1739,8 @@ std::mutex g_poolMtx;
 
 // FTP's single-connection state machine doesn't run reliably in parallel instances; gate it out.
 // A login that needed one-time codes cannot be repeated without asking the user again; stay serial.
-bool canDetachTransfer() { return writeGuard::allow(true,{}) && g_lastParams.valid && !g_lastParams.interactive; }
-bool parallelSupported() { return writeGuard::allow(true,{}) && g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
+bool canDetachTransfer() { return (!writeGuard::production || writeGuard::production(g_lastParams.o.siteId,0,true)) && writeGuard::allow(true,{}) && g_lastParams.valid && !g_lastParams.interactive; }
+bool parallelSupported() { return canDetachTransfer() && g_lastParams.o.protocol != engine::Protocol::Ftp; }
 
 static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
@@ -2680,7 +2690,7 @@ bool storageBlocks(const std::string & root, const std::function<void(const std:
 bool commandAvailable(int session)
 {
   ENGINE_LOCK;
-  return session>0 && session==activeSessionId() && remoteConnected() &&
+  return session>0 && session==activeSessionId() && remoteConnected() && sessionWriteAllowed() &&
     g_lastParams.o.protocol==Protocol::Scp && remoteCapable(Capability::AnyCommand);
 }
 
@@ -3369,6 +3379,12 @@ int sessionIndex(int id) {
   for (int i = 0; i < int(g_sess.size()); ++i) if (g_sess[i]->id == id) return i;
   return -1;
 }
+bool sessionWriteAllowed() {
+  ENGINE_LOCK;
+  if (!writeGuard::production || g_active<0 || g_active>=int(g_sess.size())) return true;
+  return writeGuard::production(AS().params.o.siteId,AS().id,scheduledSync || credentialsLocked);
+}
+
 int activeSessionId() { ENGINE_LOCK; return (g_active >= 0 && g_active < (int)g_sess.size()) ? g_sess[g_active]->id : 0; }
 std::string sessionLabel(int i) { ENGINE_LOCK; return (i >= 0 && i < (int)g_sess.size()) ? g_sess[i]->label : std::string(); }
 void switchSession(int i) { ENGINE_LOCK; if (i >= 0 && i < (int)g_sess.size()) g_active = i; }
@@ -3385,6 +3401,7 @@ bool connectedSession(int index, ConnectOptions * options)
 void closeSession(int i)
 {
   ENGINE_LOCK;
+  if (writeGuard::revoke) writeGuard::revoke(i>=0 && i<int(g_sess.size()) ? g_sess[i]->id : -1);
   if (i < 0 || i >= (int)g_sess.size()) return;
   Sess * s = g_sess[i].get();
   if (s->term) { try { if (s->term->Active) s->term->Close(); } catch (...) {} }
