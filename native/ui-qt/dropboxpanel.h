@@ -49,7 +49,6 @@ class Dropbox:public Panel {
 public:
   explicit Dropbox(QWidget *parent=nullptr):Panel(parent,"Dropbox",
     "account_info.read files.metadata.read files.content.read files.content.write",false,true) {
-    form->setRowVisible(root,false);
     app->setPlaceholderText(trc("Dropbox App Folder key"));
   }
   bool dropbox() const override {return true;}

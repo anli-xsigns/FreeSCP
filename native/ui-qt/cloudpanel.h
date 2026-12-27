@@ -288,7 +288,8 @@ public:
     else {secret->setParent(this);secret->hide();}
     if(objectStore) {form->addRow(trc("Project (optional)"),project);form->addRow(trc("Bucket"),bucket);}
     else for(auto *f:{project,bucket}) {f->setParent(this);f->hide();}
-    form->addRow(objectStore?trc("Start prefix"):trc("Start folder ID"),root);
+    if(dbx) {root->setParent(this);root->hide();}
+    else form->addRow(objectStore?trc("Start prefix"):trc("Start folder ID"),root);
     auto *authBar=bar();authBar->addWidget(account,1);
     login=button(authBar,trc("Sign in"),[this]{signIn();});
     stop=button(authBar,trc("Cancel"),[this]{cancel();});
