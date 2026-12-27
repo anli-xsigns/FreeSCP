@@ -2577,3 +2577,33 @@ or command. Restore remains a separate action. tests/deploychecks.py uses
 three loopback SFTP servers and a local HTTP server for status, redirects,
 timeouts, missing files, SHA-256, no-transfer recheck and continuation rules.
 Run with the seven other deployment scripts and the non-sync suite.
+
+### FSC-256 · SMB shares
+
+Use Tabs → SMB shares. Save a server (DNS name or IPv4), share, optional
+relative folder and account name. Choose Open to reuse a matching mount.
+System login sends a password-free smb URL to the desktop handler. Complete
+the OS prompt there and choose Open again. On Linux this requires a handler
+that exposes the signed-in share through GVfs with user identity, or a
+single-user CIFS mount. Missing or ambiguous identities cannot be opened.
+Closing the share window does not unmount it. Profiles do not contain
+passwords. Account names, paths and hostnames are visible locally.
+
+The dedicated file window pins directories by descriptor and checks the
+live mount before modifying entries. Copy regular files to new names only.
+Links and special files are omitted. Deletion is permanent, single-item
+only, after confirmation. On macOS, if exclusive rename is unsupported,
+regular files use exclusive copy and byte comparison before removing the
+original. This fallback is not atomic and does not preserve metadata. Avoid
+concurrent edits. A failed copy can leave a partial destination. SMB calls
+can wait for the system timeout. Reopen after reconnecting.
+
+Test with tests/networkshares.cpp linked to Qt Widgets in isolated guests
+only. Set QT_QPA_PLATFORM=offscreen, SHARE_HOST and SHARE_FIXTURE pointing
+to a private /tmp folder containing .fixture. Prepare Samba write/test and
+read/reader shares (second mounted read-only), both exposing sub/Grüße File
+containing the four bytes seed. Run with save, then again without arguments.
+For detach on Linux, lazily unmount after ready and signal detached in the
+fixture directory. Verify no underlying local file. Tested with real CIFS
+in Debian arm64 QEMU and smbfs in macOS Sequoia Tart, separate temporary
+accounts and Qt 6.4 / 6.8.3. System prompts were not driven interactively.
