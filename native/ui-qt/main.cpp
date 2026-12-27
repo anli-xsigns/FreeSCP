@@ -175,6 +175,7 @@
 #include "gittransfer.h"
 #include "deployment.h"
 #include "deploypreview.h"
+#include "deploymulti.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -7196,6 +7197,15 @@ int main(int argc, char ** argv)
     mCommands->addAction(searchAction);
     mCommands->addAction(FscText::tr("Upload Git changes"),uploadGit);
     mCommands->addAction(FscText::tr("Deployment profiles"),deploymentProfiles);
+    mCommands->addAction(FscText::tr("Deploy to multiple servers"),[&] {
+      if (busy() || engine::credentialsLocked || !running.isEmpty()) return;
+      QList<deployment::multi::Connection> connections;
+      for (const auto &tab:tabSessions) if (!tab.lost && tab.sessionId>0 && tab.endpoint.protocol==engine::Protocol::Sftp)
+        connections.append({tab.siteId,transfer::endpointId(tab.endpoint),transfer::serverKey(tab.endpoint),tab.sessionId});
+      deployment::multi::Dialog dialog(&window,connections,gLimits);
+      dialog.exec();
+      if (right->isRemote()) right->refresh();
+    });
     mCommands->addAction(FscText::tr("Deployment history"),[&] {
       if (busy() || engine::credentialsLocked) return;
       deployment::history::Dialog dialog(&window);

@@ -204,6 +204,11 @@ async def sftp_server(root):
             if getattr(server,"edit_fixture",False) and (root/".race").exists():
                 (root/"right"/"note.txt").write_bytes(b"concurrent")
                 (root/".race").unlink()
+            if hasattr(server,"concurrent_write"):
+                async def delayed():
+                    await server.concurrent_write()
+                    return asyncssh.SFTPServer.write(self,handle,offset,data)
+                return delayed()
             self.record(handle, offset)
             server.operations.append(("upload", len(data)))
             return super().write(handle, offset, data)

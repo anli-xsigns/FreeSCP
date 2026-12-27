@@ -528,6 +528,8 @@ void closeSession(int i);           // close + remove session i
 
 //--- parallel-transfer connection pool (extra connections to the same server) ---
 // Open an additional connection to the primary's server. Returns a handle (>=1) or 0 on failure.
+using DeploymentStage=std::function<bool()>;
+DeploymentStage deploymentStage(int session,const std::string &source,const std::string &dir,const TransferSettings &settings);
 bool parallelSupported();
 std::shared_ptr<std::mutex> ftpSocket(int handle);
 int openParallelConnection(std::string * error = nullptr);
