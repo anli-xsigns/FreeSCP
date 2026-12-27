@@ -401,30 +401,40 @@ public:
     navLay->addWidget(more);
 
     // --- operations bar ---
-    auto * ops = new QWidget;
+    auto * ops = FOperations = new QWidget;
+    ops->setObjectName("panelOperations");
     auto * opsLay = new QHBoxLayout(ops);
     opsLay->setContentsMargins(2, 0, 2, 2); opsLay->setSpacing(1);
-    ops->setStyleSheet(kFlatButtons);
+    ops->setStyleSheet(QString(kFlatButtons)+"QToolButton:enabled { color:palette(button-text); }");
     FTransferBtn = toolBtn("upload", FscText::tr("Copy the selected files to the other panel (F5)"), FscText::tr("Upload"));
     auto * editBtn = toolBtn("edit", FscText::tr("Edit the selected file (F4)"), FscText::tr("Edit"));
     auto * delBtn = toolBtn("delete", FscText::tr("Delete the selected files (F8)"));
     auto * propsBtn = toolBtn("properties", FscText::tr("Properties of the selected files (F9)"), FscText::tr("Properties"));
-    auto * newBtn = toolBtn("newfile", FscText::tr("Create a file, a directory or a link"), FscText::tr("New \xE2\x96\xBE"));
-    newBtn->setPopupMode(QToolButton::InstantPopup);
-    auto * newMenu = new QMenu(newBtn);
-    newMenu->addAction(appIcon("newfile"), FscText::tr("File\xE2\x80\xA6\tShift+F4"), [this] { activateSelf(); if (onCommand) onCommand("newfile"); });
-    newMenu->addAction(appIcon("newdir"), FscText::tr("Directory\xE2\x80\xA6\tF7"), [this] { activateSelf(); if (onCommand) onCommand("newdir"); });
-    FNewLinkAct = newMenu->addAction(appIcon("link"), FscText::tr("Link\xE2\x80\xA6\tCtrl+Alt+F6"), [this] { activateSelf(); if (onCommand) onCommand("newlink"); });
-    newBtn->setMenu(newMenu);
+    auto create = [&](QString id,QString icon,QString label) {
+      auto button=toolBtn(icon,label);
+      button->setObjectName(id);
+      command(button,id);
+      return button;
+    };
+    auto *fileBtn=create("newfile","newfile",FscText::tr("New file"));
+    auto *folderBtn=create("newdir","newdir",FscText::tr("New folder"));
+    FNewLinkBtn=create("newlink","link",FscText::tr("New link"));
     auto * selBtn = toolBtn("select", FscText::tr("Select files by mask (Ctrl++)"));
     auto * unselBtn = toolBtn("unselect", FscText::tr("Unselect files by mask (Ctrl+-)"));
     auto * allBtn = toolBtn("selectall", FscText::tr("Select all (Ctrl+A)"));
-    opsLay->addWidget(FTransferBtn); opsLay->addWidget(editBtn); opsLay->addWidget(delBtn); opsLay->addWidget(propsBtn);
-    opsLay->addWidget(newBtn); opsLay->addWidget(sep());
-    opsLay->addWidget(selBtn); opsLay->addWidget(unselBtn); opsLay->addWidget(allBtn); opsLay->addStretch(1);
+    auto group=[&](QList<QWidget*> widgets){
+      auto row=new QHBoxLayout;
+      row->setSpacing(1);
+      for(auto w:widgets) row->addWidget(w);
+      row->addStretch(1);opsLay->addLayout(row);
+    };
+    group({FTransferBtn,editBtn,delBtn,propsBtn});
+    group({fileBtn,folderBtn,FNewLinkBtn,sep(),selBtn,unselBtn,allBtn});
+    opsLay->setSizeConstraint(QLayout::SetNoConstraint);
+    ops->installEventFilter(this);
 
     if (pair) {
-      for (auto * button : {editBtn, delBtn, propsBtn, newBtn, selBtn, unselBtn, openBtn, findBtn, FFilterBtn})
+      for (auto * button : {editBtn, delBtn, propsBtn, fileBtn, folderBtn, FNewLinkBtn, selBtn, unselBtn, openBtn, findBtn, FFilterBtn})
         button->hide();
     }
     // --- path caption ---
@@ -801,7 +811,7 @@ public:
   QString label() const { return FLabel; }
   // The other panel is remote: this (local) panel's transfer button uploads; otherwise it copies.
   void setTransferCaption(const QString & text, const QString & icon) { FTransferBtn->setText(text); FTransferBtn->setIcon(appIcon(icon)); }
-  void setLinkEnabled(bool on) { FNewLinkAct->setEnabled(on); }
+  void setLinkEnabled(bool on) { FNewLinkBtn->setEnabled(on); }
 
   void setActive(bool a) { FActive = a; FCaption->setActive(a); }
   bool isActive() const { return FActive; }
@@ -1386,8 +1396,24 @@ public:
   void goUp() { if (FPath == "/") return; const QString before = FPath; navigate(u8(engine::parentDir(s8(FPath)))); if (FPath != before && onLeaveDir) onLeaveDir(); }
 
 protected:
+  void changeEvent(QEvent *event) override {
+    QWidget::changeEvent(event);
+    if(FOperations && event->type()==QEvent::PaletteChange){
+      FOperations->setPalette(palette());
+      FOperations->setStyleSheet(FOperations->styleSheet());
+    }
+  }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if(obj==FOperations && (ev->type()==QEvent::Resize || ev->type()==QEvent::LayoutRequest || ev->type()==QEvent::Show)){
+      auto layout=static_cast<QHBoxLayout*>(FOperations->layout());
+      const auto a=layout->itemAt(0)->sizeHint(),b=layout->itemAt(1)->sizeHint();
+      const bool wrap=FOperations->width()<a.width()+b.width()+5;
+      layout->setDirection(wrap?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+      int height=wrap?a.height()+b.height()+3:qMax(a.height(),b.height())+2;
+      if(FOperations->minimumHeight()!=height) FOperations->setFixedHeight(height);
+      FOperations->setMinimumWidth(qMax(a.width(),b.width())+4);
+    }
     if (obj==quick) {
       if (ev->type()==QEvent::FocusIn) activateSelf();
       if (ev->type()==QEvent::KeyPress && static_cast<QKeyEvent*>(ev)->key()==Qt::Key_Escape) {
@@ -1701,7 +1727,8 @@ private:
   PathCaption * FCaption;
   QComboBox * FDirCombo;
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;
-  QAction * FNewLinkAct = nullptr;
+  QToolButton * FNewLinkBtn = nullptr;
+  QWidget * FOperations = nullptr;
   QTableView * FView;
   Listing * FModel;
   QLabel * FStatus, * FStatusRight, * FSpace;

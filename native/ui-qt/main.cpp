@@ -904,7 +904,7 @@ int main(int argc, char ** argv)
     {
       FilePanel * other = (p == left) ? right : left;
       if (!p->isRemote()) p->setTransferCaption(other->isRemote() ? FscText::tr("Upload") : FscText::tr("Copy"), other->isRemote() ? "upload" : "copy");
-      p->setLinkEnabled(!p->isRemote() || (!gTransferRunning.load() && engine::remoteCapable(engine::Capability::SymbolicLink)));
+      p->setLinkEnabled(!p->isRemote() || (!gTransferRunning.load() && (engine::remoteCapable(engine::Capability::SymbolicLink) || engine::remoteCapable(engine::Capability::HardLink))));
     }
   };
   left->onStatusChanged = updateStatuses;
