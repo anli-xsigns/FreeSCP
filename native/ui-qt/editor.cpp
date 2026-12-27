@@ -9,6 +9,8 @@
 #include "editortext.h"
 
 #include <QAction>
+#include <QScrollBar>
+#include <QPushButton>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QFontDatabase>
@@ -419,9 +421,44 @@ void EditorWindow::updateStatus()
   FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString()));
 }
 
+QVariantMap EditorWindow::viewportState() const {
+  return {{"cursor",FEdit->textCursor().position()},{"top",FEdit->verticalScrollBar()->value()},
+          {"left",FEdit->horizontalScrollBar()->value()},{"geometry",saveGeometry()}};
+}
+
+void EditorWindow::applyViewport(const QVariantMap &state) {
+  restoreGeometry(state["geometry"].toByteArray());
+  auto cursor=FEdit->textCursor();
+  cursor.setPosition(qBound(0,state["cursor"].toInt(),FEdit->document()->characterCount()-1));
+  FEdit->setTextCursor(cursor);
+  FEdit->verticalScrollBar()->setValue(state["top"].toInt());
+  FEdit->horizontalScrollBar()->setValue(state["left"].toInt());
+}
+
+bool EditorWindow::closeForSession() {
+  closingForSession=true;
+  bool ok=close();
+  closingForSession=false;
+  return ok;
+}
+
 void EditorWindow::closeEvent(QCloseEvent * e)
 {
-  if (isModified())
+  if (closingForSession && isModified()) {
+    QMessageBox question(QMessageBox::Question,FscText::tr("Editor"),FBase,
+                         QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,this);
+    question.setObjectName("sessionClose");
+    question.setTextFormat(Qt::PlainText);
+    auto *keep=question.addButton(FscText::tr("Keep encrypted draft"),QMessageBox::ActionRole);
+    question.setDefaultButton(QMessageBox::Cancel);
+    question.exec();
+    if (question.clickedButton()==keep) {
+      if (draftFailed && draftFailed()) {e->accept();return;}
+      e->ignore();return;
+    }
+    auto result=question.standardButton(question.clickedButton());
+    if (result!=QMessageBox::Discard && (result!=QMessageBox::Save || !save())) {e->ignore();return;}
+  } else if (isModified())
   {
     const auto r = appMessage(this, FscText::tr("Editor"), FscText::tr("The file \"%1\" was modified. Save the changes?").arg(FBase.section("  ", 0, 0)),
                               QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);

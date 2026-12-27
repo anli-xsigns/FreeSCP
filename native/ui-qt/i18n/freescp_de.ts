@@ -2849,6 +2849,26 @@ Sitzung: %3</translation>
         <translation>Zuerst zum passenden Serverprofil wechseln.</translation>
     </message>
     <message>
+        <source>Draft locked or missing: %1</source>
+        <translation>Entwurf gesperrt oder fehlt: %1</translation>
+    </message>
+    <message>
+        <source>Profile missing, changed or locked.</source>
+        <translation>Profil fehlt, wurde geändert oder ist gesperrt.</translation>
+    </message>
+    <message>
+        <source>File unavailable</source>
+        <translation>Datei nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Original changed or unavailable. Draft retained.</source>
+        <translation>Original geändert oder nicht verfügbar. Entwurf bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>Original changed. Showing current contents.</source>
+        <translation>Original geändert. Aktueller Inhalt wird angezeigt.</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
@@ -3371,6 +3391,10 @@ Sitzung: %3</translation>
     <message>
         <source>&amp;Clear Selection</source>
         <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>Reopen internal editors on startup</source>
+        <translation>Interne Editoren beim Start wieder öffnen</translation>
     </message>
     <message>
         <source>Save encrypted editor drafts</source>
@@ -4813,6 +4837,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Editor</source>
         <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Keep encrypted draft</source>
+        <translation>Verschlüsselten Entwurf behalten</translation>
     </message>
     <message>
         <source>The file &quot;%1&quot; was modified. Save the changes?</source>
