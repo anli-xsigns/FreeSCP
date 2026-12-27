@@ -5683,6 +5683,14 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Symbolische Verknüpfung</translation>
     </message>
     <message>
+        <source>Regular expression ($1 for groups, $$ for a dollar)</source>
+        <translation>Regulärer Ausdruck ($1 für Gruppen, $$ für ein Dollarzeichen)</translation>
+    </message>
+    <message>
+        <source>Backwards</source>
+        <translation>Rückwärts</translation>
+    </message>
+    <message>
         <source>Search</source>
         <translation>Suchen</translation>
     </message>
@@ -9758,6 +9766,26 @@ Auswahl:
     <message>
         <source>Join panes</source>
         <translation>Bereiche zusammenführen</translation>
+    </message>
+    <message>
+        <source>Pattern error at %1: %2</source>
+        <translation>Musterfehler an Stelle %1: %2</translation>
+    </message>
+    <message>
+        <source>Invalid group at %1. Use $1 for a group and $$ for a dollar.</source>
+        <translation>Ungültige Gruppe an Stelle %1. $1 für eine Gruppe, $$ für ein Dollarzeichen verwenden.</translation>
+    </message>
+    <message>
+        <source>Too many matches. Narrow the search.</source>
+        <translation>Zu viele Treffer. Suche eingrenzen.</translation>
+    </message>
+    <message>
+        <source>Replacement text is too large.</source>
+        <translation>Ersetzungstext zu groß.</translation>
+    </message>
+    <message>
+        <source>Pattern matching stopped. Simplify the pattern.</source>
+        <translation>Mustersuche beendet. Muster vereinfachen.</translation>
     </message>
 </context>
 <context>

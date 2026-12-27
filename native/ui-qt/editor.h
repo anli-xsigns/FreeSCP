@@ -72,7 +72,10 @@ private:
   QWidget * FFindBar = nullptr;
   QLineEdit * FFindEdit = nullptr, * FReplaceEdit = nullptr;
   QWidget * FReplaceRow = nullptr;
-  QCheckBox * FCase = nullptr;
+  QCheckBox * FCase = nullptr,*FPattern=nullptr;
+  int emptyPosition=-1;
+  QString matchError;
+  int replaceMatches(const QString &,const QString &,bool,bool);
   QLabel * FPos = nullptr, * FEnc = nullptr;
   editorlogic::FileKind FKind;
   bool FFormatChanged = false, FReloadConfirmed = false;
