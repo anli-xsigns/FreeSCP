@@ -2144,3 +2144,18 @@ two seconds and at dispatch uses local civil time, including repeated
 hours and wake from sleep, without opening sessions or submitting jobs.
 The limits test with `--rates --windows` measures live SFTP traffic and
 checks restart, overlapping windows, week boundaries and DST.
+
+### FSC-229 — Queue statistics
+
+**Transfer statistics** plots upload (solid) and download (dashed) from
+existing absolute progress counters. Select a session number or all
+connections. The chart and the text legend use the same rolling period
+(up to 120 complete seconds). Rates are MiB/s. The average covers elapsed
+time, including pauses. Gaps have no interpolated value. Pauses and lost
+connections are flagged in the legend for the displayed period.
+
+Traffic includes retry bytes. Completed payload counts known successful
+file sizes at completion. A server relay counts the two directions on
+their respective sessions. Local copies are excluded. Samples are in
+memory only. The limits driver exercises a simulated clock and compares
+real queue totals to five one-MiB files across three SFTP sessions.
