@@ -4,8 +4,97 @@
 #include <QTreeWidget>
 #include <QDialog>
 #include <QSettings>
+#include "dashboardlayout.h"
+#include <atomic>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
 
 namespace serverResources {
+// The worker captures no widgets. Cancellation invalidates even a completed
+// but uncollected reply, and is checked before login, command and each line.
+struct Read {
+  std::shared_ptr<std::atomic_bool> stop=std::make_shared<std::atomic_bool>(false);
+  std::future<Lines> pending;
+  QDateTime requested=QDateTime::currentDateTime();
+  ~Read() {*stop=true;}
+  bool done() const {
+    return !pending.valid() || pending.wait_for(std::chrono::seconds(0))==std::future_status::ready;
+  }
+  Lines take() {
+    if (*stop || !pending.valid()) return {};
+    try {return pending.get();} catch (...) {return {};}
+  }
+  void start(engine::ResourceProbe probe) {
+    if (!probe) return;
+    auto work=std::make_shared<std::packaged_task<Lines()>>(std::move(probe));
+    pending=work->get_future();
+    QThreadPool::globalInstance()->start([work]{(*work)();});
+  }
+};
+class PanelSummary final:public QWidget {
+  std::shared_ptr<Read> task;
+  QTimer poll;
+public:
+  QLabel *value=new QLabel(FscText::tr("No measurement yet"));
+  QPushButton *refresh=new QPushButton(FscText::tr("Refresh"));
+  PanelSummary(int session,QString key) {
+    setObjectName("summary-"+key);
+    auto *row=new QHBoxLayout(this);
+    row->setContentsMargins(0,0,0,0);
+    row->addWidget(value,1);
+    row->addWidget(refresh);
+    refresh->setAutoDefault(false);
+    connect(refresh,&QPushButton::clicked,this,[this,key,session]{
+      if (!isVisible() || task || engine::activeSessionId()!=session || engine::credentialsLocked) return;
+      auto view=key=="services"?engine::ResourceView::Services:key=="processes"?engine::ResourceView::Processes:
+                key=="containers"?engine::ResourceView::Containers:key=="mounts"?engine::ResourceView::Mounts:engine::ResourceView::CronCount;
+      task=std::make_shared<Read>();
+      task->start(engine::readServer(session,view,[flag=task->stop]{return flag->load();}));
+      value->setText(FscText::tr("Refreshing…"));
+      refresh->setEnabled(false);
+      poll.start(150);
+    });
+    connect(&poll,&QTimer::timeout,this,[this,key]{
+      if (!task || !task->done()) return;
+      auto lines=task->take();
+      task.reset();
+      poll.stop();
+      refresh->setEnabled(true);
+      int count=-1;
+      if (!lines.empty()) {
+        if (key=="cron" && lines.size()==1) {
+          bool ok=false;
+          count=QString::fromStdString(lines.front()).toInt(&ok);
+          if (!ok) count=-1;
+        } else if (key=="mounts") {
+          QByteArray json;
+          for (const auto &line:lines) {
+            if (line=="FSC_MOUNTS") {
+              const QJsonValue rows=QJsonDocument::fromJson(json).object()["filesystems"];
+              if (rows.isArray()) count=rows.toArray().size();
+              break;
+            }
+            json+=QByteArray::fromStdString(line);
+          }
+        } else if (key=="services") {
+          auto end=std::find(lines.begin(),lines.end(),"FSC_UNITS");
+          if (end!=lines.end()) count=int(end-lines.begin());
+        } else if (lines.back()==(key=="processes"?"FSC_OK":"FSC_END")) count=int(lines.size())-1;
+      }
+      value->setText(count<0?FscText::tr("Not available"):FscText::tr("Entries: %1").arg(count)+" · "+QTime::currentTime().toString("HH:mm:ss"));
+    });
+  }
+  void hideEvent(QHideEvent *event) override {
+    if (task) {
+      task.reset();
+      poll.stop();
+      refresh->setEnabled(true);
+      value->setText(FscText::tr("Stopped"));
+    }
+    QWidget::hideEvent(event);
+  }
+};
 struct Target {
   int id=0;
   QString site,address;
@@ -32,9 +121,31 @@ class Dashboard final:public QDialog {
   QLabel *title=new QLabel,*endpoint=new QLabel,*timestamp=new QLabel;
   QTreeWidget *metrics=new QTreeWidget;
   QWidget *body=nullptr;
+  QScrollArea *scroll=new QScrollArea;
+  QPushButton *customize=new QPushButton(FscText::tr("Customize dashboard"));
+  QHash<int,QStringList> temporary;
+  QStringList panels;
+  void arrange() {
+    if (!body) return;
+    auto *stack=static_cast<QVBoxLayout*>(body->layout());
+    for (auto key:panelIds()) {
+      auto *box=body->findChild<QGroupBox*>("section-"+key);
+      stack->removeWidget(box);
+      box->hide();
+    }
+    for (auto key:panels) {
+      auto *box=body->findChild<QGroupBox*>("section-"+key);
+      stack->addWidget(box);
+      box->show();
+    }
+    if (!panels.contains("load")) live->halt();
+    metrics->setColumnHidden(2,!panels.contains("load"));
+    timestamp->setVisible(panels.contains("load") || panels.contains("system"));
+  }
   QDateTime lastRead,lastSample;
   int id=-1;
 public:
+  std::function<void(QString)> details;
   Page *page=nullptr;
   Series *live=nullptr;
   Dashboard(QWidget *parent,std::function<Target()> active):QDialog(parent),target(active) {
@@ -63,7 +174,22 @@ public:
     metrics->header()->setStretchLastSection(false);
     metrics->header()->setSectionResizeMode(1,QHeaderView::Stretch);
     metrics->header()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
-    layout->addWidget(metrics,1);
+    layout->addWidget(customize);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    layout->addWidget(scroll,1);
+    metrics->setParent(this);
+    metrics->hide();
+    connect(customize,&QPushButton::clicked,this,[this] {
+      auto current=target();
+      if (!id || id!=current.id) return;
+      LayoutEditor editor(this,current.site,panels);
+      if (editor.exec()!=QDialog::Accepted || id!=current.id) return;
+      if (current.site.isEmpty()) temporary[id]=editor.reset?profileLayout({}):editor.selection();
+      panels=current.site.isEmpty()?temporary[id]:profileLayout(current.site);
+      arrange();
+      sync();
+    });
     connect(metrics,&QTreeWidget::itemClicked,this,[](QTreeWidgetItem *row){
       if (!row->parent()) row->setExpanded(!row->isExpanded());
     });
@@ -80,14 +206,17 @@ public:
       id=current.id;
       if (body) {
         body->hide();
-        layout->removeWidget(body);
+        live->halt();
+        metrics->setParent(this);
+        scroll->takeWidget();
         body->deleteLater();
         body=nullptr;
         page=nullptr;
         live=nullptr;
       }
       metrics->clear();
-      metrics->setVisible(id>0);
+      metrics->hide();
+      customize->setEnabled(id>0);
       timestamp->setVisible(id>0);
       endpoint->setVisible(id>0);
       title->setText(id?current.profile():FscText::tr("Connect a remote session first."));
@@ -103,7 +232,7 @@ public:
       page->refresh->setText(FscText::tr("Refresh"));
       page->refresh->setToolTip(FscText::tr("Request read-only system information using a separate SSH shell."));
       page->refresh->setAutoDefault(false);
-      controls->addWidget(page);
+
       live=new Series(id);
       live->layout()->setContentsMargins(0,0,0,0);
       live->start->setText(FscText::tr("Start live"));
@@ -112,16 +241,41 @@ public:
       live->table->setMinimumHeight(92);
       for (int column=1;column<=3;++column)
         live->table->horizontalHeader()->setSectionResizeMode(column,QHeaderView::Stretch);
-      controls->addWidget(live);
-      layout->addWidget(body,1);
+      controls->setAlignment(Qt::AlignTop);
+      panels=current.site.isEmpty()?temporary.value(id,profileLayout({})):profileLayout(current.site);
+      for (auto key:panelIds()) {
+        auto *box=new QGroupBox(panelLabel(key),body);
+        box->setObjectName("section-"+key);
+        auto *inside=new QVBoxLayout(box);
+        if (key=="system") {
+          inside->addWidget(metrics);
+          metrics->show();
+          inside->addWidget(page);
+        } else if (key=="load") inside->addWidget(live);
+        else {
+          auto *open=new QPushButton(FscText::tr("Open"));
+          open->setAutoDefault(false);
+          auto *row=new QHBoxLayout;
+          row->addWidget(new PanelSummary(id,key),1);
+          row->addWidget(open);
+          inside->addLayout(row);
+          connect(open,&QPushButton::clicked,box,[this,key,session=id]{
+            if (session==id && session==target().id && panels.contains(key) && details) details(key);
+          });
+        }
+      }
+      scroll->setWidget(body);
+      arrange();
       lastRead={};
       lastSample={};
     }
     if (!id) return;
     const auto data=cache.value(id);
     const auto now=QDateTime::currentDateTime();
-    timestamp->setText(FscText::tr("Resources")+" · "+stamp(data.measured,now)+"\n"+
-                       FscText::tr("Server load")+" · "+stamp(data.sampled,now));
+    QStringList dates;
+    if (panels.contains("system")) dates<<FscText::tr("Resources")+" · "+stamp(data.measured,now);
+    if (panels.contains("load")) dates<<FscText::tr("Server load")+" · "+stamp(data.sampled,now);
+    timestamp->setText(dates.join("\n"));
     if (metrics->topLevelItemCount() && lastRead==data.measured && lastSample==data.sampled) return;
     lastRead=data.measured;
     lastSample=data.sampled;

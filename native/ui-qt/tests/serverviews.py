@@ -34,7 +34,7 @@ async def run(root,phase):
                 server.before()
                 docker("exec",server.container,"sh","-c",
                        'printf \'#!/bin/sh\\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\\necho "disk 2048 50 %d 10%%%% /"\\n\' > /usr/local/bin/df && chmod 755 /usr/local/bin/df' % (100+index*900))
-                if phase=="processes" and index==0:
+                if phase in ("processes","layout") and index==0:
                     script=b"""#!/bin/sh
 [ "$*" = "-eo pid=,user:32=,state=,pcpu=,rss=,comm=" ] || exit 42
 if [ -f /tmp/first ]; then
@@ -52,35 +52,36 @@ echo '  42   web S 80.1 200 httpd'
                  QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),WINSCP_QUERY_ANSWER="Connect Once",
                  WINSCP_UITEST="server-view-test|"+phase,TEST_PASS=",".join(s.password for s in servers),
                  TEST_PORTS=",".join(str(s.port) for s in servers),DASH_SHOT=os.getenv("DASH_SHOT",""))
-        proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
-        try:
-            response=asyncio.create_task(proc.communicate())
-            if phase in ("services","containers"):
-                port,token=servers[0].port,servers[0].password
-                for _ in range(3000 if phase=="containers" else 500):
-                    if response.done(): break
-                    if (root/"change").exists():
-                        import asyncssh
-                        async with asyncssh.connect("127.0.0.1",port,username="root",password=token,
-                                known_hosts=None,agent_path=None,client_keys=[],login_timeout=10) as control:
-                            cmd="docker rename twin original && docker rename parked twin" if phase=="containers" else "systemctl stop fixture-worker.service"
-                            await control.run(cmd,check=True,timeout=15)
-                        (root/"changed").touch()
-                        break
-                    await asyncio.sleep(.1)
-            out,_=await asyncio.wait_for(response,300 if phase=="containers" else 165)
-        finally:
-            if proc.returncode is None:
-                proc.kill()
-                await proc.wait()
-        if phase=="containers" and proc.returncode:
-            async with asyncssh.connect("127.0.0.1",servers[0].port,username="root",password=servers[0].password,
-                    known_hosts=None,agent_path=None,client_keys=[],login_timeout=15) as control:
-                result=await control.run("docker ps -a; grep -E 'level=error|level=warning' /tmp/docker.log | tail -6",timeout=25)
-                print(result.stdout[-1900:])
-        assert not any(s.password.encode() in out for s in servers)
-        print(out.decode()[-2400:])
-        assert proc.returncode==0 and b"PASS" in out
+        for attempt in range(2 if phase=="layout" else 1):
+            proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
+            try:
+                response=asyncio.create_task(proc.communicate())
+                if phase in ("services","containers"):
+                    port,token=servers[0].port,servers[0].password
+                    for _ in range(3000 if phase=="containers" else 500):
+                        if response.done(): break
+                        if (root/"change").exists():
+                            import asyncssh
+                            async with asyncssh.connect("127.0.0.1",port,username="root",password=token,
+                                    known_hosts=None,agent_path=None,client_keys=[],login_timeout=10) as control:
+                                cmd="docker rename twin original && docker rename parked twin" if phase=="containers" else "systemctl stop fixture-worker.service"
+                                await control.run(cmd,check=True,timeout=15)
+                            (root/"changed").touch()
+                            break
+                        await asyncio.sleep(.1)
+                out,_=await asyncio.wait_for(response,300 if phase=="containers" else 165)
+            finally:
+                if proc.returncode is None:
+                    proc.kill()
+                    await proc.wait()
+            if phase=="containers" and proc.returncode:
+                async with asyncssh.connect("127.0.0.1",servers[0].port,username="root",password=servers[0].password,
+                        known_hosts=None,agent_path=None,client_keys=[],login_timeout=15) as control:
+                    result=await control.run("docker ps -a; grep -E 'level=error|level=warning' /tmp/docker.log | tail -6",timeout=25)
+                    print(result.stdout[-1900:])
+            assert not any(s.password.encode() in out for s in servers)
+            print(out.decode()[-2400:])
+            assert proc.returncode==0 and b"PASS" in out
 
 with tempfile.TemporaryDirectory() as tmp:
     asyncio.run(run(Path(tmp).resolve(),sys.argv[2] if len(sys.argv)>2 else "compare"))
