@@ -2337,3 +2337,18 @@ outlive the remote timeout. The SSH view can differ from a chrooted SFTP view.
 tests/mounts.py uses test_sync_ui and the FSC-242 image with nested temporary
 mounts. Covers spaces, read-only flags, inaccessible directories, cancellation,
 a delayed findmnt, the longest segment match and navigation.
+
+### FSC-244 — Compare storage
+
+Tabs → Compare storage uses checked sessions and the Linux mount query from
+FSC-243. Values older than 120 seconds and failed reads are unknown. Free-space
+limits apply by endpoint, profile and longest lexical mount prefix, without
+resolving links. Folder size rules and recursive scans are independent.
+The per-session sum uses one entry per matching major/minor device with the
+same type and measurements, before filters. Conflicting or incomplete entries
+suppress the sum. This measures file system availability, not physical capacity
+or shared backing pools across hosts. Select Open to navigate the remote pane.
+
+The storagecompare phase of tests/serverviews.py checks fixed measurements
+on isolated sessions, duplicate devices, conflicts, failures, stale data,
+thresholds, sorting, filtering and actual target navigation.

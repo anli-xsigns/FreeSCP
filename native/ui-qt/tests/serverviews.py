@@ -11,6 +11,7 @@ async def run(root,phase):
         for index,protocol in enumerate(("scp","scp","sftp")):
             folder=root/str(index)
             (folder/"right").mkdir(parents=True)
+            if phase=="storagecompare": (folder/"right"/"right").mkdir()
             if phase=="actions" and index==1:
                 servers.append(servers[0])
                 continue

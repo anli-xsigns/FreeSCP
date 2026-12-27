@@ -3401,6 +3401,10 @@ Sitzung: %3</translation>
         <translation>Server vergleichen</translation>
     </message>
     <message>
+        <source>Compare storage</source>
+        <translation>Speicherplatz vergleichen</translation>
+    </message>
+    <message>
         <source>Server processes</source>
         <translation>Serverprozesse</translation>
     </message>
@@ -8742,6 +8746,30 @@ Auswahl:
     <message>
         <source>Mount points: %1</source>
         <translation>Einhängepunkte: %1</translation>
+    </message>
+    <message>
+        <source>Low space</source>
+        <translation>Wenig Speicherplatz</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>No threshold</source>
+        <translation>Kein Grenzwert</translation>
+    </message>
+    <message>
+        <source>Incomplete or ambiguous</source>
+        <translation>Unvollständig oder mehrdeutig</translation>
+    </message>
+    <message>
+        <source>Free per server before filtering</source>
+        <translation>Frei je Server vor Filterung</translation>
+    </message>
+    <message>
+        <source>At most free</source>
+        <translation>Maximal frei</translation>
     </message>
 </context>
 </TS>
