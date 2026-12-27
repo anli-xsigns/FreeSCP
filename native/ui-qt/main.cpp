@@ -122,6 +122,7 @@
 #include "transferlimits.h"
 #include "bandwidth.h"
 #include "queuestore.h"
+#include "scheduledjob.h"
 #include "transferhistory.h"
 #include "verifiedmove.h"
 #include "overwrite.h"
@@ -1180,6 +1181,8 @@ int main(int argc, char ** argv)
   QMultiMap<int, int> availableHandles; // immutable session id -> idle worker handle
   bool poolOpen = false;
   transfer::QueueStore store;
+  std::function<qint64()> startClock=[] {return QDateTime::currentSecsSinceEpoch();};
+  bool schedulePaused=false;
   auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
   auto *rateSummary=new QLabel;
   rateSummary->setTextFormat(Qt::PlainText);
@@ -1211,6 +1214,7 @@ int main(int argc, char ** argv)
         continue;
       }
       j.interrupted |= running.contains(id);
+      if (j.startAt) j.scheduledHold=schedulePaused;
       rows.append(transfer::encode(j));
     }
     return store.save(rows, verify);
@@ -1680,6 +1684,7 @@ int main(int argc, char ** argv)
   };
   auto finishJob = [&](quint64 id, QString status) {
     estimation.reset(id);
+    if (records[id].startAt) transfer::timed::forget(records[id]);
     const auto &measured=records.value(id);
     traffic.finish(id,status=="done"?measured.size:-1,transfer::transient(status),tickSecond());
     if (auto backup=backups.take(id); backup && status=="done") {
@@ -1784,7 +1789,7 @@ int main(int argc, char ** argv)
     if (job.restored && (job.download || job.upload) &&
         (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected()))
       return QString("failed: original session unavailable");
-    if (job.restored || job.retries || job.pasted || (job.settings.namePolicy && !job.move && !job.folder && !job.editor && !job.relay.to && !job.promised)) {
+    if (job.startAt || job.restored || job.retries || job.pasted || (job.settings.namePolicy && !job.move && !job.folder && !job.editor && !job.relay.to && !job.promised)) {
       bool unchanged = false;
       const QFileInfo source(job.source);
       if (job.download) {
@@ -2065,7 +2070,8 @@ int main(int argc, char ** argv)
       if (it==records.cend()) return;
       const auto &job=it.value();
       auto state=active?Estimate::Running:Estimate::Ready;
-      if (confirming.contains(id) || (!active && job.restored)) state=Estimate::Approval;
+      if (job.startAt>startClock() && !job.pause->pending() && !queuePaused) state=Estimate::Scheduled;
+      else if (confirming.contains(id) || (!active && job.restored)) state=Estimate::Approval;
       else if (queuePaused || job.pause->pending() || parked.contains(id)) state=Estimate::Paused;
       else if (job.retryAt>0) state=Estimate::Scheduled;
       if (state==Estimate::Running) estimation.sample(id,job.historyBytes->load(),now);
@@ -2262,6 +2268,10 @@ int main(int argc, char ** argv)
       scheduleAgain = false;
       QMetaObject::invokeMethod(&window, [&] { dispatch(); }, Qt::QueuedConnection);
     });
+    if (!draining && !pendingTransfers.empty() && std::all_of(pendingTransfers.cbegin(),pendingTransfers.cend(),[&](quint64 id){
+          const auto &j=records[id];
+          return j.startAt>startClock() || j.pause->pending() || j.retryAt;
+        })) return;
     if (!draining) {
       if (queuePaused || pendingTransfers.empty() || gTransferRunning.load()) return;
       draining = true;
@@ -2283,7 +2293,34 @@ int main(int argc, char ** argv)
       const auto waiting = pendingTransfers;
       for (const auto id : waiting) {
         auto job = records.value(id);
-        if (!job.id || job.retryAt || job.cancelled->load()) continue;
+        if (!job.id || job.retryAt || job.cancelled->load() || job.startAt>startClock()) continue;
+        if (job.startAt && !job.pause->pending()) {
+          if (!transfer::timed::allowed(job)) {
+            job.pause->individual=true;
+            job.pause->set(true);
+            queueStatus(rowOf(id),"Restored · review required");
+            continue;
+          }
+          if ((job.download || job.upload) && engine::sessionIndex(job.session)<0) {
+            for (const auto &tab:tabSessions)
+              if (tab.session>=0 && !job.site.isEmpty() && tab.siteId==job.site &&
+                  transfer::endpointId(tab.endpoint)==job.endpoint) {
+                records[id].session=job.session=tab.sessionId;
+                records[id].server=job.server=transfer::serverKey(tab.endpoint);
+                records[id].sftp=job.sftp=tab.endpoint.protocol==engine::Protocol::Sftp;
+                job.pause->ftp=tab.endpoint.protocol==engine::Protocol::Ftp;
+                break;
+              }
+            if (engine::sessionIndex(job.session)<0) {
+              job.pause->individual=true;
+              job.pause->set(true);
+              queueStatus(rowOf(id),"Restored · connect and resume");
+              continue;
+            }
+          }
+          job.confirm=true;
+          job.rules=std::make_shared<transfer::ConflictRules>();
+        }
         // Content verification temporarily owns the foreground session(s).
         auto exclusive=[](const transfer::Job &other){
           return other.relay.move || other.settings.verifyContent || other.relay.settings.verifyContent;
@@ -2400,6 +2437,15 @@ int main(int argc, char ** argv)
         if (job.restored) {
           if (job.upload || job.download) job.settings.resume = 2;
           if (job.move) job.move = false;
+        }
+        if (job.startAt) {
+          if (!transfer::timed::forget(records[id])) {
+            if (handle) availableHandles.insert(job.session,handle);
+            finishJob(id,"failed: schedule storage");
+            continue;
+          }
+          queueCell(rowOf(id),0,job.operation);
+          job.startAt=0;
         }
         occupied.append(job);
         jobs.push_back(job);
@@ -2524,6 +2570,19 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage(pendingTransfers.empty() ? FscText::tr("Transfer queue finished") : FscText::tr("Transfers pending"));
   };
 
+  auto dueTransfers=[&] {
+    if (queuePaused || scheduling || savingExit || QApplication::activeModalWidget() || engine::credentialsLocked) return;
+    for (auto id:pendingTransfers) {
+      const auto job=records.value(id);
+      if (job.startAt && job.startAt<=startClock() && !job.pause->pending()) {
+        dispatch();
+        return;
+      }
+    }
+  };
+  auto *startTimer=new QTimer(&window);
+  QObject::connect(startTimer,&QTimer::timeout,&window,dueTransfers);
+  startTimer->start(1000);
   auto * higher = new QAction(FscText::tr("Move up"), queueView);
   higher->setObjectName("queue.higher");
   auto * lower = new QAction(FscText::tr("Move down"), queueView);
@@ -2546,6 +2605,8 @@ int main(int argc, char ** argv)
   cancelSelected->setObjectName("queue.cancelSelected");
   auto * removeSelected = new QAction(FscText::tr("Remove"), queueView);
   removeSelected->setObjectName("queue.removeSelected");
+  auto *timeSelected=new QAction(FscText::tr("Start at or after…"),queueView);
+  timeSelected->setObjectName("queue.timeSelected");
   auto *verifySelected=new QAction(FscText::tr("Verify again without copying"),queueView);
   verifySelected->setObjectName("queue.verifySelected");
   auto * retrySelected = new QAction(FscText::tr("Retry"), queueView);
@@ -2553,7 +2614,7 @@ int main(int argc, char ** argv)
   auto * retryFailed = new QAction(FscText::tr("Retry all failed"), queueView);
   retryFailed->setObjectName("queue.retryFailed");
   const QList<QList<QAction*>> selectionGroups{
-    {pauseSelected,resumeSelected,retrySelected,verifySelected}, {higher,lower,high,normal,low},
+    {pauseSelected,resumeSelected,retrySelected,verifySelected,timeSelected}, {higher,lower,high,normal,low},
     {cancelSelected,removeSelected}};
   auto * controls = new QHBoxLayout;
   for (auto * action : {pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, retryFailed, pauseAll, resumeAll}) {
@@ -2657,6 +2718,10 @@ int main(int argc, char ** argv)
     cancelSelected->setEnabled(cancel);
     removeSelected->setEnabled(remove);
     const auto chosen=selectedIds();
+    timeSelected->setEnabled(chosen.size()==1 && pendingTransfers.contains(chosen.first()) &&
+      !running.contains(chosen.first()) && !queueUnavailable && !records.value(chosen.first()).interrupted &&
+      !records.value(chosen.first()).editor &&
+      !records.value(chosen.first()).promised && !records.value(chosen.first()).relay.to);
     verifySelected->setEnabled(!gTransferRunning.load() && chosen.size()==1 &&
       !records.value(chosen.first()).verification.isEmpty() && !running.contains(chosen.first()));
     retrySelected->setEnabled(retry);
@@ -2693,13 +2758,13 @@ int main(int argc, char ** argv)
       refreshActions();
     });
   auto setPause = [&](bool all, bool stop) {
-    if (all) queuePaused = stop;
+    if (all) schedulePaused=queuePaused=stop;
     const auto ids = all ? jobRows.keys() : selectedIds();
     for (auto id : ids) {
       if (!canCancel(statusOf(id))) continue;
       auto job = records.value(id);
       auto pause = job.pause;
-      if (!stop && job.restored && !running.contains(id) && (!all || !pause->individual) && (job.download || job.upload)) {
+      if (!stop && job.restored && !job.startAt && !running.contains(id) && (!all || !pause->individual) && (job.download || job.upload)) {
         const int i = tabBar->currentIndex();
         if (i < 0 || i >= int(tabSessions.size()) || !engine::remoteConnected()) {
           queueStatus(rowOf(id), "Restored · connect and resume");
@@ -2738,6 +2803,10 @@ int main(int argc, char ** argv)
       if (pause->pending() == requested) continue;
       if (!requested) { parked.remove(id); traffic.pause(id,false,tickSecond()); }
       pause->set(requested);
+      if (job.startAt && !requested) {
+        queueStatus(rowOf(id),"waiting");
+        continue;
+      }
       // Each FTP worker parks its own socket pump while paused.
       if (running.contains(id) && pause->ftp) queueNavigation = poolOpen && !requested;
       queueStatus(rowOf(id), running.contains(id) ? (requested ? "pause requested" : "active")
@@ -2772,6 +2841,7 @@ int main(int argc, char ** argv)
       records[id].cancelled->store(true);
       pendingTransfers.removeOne(id);
       reportResult(id, "cancelled");
+      if (records[id].startAt) transfer::timed::forget(records[id]);
       records.remove(id);
       jobRows.remove(id);
       estimation.reset(id);
@@ -2825,6 +2895,41 @@ int main(int argc, char ** argv)
     showTotals();
     if (!queuePaused) dispatch();
   };
+  QObject::connect(timeSelected,&QAction::triggered,&window,[&] {
+    auto ids=selectedIds();
+    if (ids.size()!=1 || queueUnavailable) return;
+    const auto id=ids.first();
+    if (!pendingTransfers.contains(id) || running.contains(id)) return;
+    const auto job=records.value(id);
+    if (job.promised || job.editor || job.relay.to || job.interrupted) return;
+    qint64 when=0;
+    bool service=false;
+    const auto action=transfer::timed::edit(&window,job,startClock(),when,service);
+    if (action==transfer::timed::Cancel || !pendingTransfers.contains(id) || running.contains(id)) return;
+    auto &target=records[id];
+    bool ok=true;
+    if (action==transfer::timed::Set) {
+      ok=(!service || scheduleAgent::configure(true)) && transfer::timed::arm(target,when,service);
+    } else {
+      ok=transfer::timed::forget(target);
+      target.pasted=target.confirm=true;
+      if (action==transfer::timed::Now && !queuePaused) {
+        target.pause->individual=false;
+        target.pause->set(false);
+      }
+    }
+    if (!ok || !persistQueue(false)) {
+      target.pause->individual=true;
+      target.pause->set(true);
+      queueStatus(rowOf(id),"paused");
+      QMessageBox::warning(&window,timeSelected->text(),FscText::tr("Could not save the start time."));
+      return;
+    }
+    queueCell(rowOf(id),0,target.startAt?target.operation+" · "+transfer::timed::label(target):target.operation);
+    queueStatus(rowOf(id),target.pause->pending()?"paused":"waiting");
+    updateEstimate();
+    if (!queuePaused) dispatch();
+  });
   QObject::connect(verifySelected,&QAction::triggered,&window,[&] {
     const auto ids=selectedIds();
     if (busy() || ids.size()!=1) return;
@@ -7519,21 +7624,29 @@ int main(int argc, char ** argv)
     warning->open();
   }
   const auto restoredBatch = nextJob + 1;
+  const bool timedQueue=std::any_of(recovered.cbegin(),recovered.cend(),[](const auto &job){
+    return job.startAt && !job.scheduledHold && !job.pause->individual && transfer::timed::allowed(job);
+  });
   for (auto & job : recovered) {
     job.id = ++nextJob;
     noticesByJob.add(restoredBatch, job.id);
-    job.pause->set(true);
+    const bool armed=timedQueue && !job.scheduledHold && !job.pause->individual && transfer::timed::allowed(job);
+    if (job.startAt && !transfer::timed::allowed(job)) transfer::timed::forget(job);
+    job.pause->set(!armed);
+    if (timedQueue && !armed) job.pause->individual=true;
+    if (job.scheduledHold) schedulePaused=true;
     records.insert(job.id, job);
     pendingTransfers.append(job.id);
     const int r = queueAdd(job, job.size, job.folder);
     queueModel->item(r, 0)->setData(QVariant::fromValue(job.id));
     jobRows.insert(job.id, queueModel->index(r, 0));
     const QString state = job.interrupted ? "interrupted" : job.pause->individual ? "paused" : "waiting";
+    if (job.startAt) queueCell(r,0,job.operation+" · "+transfer::timed::label(job));
     queueStatus(r, QString("Restored · %1 · retries %2/3").arg(state).arg(job.retries));
     queueCell(r, 10, priorities.at(job.priority));
   }
   if (!recovered.isEmpty()) {
-    queuePaused = true;
+    queuePaused = !timedQueue;
     showTotals();
     refreshActions();
     queueDock->show();

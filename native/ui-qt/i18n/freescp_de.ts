@@ -2529,8 +2529,16 @@ Sitzung: %3</translation>
         <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
     </message>
     <message>
+        <source>Start at or after…</source>
+        <translation>Starten ab…</translation>
+    </message>
+    <message>
         <source>Verify again without copying</source>
         <translation>Erneut prüfen ohne Kopieren</translation>
+    </message>
+    <message>
+        <source>Could not save the start time.</source>
+        <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
@@ -8288,6 +8296,38 @@ Auswahl:
     <message>
         <source>Now %1 MiB/s · Average %2 MiB/s · Traffic %3 MiB · Retries %4 MiB · Completed %5 MiB</source>
         <translation>Aktuell %1 MiB/s · Durchschnitt %2 MiB/s · Verkehr %3 MiB · Wiederholungen %4 MiB · Abgeschlossen %5 MiB</translation>
+    </message>
+    <message>
+        <source>Start at or after %1</source>
+        <translation>Starten ab %1</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datum</translation>
+    </message>
+    <message>
+        <source>Time zone</source>
+        <translation>Zeitzone</translation>
+    </message>
+    <message>
+        <source>Enable the user service and run this copy when FreeSCP is closed</source>
+        <translation>Benutzerdienst aktivieren und diese Kopie bei geschlossener App ausführen</translation>
+    </message>
+    <message>
+        <source>Resume the queue to activate the start time. Conflicts require review. The service supports binary file copies locally and with saved SFTP profiles.</source>
+        <translation>Setze die Warteschlange fort, um die Startzeit zu aktivieren. Konflikte müssen geprüft werden. Der Dienst unterstützt binäre Dateikopien lokal und mit gespeicherten SFTP-Profilen.</translation>
+    </message>
+    <message>
+        <source>Remove time</source>
+        <translation>Zeit entfernen</translation>
+    </message>
+    <message>
+        <source>Start now</source>
+        <translation>Jetzt starten</translation>
+    </message>
+    <message>
+        <source>Choose an unambiguous future time that exists in this time zone.</source>
+        <translation>Wähle eine eindeutige zukünftige Uhrzeit, die in dieser Zeitzone existiert.</translation>
     </message>
 </context>
 </TS>
