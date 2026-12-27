@@ -15,6 +15,54 @@
       require(!gTransferRunning.load(), "restored transfer completed");
     };
     require(!engine::remoteConnected() && !gTransferRunning.load(), "offline startup");
+    if (qEnvironmentVariableIsSet("RECOVERY_FIXTURE")) {
+      if (phase=="seed" || phase=="kill") {
+        require(!checkpoint.crashed,"clean launch");
+        addLocalTab();
+        left->navigate(root);left->onActivated();left->selectNames({"one"});
+        editFile(true);
+        auto *ed=editors.last().data();
+        QSettings().setValue("editor/secureDrafts",true);
+        ed->setText("private edits");
+        require(drafts::Session::find(ed)->flush(),"draft");
+        addLocalTab();left->navigate(root+"/out");
+        saveCheckpoint();
+        if (phase=="seed") {
+          submit({root+"/five"},root+"/out",false,false,false);
+          wait();
+          require(QFile::exists(root+"/out/five"),"completed");
+          pauseAll->trigger();
+          for (auto name:{"two","three"}) submit({root+"/"+name},root+"/out",false,false,false);
+          saveQueue();
+          QSaveFile incomplete(checkpoint.layout);
+          require(incomplete.open(QFile::WriteOnly) && incomplete.write("[")>0,"unfinished checkpoint");
+          QFile marker(root+"/terminate");require(marker.open(QFile::WriteOnly),"marker");marker.close();
+          for (;;) QThread::msleep(100);
+        }
+      } else if (phase=="normal") {
+        require(!checkpoint.crashed && !reviewing,"normal exit");
+        return;
+      } else {
+        require(reviewing && !engine::remoteConnected(),"preview before login");
+        if (phase=="selected") require(checkpoint.interrupted,"interrupted preview detected");
+        auto old=tabBar->count();
+        restoreCheckpoint();
+        require(!reviewing && !engine::remoteConnected(),"no automatic login");
+        if (phase=="empty") {
+          require(tabBar->count()==old && editors.isEmpty() && pendingTransfers.isEmpty() &&
+                  !drafts::files().isEmpty(),"start empty and retain");
+        } else {
+          require(tabBar->count()==old+(phase=="damaged"?0:1),"tab selection");
+          require(editors.size()==1 && editors.first()->text()=="private edits","draft selection");
+          require(pendingTransfers.size()==1 && queuePaused &&
+                  records[pendingTransfers.first()].interrupted && records[pendingTransfers.first()].confirm,"paused review");
+          require(!QFileInfo::exists(root+"/out/two"),"no replay");
+        }
+        qInfo()<<"PASS selective recovery"<<phase;
+        checkpoint.clean();
+        std::_Exit(0);
+      }
+    }
     if (phase.startsWith("timed")) {
       const QTimeZone berlin("Europe/Berlin");
       require(!transfer::timed::instant({2026,3,29},{2,30},berlin) &&

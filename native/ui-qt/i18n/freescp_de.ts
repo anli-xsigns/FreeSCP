@@ -4195,6 +4195,10 @@ Sitzung: %3</translation>
         <translation>Übertragungen werden sicher angehalten…</translation>
     </message>
     <message>
+        <source>Could not save workspace checkpoint.</source>
+        <translation>Arbeitsstand konnte nicht gesichert werden.</translation>
+    </message>
+    <message>
         <source>Pending server moves: %1. Select the same paths and confirm Move again to recheck both servers.</source>
         <translation>Ausstehende Serververschiebungen: %1. Wählen Sie dieselben Pfade und bestätigen Sie „Verschieben“ erneut, um beide Server zu prüfen.</translation>
     </message>
@@ -9414,6 +9418,42 @@ Auswahl:
     <message>
         <source>Restore %1 from Nextcloud trash?</source>
         <translation>%1 aus dem Nextcloud-Papierkorb wiederherstellen?</translation>
+    </message>
+    <message>
+        <source>Recover after unexpected exit</source>
+        <translation>Nach unerwartetem Ende wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Last checkpoint: %1</source>
+        <translation>Letzte Sicherung: %1</translation>
+    </message>
+    <message>
+        <source>Previous recovery interrupted. Nothing starts automatically.</source>
+        <translation>Vorherige Wiederherstellung unterbrochen. Nichts startet automatisch.</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Editor drafts</source>
+        <translation>Editorentwürfe</translation>
+    </message>
+    <message>
+        <source>Pending transfers</source>
+        <translation>Offene Übertragungen</translation>
+    </message>
+    <message>
+        <source>Selected transfers remain paused for review. Unselected drafts stay on disk.</source>
+        <translation>Ausgewählte Übertragungen bleiben zur Prüfung pausiert. Abgewählte Entwürfe bleiben gespeichert.</translation>
+    </message>
+    <message>
+        <source>Start empty</source>
+        <translation>Leer starten</translation>
+    </message>
+    <message>
+        <source>Remove %1 unselected transfers from the queue? Files will not be deleted.</source>
+        <translation>%1 abgewählte Aufträge aus der Warteschlange entfernen? Dateien bleiben erhalten.</translation>
     </message>
 </context>
 <context>

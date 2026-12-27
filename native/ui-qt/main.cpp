@@ -234,6 +234,7 @@
 #include "externaleditor.h"
 #include "editor.h"
 #include "editordrafts.h"
+#include "workrecovery.h"
 #include "editorfont.h"
 #ifdef FREESCP_SYNC_TEST
 #include "folderstyle.h"
@@ -8091,6 +8092,72 @@ int main(int argc, char ** argv)
   QList<transfer::Job> recovered;
   if (portable::active()) queueDirectory=portable::root+"/state";
   const auto queueError = store.load(queueDirectory, recovered);
+  recovery::Session checkpoint;
+  bool monitor=normalSession;
+#ifdef FREESCP_SYNC_TEST
+  monitor=qEnvironmentVariableIsSet("RECOVERY_FIXTURE");
+#endif
+  bool reviewing=false;
+  QTimer checkpointTimer;
+  auto saveCheckpoint=[&]{
+    if (reviewing || engine::credentialsLocked || engine::insideEngine()) return;
+    workspace::Layout layout;
+    for (int i=0;i<tabBar->count() && i<int(tabSessions.size());++i) {
+      auto tab=describeTab(i);
+      if (tab.local || !tab.profile.isEmpty()) layout.append(tab);
+    }
+    if (!checkpoint.save(layout)) window.statusBar()->showMessage(FscText::tr("Could not save workspace checkpoint."));
+  };
+  if (monitor && checkpoint.start(queueDirectory)) {
+    reviewing=checkpoint.crashed;
+    if (reviewing) {
+#ifdef FREESCP_SYNC_TEST
+      QTimer simulate;
+      QObject::connect(&simulate,&QTimer::timeout,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        if (auto *msg=qobject_cast<QMessageBox*>(d)) {msg->button(QMessageBox::Yes)->click();return;}
+        if (d->objectName()!="recoveryPreview") return;
+        auto *tree=d->findChild<QTreeWidget*>();
+        auto phase=qEnvironmentVariable("RECOVERY_FIXTURE");
+        if (phase=="interrupt") {QFile f(queueDirectory+"/prompt");f.open(QFile::WriteOnly);return;}
+        if (phase=="empty") {d->reject();return;}
+        for (int i=0;i<3;++i) {
+          auto *group=tree->topLevelItem(i);
+          for (int j=0;j<group->childCount();++j) if (!group->child(j)->isDisabled()) {
+            group->child(j)->setCheckState(0,Qt::Checked);break;
+          }
+        }
+        if (phase=="selected") for (int width:{540,850}) {
+          d->resize(width,410);d->layout()->activate();
+          d->grab().save(qEnvironmentVariable("DASH_SHOT")+"/review"+QString::number(width)+".png");
+        }
+        d->accept();
+      });
+      simulate.start(20);
+#endif
+      checkpoint.preview(&window,recovered);
+#ifdef FREESCP_SYNC_TEST
+      simulate.stop();
+#endif
+    }
+    QObject::connect(&checkpointTimer,&QTimer::timeout,&window,saveCheckpoint);
+    checkpointTimer.start(3000);
+
+  }
+  auto restoreCheckpoint=[&]{
+    if (!reviewing) return;
+    if (!engine::credentialsLocked && !checkpoint.tabs.isEmpty()) restoreLayout(checkpoint.tabs);
+    for (auto id:checkpoint.ids) {
+      drafts::Record r;r.id=id;
+      drafts::Key key;
+      if (key.unlock(false) && r.read(key)) editFile(true,r);
+      else window.statusBar()->showMessage(FscText::tr("Unlock protected storage to read drafts."));
+    }
+    reviewing=false;
+    saveCheckpoint();
+    recovery::Session::replace(checkpoint.marker,"running");
+  };
   history.open(queueDirectory);
   operations.open(queueDirectory);
   moves.open(queueDirectory);
@@ -8130,7 +8197,9 @@ int main(int argc, char ** argv)
     refreshActions();
     queueDock->show();
   }
+  if (reviewing && !queueUnavailable) saveQueue();
   QObject::connect(&app, &QApplication::aboutToQuit, saveQueue);
+  QObject::connect(&app,&QApplication::aboutToQuit,&window,[&]{checkpointTimer.stop();checkpoint.clean();});
   // Persist window geometry + splitter on quit.
   QObject::connect(&app, &QApplication::aboutToQuit, [&]{
     if (curTab >= 0 && curTab < tabBar->count())
@@ -8759,6 +8828,7 @@ int main(int argc, char ** argv)
 
   // Offer the Login dialog on startup (like WinSCP), unless launched headless for a smoke test.
   auto startSession = [&, welcomeDue]{
+    if (reviewing && !scripted) {restoreCheckpoint();return;}
     if (!scripted && !captureReady) appMessage(&window,FscText::tr("Crash reports"),FscText::tr("Cannot record crash reports."));
     if (!scripted && crashes::enabled() && !crashes::pending().text.isEmpty())
       crashes::show(&window,crashCapture);

@@ -2713,3 +2713,26 @@ remain modified with the original conflict baseline and are not opened twice.
 No external editor is started. tests/editorresume.py
 uses two offscreen processes and loopback SFTP. Run with test_sync_ui and
 the same test environment as tests/drafts.py.
+
+### FSC-267 — Selective recovery after unexpected exit
+
+A local per-instance marker and atomic tab checkpoint are independent of
+crash reporting. Normal exit removes them. While running, local paths,
+saved profile IDs, titles, colors and remote paths are stored unencrypted
+in a private file. The timer samples every three seconds when unlocked and
+outside engine operations. Unsaved remote profiles cannot be restored.
+The timestamp shows the last changed tab snapshot or marker time.
+
+On unexpected exit the next startup previews tabs, encrypted drafts and
+pending jobs separately. Nothing is selected by default. Drafts not chosen
+remain available from Files. Dropping unselected queue records requires
+confirmation. Selected jobs lose their scheduled start and remain paused
+for manual review under normal restart source and destination checks.
+There is only one queue file, shared under lock with the background service.
+An interrupted review reopens the preview without starting work.
+Damage to one store does not invalidate the others.
+
+Run tests/workrecovery.py and tests/recovery.py against test_sync_ui with
+the SFTP fixture dependencies. They cover interrupted navigation and draft
+editing, a killed atomic write, an interrupted preview, partial SFTP upload,
+empty start, damaged tab data, completed job exclusion and byte comparison.
