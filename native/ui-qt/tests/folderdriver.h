@@ -17,13 +17,41 @@
           bool link=item->parent() && item->parent()->text(0)=="Recent connections";
           if(link!=recent) continue;
           tree->clearSelection();tree->setCurrentItem(item);
-          dlg->findChild<QPushButton*>("loginAction")->click();return;
+          if(recent) tree->itemDoubleClicked(item,0);
+          else dlg->findChild<QPushButton*>("loginAction")->click();
+          return;
         }
         require(false,"missing list entry");
       });
       doConnect();require(right->isRemote(),"connection");check(left,l);check(right,r);
     };
     engine::ConnectOptions o;
+    if(args.first().startsWith("scp")){
+      if(args.first()=="scp"){
+        o.protocol=engine::Protocol::Scp;o.port=qEnvironmentVariableIntValue("TEST_PORT");
+        o.host="127.0.0.1";o.user="test";o.password=qgetenv("SYNC_PASSWORD").toStdString();
+        o.localDir=s8(start);
+        require(saveSite("A",o),"save SCP");
+        open("A",false,start,"/home/test");
+        require(left->navigate(local) && right->navigate("/") && right->navigate("/daten")
+                && right->navigate("/daten/Filme"),"nested folders");
+        doDisconnect();
+      }
+      open("A",true,local,"/daten/Filme");
+      qInfo()<<"SCP opening history"<<right->history->paths;
+      require(right->history->paths.first()=="/daten/Filme","first listing must be the saved folder");
+      require(left->history->paths.first()==local,"first local listing");
+      closeTab(curTab);
+      if(args.first()=="scp-restart"){
+        open("A",false,local,"/daten/Filme");
+        require(left->navigate(start),"change only local");
+        doDisconnect();
+        open("A",true,start,"/daten/Filme");
+        doDisconnect();
+      }
+      qInfo()<<"PASS SCP"<<args.first();
+      return;
+    }
     if(args.first()=="seed"){
       o.protocol=engine::Protocol::Ftp;o.port=qEnvironmentVariableIntValue("TEST_PORT");
       o.host="127.0.0.1";o.user="user";o.password="fixture";
