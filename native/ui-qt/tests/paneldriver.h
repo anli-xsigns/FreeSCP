@@ -1,5 +1,6 @@
   uiCmd["deploy-preview-test"]=[&](const QStringList &args) {
-    const bool withBackup=args.first()=="backup";
+    const bool rollbackTest=args.first()=="rollback";
+    const bool withBackup=args.first()=="backup" || rollbackTest;
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     engine::ConnectOptions o;
@@ -140,6 +141,67 @@
           if (name=="nested/binary") require(!item["exists"].toBool(),"absent");
           else require(QByteArray::fromBase64(item["data"].toString().toLatin1())==(name=="changed"?"OLD":"gone") &&
             !item["mode"].toString().isEmpty() && item["mtime"].toString().toLongLong()>0,"original");
+        }
+        if (rollbackTest) {
+          auto plan=deployment::scan(p,visibleSession());
+          auto wrong=p;
+          wrong.path="/other";
+          require(load(wrong,id).isEmpty(),"foreign backup");
+          auto binary=root+"/right/target/nested/binary";
+          const auto mode=QFile::permissions(binary);
+          require(QFile::setPermissions(binary,mode|QFile::ExeOwner),"change metadata");
+          {
+            deployment::Restore check(&window,plan);
+            auto rows=check.tree->findItems("nested/binary",Qt::MatchExactly,1);
+            require(rows.size()==1 && !(rows.first()->flags()&Qt::ItemIsUserCheckable),"later edit");
+          }
+          require(QFile::setPermissions(binary,mode),"fixture mode");
+          auto prefix=deployment::backup::key(id);
+          db.setValue(prefix+"verified",1);
+          {
+            deployment::Restore partial(&window,plan);
+            require(!(partial.tree->topLevelItem(1)->flags()&Qt::ItemIsUserCheckable),"partial deployment");
+          }
+          db.setValue(prefix+"verified",3);
+          deployment::Restore restore(&window,plan);
+          restore.show();
+          auto removeRow=[&] {return restore.tree->findItems("nested/binary",Qt::MatchExactly,1).first();};
+          auto restoreNow=[&] {
+            auto button=restore.findChild<QPushButton*>("restoreSelected");
+            require(button && button->isEnabled(),"can retry");
+            require(removeRow()->checkState(0)==Qt::Unchecked,"delete opt in");
+            removeRow()->setCheckState(0,Qt::Checked);
+            QTimer::singleShot(0,&restore,[&]{
+              answer(true);
+              QTimer::singleShot(0,&restore,[&]{answer(true);});
+            });
+            button->click();
+          };
+          if (!shots.isEmpty()) for (auto width:{780,540}) {
+            restore.resize(width,480);
+            restore.grab().save(shots+"/rollback"+QString::number(width)+".png");
+          }
+          require(QFile::setPermissions(binary,mode|QFile::ExeOwner),"change after preview");
+          restoreNow();
+          require(db.value(prefix+"done/0").toBool() && !db.value(prefix+"done/1").toBool() &&
+                  db.value(prefix+"restoring").toBool(),"restore interrupted");
+          auto original=root+"/right/target/changed";
+          auto modified=QFileInfo(original).metadataChangeTime();
+          require(QFile::setPermissions(binary,mode),"reset mode");
+          restore.close();
+          deployment::Restore retry(&window,plan);
+          retry.show();
+          require(!(retry.tree->topLevelItem(0)->flags()&Qt::ItemIsUserCheckable),"no replay");
+          retry.tree->topLevelItem(1)->setCheckState(0,Qt::Checked);
+          QTimer::singleShot(0,&retry,[&]{
+            answer(true);
+            QTimer::singleShot(0,&retry,[&]{answer(true);});
+          });
+          retry.findChild<QPushButton*>("restoreSelected")->click();
+          require(!db.value(prefix+"restoring").toBool() && !QFileInfo::exists(binary) &&
+                  modified==QFileInfo(original).metadataChangeTime(),"resumed rollback");
+          retry.close();
+          qInfo()<<"PASS protected edits, partial run, retry, exact metadata, foreign target and removal";
         }
         ++complete;
       }

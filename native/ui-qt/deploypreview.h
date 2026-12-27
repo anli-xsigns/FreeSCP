@@ -239,12 +239,15 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
     if (!ok || editguard::version(target,true)!=(item.kind==Kind::Remote?QByteArray("missing"):editguard::digest(item.source)))
       return FscText::tr("Deployment stopped. Check the target before continuing.")+"\n"+item.path;
     completed<<item.path;
-    if (!run.record(completed.size(),completed.size()==selected.size())) return failed;
+    if (!run.record(completed.size(),completed.size()==selected.size(),target,item.kind==Kind::Remote)) return failed;
   }
   if (!run.id.isEmpty()) backup::expire(plan.profile);
   return {};
 }
 
+}
+#include "deployrollback.h"
+namespace deployment {
 class Preview final:public QDialog {
   Plan plan;
   QLabel *summary=new QLabel;
@@ -339,6 +342,15 @@ public:
     layout->addWidget(tree);
     layout->addWidget(summary);
     layout->addWidget(result);
+    auto *rollback=new QPushButton(FscText::tr("Restore a deployment…"));
+    rollback->setAutoDefault(false);
+    layout->addWidget(rollback,0,Qt::AlignLeft);
+    connect(rollback,&QPushButton::clicked,this,[this] {
+      if (!plan.allowed()) {reload();return;}
+      Restore dialog(this,plan);
+      dialog.exec();
+      reload();
+    });
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close);
     auto *refresh=buttons->addButton(FscText::tr("Refresh"),QDialogButtonBox::ActionRole);
     buttons->addButton(compare,QDialogButtonBox::ActionRole);

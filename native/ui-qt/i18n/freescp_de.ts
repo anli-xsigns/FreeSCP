@@ -1249,6 +1249,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Binärübertragung, neue Dateien 0600. Aus der Vorlage gelten nur Dateifilter.</translation>
     </message>
     <message>
+        <source>Restore a deployment…</source>
+        <translation>Deployment zurücknehmen…</translation>
+    </message>
+    <message>
         <source>Permanently delete the selected target files?</source>
         <translation>Ausgewählte Zieldateien endgültig löschen?</translation>
     </message>
@@ -5079,8 +5083,40 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Neuer absoluter Dateipfad</translation>
     </message>
     <message>
+        <source>Restore selected</source>
+        <translation>Auswahl wiederherstellen</translation>
+    </message>
+    <message>
+        <source>No verified changes available for this target.</source>
+        <translation>Für dieses Ziel liegen keine geprüften Änderungen vor.</translation>
+    </message>
+    <message>
         <source>Restored</source>
         <translation>Wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>Not verified</source>
+        <translation>Nicht geprüft</translation>
+    </message>
+    <message>
+        <source>Changed or blocked</source>
+        <translation>Geändert oder gesperrt</translation>
+    </message>
+    <message>
+        <source>Remove new file</source>
+        <translation>Neue Datei entfernen</translation>
+    </message>
+    <message>
+        <source>Pending: %1</source>
+        <translation>Ausstehend: %1</translation>
+    </message>
+    <message>
+        <source>Restore stopped. Review pending files.</source>
+        <translation>Wiederherstellung angehalten. Offene Dateien prüfen.</translation>
+    </message>
+    <message>
+        <source>Files only. Commands and database changes are not reversed.</source>
+        <translation>Nur Dateien. Befehlswirkungen und Datenbankänderungen bleiben bestehen.</translation>
     </message>
     <message>
         <source>Not restored. Check access, conflicts, backup settings and version contents.</source>

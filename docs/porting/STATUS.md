@@ -2473,3 +2473,22 @@ after 30 days. Changed profiles or damaged files can require manual cleanup.
 Run tests/deploybackup.py, deploypreview.py and deployment.py with test_sync_ui.
 They exercise injected zero available space, SFTP read denial, interruption
 before commit, retention, corruption, inventory and independent profiles.
+
+### FSC-251 · Restore deployment files
+
+Choose Restore a deployment in Preview and select a verified run of the
+same profile, site, endpoint, environment and destination. Files require a
+record of successful application and matching content, mode and timestamp.
+Earlier runs without that record are ineligible. Incomplete runs expose only
+the verified prefix. Files already restored are checked but never replayed.
+New files require explicit selection and separate permanent deletion review.
+Empty directories remain. Commands and database changes are outside rollback.
+
+Restore stages and verifies bytes, mode and modification time before rename.
+Use exclusive access. Identical replacements within timestamp precision
+cannot be distinguished. Interrupted writes without a verification record,
+ambiguous times and inaccessible paths may require manual reconciliation.
+tests/deployrollback.py uses isolated SFTP, a simulated partial journal,
+a real mid-restore conflict, retry, stale metadata, a foreign target,
+corrupt backup and a final byte inventory. Also run the other three deployment
+scripts and the native non-sync tests.
