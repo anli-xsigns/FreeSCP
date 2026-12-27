@@ -1325,6 +1325,7 @@ static void properties(bool reopen)
 }
 
 #include "site_switch.h"
+#include "site_fields.h"
 
 int main(int argc, char ** argv)
 {
@@ -1358,6 +1359,21 @@ int main(int argc, char ** argv)
       for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
         s.setValue("mock/" + name + "/" + service + " [DeleteTest]", true);
     }
+  }
+  if (qEnvironmentVariableIsSet("TEST_FIELDS")) {
+    Appearance appearance;
+    appearance.save(qgetenv("TEST_FIELDS")=="dark"?Appearance::Dark:Appearance::Light);
+    QTimer::singleShot(80,[]{fieldChecks(false);});
+    showLoginDialog(nullptr);
+    engine::ConnectOptions o;
+    o.protocol=engine::Protocol::Sftp;o.proxyMethod=2;o.tunnel=true;
+    QTimer::singleShot(80,[]{fieldChecks(true);});
+    testAdvancedTime(nullptr,o);
+    o.protocol=engine::Protocol::Ftp;o.tunnel=false;
+    QTimer::singleShot(80,[]{fieldChecks(true);});
+    testAdvancedTime(nullptr,o);
+    qInfo()<<"PASS fields"<<QApplication::platformName()<<qgetenv("TEST_FIELDS");
+    return 0;
   }
   if (qEnvironmentVariableIsSet("TEST_SWITCH")) {
     AppCatalog catalog;

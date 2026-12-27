@@ -57,7 +57,7 @@ bool showAuthPrompt(QWidget * parent, const engine::PromptRequest & rq, std::vec
 // The engine's questions while a session opens (server identity first): see engine::ServerQuery.
 int askServerQuery(QWidget * parent, const engine::ServerQuery & q);
 
-#ifdef FREESCP_SYNC_TEST
+#if defined(FREESCP_SYNC_TEST) || defined(FREESCP_SITE_TEST)
 bool testAdvancedTime(QWidget *, engine::ConnectOptions &);
 #endif
 

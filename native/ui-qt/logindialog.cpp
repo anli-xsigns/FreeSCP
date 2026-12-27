@@ -321,6 +321,31 @@ protected:
   }
 };
 
+// Grow only the outer editor. Spin boxes and editable combos own their inner line edits.
+static void roomierFields(QWidget *page)
+{
+  for (auto *field:page->findChildren<QWidget*>()) {
+    if (qobject_cast<QLineEdit*>(field)) {
+      if (qobject_cast<QAbstractSpinBox*>(field->parentWidget()) ||
+          qobject_cast<QComboBox*>(field->parentWidget())) continue;
+    } else if (!qobject_cast<QAbstractSpinBox*>(field) && !qobject_cast<QComboBox*>(field)) continue;
+    field->ensurePolished();
+    field->setFixedHeight(field->sizeHint().height()+3);
+    if (auto *line=qobject_cast<QLineEdit*>(field)) {
+      if (!line->placeholderText().isEmpty())
+        line->setMinimumWidth(line->fontMetrics().horizontalAdvance(line->placeholderText())+14);
+    }
+#ifdef Q_OS_MACOS
+    // Cocoa paints a fixed-height bezel even when the combo itself grows.
+    if (qobject_cast<QComboBox*>(field) && QApplication::platformName()=="cocoa") {
+      field->setStyleSheet("QComboBox { margin:5px 2px; border:1px solid palette(mid);"
+          "border-radius:5px; background:palette(button); padding:0 5px; }"
+          "QComboBox:focus { border:2px solid palette(highlight); }");
+    }
+#endif
+  }
+}
+
 // Advanced site settings. Edits the advanced members of `o` in place; returns true on OK.
 bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
 {
@@ -330,6 +355,19 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   auto * outer = new QVBoxLayout(&d);
   auto * tabs = new QTabWidget;
   outer->addWidget(tabs, 1);
+
+  auto addPage=[&](QWidget *body,const QString &title) {
+    auto *area=new QScrollArea;
+    area->setWidgetResizable(true);
+    area->setFrameShape(QFrame::NoFrame);
+    for (auto *form:body->findChildren<QFormLayout*>()) {
+      form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+      form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    }
+    area->setWidget(body);
+    tabs->addTab(area,title);
+    roomierFields(body);
+  };
 
   //--- Connection ---
   auto * conTab = new QWidget; auto * conLay = new QVBoxLayout(conTab);
@@ -388,7 +426,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   QObject::connect(kaOff, &QRadioButton::toggled, &d, syncKa);
   kaBox->setVisible(keepalives);
   conLay->addSpacing(8); conLay->addWidget(toBox); conLay->addWidget(kaBox); conLay->addStretch(1);
-  tabs->addTab(conTab, FscText::tr("Connection"));
+  addPage(conTab, FscText::tr("Connection"));
 
   // Only the engine interprets server timestamps. The panels and previews
   // consume the converted time without an additional per-view adjustment.
@@ -505,7 +543,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
     syncProxy();
   });
   syncProxy();
-  tabs->addTab(pxTab, FscText::tr("Proxy"));
+  addPage(pxTab, FscText::tr("Proxy"));
 
   //--- SSH tunnel ---
   auto * tnTab = new QWidget; auto * tnForm = new QFormLayout(tnTab);
@@ -543,7 +581,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   };
   QObject::connect(tnOn, &QCheckBox::toggled, &d, [=](bool) { syncTunnel(); });
   syncTunnel();
-  tabs->addTab(tnTab, FscText::tr("Tunnel"));
+  addPage(tnTab, FscText::tr("Tunnel"));
 
   //--- Authentication (SSH) ---
   auto * auTab = new QWidget; auto * auLay = new QVBoxLayout(auTab);
@@ -648,7 +686,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
     refreshKeys->hide();
   }
   auLay->addSpacing(8); auLay->addWidget(auHint); auLay->addStretch(1);
-  tabs->addTab(auTab, FscText::tr("Authentication"));
+  addPage(auTab, FscText::tr("Authentication"));
 
   //--- Directories (WinSCP: Environment > Directories) ---
   auto * drTab = new QWidget; auto * drLay = new QVBoxLayout(drTab);
@@ -671,9 +709,9 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   auto * drHint = new QLabel(FscText::tr("The directories the panels open when the session connects."));
   drHint->setWordWrap(true); drHint->setStyleSheet("color: gray;");
   drLay->addLayout(drForm); drLay->addWidget(drHint); drLay->addStretch(1);
-  tabs->addTab(drTab, FscText::tr("Directories"));
+  addPage(drTab, FscText::tr("Directories"));
 
-  if (offset || isSsh(o.protocol)) tabs->addTab(clockPage, FscText::tr("Server time"));
+  if (offset || isSsh(o.protocol)) addPage(clockPage, FscText::tr("Server time"));
   else clockPage->hide();
 
   // open on the page that has something set
@@ -716,7 +754,11 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
     d.accept();
   });
 
+#ifdef FREESCP_SITE_TEST
+  if (d.exec()!=QDialog::Accepted) return false;
+#else
   if (execDialog(d, "advanced") != QDialog::Accepted) return false;
+#endif
   if (ftp) o.detectServerOffset = detect->isChecked();
   if (offset) o.serverOffsetMinutes = (sign->currentIndex() ? -1 : 1) * (60 * hours->value() + minutes->value());
   if (isSsh(o.protocol)) o.adjustDst = seasonal->isChecked();
@@ -756,7 +798,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
 }
 
 } // namespace
-#ifdef FREESCP_SYNC_TEST
+#if defined(FREESCP_SYNC_TEST) || defined(FREESCP_SITE_TEST)
 bool testAdvancedTime(QWidget * parent, engine::ConnectOptions & o) { return showAdvancedDialog(parent, o); }
 #endif
 
@@ -2847,6 +2889,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QWidget::setTabOrder(token,testConnection);
   QWidget::setTabOrder(testConnection,advBtn);
   QWidget::setTabOrder(manageBtn,saveBtn);
+  for (int i=0;i<3;++i) roomierFields(tabs->widget(i));
   QWidget::setTabOrder(saveBtn,loginBtn);
   QWidget::setTabOrder(loginBtn,closeBtn);
   search->setFocus();
