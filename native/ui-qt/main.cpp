@@ -240,6 +240,7 @@
 #include "editortabs.h"
 #include "documentsearch.h"
 #include "editordrafts.h"
+#include "editorhistory.h"
 #include "workrecovery.h"
 #include "networkstate.h"
 #include "editorfont.h"
@@ -5737,7 +5738,8 @@ int main(int argc, char ** argv)
       ed->recoverText(draft.text,draft.kind);
       session->data.text.clear();
     }
-    ed->onLoaded=[baseline](const QByteArray &value){ *baseline=editguard::digest(value); };
+    history::attach(ed,draft,fromDraft?std::nullopt:std::optional<QByteArray>(bytes));
+    ed->onLoaded=[baseline,ed](const QByteArray &value){ *baseline=editguard::digest(value);ed->onSaved(value); };
     ed->onSave = [=, &window, &left, &right, &movedEditorPanel](const QByteArray & out) -> bool {
       if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
       if (remote) selectTarget();

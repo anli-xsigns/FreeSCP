@@ -6684,8 +6684,44 @@ Aktion: %2</translation>
         <translation>Papierkorbverlauf auf diesem Rechner für dieses Profil und diesen Server</translation>
     </message>
     <message>
+        <source>Local version history</source>
+        <translation>Lokaler Versionsverlauf</translation>
+    </message>
+    <message>
+        <source>Keep encrypted versions for this application profile</source>
+        <translation>Versionen für dieses Programmprofil verschlüsselt aufbewahren</translation>
+    </message>
+    <message>
         <source>Retention in days</source>
         <translation>Aufbewahrungsdauer in Tagen</translation>
+    </message>
+    <message>
+        <source>Versions per file</source>
+        <translation>Versionen pro Datei</translation>
+    </message>
+    <message>
+        <source>Profile limit (MiB)</source>
+        <translation>Profilgrenze (MiB)</translation>
+    </message>
+    <message>
+        <source>Apply history settings</source>
+        <translation>Historieneinstellungen übernehmen</translation>
+    </message>
+    <message>
+        <source>Version storage is locked, unavailable or damaged.</source>
+        <translation>Versionsspeicher ist gesperrt, nicht verfügbar oder beschädigt.</translation>
+    </message>
+    <message>
+        <source>Clear file history</source>
+        <translation>Dateiverlauf leeren</translation>
+    </message>
+    <message>
+        <source>Delete version</source>
+        <translation>Version löschen</translation>
+    </message>
+    <message>
+        <source>Local version could not be saved.</source>
+        <translation>Lokale Version konnte nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Enable automatic cleanup…</source>

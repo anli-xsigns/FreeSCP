@@ -346,6 +346,7 @@ bool EditorWindow::save()
     if (FReloadConfirmed) { reload(); FReloadConfirmed=false; }
     return false;
   }
+  if (onSaved) onSaved(bytes);
   if (draftFinished) draftFinished();
   FFormatChanged=false;
   FEdit->document()->setModified(false);

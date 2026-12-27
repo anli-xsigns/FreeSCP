@@ -28,7 +28,7 @@ inline bool prepare() {
 struct Key {
   QByteArray value;
   ~Key(){value.fill(0);}
-  bool unlock(bool create) {
+  bool unlock(bool create,bool history=false) {
     if (engine::credentialsLocked) return false;
 #ifdef FREESCP_SYNC_TEST
     if (qEnvironmentVariableIsSet("DRAFT_TEST_KEY")) {
@@ -36,7 +36,7 @@ struct Key {
     }
 #endif
     if (!keychain::available() || keychain::sessionLocked()) return false;
-    keychain::Item item{"FreeSCP editor drafts",scope(),"FreeSCP","Editor drafts"};
+    keychain::Item item{history?"FreeSCP editor history":"FreeSCP editor drafts",scope(),"FreeSCP",history?"Editor history":"Editor drafts"};
     QByteArray stored;
     QString error;
     auto result=keychain::read(item,stored,&error);
@@ -44,7 +44,8 @@ struct Key {
       if (!prepare()) return false;
       QLockFile lock(dir()+"/key.lock");
       if (!lock.tryLock() || keychain::read(item,stored,&error)!=keychain::Result::NotFound ||
-          !QDir(dir()).entryList({"*.draft"},QDir::Files).isEmpty()) return false;
+          !(history?QDir(dir()+"/versions").entryList({"*.version"},QDir::Files):
+                     QDir(dir()).entryList({"*.draft"},QDir::Files)).isEmpty()) return false;
       value.resize(32);
       if (RAND_bytes(reinterpret_cast<unsigned char*>(value.data()),32)!=1 ||
           !keychain::write(item,value.toBase64(),&error)) return false;

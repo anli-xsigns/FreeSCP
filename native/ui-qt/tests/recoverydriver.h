@@ -1,3 +1,59 @@
+  uiCmd["editorversions-test"]=[&](const QStringList &){
+    using syncTest::require;
+    qputenv("DRAFT_TEST_KEY",QByteArray(64,'b'));
+    QString refusal;
+    QByteArray initial="PRIVATE-INITIAL";
+    std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"hello.txt",initial,&refusal));
+    drafts::Record draft;
+    draft.path="/same/file";draft.profile="profile";draft.endpoint="server1";draft.site="id1";
+    history::Target t{draft.path,draft.profile,draft.site,draft.endpoint},other=t;
+    other.endpoint="server2";
+    require(!history::enabled() && history::record(t,initial) && t.list().isEmpty(),"off");
+    QSettings settings;
+    settings.setValue("history/enabled",true);
+    history::attach(ed.get(),draft,initial);
+    ed->setText("PRIVATE-PENDING");ed->onSave=[](auto){return false;};
+    require(!ed->save() && t.list().size()==1,"no failed version");
+    ed->onSave=[](auto){return true;};
+    require(ed->save() && ed->save() && t.list().size()==2,"dedup");
+    require(history::record(other,initial) && other.list().size()==1,"servers");
+    drafts::Key key;
+    history::Version v;
+    auto f=t.list().first();
+    require(key.unlock(false,true) && history::read(t,f,key,v) && v.data=="PRIVATE-PENDING","saved version");
+    QFile in(f.filePath());
+    require(in.open(QIODevice::ReadOnly) && !in.readAll().contains("PRIVATE"),"ciphertext");in.close();
+    auto savedRoot=portable::root;
+    portable::root=qEnvironmentVariable("SYNC_ROOT")+"/other";
+    require(t.list().isEmpty() && !history::read(t,f,key,v),"isolated profile");
+    portable::root=savedRoot;
+    key.value.fill(0);require(!history::read(t,f,key,v),"wrong key");
+    engine::credentialsLocked=true;
+    require(!history::record(t,"fail") && !history::erase(t,""),"locked");
+    engine::credentialsLocked=false;
+    QTimer::singleShot(50,ed.get(),[&]{
+      auto dialog=ed->findChild<QDialog*>();
+      require(dialog && dialog->findChild<QListWidget*>()->count()==2,"history list");
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if(!dir.isEmpty()) for(int w:{550,900}){
+        dialog->resize(w,460);dialog->grab().save(dir+"/history"+QString::number(w)+".png");
+      }
+      dialog->reject();
+    });
+    ed->findChild<QAction*>("history")->trigger();
+    settings.setValue("history/count",2);
+    require(history::record(t,"third") && t.list().size()==2,"count");
+    require(history::erase(t,t.list().first().fileName()) && t.list().size()==1,"delete one");
+    QFile old(t.list().first().filePath());
+    require(old.open(QIODevice::ReadWrite) && old.setFileTime(QDateTime::currentDateTimeUtc().addDays(-40),QFile::FileModificationTime),"age");
+    old.close();require(history::trim() && t.list().isEmpty(),"expiry");
+    settings.setValue("history/MiB",1);
+    require(history::record(t,QByteArray(600000,'a')) && history::record(t,QByteArray(600000,'b')) &&
+            t.list().size()==1 && other.list().size()==1,"budget");
+    require(key.unlock(false,true) && history::read(t,t.list().first(),key,v) && v.data==QByteArray(600000,'b'),"newest kept");
+    require(history::erase(t,"") && t.list().isEmpty() && ed->text()=="PRIVATE-PENDING","clear");
+    qInfo()<<"PASS editor history, profile and server isolation, lock, failed upload, retention and deletion";
+  };
   uiCmd["code-test"]=[&](const QStringList &){
     using syncTest::require;
     for(QString ext:{"js","php","txt"}) {
