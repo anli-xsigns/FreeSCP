@@ -2492,3 +2492,27 @@ tests/deployrollback.py uses isolated SFTP, a simulated partial journal,
 a real mid-restore conflict, retry, stale metadata, a foreign target,
 corrupt backup and a final byte inventory. Also run the other three deployment
 scripts and the native non-sync tests.
+
+### FSC-252 · Per-run deployment commands
+
+Choose at most one existing custom command before and one after the file
+transfer. The choices reset and require a separate review of the ordered
+argument arrays. They are never read from the project. The working directory
+is the local project or remote deployment root. Selection includes all
+confirmed paths, even those that may not exist at that phase. The name
+placeholder receives just the basename. Prefer absolute path arguments.
+Use trusted programs and avoid interpreters that execute filename arguments
+as code. Programs run with account privileges and are not sandboxed.
+
+A required backup must verify before the first command. A fresh comparison
+checks the preview inventory after the command. Only verified transfers
+reach the second command. Remote calls use a separate pinned SSH connection,
+with protocol logging disabled, and no local fallback. Deployment reports
+omit command output. Do not put secrets in arguments or command names.
+Cancellation cannot undo dispatched commands. Check the remote state before
+retrying. Limit 128 calls with a bounded preview and SSH command length.
+
+tests/deploycommands.py exercises an AsyncSSH SFTP-only server, isolated
+OpenSSH in Docker, local and remote exit codes, changed input, missing shell,
+literal special characters and an output marker. Run alongside the four other
+deployment scripts and native non-sync suite with Qt offscreen.

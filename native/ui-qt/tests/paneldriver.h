@@ -1,3 +1,68 @@
+  uiCmd["deploy-commands-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    using namespace deployment;
+    const bool shell=args.first()=="ssh";
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="test";o.port=qgetenv("TEST_PORT").toInt();
+    require(saveSite("Example",o) && siteMetadata("Example",o),"site");
+    o.password=qgetenv("TEST_PASS").toStdString();
+    require(connectWith(o),"connect");
+    const auto site=deployment::sites().first();
+    Profile p{{},"Example",root+"/project",site.id,site.endpoint,shell?"/home/test/target":"/target",{},"",0,1};
+    require(deployment::store(p),"profile");
+    const QString special="a '$; &.txt";
+    commands::Command before{{},"Verify","/bin/test",false,{"-f","{path}"}};
+    commands::Command after{{},"After","/usr/bin/test",true,{"-f","{selection}"}};
+    require(commands::store(before) && commands::store(after),"commands");
+    deployment::Preview view(&window,p,visibleSession());
+    view.show();
+    auto picker=view.findChild<QComboBox*>();
+    require(picker && picker->currentIndex()==0,"no defaults");
+    const auto shots=qEnvironmentVariable("DASH_SHOT");
+    if (!shots.isEmpty()) for (int width:{840,550}) {
+      view.resize(width,530);
+      view.grab().save(shots+"/hooks"+QString::number(width)+".png");
+    }
+    view.close();
+    auto plan=deployment::scan(p,visibleSession());
+    require(plan.files.size()==1 && plan.files.first().path==special,"special path");
+    QStringList done;
+    auto run=[&](hooks::Steps steps) {
+      done.clear();
+      QString text;
+      require(hooks::prepare(steps,plan,plan.files,text) && text.contains(p.path),"preview");
+      return deployment::execute(plan,plan.files,done,steps,&window);
+    };
+    auto fail=before;
+    fail.program="/bin/false";
+    fail.args.clear();
+    require(!run({{fail}}).isEmpty() && done.empty(),"precondition failure");
+    auto mutate=before;
+    mutate.program="/bin/chmod";
+    mutate.args=QStringList{"700","{path}"};
+    require(run({{mutate}})==deployment::stale() && done.empty(),"command changed input");
+    plan=deployment::scan(p,visibleSession());
+    if (!shell) {
+      auto remote=before;
+      remote.remote=true;
+      remote.program="/bin/true";
+      remote.args.clear();
+      require(!run({{remote}}).isEmpty() && done.empty(),"shell denied");
+      require(!run({{before},{fail,true}}).isEmpty() && done.size()==1,"post failure separate");
+    } else {
+      auto secret=before;
+      secret.remote=true;secret.program="/bin/echo";secret.args=QStringList{"FSC_PRIVATE_FIXTURE"};
+      auto remoteFail=fail;
+      remoteFail.remote=true;
+      require(!run({{remoteFail}}).isEmpty() && done.empty(),"remote failure");
+      auto error=run({{before},{secret},{after,true}});
+      qInfo()<<error;
+      require(error.isEmpty() && done.size()==1,"pinned shell and literal paths");
+    }
+    qInfo()<<"PASS deployment commands"<<args.first();
+  };
   uiCmd["deploy-preview-test"]=[&](const QStringList &args) {
     const bool rollbackTest=args.first()=="rollback";
     const bool withBackup=args.first()=="backup" || rollbackTest;

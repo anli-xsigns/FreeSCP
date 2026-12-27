@@ -425,6 +425,8 @@ LogProbe logProbe(int sessionId,const std::string &path);
 using ArchiveCommand = std::function<std::string(const std::string &, const std::string &, const std::function<bool()> &)>;
 ArchiveCommand archiveCommand(int sessionId);
 using ResourceProbe = std::function<std::vector<std::string>()>;
+ResourceProbe deploymentCommand(int sessionId,const std::string &directory,
+    const std::vector<std::string> &args,const std::function<bool()> &cancel);
 enum class ServerAction { Start, Stop, Restart };
 struct ServerItem {
   std::string name,state,identity;

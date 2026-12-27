@@ -236,8 +236,20 @@
         <translation>Zeiteinstellungen zurücksetzen</translation>
     </message>
     <message>
+        <source>Running command…</source>
+        <translation>Befehl läuft…</translation>
+    </message>
+    <message>
         <source>None</source>
         <translation>Kein Proxy</translation>
+    </message>
+    <message>
+        <source>Before deployment</source>
+        <translation>Vor dem Deployment</translation>
+    </message>
+    <message>
+        <source>After deployment</source>
+        <translation>Nach dem Deployment</translation>
     </message>
     <message>
         <source>Telnet proxy</source>
@@ -1209,6 +1221,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Sicherungsprüfung fehlgeschlagen. Deployment angehalten.</translation>
     </message>
     <message>
+        <source>Pre-deployment command stopped or outcome unknown. No transfer started.</source>
+        <translation>Vorbefehl angehalten oder Ergebnis unklar. Keine Übertragung gestartet.</translation>
+    </message>
+    <message>
         <source>Temporary folder unavailable</source>
         <translation>Temporärer Ordner nicht verfügbar</translation>
     </message>
@@ -1219,6 +1235,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Deployment stopped. Check the target before continuing.</source>
         <translation>Deployment angehalten. Vor dem Fortfahren Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>Files verified. Post-deployment command stopped or outcome unknown. Check before retrying.</source>
+        <translation>Dateien geprüft. Nachbefehl angehalten oder Ergebnis unklar. Vor einem erneuten Versuch prüfen.</translation>
     </message>
     <message>
         <source>Compare</source>
@@ -1255,6 +1275,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Permanently delete the selected target files?</source>
         <translation>Ausgewählte Zieldateien endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>Cannot prepare commands.</source>
+        <translation>Befehle können nicht vorbereitet werden.</translation>
     </message>
     <message>
         <source>Verified changes: %1</source>
