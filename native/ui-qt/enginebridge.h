@@ -425,6 +425,11 @@ LogProbe logProbe(int sessionId,const std::string &path);
 using ArchiveCommand = std::function<std::string(const std::string &, const std::string &, const std::function<bool()> &)>;
 ArchiveCommand archiveCommand(int sessionId);
 using ResourceProbe = std::function<std::vector<std::string>()>;
+enum class ServerAction { Start, Stop, Restart };
+struct ServerItem {
+  std::string name,state,identity;
+};
+ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
 enum class ResourceView { System, Load, Comparison, Processes, Services };
 ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel);
 ResourceProbe resourceProbe(int sessionId,bool load=false);

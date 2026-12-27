@@ -1,6 +1,7 @@
 #pragma once
 #include "servercompare.h"
 #include <QComboBox>
+#include <QMessageBox>
 #include <QRegularExpression>
 
 namespace serverResources {
@@ -12,6 +13,13 @@ class Inspector:public QDialog {
   Target owner;
   std::shared_ptr<Read> task;
   engine::ResourceView kind;
+  bool changing=false;
+  bool unknown=false;
+  QString operation;
+  QLabel *outcome=new QLabel;
+  QString uncertain() const {
+    return FscText::tr("Outcome unknown. Refresh to check the state before any further action.");
+  }
 protected:
   QVBoxLayout *layout=new QVBoxLayout(this);
   QHBoxLayout *filters=new QHBoxLayout;
@@ -34,7 +42,70 @@ protected:
     connect(field,&QLineEdit::textChanged,this,[this]{filter();});
     return field;
   }
+  using Change=std::function<engine::ResourceProbe(int,engine::ServerItem,engine::ServerAction,const std::function<bool()> &)>;
+  void buttonsFor(Change change,std::function<engine::ServerItem()> selected) {
+    using Action=engine::ServerAction;
+    for (auto op:{Action::Start,Action::Stop,Action::Restart}) {
+      const auto label=op==Action::Start?FscText::tr("Start"):op==Action::Stop?FscText::tr("Stop"):FscText::tr("Restart");
+      auto *button=new QPushButton(label);
+      button->setObjectName(op==Action::Start?"serverStart":op==Action::Stop?"serverStop":"serverRestart");
+      button->setAutoDefault(false);
+      actions->insertWidget(actions->count()-3,button);
+      auto update=[this,button,op,selected] {
+        const auto item=selected();
+        const bool running=item.state=="active";
+        button->setEnabled(refresh->isEnabled() && !item.name.empty() &&
+          (running?op!=Action::Start:op==Action::Start));
+      };
+      connect(table,&QTreeWidget::currentItemChanged,button,update);
+      connect(refresh,&QPushButton::clicked,button,update);
+      connect(&poll,&QTimer::timeout,button,update);
+      update();
+      connect(button,&QPushButton::clicked,this,[this,selected,change,label,op] {
+        if (task || !owner.id || active().id!=owner.id || engine::activeSessionId()!=owner.id) return;
+        const auto item=selected();
+        if (item.name.empty()) return;
+        const auto id=owner.id;
+        if (!engine::sessionWriteAllowed() || engine::credentialsLocked) {
+          outcome->show();
+          outcome->setText(FscText::tr("Production: write access locked"));
+          return;
+        }
+        const auto object=QString::fromStdString(item.name)+"\n"+QString::fromStdString(item.identity);
+        const auto prompt=owner.profile()+" · "+owner.address+"\n"+object+"\n"+
+          FscText::tr("Current state: %1\nAction: %2").arg(QString::fromStdString(item.state),label);
+        QMessageBox confirm(QMessageBox::Warning,windowTitle(),prompt,QMessageBox::Ok|QMessageBox::Cancel,this);
+        confirm.setTextFormat(Qt::PlainText);
+        confirm.setDefaultButton(QMessageBox::Cancel);
+        if (confirm.exec()!=QMessageBox::Ok) return;
+        const auto now=selected();
+        if (id!=active().id || id!=owner.id || !isVisible() || task || now.name!=item.name ||
+            now.identity!=item.identity || now.state!=item.state) return;
+        auto work=std::make_shared<Read>();
+        auto probe=change(id,item,op,[stop=work->stop]{return stop->load();});
+        outcome->show();
+        if (!probe) {
+          outcome->setText(FscText::tr("Action blocked. Check the session and write access."));
+          return;
+        }
+        unknown=false;
+        changing=true;
+        task=work;
+        refresh->setEnabled(false);
+        table->setEnabled(false);
+        operation=owner.address+" · "+label+" · "+QString::fromStdString(item.name);
+        outcome->setText(operation);
+        work->start(std::move(probe));
+      });
+    }
+  }
   void reset() {
+    if (changing) {
+      unknown=true;
+      outcome->setText(operation+" · "+uncertain());
+      changing=false;
+    } else if (!unknown) outcome->hide();
+    table->setEnabled(true);
     task.reset();
     repeat.stop();
     live->setChecked(false);
@@ -43,6 +114,9 @@ protected:
     owner={};
   }
 public:
+#ifdef FREESCP_SYNC_TEST
+  bool discardActionReply=false;
+#endif
   QLabel *status=new QLabel;
   QTreeWidget *table=new QTreeWidget;
   QPushButton *refresh=new QPushButton(FscText::tr("Refresh"));
@@ -70,6 +144,11 @@ public:
     table->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     layout->addWidget(table,1);
     layout->addWidget(status);
+    layout->addWidget(outcome);
+    outcome->setObjectName("serverOutcome");
+    outcome->setTextFormat(Qt::PlainText);
+    outcome->setWordWrap(true);
+    outcome->hide();
     layout->addLayout(actions);
     actions->addStretch();
     actions->addWidget(refresh);
@@ -98,9 +177,25 @@ public:
       return;
     }
     if (!task || !task->done()) return;
-    const auto lines=task->take();
+    auto lines=task->take();
     task.reset();
     refresh->setEnabled(true);
+    if (changing) {
+      changing=false;
+      table->setEnabled(true);
+#ifdef FREESCP_SYNC_TEST
+      if (discardActionReply) lines.clear();
+#endif
+      unknown=lines.empty();
+      const auto result=lines.empty()?std::string():lines.front();
+      outcome->setText(operation+" · "+(result=="verified"?FscText::tr("Action verified."):
+        result=="blocked"?FscText::tr("Action blocked. Check the session and write access."):
+        result=="changed"?FscText::tr("The target changed. No action was taken."):
+        result=="failed"?FscText::tr("Action failed. Check permissions and state."):uncertain()));
+      if (!unknown) read();
+      else {table->clear();status->setText(uncertain());}
+      return;
+    }
     table->setSortingEnabled(false);
     table->clear();
     auto message=populate(lines);
@@ -202,6 +297,12 @@ public:
     filters->addWidget(state);
     connect(state,&QComboBox::currentIndexChanged,this,[this]{filter();});
     table->header()->setSectionResizeMode(0,QHeaderView::Interactive);
+    buttonsFor(engine::changeService,[this] {
+      const auto *row=table->currentItem();
+      if (!row || row->isHidden()) return engine::ServerItem{};
+      const auto unit=units.value(row->text(0));
+      return engine::ServerItem{unit.name.toStdString(),unit.state.toStdString(),unit.sub.toStdString()};
+    });
     table->setColumnWidth(0,245);
     table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
     table->sortByColumn(0,Qt::AscendingOrder);

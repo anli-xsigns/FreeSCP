@@ -2256,3 +2256,19 @@ guest network, one loopback SSH port and generated per-run credentials.
 The client as test reads running, inactive, failed and disabled services.
 Only the fixture control stops its own worker to simulate an external change.
 Separate targets have no systemd or no shell.
+
+### FSC-239 — Confirmed service actions
+
+Select a single systemd service. Start, Stop and Restart bind the confirmation
+to the active SSH session, account, name and displayed state. A fixed command
+checks the canonical ID and state on a separate pinned connection. The client
+checks the production lease again immediately before dispatch. No sudo, package
+installation, enable or disable operation. Success requires a matching follow-up
+state and unchanged unit-file state. Restart also needs a new invocation ID.
+A missing reply leaves the outcome unknown. Refresh only reads state.
+Systemd dependencies and administrator-configured unit hooks still apply.
+
+tests/serverviews.py with the actions argument uses the disposable Debian
+guest described above. Its generated administrative and unprivileged accounts
+exercise start, stop, restart, denial, production locking and expiry, cancellation,
+a tab switch and a simulated missing reply after an actual restart.

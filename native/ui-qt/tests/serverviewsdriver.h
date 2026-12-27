@@ -7,7 +7,8 @@
       o.host="127.0.0.1";
       o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
       o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
-      o.user="test";
+      o.user=i==0 && args.first()=="actions"?"root":"test";
+      if (args.first()=="actions" && i==0) o.siteId="test-admin";
       o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
       require(connectWith(o),"comparison endpoint");
       ids<<visibleSession();
@@ -16,7 +17,7 @@
     auto waitFor=[&](auto predicate,const char *message) {
       QElapsedTimer t;
       t.start();
-      while (!predicate() && t.elapsed()<25000) {QApplication::processEvents();QThread::msleep(8);}
+      while (!predicate() && t.elapsed()<40000) {QApplication::processEvents();QThread::msleep(8);}
       require(predicate(),message);
     };
     auto selectSession=[&](int index) {
@@ -24,6 +25,67 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="actions") {
+      selectSession(0);
+      openServices();
+      auto &view=*services;
+      auto *table=view.table;
+      auto *outcome=view.findChild<QLabel*>("serverOutcome");
+      const auto name=QString("fixture-worker.service");
+      auto pick=[&](QString button) {
+        waitFor([&]{return view.refresh->isEnabled();},"refresh");
+        auto rows=table->findItems(name,Qt::MatchExactly);
+        require(rows.size()==1,"service loaded");
+        table->setCurrentItem(rows.first());
+        auto *b=view.findChild<QPushButton*>(button);
+        waitFor([&]{return b->isEnabled();},"enabled");
+        return b;
+      };
+      auto action=[&](QString button,QString mode) {
+        auto *b=pick(button);
+        auto label=b->text();
+        if (mode!="locked") QTimer::singleShot(0,&view,[&,label] {
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box && box->text().contains(name) && box->text().contains("@127.0.0.1:") &&
+                  box->text().contains(label) && box->text().contains("Current state") &&
+                  box->defaultButton()==box->button(QMessageBox::Cancel),"action confirmation");
+          if (mode=="expire") production::grant("test-admin",ids[0],1,production::now()-61000);
+          if (mode=="switch") selectSession(1);
+          box->button(mode=="cancel"?QMessageBox::Cancel:QMessageBox::Ok)->click();
+        });
+        b->click();
+        if (mode=="switch") {view.sync();return;}
+        waitFor([&]{return view.refresh->isEnabled();},"verification");
+        qInfo()<<button<<mode<<outcome->text()<<view.units[name].state;
+        if (mode=="ok") require(outcome->text().contains("Action verified.") &&
+          view.units[name].autostart=="disabled" && view.units["fixture-ssh.service"].state=="active" &&
+          (button=="serverStop"?view.units[name].state!="active":view.units[name].state=="active"),"verified with original autostart");
+        if (mode=="denied") require(outcome->text().contains("failed") && view.units[name].state=="active","unprivileged");
+      };
+      require(production::set("test-admin",true),"mark");
+      action("serverStop","locked");
+      require(outcome->text().contains("locked"),"production locked");
+      production::grant("test-admin",ids[0],10);
+      action("serverStop","cancel");
+      action("serverStop","expire");
+      require(outcome->text().contains("blocked"),"expired");
+      production::grant("test-admin",ids[0],10);
+      action("serverStop","ok");
+      action("serverStart","ok");
+      action("serverRestart","ok");
+      view.discardActionReply=true;
+      action("serverRestart","lost");
+      require(outcome->text().contains("unknown") && !table->topLevelItemCount(),"missing remote outcome");
+      view.discardActionReply=false;
+      view.refresh->click();
+      action("serverStop","switch");
+      view.refresh->click();
+      action("serverStop","denied");
+      require(!engine::changeService(ids[1],{"bad;echo.service","active","running"},engine::ServerAction::Stop,[]{return false;}),"invalid service");
+      view.close();
+      qInfo()<<"PASS guest start stop restart, identity, autostart, switch, cancel, expired and denied";
+      return;
+    }
     if (args.first()=="services") {
       selectSession(0);
       openServices();

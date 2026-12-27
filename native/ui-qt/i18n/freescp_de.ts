@@ -5799,8 +5799,38 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Ausgewählte Einträge (%1) endgültig löschen?</translation>
     </message>
     <message>
+        <source>Outcome unknown. Refresh to check the state before any further action.</source>
+        <translation>Ergebnis unklar. Aktualisieren Sie den Zustand vor einer weiteren Aktion.</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Neu starten</translation>
+    </message>
+    <message>
+        <source>Current state: %1
+Action: %2</source>
+        <translation>Aktueller Zustand: %1
+Aktion: %2</translation>
+    </message>
+    <message>
+        <source>Action blocked. Check the session and write access.</source>
+        <translation>Aktion gesperrt. Prüfen Sie die Sitzung und die Schreibfreigabe.</translation>
+    </message>
+    <message>
         <source>Stopped</source>
         <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>Action verified.</source>
+        <translation>Aktion bestätigt.</translation>
+    </message>
+    <message>
+        <source>The target changed. No action was taken.</source>
+        <translation>Das Ziel hat sich geändert. Es wurde keine Aktion ausgeführt.</translation>
+    </message>
+    <message>
+        <source>Action failed. Check permissions and state.</source>
+        <translation>Aktion fehlgeschlagen. Prüfen Sie Rechte und Zustand.</translation>
     </message>
     <message>
         <source>Program</source>

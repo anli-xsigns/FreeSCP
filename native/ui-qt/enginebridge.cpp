@@ -1843,6 +1843,69 @@ ArchiveCommand archiveCommand(int sessionId)
   return {};
 }
 
+// Capture only an already authenticated session and its pinned keys. Neither
+// the target nor the requested operation is accepted as shell syntax.
+ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
+{
+  using Result=std::vector<std::string>;
+  const auto &name=item.name;
+  if (name.size()<=8 || name.size()>255 || name[0]=='-' || name.substr(name.size()-8)!=".service" ||
+      name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:@-")!=std::string::npos)
+    return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || sessionId<=0 || activeSessionId()!=sessionId || !remoteConnected() ||
+      !sessionWriteAllowed()) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,sessionId,item,action,cancel]() -> Result {
+    const auto allowed=[&] {
+      std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+      return guard && !cancel() && !credentialsLocked && activeSessionId()==sessionId &&
+             remoteConnected() && sessionWriteAllowed();
+    };
+    if (!allowed()) return {"blocked"};
+    try {
+      auto connection=openPrivateTerminal(params,true,15);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {"blocked"};
+      auto run=[&](const std::string &cmd) {
+        Result result;
+        connection->term->AnyCommand(FromU8(cmd),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (cancel()) throw Exception(UnicodeString(L"Cancelled"));
+          if (type==cotOutput && value.Length()<2048 && result.size()<32) result.push_back(ToU8(value));
+        });
+        return result;
+      };
+      const std::string system="LC_ALL=C systemctl --no-pager --no-ask-password ";
+      const std::string unit=" -- '"+item.name+"' 2>/dev/null";
+      auto inspect=[&] {
+        std::map<std::string,std::string> values;
+        for (const auto &line:run(system+"show -p Id,ActiveState,SubState,UnitFileState,InvocationID,LoadState"+unit+"; :")) {
+          auto split=line.find('=');
+          if (split!=std::string::npos) values[line.substr(0,split)]=line.substr(split+1);
+        }
+        return values;
+      };
+      auto before=inspect();
+      if (before["Id"]!=item.name || before["LoadState"]!="loaded" ||
+          before["ActiveState"]!=(item.state=="unloaded"?"inactive":item.state) ||
+          (!item.identity.empty() && before["SubState"]!=item.identity)) return {"changed"};
+      const auto verb=action==ServerAction::Start?"start":action==ServerAction::Stop?"stop":"restart";
+      if (!allowed()) return {"blocked"};
+      auto result=run(system+verb+unit+" && echo FSC_OK || echo FSC_FAILED");
+      if (result==Result{"FSC_FAILED"}) return {"failed"};
+      if (result!=Result{"FSC_OK"} || cancel()) return {};
+      auto after=inspect();
+      if (after["Id"]!=item.name || after["UnitFileState"]!=before["UnitFileState"] ||
+          after["ActiveState"]!=(action==ServerAction::Stop?"inactive":"active")) return {};
+      if (action==ServerAction::Restart &&
+          (after["InvocationID"].empty() || after["InvocationID"]==before["InvocationID"])) return {};
+      return {"verified"};
+    } catch (...) {return {};}
+  };
+}
+
 ResourceProbe resourceProbe(int sessionId,bool load)
 {
   return readServer(sessionId,load?ResourceView::Load:ResourceView::System,[]{return false;});

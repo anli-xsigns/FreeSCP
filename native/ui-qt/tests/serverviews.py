@@ -11,7 +11,10 @@ async def run(root,phase):
         for index,protocol in enumerate(("scp","scp","sftp")):
             folder=root/str(index)
             (folder/"right").mkdir(parents=True)
-            if index==0 and phase=="services":
+            if phase=="actions" and index==1:
+                servers.append(servers[0])
+                continue
+            if index==0 and phase in ("services","actions"):
                 from systemguest.boot import boot
                 from types import SimpleNamespace
                 port,token=stack.enter_context(boot())
@@ -54,7 +57,7 @@ echo '  42   web S 80.1 200 httpd'
                         (root/"changed").touch()
                         break
                     await asyncio.sleep(.1)
-            out,_=await asyncio.wait_for(response,90)
+            out,_=await asyncio.wait_for(response,165)
         finally:
             if proc.returncode is None:
                 proc.kill()
