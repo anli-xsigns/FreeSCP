@@ -2,13 +2,13 @@
     using syncTest::require;
     using namespace serverResources;
     QList<int> ids;
-    for (int i=0;i<(args.first()=="logs"?1:3);++i) {
+    for (int i=0;i<((args.first()=="logs" || args.first()=="cron")?1:3);++i) {
       engine::ConnectOptions o;
       o.host="127.0.0.1";
       o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
       o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
       o.user=args.first()=="logs" || ((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
-      if (o.user=="root" && i==0) o.siteId="test-admin";
+      if ((o.user=="root" || args.first()=="cron") && i==0) o.siteId="test-admin";
       o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
       require(connectWith(o),"comparison endpoint");
       ids<<visibleSession();
@@ -25,6 +25,95 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="cron") {
+      require(CronLine::valid("*/5 2 1,3 * 0-4") && !CronLine::valid("* 24 * * *") &&
+        !CronLine::valid("1-0 * * * *") && !CronLine::valid("*/0 * * * *"),"cron syntax");
+      Cron view(&window,dashboardTarget());
+      view.show();
+      auto ready=[&]{
+        waitFor([&]{return view.refresh->isEnabled();},"crontab response");
+        qInfo()<<view.status->text();
+      };
+      auto select=[&](int row){view.table->setCurrentItem(view.table->topLevelItem(row));};
+      auto change=[&](QPushButton *button,bool accept=true) {
+        require(button->isEnabled(),"command enabled");
+        QTimer::singleShot(0,&view,[&]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box && box->text().contains("test@127.0.0.1:") && box->text().contains(button->text()) &&
+            box->text().contains(button==view.remove?"- ":"+ "),"diff");
+          box->button(accept?QMessageBox::Ok:QMessageBox::Cancel)->click();
+        });
+        button->click();
+        ready();
+      };
+      auto external=[&](QString name) {
+        auto home=qEnvironmentVariable("SYNC_ROOT");
+        QFile flag(home+"/"+name);
+        require(flag.open(QIODevice::WriteOnly),"stage");
+        waitFor([&]{return QFileInfo::exists(home+"/"+name+".done");},"stage done");
+      };
+      ready();
+      require(view.status->text().contains("Empty"),"empty");
+      external("seed");
+      view.refresh->click();
+      ready();
+      require(view.table->topLevelItemCount()==4,"all entries");
+      select(2);
+      require(!view.edit->isEnabled(),"special read only");
+      select(3);
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) {
+        view.grab().save(path+"/cron.png");
+        view.resize(520,380);
+        view.grab().save(path+"/cron-small.png");
+      }
+      view.schedule->setText("99 * * * *");
+      view.edit->click();
+      require(view.status->text().contains("Check"),"invalid");
+      view.schedule->setText("@weekly");
+      view.command->setText("echo 'do not execute' > /tmp/forbidden");
+      require(production::set("test-admin",true),"production");
+      view.add->click();
+      require(view.status->text().contains("blocked"),"lock");
+      production::grant("test-admin",ids[0],10);
+      change(view.add,false);
+      require(view.table->topLevelItemCount()==4,"cancel");
+      change(view.add);
+      require(view.table->topLevelItemCount()==5,"added");
+      select(4);
+      view.schedule->setText("0 3 * * 1");
+      change(view.edit);
+      select(4);
+      require(view.schedule->text()=="0 3 * * 1","edited");
+      change(view.toggle);
+      select(4);
+      require(view.table->currentItem()->text(2)=="Disabled","disabled");
+      change(view.toggle);
+      select(4);
+      require(view.table->currentItem()->text(2)=="Enabled","enabled");
+      change(view.remove);
+      require(view.table->topLevelItemCount()==4,"removed");
+      select(3);
+      external("race");
+      change(view.remove);
+      require(view.status->text().contains("changed"),"conflict");
+      view.refresh->click();
+      ready();
+      select(3);
+      external("deny");
+      change(view.remove);
+      require(!view.add->isEnabled(),"denied");
+      view.refresh->click();
+      ready();
+      require(view.status->text().contains("Cannot read"),"read failure");
+      external("missing");
+      view.refresh->click();
+      ready();
+      require(view.status->text().contains("Requires"),"unsupported");
+      view.close();
+      qInfo()<<"PASS own cron preview, cancel, lock, edit, add, disable, enable, remove, conflict, denied, missing";
+      return;
+    }
     if (args.first()=="logs") {
       openContainers();
       auto &view=*containers;

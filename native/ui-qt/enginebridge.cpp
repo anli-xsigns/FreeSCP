@@ -3147,6 +3147,76 @@ bool replaceRemoteLink(const std::string & path, const std::string & temporary,
   return false;
 }
 
+// Compare on the remote side immediately before installation. Crontab has no
+// atomic compare-and-swap. Never interpolate a command line or a user name.
+ResourceProbe userCron(int sessionId,std::string expected,std::string encoded,const std::function<bool()> &cancel)
+{
+  const bool write=!expected.empty();
+  if ((!write && !encoded.empty()) || (write && (expected.size()!=64 ||
+      expected.find_first_not_of("0123456789abcdef")!=std::string::npos)) ||
+      encoded.size()>32768 || encoded.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")!=std::string::npos)
+    return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") ||
+      !remoteConnected() || sessionId<=0 || sessionId!=activeSessionId() || (write && !sessionWriteAllowed())) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,expected,encoded,cancel,sessionId,write]() -> std::vector<std::string> {
+    if (cancel() || credentialsLocked) return {};
+    try {
+      auto connection=openPrivateTerminal(params,true,15);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {"unsupported"};
+      const std::string script=R"PY(import base64,hashlib,os,pwd,shutil,subprocess,sys
+def stop(reason):
+    print(reason)
+    sys.exit()
+if not shutil.which("crontab"): stop("unsupported")
+def read():
+    p=subprocess.run(["crontab","-l"],capture_output=True,timeout=8)
+    if not p.returncode: return p.stdout
+    if p.stderr.strip()==b"no crontab for "+os.fsencode(pwd.getpwuid(os.getuid()).pw_name): return b""
+    stop("denied")
+def digest(data): return hashlib.sha256(data).hexdigest()
+data=read()
+if sys.argv[1]:
+    if digest(data)!=sys.argv[1]: stop("changed")
+    new=base64.b64decode(sys.stdin.buffer.read(),validate=True)
+    if subprocess.run(["crontab","-"],input=new,capture_output=True,timeout=8).returncode: stop("rejected")
+    data=read()
+    if data!=new: stop("unknown")
+if len(data)>24576: stop("limit")
+print(digest(data))
+body=base64.b64encode(data).decode()
+for n in range(0,len(body),128): print(body[n:n+128])
+print("end")
+)PY";
+      std::string command="if command -v python3 >/dev/null 2>&1; then printf %s '"+encoded+
+        "' | LC_ALL=C python3 -I -c 'exec(\"";
+      for (char ch:script) {
+        if (ch=='\n') command+="\\n";
+        else {
+          if (ch=='"') command+='\\';
+          command+=ch;
+        }
+      }
+      command+="\")' '"+expected+"' 2>/dev/null; else echo unsupported; fi; :";
+      {
+        std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+        if (!guard || cancel() || credentialsLocked || !remoteConnected() || sessionId!=activeSessionId() ||
+            (write && !sessionWriteAllowed())) return {"blocked"};
+      }
+      std::vector<std::string> lines;
+      connection->term->AnyCommand(FromU8(command),[&](const UnicodeString &line,TCaptureOutputType type) {
+        if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
+        if (type==cotOutput && line.Length()<=128 && lines.size()<259) lines.push_back(ToU8(line));
+      });
+      return lines;
+    } catch (...) {return {};}
+  };
+}
+
 LogProbe containerLogProbe(int sessionId,ServerItem item)
 {
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);

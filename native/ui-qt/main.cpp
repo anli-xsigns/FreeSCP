@@ -170,6 +170,7 @@
 #include "serverdashboard.h"
 #include "servercompare.h"
 #include "serverinspector.h"
+#include "usercron.h"
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
@@ -5057,6 +5058,10 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  auto openCron=[&] {
+    serverResources::Cron dialog(&window,dashboardTarget());
+    dialog.exec();
+  };
   QPointer<serverResources::Services> services;
   auto openServices=[&] {
     if (!services) services=new serverResources::Services(&window,dashboardTarget);
@@ -7177,6 +7182,7 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
     mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);
     mTabs->addAction(appIcon("info"),FscText::tr("System services"),openServices);
+    mTabs->addAction(appIcon("info"),FscText::tr("My crontab"),openCron);
     mTabs->addAction(appIcon("info"),FscText::tr("Docker containers"),openContainers);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();

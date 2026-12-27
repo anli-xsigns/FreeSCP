@@ -3409,6 +3409,10 @@ Sitzung: %3</translation>
         <translation>Systemdienste</translation>
     </message>
     <message>
+        <source>My crontab</source>
+        <translation>Meine Crontab</translation>
+    </message>
+    <message>
         <source>Docker containers</source>
         <translation>Docker-Container</translation>
     </message>
@@ -8650,6 +8654,46 @@ Auswahl:
     <message>
         <source>Read failed</source>
         <translation>Lesen fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Aktivieren</translation>
+    </message>
+    <message>
+        <source>Disabled</source>
+        <translation>Deaktiviert</translation>
+    </message>
+    <message>
+        <source>Saved and verified.</source>
+        <translation>Gespeichert und geprüft.</translation>
+    </message>
+    <message>
+        <source>Empty crontab</source>
+        <translation>Leere Crontab</translation>
+    </message>
+    <message>
+        <source>Requires crontab and Python 3 on the server.</source>
+        <translation>Erfordert crontab und Python 3 auf dem Server.</translation>
+    </message>
+    <message>
+        <source>The crontab changed. Refresh and review it again.</source>
+        <translation>Die Crontab wurde geändert. Aktualisieren und erneut prüfen.</translation>
+    </message>
+    <message>
+        <source>The server rejected this crontab.</source>
+        <translation>Der Server hat diese Crontab abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Cannot read crontab. Check access, UTF-8 and the 24 KiB limit.</source>
+        <translation>Crontab nicht lesbar. Zugriff, UTF-8 und die Grenze von 24 KiB prüfen.</translation>
+    </message>
+    <message>
+        <source>Crontab exceeds 24 KiB.</source>
+        <translation>Crontab überschreitet 24 KiB.</translation>
+    </message>
+    <message>
+        <source>Check the schedule and single-line command.</source>
+        <translation>Zeitangabe und einzeiligen Befehl prüfen.</translation>
     </message>
 </context>
 </TS>

@@ -2307,3 +2307,19 @@ pending output. An in-flight SSH read can finish within its timeout.
 tests/dockerlogs.py takes the test_sync_ui path and uses the FSC-240 guest.
 It checks split UTF-8, multiline order, filter, pause, search, a real restart,
 interrupted SSH via a local proxy and continued operation after closing.
+
+### FSC-242 — Personal crontab
+
+Tabs → My crontab targets only the SSH login account. Requires Python 3 with
+subprocess support, a compatible crontab CLI and no session logging. UTF-8,
+newline-terminated tables up to 24 KiB. Numeric five-field expressions and
+common @ aliases are editable. Unknown syntax, comments and assignments are
+preserved. Disabled entries use the reserved "# FreeSCP disabled: " prefix.
+Review the full line difference before installation. Treat commands as sensitive.
+The remote helper checks the original digest just before invoking crontab and
+reads back the exact result. There is no atomic crontab compare-and-swap.
+Avoid concurrent editors. Installed jobs run independently of FreeSCP locks.
+
+Build tests/cronguest as freescp-cron-guest:242 and run tests/cron.py with
+the test_sync_ui path. Debian SSH fixture, cron daemon stopped. Includes
+concurrent edits, denial, missing CLI, cancellation and production rules.
