@@ -4963,6 +4963,18 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Lokale Wortvervollständigung</translation>
     </message>
     <message>
+        <source>Toggle block</source>
+        <translation>Block ein- oder ausklappen</translation>
+    </message>
+    <message>
+        <source>Fold all blocks</source>
+        <translation>Alle Blöcke einklappen</translation>
+    </message>
+    <message>
+        <source>Expand all blocks</source>
+        <translation>Alle Blöcke ausklappen</translation>
+    </message>
+    <message>
         <source>Line numbers</source>
         <translation>Zeilennummern</translation>
     </message>

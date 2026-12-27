@@ -2972,3 +2972,12 @@ bounded local scan (131072 characters, up to 256 entries). Use arrows and
 Return or click to accept, Escape to dismiss. No directory or network lookup.
 tests/codeassist.py exercises both languages, plain text, undo, hiding a tab,
 read-only editing, spaces and tabs with the offscreen platform.
+
+### FSC-281 · Code folding
+
+PHP and JavaScript show disclosure triangles for balanced multiline brace
+pairs. Use the gutter or Format (Ctrl+Alt+B and Ctrl+Alt+brackets). The
+scanner skips quotes, backticks and comments. It is lexical and does not
+parse regular expression literals or heredocs. Editing clears folds.
+tests/codeassist.py checks nesting, incomplete blocks, mouse toggling,
+navigation, dirty state and complete save bytes even while collapsed.

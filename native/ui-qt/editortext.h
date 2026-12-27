@@ -7,6 +7,10 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QPainter>
+#include <QMouseEvent>
+#include <QTimer>
+#include <QMap>
+#include <QSet>
 #include <QPlainTextEdit>
 #include <QTextBlock>
 
@@ -96,8 +100,73 @@ class EditorText : public QPlainTextEdit {
     c.beginEditBlock();c.insertText(value.mid(prefix.size()));c.endEditBlock();setTextCursor(c);
   }
 
+  QMap<int,int> ranges;
+  QSet<int> closed;
+  QTimer rescan;
+  void scanBlocks() {
+    rescan.stop();ranges.clear();
+    if (!code()) {gutter.update();return;}
+    QList<int> stack;
+    QChar quote;
+    bool comment=false;
+    const bool php=mode()=="PHP";
+    for(auto b=document()->begin();b.isValid();b=b.next()) {
+      const auto line=b.text();
+      for(int i=0;i<line.size();++i) {
+        QChar c=line[i],n=i+1<line.size()?line.at(i+1):QChar();
+        if (comment) {
+          if (c=='*' && n=='/') {comment=false;++i;}
+        } else if (!quote.isNull()) {
+          if (c=='\\') ++i;
+          else if(c==quote) quote=QChar();
+        } else if ((c=='/' && n=='/') || (php && c=='#' && n!='[')) break;
+        else if (c=='/' && n=='*') {comment=true;++i;}
+        else if (c=='\'' || c=='"' || c=='\x60') quote=c;
+        else if (c=='{') stack.append(b.blockNumber());
+        else if (c=='}' && !stack.isEmpty()) {
+          int start=stack.takeLast();
+          if (start<b.blockNumber()) ranges.insert(start,b.blockNumber());
+        }
+      }
+    }
+    gutter.update();
+  }
+  void layoutBlocks() {
+    int end=-1,header=-1,move=-1;
+    for(auto b=document()->begin();b.isValid();b=b.next()) {
+      int i=b.blockNumber();
+      bool visible=i>end;
+      if (b.isVisible()!=visible) {
+        b.setVisible(visible);b.setLineCount(visible?1:0);
+      }
+      if (!visible && i==textCursor().blockNumber()) move=header;
+      if (closed.contains(i)) {
+        if (visible) header=i;
+        end=qMax(end,ranges.value(i));
+      }
+    }
+    document()->markContentsDirty(0,document()->characterCount());
+    if (move>=0) setTextCursor(QTextCursor(document()->findBlockByNumber(move)));
+    viewport()->update();gutter.update();
+  }
+  void invalidateBlocks() {
+    if (!closed.isEmpty()) {closed.clear();layoutBlocks();}
+    ranges.clear();rescan.start(100);
+  }
+  void reveal() {
+    if (closed.isEmpty()) return;
+    int first=document()->findBlock(textCursor().selectionStart()).blockNumber();
+    int last=document()->findBlock(textCursor().selectionEnd()).blockNumber();
+    if (closed.removeIf([&](int i){return i<last && ranges.value(i)>=first;})) layoutBlocks();
+  }
+  void toggleBlock(int line) {
+    if (rescan.isActive()) scanBlocks();
+    if (!ranges.contains(line)) return;
+    if (!closed.remove(line)) closed.insert(line);
+    layoutBlocks();
+  }
   void margins() {
-    const int size=numbers ? fontMetrics().horizontalAdvance('9')*QString::number(blockCount()).size()+14 : 0;
+    const int size=numbers ? fontMetrics().horizontalAdvance('9')*QString::number(blockCount()).size()+30 : 0;
     setViewportMargins(size,0,0,0);
     gutter.setGeometry(0,viewport()->y(),size,viewport()->height());
     gutter.update();
@@ -142,6 +211,12 @@ class EditorText : public QPlainTextEdit {
   }
 protected:
   bool eventFilter(QObject *object,QEvent *event) override {
+    if (object==&gutter && event->type()==QEvent::MouseButtonPress) {
+      auto *mouse=static_cast<QMouseEvent*>(event);
+      if(mouse->button()==Qt::LeftButton && mouse->position().x()<18) {
+        toggleBlock(cursorForPosition(QPoint(0,mouse->position().y())).blockNumber());return true;
+      }
+    }
     if (object!=&gutter || event->type()!=QEvent::Paint) return QPlainTextEdit::eventFilter(object,event);
     QPainter paint(&gutter);
     paint.fillRect(gutter.rect(),palette().alternateBase());
@@ -151,7 +226,10 @@ protected:
       if (y>=gutter.height()) break;
       if (!block.isVisible()) continue;
       paint.setPen(block==textCursor().block() ? palette().highlight().color() : palette().text().color());
-      paint.drawText(0,y,gutter.width()-6,fontMetrics().height(),Qt::AlignRight|Qt::AlignVCenter,
+      if (ranges.contains(block.blockNumber())) {
+        paint.drawText(0,y,18,fontMetrics().height(),Qt::AlignCenter,closed.contains(block.blockNumber())?"▶":"▼");
+      }
+      paint.drawText(18,y,gutter.width()-24,fontMetrics().height(),Qt::AlignRight|Qt::AlignVCenter,
                      QString::number(block.blockNumber()+1));
     }
     return true;
@@ -163,6 +241,10 @@ protected:
   void hideEvent(QHideEvent *e) override {choices->hide();QPlainTextEdit::hideEvent(e);}
   void focusOutEvent(QFocusEvent *e) override {choices->hide();QPlainTextEdit::focusOutEvent(e);}
   bool event(QEvent *e) override {
+    if (e->type()==QEvent::DynamicPropertyChange &&
+        static_cast<QDynamicPropertyChangeEvent*>(e)->propertyName()=="syntaxMode") {
+      choices->hide();invalidateBlocks();
+    }
     if (e->type()==QEvent::ShortcutOverride && choices && choices->isVisible() &&
         static_cast<QKeyEvent*>(e)->key()==Qt::Key_Escape) {e->accept();return true;}
     return QPlainTextEdit::event(e);
@@ -229,6 +311,12 @@ public:
     connect(choices,&QListWidget::itemClicked,this,[this]{acceptChoice();});
     connect(this,&QPlainTextEdit::cursorPositionChanged,choices,&QWidget::hide);
     connect(this,&QPlainTextEdit::textChanged,choices,&QWidget::hide);
+    rescan.setSingleShot(true);
+    connect(&rescan,&QTimer::timeout,this,[this]{scanBlocks();});
+    connect(document(),&QTextDocument::contentsChange,this,[this](int,int removed,int added){
+      if (removed || added) invalidateBlocks();
+    });
+    connect(this,&QPlainTextEdit::cursorPositionChanged,this,[this]{reveal();});
     gutter.setObjectName("lineNumbers");
     gutter.installEventFilter(this);
     connect(this,&QPlainTextEdit::blockCountChanged,this,[this]{ margins(); });
@@ -248,6 +336,18 @@ public:
     auto *local=menu->addAction(FscText::tr("Local word completion"));
     local->setObjectName("completion");local->setCheckable(true);local->setChecked(complete);
     connect(local,&QAction::toggled,this,[this](bool on){complete=on;choices->hide();QSettings().setValue("editor/complete",on);});
+    auto fold=[&](QString name,QString label,QString shortcut,auto fn){
+      auto a=menu->addAction(label);a->setObjectName(name);
+      a->setShortcut(QKeySequence(shortcut));a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+      addAction(a);connect(a,&QAction::triggered,this,fn);
+    };
+    fold("fold",FscText::tr("Toggle block"),"Ctrl+Alt+B",[this]{toggleBlock(textCursor().blockNumber());});
+    fold("foldAll",FscText::tr("Fold all blocks"),"Ctrl+Alt+[",[this]{
+      if (rescan.isActive()) scanBlocks();
+      for(int i:ranges.keys()) closed.insert(i);
+      layoutBlocks();
+    });
+    fold("expandAll",FscText::tr("Expand all blocks"),"Ctrl+Alt+]",[this]{closed.clear();layoutBlocks();});
     auto number=menu->addAction(FscText::tr("Line numbers"));
     number->setObjectName("numbers");
     number->setCheckable(true);

@@ -19,6 +19,30 @@
       run("spaces");run("indent2");
       set("  {}");text->moveCursor(QTextCursor::Left);send(Qt::Key_Return,"\r");
       require(text->toPlainText()==(code?"  {\n    \n  }":"  {\n  }"),"space pair");
+      QString sample="function sample() {\n  if (ready) {\n    work('}'); // }\n  }\n  /* } */\n}\n// {\n\"{\"\n/* {\n*/\n}\nunfinished {\n";
+      set(sample);text->moveCursor(QTextCursor::Start);
+      auto visible=[&](int n){return text->document()->findBlockByNumber(n).isVisible();};
+      run("foldAll");
+      require(visible(1)!=code && visible(6) && visible(7) && visible(9) && visible(12),"fold syntax");
+      if(code) {
+        require(!ed->isModified(),"clean fold");
+        run("fold");require(visible(1) && !visible(2) && visible(4),"nested state");
+        run("fold");ed->goToLine(3);require(visible(2),"reveal goto");
+        text->moveCursor(QTextCursor::Start);run("foldAll");
+        require(ed->findNext("work",true) && visible(2),"reveal find");
+        text->moveCursor(QTextCursor::Start);run("foldAll");run("expandAll");
+        require(visible(2),"expand");
+        auto gutter=text->findChild<QWidget*>("lineNumbers");
+        QMouseEvent click(QEvent::MouseButtonPress,QPointF(7,8),QPointF(7,8),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(gutter,&click);require(!visible(2),"fold click");
+        send(Qt::Key_X,"x");require(visible(2),"invalidate");
+        run("foldAll");
+        QByteArray saved;
+        ed->onSave=[&](const QByteArray &bytes){saved=bytes;return true;};
+        require(ed->save() && saved==("x"+sample).toUtf8(),"save full");
+        ed->onSave={};
+        run("expandAll");
+      }
       set("  if (ready) {\n    testAlpha testBeta\n    t");send(Qt::Key_E,"e");
       require(list->isVisible() && list->count()==2,"local identifiers");
       send(Qt::Key_Down);
