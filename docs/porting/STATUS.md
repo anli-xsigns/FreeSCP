@@ -2212,3 +2212,18 @@ gate. Also run tests/terminal.py and tests/proxyroutes.py.
 Open Server dashboard in the session tab menu. The window follows the selected tab. A memory-only cache holds the latest resource snapshot and load sample for up to 64 immutable session IDs. Opening does not start SSH work. Refresh uses the existing read-only resource probe. Start live uses the existing load sampler. CPU usage needs two samples. Resource and load times are separate. Values older than two minutes (or dated in the future) are flagged. The overview shows the first filesystem. Click a row to expand details, including the full list of mounts. Closing stops sampling and ignores pending results. A started probe may finish in the background.
 
 tests/resources.py with test_sync_ui runs against isolated shell and restricted SFTP fixtures. The driver covers reuse, explicit refresh, missing values, live metrics, disclosure, late replies, close and simulated session changes and disconnects. Optional DASH_SHOT captures the offscreen dashboard with synthetic values at 430 and 640 pixels.
+
+### FSC-236 — Compare servers
+
+The tab menu lists open remote sessions by immutable session number and endpoint.
+Check the rows to refresh together or refresh the focused row. Filtering hides
+rows without clearing checks. Activate a row to open its dashboard. Each
+requested SSH probe independently samples CPU over a second, RAM and the
+first reported filesystem. Failures retain dated prior readings. Offline and
+locked sessions are skipped. Closing discards pending work and cancels probes
+at the next checkpoint. A network call already in progress can finish.
+
+tests/serverviews.py runs two disposable SSH containers with distinct free-space
+fixtures and a restricted SFTP endpoint under the same display name. Offscreen
+checks cover independent results, sorting, filtering, navigation, locked access,
+a slow simulated reply and cancellation. tests/resources.py covers the dashboard.

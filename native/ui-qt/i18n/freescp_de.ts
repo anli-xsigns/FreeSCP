@@ -3381,6 +3381,10 @@ Sitzung: %3</translation>
         <translation>Server-Dashboard</translation>
     </message>
     <message>
+        <source>Compare servers</source>
+        <translation>Server vergleichen</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -8464,6 +8468,34 @@ Auswahl:
     <message>
         <source>Copy version %1 to a new current version? The bucket defaults apply to the new ACL.</source>
         <translation>Version %1 als neue aktuelle Version kopieren? Für die neue ACL gelten die Vorgaben des Buckets.</translation>
+    </message>
+    <message>
+        <source>Refresh checked</source>
+        <translation>Markierte aktualisieren</translation>
+    </message>
+    <message>
+        <source>Refresh row</source>
+        <translation>Zeile aktualisieren</translation>
+    </message>
+    <message>
+        <source>Filter by session or target</source>
+        <translation>Nach Sitzung oder Ziel filtern</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Sitzung</translation>
+    </message>
+    <message>
+        <source>Free space</source>
+        <translation>Freier Speicher</translation>
+    </message>
+    <message>
+        <source>Refreshing…</source>
+        <translation>Aktualisierung…</translation>
+    </message>
+    <message>
+        <source>Read failed</source>
+        <translation>Lesen fehlgeschlagen</translation>
     </message>
 </context>
 </TS>

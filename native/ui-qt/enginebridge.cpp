@@ -1845,6 +1845,11 @@ ArchiveCommand archiveCommand(int sessionId)
 
 ResourceProbe resourceProbe(int sessionId,bool load)
 {
+  return readServer(sessionId,load?ResourceView::Load:ResourceView::System,[]{return false;});
+}
+
+ResourceProbe readServer(int sessionId,ResourceView view,const std::function<bool()> &cancel)
+{
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
   if (!lock || credentialsLocked) return {};
   for (const auto &session:g_sess) {
@@ -1853,13 +1858,14 @@ ResourceProbe resourceProbe(int sessionId,bool load)
     if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
         (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
     params.o.protocol=Protocol::Scp;
-    return [params,load]() -> std::vector<std::string> {
+    return [params,view,cancel]() -> std::vector<std::string> {
       // Fixed, read-only queries. Each source can fail independently.
-      const std::string query=load?
+      const std::string loadQuery=
         "LC_ALL=C; export LC_ALL; { "
         "awk '/^cpu / {printf \"TICKS %.0f %.0f\\n\",$2+$3+$4+$5+$6+$7+$8+$9,$5+$6; exit}' /proc/stat; "
         "awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0 && a!=\"\") print \"MEM\",t,a}' /proc/meminfo; "
-        "awk 'NR==1 {print \"LOAD\",$1}' /proc/loadavg; } 2>/dev/null; :" :
+        "awk 'NR==1 {print \"LOAD\",$1}' /proc/loadavg; } 2>/dev/null; :";
+      const std::string systemQuery=
         "LC_ALL=C; export LC_ALL; { "
         "printf 'OS '; uname -sr || echo; "
         "printf 'UP '; cut -d' ' -f1 /proc/uptime || echo; "
@@ -1867,11 +1873,15 @@ ResourceProbe resourceProbe(int sessionId,bool load)
         "awk '/^MemTotal:/ {print \"RAM\", $2}' /proc/meminfo; "
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
+      auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
+        if (cancel() || credentialsLocked) return {};
         auto connection=openPrivateTerminal(params,true);
-        if (!connection->term->IsCapable[fcAnyCommand] || credentialsLocked) return {};
+        if (!connection->term->IsCapable[fcAnyCommand] || cancel() || credentialsLocked) return {};
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
+          if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
           if (type==cotOutput && result.size()<512 && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;

@@ -1,0 +1,36 @@
+"""Server views with private SSH/SFTP fixtures, no saved credentials."""
+import asyncio,os,sys,tempfile
+from pathlib import Path
+from contextlib import AsyncExitStack
+from sync_servers import backend,docker
+
+async def run(root,phase):
+    (root/".sync-test").touch()
+    async with AsyncExitStack() as stack:
+        servers=[]
+        for index,protocol in enumerate(("scp","scp","sftp")):
+            folder=root/str(index)
+            (folder/"right").mkdir(parents=True)
+            server=await stack.enter_async_context(backend(protocol,folder))
+            if protocol=="scp":
+                server.before()
+                docker("exec",server.container,"sh","-c",
+                       'printf \'#!/bin/sh\\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\\necho "disk 2048 50 %d 10%%%% /"\\n\' > /usr/local/bin/df && chmod 755 /usr/local/bin/df' % (100+index*900))
+            servers.append(server)
+        env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),FREESCP_KEYCHAIN="off",
+                 QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),WINSCP_QUERY_ANSWER="Connect Once",
+                 WINSCP_UITEST="server-view-test|"+phase,TEST_PASS=",".join(s.password for s in servers),
+                 TEST_PORTS=",".join(str(s.port) for s in servers),DASH_SHOT=os.getenv("DASH_SHOT",""))
+        proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
+        try:
+            out,_=await asyncio.wait_for(proc.communicate(),60)
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+        assert not any(s.password.encode() in out for s in servers)
+        print(out.decode()[-850:])
+        assert proc.returncode==0 and b"PASS" in out
+
+with tempfile.TemporaryDirectory() as tmp:
+    asyncio.run(run(Path(tmp).resolve(),sys.argv[2] if len(sys.argv)>2 else "compare"))

@@ -168,6 +168,7 @@
 #include "storageexport.h"
 #include "serverresources.h"
 #include "serverdashboard.h"
+#include "servercompare.h"
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
@@ -5055,6 +5056,33 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  QPointer<serverResources::Comparison> comparison;
+  auto openComparison=[&] {
+    if (!comparison) {
+      comparison=new serverResources::Comparison(&window,[&] {
+        QList<serverResources::Source> sources;
+        for (int i=0;i<int(tabSessions.size());++i) {
+          const auto &tab=tabSessions[i];
+          if (!tab.sessionId) continue;
+          const auto &e=tab.endpoint;
+          sources.append({tab.sessionId,tabBar->tabText(i),u8(e.user)+"@"+u8(e.host)+":"+QString::number(e.port),
+                          tab.session>=0 && !tab.lost});
+        }
+        return sources;
+      },[&](int id){
+        if (engine::credentialsLocked || busy()) return;
+        for (int i=0;i<int(tabSessions.size());++i)
+          if (tabSessions[i].sessionId==id && !tabSessions[i].lost && tabSessions[i].session>=0) {
+            tabBar->setCurrentIndex(i);
+            if (visibleSession()==id) openDashboard();
+            return;
+          }
+      });
+    }
+    comparison->show();
+    comparison->raise();
+  };
+
   // Server and Protocol Information (the session's protocol, encryption, capabilities, free space).
   auto doSessionInfo = [&] {
     if (!engine::remoteConnected()) { appMessage(&window, FscText::tr("Server and Protocol Information"), FscText::tr("Connect a remote session first.")); return; }
@@ -7127,6 +7155,7 @@ int main(int argc, char ** argv)
     });
     mTabs->addSeparator();
     mTabs->addAction(appIcon("info"),FscText::tr("Server dashboard"),openDashboard);
+    mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);
@@ -8259,6 +8288,7 @@ int main(int argc, char ** argv)
 #include "tests/storagedriver.h"
 #include "tests/terminaldriver.h"
 #include "tests/resourcesdriver.h"
+#include "tests/serverviewsdriver.h"
 #include "tests/archivedriver.h"
 #include "tests/duplicatedriver.h"
 #include "tests/trashdriver.h"
