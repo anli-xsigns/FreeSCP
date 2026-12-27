@@ -2634,3 +2634,33 @@ A delayed worker simulates a stalled request while another view loads.
 SFTP connection tests, sessions, reconnect and the integrated terminal
 support up to six explicitly pinned OpenSSH hops. See PROXIES.md for
 requirements, unsupported combinations and isolated test procedures.
+
+### FSC-264 — Nextcloud
+
+With a direct, system-trusted HTTPS WebDAV session under
+`/remote.php/dav/files/USER/`, select a file and open Tabs → Nextcloud.
+Uses the session's Basic credentials (prefer an app password). No proxy,
+tunnel or certificate overrides. The modal dialog probes
+[capabilities](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/OCS/ocs-api-overview.html) on demand. Requests run sequentially
+with up to 15 seconds per call and a 4 MiB response limit.
+Ordinary WebDAV sessions and local favorites are unchanged.
+
+[Server favorites](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/WebDAV/basic.html) are separate from local ones.
+For owned files, confirm creation of an expiring public read link.
+[Sharing](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/OCS/ocs-share-api.html) is subject to server policy.
+Double-click to select the URL. No automatic copying or sending. The rights
+column shows the server bitmask (1 or 17 observed for read links).
+Confirm revocation individually. Refresh before retrying an uncertain change.
+
+[Nextcloud trash](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/WebDAV/trashbin.html) lists native top-level entries.
+The dialog never deletes files or empties the trash. Existing WebDAV deletions
+remain subject to the server's retention policy. FreeSCP server trash moves
+are independent. Restore requires a missing target, matching trash entry and
+permitted path. The virtual restore endpoint always exists. The name check
+and MOVE are separate requests. Avoid concurrent changes. Verify the original
+file ID after restoration.
+
+Run native/ui-qt/tests/nextcloud.py with test_sync_ui and sibling
+freescp-bridge-cli. Set NC_PORT and NC_SECRET only for a disposable loopback
+Nextcloud with alpha and beta users sharing that temporary password.
+The fixture writes, shares, revokes, deletes and restores its own random test files.

@@ -179,6 +179,7 @@
 #include "deploymulti.h"
 #include "networkshares.h"
 #include "nfsshares.h"
+#include "nextcloud.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -7299,6 +7300,25 @@ int main(int argc, char ** argv)
     workspaces->addAction(FscText::tr("Load Workspace…"), [&] { chooseWorkspace(false); })->setObjectName("loadWorkspace");
     workspaces->addAction(FscText::tr("Delete Workspace…"), [&] { chooseWorkspace(true); })->setObjectName("deleteWorkspace");
     mTabs->addAction(appIcon("disconnect"), FscText::tr("&Close Tab (Disconnect)\tCtrl+Shift+W"), doDisconnect);
+    mTabs->addAction(FscText::tr("Nextcloud"),[&] {
+      if (busy()) return;
+      const auto session=visibleSession();
+      const auto selected=right->selectedItems();
+      const auto path=storage::child(right->path(),selected.size()==1?selected.first():QStringLiteral("_"));
+      nextcloud::Dialog dialog(&window);
+      if (!session || !right->isRemote() || !dialog.service.init(connOpts,path,[&]{
+            auto site=productionSite();
+            return session==visibleSession() && !busy() && (site.isEmpty() || production::permitted(site,session));
+          })) {
+        QMessageBox::information(&window,dialog.windowTitle(),
+          FscText::tr("Open a direct HTTPS WebDAV connection under /remote.php/dav/files/USER/ first."));
+        return;
+      }
+      if (selected.size()!=1) dialog.service.path.clear();
+      dialog.reload();
+      dialog.exec();
+      if (session==visibleSession() && !busy()) right->refresh();
+    });
     mTabs->addAction(FscText::tr("NFS mounts"),[&] {
       auto *browser=new shares::Nfs(&window);
       browser->setAttribute(Qt::WA_DeleteOnClose);
