@@ -14,6 +14,7 @@
 #define WINSCP_UIQT_ENGINEBRIDGE_H
 
 #include "syncitem.h"
+#include "../core/s3native.h"
 #include <mutex>
 #include "verificationstream.h"
 #include <string>
@@ -501,6 +502,8 @@ int activeSession();                // index of the active session (-1 if none)
 // another tab is closed; a reconnect keeps the id). 0 if there is no session.
 int activeSessionId();
 bool sessionWriteAllowed();
+bool s3Request(int session,S3Action action,const std::string &bucket,const std::string &key,
+               const std::string &argument,S3Result &result,std::string &error);
 bool objectAcl(int session,const std::string &folder,const std::string &name,
                std::string &result,std::string &error,const std::string &body={},const std::string &digest={});
 int sessionIndex(int id);

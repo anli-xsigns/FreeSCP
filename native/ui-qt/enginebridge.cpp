@@ -2513,6 +2513,38 @@ OwnershipInfo remoteOwnership(const std::vector<std::string> & names)
   return r;
 }
 
+bool s3Request(int session,S3Action action,const std::string &bucket,const std::string &key,
+               const std::string &argument,S3Result &result,std::string &error)
+{
+  ENGINE_LOCK;
+  result={};
+  error="S3 request unavailable.";
+  if (!remoteConnected() || AS().id!=session || AS().params.o.protocol!=Protocol::S3 ||
+      bucket.empty() || bucket.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-")!=std::string::npos ||
+      key.empty() || key.size()>1024 || key.find(char(0))!=std::string::npos ||
+      argument.find(char(0))!=std::string::npos) return false;
+  const auto guarded=[&](const std::string &name) {
+    auto path="/"+bucket+"/"+name;
+    if (path.back()=='/') path.pop_back();
+    return writeGuard::allow(true,path,&error);
+  };
+  if (action==S3Action::Copy && (argument.empty() || argument.size()>1024 ||
+      !guarded(argument))) return false;
+  if (action==S3Action::Remove && (argument.empty() || argument.find_first_of("\r\n")!=std::string::npos ||
+      !guarded(key))) return false;
+  try {
+    auto *fs=dynamic_cast<TS3FileSystem*>(g_terminal->GetFileSystemForCapability(fcAclChangingFiles));
+    if (!fs) return false;
+    extern void runNativeS3(TS3FileSystem &,S3Action,const UnicodeString &,const std::string &,
+                            const std::string &,S3Result &);
+    runNativeS3(*fs,action,FromU8(bucket),key,argument,result);
+    error.clear();
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+    catch (...) { error="S3 operation failed."; }
+  return false;
+}
+
 bool objectAcl(int session,const std::string &folder,const std::string &name,
                std::string &result,std::string &error,const std::string &body,const std::string &digest)
 {
