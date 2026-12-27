@@ -5,6 +5,7 @@
 #ifndef WINSCP_UIQT_LOCALOPS_H
 #define WINSCP_UIQT_LOCALOPS_H
 
+#include "writeguard.h"
 #include <QDir>
 #include <QFile>
 #include <cstdlib>
@@ -62,6 +63,7 @@ inline bool localFileInfo(const QString & path, LocalFileInfo & out)
 
 inline bool localChmod(const QString & path, int mode, QString * error)
 {
+  if (!writeGuard::allow(false,path.toStdString())) { if (error) *error=writeGuard::denied; return false; }
   if (::chmod(QFile::encodeName(path).constData(), static_cast<mode_t>(mode & 07777)) == 0) return true;
   if (error) *error = QString::fromLocal8Bit(std::strerror(errno));
   return false;
@@ -73,6 +75,11 @@ inline bool localChmod(const QString & path, int mode, QString * error)
 inline bool localCreateLink(const QString & linkPath, const QString & target, bool symbolic, const QString & baseDir, QString * error)
 {
   int rc;
+  if (!writeGuard::allow(false,linkPath.toStdString()) ||
+      (!symbolic && !writeGuard::allow(false,QDir(baseDir).absoluteFilePath(target).toStdString()))) {
+    if (error) *error=writeGuard::denied;
+    return false;
+  }
   if (symbolic) rc = ::symlink(QFile::encodeName(target).constData(), QFile::encodeName(linkPath).constData());
   else
   {
@@ -88,6 +95,10 @@ inline bool localCreateLink(const QString & linkPath, const QString & target, bo
 inline bool localCopyOrMove(const QString & src, const QString & dst, bool move, QString * error)
 {
   namespace fs = std::filesystem;
+  if (!writeGuard::allow(false,dst.toStdString()) || (move && !writeGuard::allow(false,src.toStdString()))) {
+    if (error) *error=writeGuard::denied;
+    return false;
+  }
   const fs::path from(QFile::encodeName(src).constData()), to(QFile::encodeName(dst).constData());
   std::error_code ec;
   auto fail = [&](const QString & m) { if (error) *error = m; return false; };

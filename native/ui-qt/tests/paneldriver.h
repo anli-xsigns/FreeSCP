@@ -14,6 +14,61 @@
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first()=="guard") {
+      const QString root=qEnvironmentVariable("SYNC_ROOT");
+      transfer::Job queued;
+      queued.source=root+"/protected/sub/file";
+      queued.destination=root+"/protected/sub/copy";
+      for (auto *pane:{left,right}) {
+        const bool remote=pane==right;
+        const auto dir=remote?QString():root;
+        const auto base=dir+"/protected", sub=base+"/sub", other=dir+"/protected2";
+        require(pane->navigate(sub),"read protected path");
+        pane->onActivated();
+        require(protectedPaths::save(remote,sub,true,false),"install rule");
+        pane->refresh();
+        require(pane->entryNamed("file") && !pane->findChild<QLabel*>("directoryProtection")->isHidden(),"read and indicator");
+        auto allow=[&](QString target){return writeGuard::allow(remote,target.toStdString());};
+        require(!allow(base) && !allow(sub+"/file") && !allow(other+"/../protected/sub/file") &&
+                !allow("relative") && !allow(dir+"/alias/sub/file") && allow(other+"/new"),"path boundaries");
+        std::string error;
+        if (!remote) {
+          require(queued.execute(0,[]{return false;}).startsWith("failed"),"existing queue protected");
+          queued.destination=other+"/moved";
+          queued.move=true;
+          require(queued.execute(0,[]{return false;}).startsWith("failed") &&
+                  !QFile::exists(queued.destination),"move source protection");
+          require(!engine::localDelete(root.toStdString(),"protected",&error) &&
+                  !engine::localMakeDir(sub.toStdString(),"new",&error) &&
+                  !engine::localRename(sub.toStdString(),"file","new",&error) &&
+                  engine::localMakeDir(other.toStdString(),"new",&error),"local operations");
+        } else {
+          require(!engine::remoteMakeDir("blocked",&error) && !engine::remoteDelete("file",&error) &&
+                  !engine::moveWithoutReplacement((sub+"/file").toStdString(),(other+"/file").toStdString(),error) &&
+                  !engine::uploadToRemote((root+"/protected/sub/file").toStdString(),sub.toStdString(),&error),
+                  "server writes blocked");
+          require(!editguard::upload(root+"/protected/sub/file",sub+"/file",{},error) &&
+                  error==writeGuard::denied && !engine::remoteChmod("file","600",false,&error),
+                  "editor and properties protected");
+          error.clear();
+          const auto preview=engine::synchronizeCollect((root+"/sync-source").toStdString(),sub.toStdString(),0,false,&error,true);
+          require(error.empty() && !preview.empty() && !engine::synchronizeApply(&error) &&
+                  error==writeGuard::denied,"SFTP synchronization denied");
+          engine::synchronizeRelease();
+          error.clear();
+          require(pane->navigate(other) && engine::remoteMakeDir("new",&error),"server neighbor");
+          error.clear();
+          const auto neighbor=engine::synchronizeCollect((root+"/sync-source").toStdString(),other.toStdString(),0,false,&error,true);
+          require(error.empty() && !neighbor.empty() && engine::synchronizeApply(&error),"unprotected sibling sync");
+          engine::synchronizeRelease();
+        }
+        require(protectedPaths::save(remote,sub,true,true) && allow(sub+"/file"),"explicit removal");
+        require(protectedPaths::save(remote,base,false,false) && !allow(base+"/file") &&
+                allow(sub+"/file") && protectedPaths::save(remote,base,false,true),"direct children only");
+      }
+      qInfo()<<"PASS protected paths, ancestor, sibling, link, relative, server, queue and source";
+      return;
+    }
     if (args.first().startsWith("marks")) {
       const auto root=qEnvironmentVariable("SYNC_ROOT");
       const bool first=args.first()=="marks";

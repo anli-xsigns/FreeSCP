@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "transfermetadata.h"
 #include "synclog.h"
 #include "syncfilters.h"
@@ -226,6 +227,7 @@ public:
         !current(target,c.path,c.values[target],{},true) || cancelled()) return false;
     std::string error;
     const auto destination = full(target,c.path);
+    if (!writeGuard::allow(!sides[target].local,destination.toStdString())) return false;
     if (scheduled && (remove || c.conflict)) return false;
     if (sides[target].local) {
       if (remove) return false;

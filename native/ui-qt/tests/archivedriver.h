@@ -63,7 +63,12 @@
     dialogs.start(20);
     require(!extract(&window,id,root,{"clean.tar.gz"}),"cancel preview");
     require(call(&window,id,q)==preview,"preview unchanged");
-    require(extract(&window,id,root,{"clean.tar.gz"}) && seen==2,"confirm extraction");
+    const auto protectedFolder=root+"/extracted";
+    require(protectedPaths::save(true,protectedFolder,true,false),"protect extraction");
+    require(!extract(&window,id,root,{"clean.tar.gz"}) && call(&window,id,q)==preview,
+            "protected extraction leaves archive and directory unchanged");
+    require(protectedPaths::save(true,protectedFolder,true,true),"unprotect extraction");
+    require(extract(&window,id,root,{"clean.tar.gz"}) && seen==3,"confirm extraction");
     dialogs.stop();
     right->selectNames({"large.tar.gz"});
     const auto initial=right->path();

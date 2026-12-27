@@ -166,6 +166,9 @@ Result tickSchedules()
   if (!fixture.isEmpty()) {
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     if (root!=QDir::homePath()) return {Failed,"fixture",{}};
+    if (fixture=="protect" || fixture=="unlock")
+      return protectedPaths::save(false,root+"/right",true,fixture=="unlock") ?
+        Result{Ok,"rule",{}}:Result{Failed,"rule",{}};
     if (fixture=="runs") {
       QJsonArray events;
       for (const auto &event:automation::runs()) events.append(event);

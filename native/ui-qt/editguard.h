@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QPushButton>
 #include <QSaveFile>
+#include "writeguard.h"
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -27,7 +28,7 @@ inline QString preserve(QWidget *parent,QString source,const QByteArray *bytes=n
   const auto dir=portable::state(QStandardPaths::AppLocalDataLocation)+
       "/recovery/"+QUuid::createUuid().toString(QUuid::WithoutBraces);
   const auto path=QDir(dir).filePath(QFileInfo(source).fileName());
-  bool ok=QDir().mkpath(dir) && QFile::setPermissions(dir,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+  bool ok=writeGuard::allow(false,path.toStdString()) && QDir().mkpath(dir) && QFile::setPermissions(dir,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
   if (ok && bytes) {
     QSaveFile out(path);
     ok=out.open(QIODevice::WriteOnly) && out.write(*bytes)==bytes->size() && out.commit();
@@ -39,6 +40,7 @@ inline QString preserve(QWidget *parent,QString source,const QByteArray *bytes=n
 
 inline bool upload(QString local,QString target,const QByteArray &expected,std::string &error,
                    std::function<bool()> stop=[] {return false;}) {
+  if (!writeGuard::allow(true,target.toStdString(),&error)) return false;
   const auto dir=QFileInfo(target).path();
   if (!engine::editorSftp()) {
     if (stop() || expected!=version(target,true)) { error="Target changed"; return false; }
