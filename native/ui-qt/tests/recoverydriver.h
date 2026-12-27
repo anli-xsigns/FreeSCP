@@ -1,3 +1,81 @@
+  uiCmd["listing-cache-test"]=[&](const QStringList &args){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    if (args.first()=="seed") {
+      require(!offlineList::enabled(),"off by default");
+      QSettings().setValue("offline/listings",true);
+      for (int i=0;i<2;++i) {
+        QString name=i?"Beta":"Alpha";
+        engine::ConnectOptions o;
+        o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+        require(saveSite(name,o) && siteMetadata(name,o),"metadata");o.password="fixture";
+        require(connectWith(o),"connect");
+        right->navigate("/");right->navigate("/loaded");
+      }
+      QSettings().sync();
+      qInfo()<<"PASS successful foreground capture";return;
+    }
+    offlineList::Browser d(&window);
+    d.submit=queueOffline;
+    require(d.sites.size()==2,"saved sites");
+    int a=d.profile->findText("Alpha",Qt::MatchStartsWith);
+    int b=d.profile->findText("Beta",Qt::MatchStartsWith);
+    require(a>=0 && b>=0,"profiles");
+    auto choose=[&](int index){
+      d.profile->setCurrentIndex(index);
+      require(d.paths->count()==2,"only loaded folders");
+      d.paths->setCurrentText("/");
+    };
+    if (args.first()=="changed") {
+      choose(a);
+      require(d.tree->findItems("added",Qt::MatchExactly).isEmpty(),"old before refresh");
+      engine::ConnectOptions o;
+      require(siteMetadata("Alpha",o),"site");o.password="fixture";
+      require(connectWith(o),"login");
+      d.reload();d.paths->setCurrentText("/");
+      require(d.tree->findItems("added",Qt::MatchExactly).size()==1,"fresh");
+      auto before=d.tree->topLevelItemCount();
+      QString error;
+      require(!right->navigate("/missing",&error),"missing");
+      d.reload();d.paths->setCurrentText("/");
+      require(d.tree->topLevelItemCount()==before,"kept");
+      require(offlineList::prune(d.sites[a].id) && offlineList::read(d.sites[a]).isEmpty() &&
+              !offlineList::read(d.sites[b]).isEmpty(),"clear one");
+      for (auto name:QDir(offlineList::folder()).entryList({"*.list"},QDir::Files)) {
+        QFile f(offlineList::folder()+"/"+name);
+        require(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-8),
+                 QFileDevice::FileModificationTime),"age");
+      }
+      require(offlineList::read(d.sites[b]).isEmpty(),"expiry");
+      qInfo()<<"PASS successful replacement, failed navigation, per-profile clear and expiry";return;
+    }
+    choose(b);
+    require(d.tree->findItems("Beta.txt",Qt::MatchExactly).size()==1,"Beta");
+    choose(a);
+    require(d.tree->findItems("Beta.txt",Qt::MatchExactly).isEmpty() &&
+            d.tree->findItems("Alpha.txt",Qt::MatchExactly).size()==1,"no crossing");
+    auto unknown=d.tree->findItems("unknown",Qt::MatchExactly);
+    require(unknown.size()==1 && unknown.first()->text(1).contains("unknown"),"unknown");
+    d.tree->sortByColumn(0,Qt::DescendingOrder);
+    d.filter->setText("alpha");require(unknown.first()->isHidden(),"filter");
+    d.filter->clear();
+    d.show();
+    for (int width:{510,860}) {
+      d.resize(width,430);QCoreApplication::processEvents();
+      d.grab().save(qEnvironmentVariable("DASH_SHOT")+"/cache"+QString::number(width)+".png");
+    }
+    d.tree->itemActivated(d.tree->findItems("loaded",Qt::MatchExactly).first(),0);
+    require(d.paths->currentText()=="/loaded","offline navigation");
+    auto files=d.tree->findItems("note.txt",Qt::MatchExactly);
+    require(files.size()==1,"download row");d.tree->setCurrentItem(files.first());
+    require(d.queue(root+"/out") && pendingTransfers.size()==1 &&
+            records[pendingTransfers.first()].pause->individual,"staged manual");
+    engine::credentialsLocked=true;
+    QEventLoop lock;QTimer::singleShot(330,&lock,&QEventLoop::quit);lock.exec();
+    require(!d.isVisible() && d.tree->topLevelItemCount()==0 && offlineList::read(d.sites[a]).isEmpty(),"lock");
+    engine::credentialsLocked=false;
+    qInfo()<<"PASS encrypted offline navigation, filtering, profile separation, lock and download intent";
+  };
   uiCmd["offline-test"]=[&](const QStringList &args){
     using syncTest::require;
     auto root=qEnvironmentVariable("SYNC_ROOT");

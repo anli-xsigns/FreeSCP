@@ -2785,3 +2785,19 @@ Run tests/offline.py, tests/recovery.py and tests/timedqueue.py against
 test_sync_ui with the SFTP fixture. Covers two servers, no preparation
 login, restart, unchanged timestamps after edits, manual versus automatic
 start, removal, a simulated outage and byte-for-byte verification.
+
+### FSC-270 — Offline folders
+
+Files → Offline folders optionally records successful directory listings for
+saved connections. Disabled by default. Uses the draft key in protected system
+storage (unavailable in portable mode). Hashed filenames, sizes and write times
+remain visible. Pruning on startup and access limits stored listings to seven
+days and 8 MiB per settings scope, up to 50,000 rows per listing. Turning off
+capture hides the cache. Clear a profile to remove its entries immediately.
+The browser only queues manual downloads under FSC-269 rules.
+
+Offscreen tests/offlinelist.py used an injected key and two audited SFTP roots
+with identical paths. No data opens, recursive listing or offline requests.
+Checked profile isolation, lock, filter, sort, navigation, queueing, failed
+and successful refresh, quota, expiry and individual clearing. Re-ran
+tests/offline.py and the non-sync CTest suite.

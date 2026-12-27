@@ -2853,6 +2853,10 @@ Sitzung: %3</translation>
         <translation>Das integrierte Terminal benötigt SOCKS4, SOCKS5 oder HTTP CONNECT und /usr/bin/nc mit Unterstützung für Unix-Sockets. Prüfen Sie die Proxy-Adresse und die Zugangsdaten.</translation>
     </message>
     <message>
+        <source>Listing not cached. Check storage and profile.</source>
+        <translation>Liste nicht gesichert. Speicher und Profil prüfen.</translation>
+    </message>
+    <message>
         <source>S3 folder</source>
         <translation>S3-Ordner</translation>
     </message>
@@ -3419,6 +3423,14 @@ Sitzung: %3</translation>
     <message>
         <source>&amp;Clear Selection</source>
         <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>Offline folders</source>
+        <translation>Offline-Ordner</translation>
+    </message>
+    <message>
+        <source>Unlock protected storage to cache listings.</source>
+        <translation>Geschützten Speicher für Verzeichnislisten entsperren.</translation>
     </message>
     <message>
         <source>Queue offline transfer</source>
@@ -7252,8 +7264,48 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Messstände je Reihe: </translation>
     </message>
     <message>
+        <source>Remember listings for 7 days (8 MiB total)</source>
+        <translation>Listen 7 Tage speichern (insgesamt 8 MiB)</translation>
+    </message>
+    <message>
+        <source>Offline · no saved listing</source>
+        <translation>Offline · keine gespeicherte Liste</translation>
+    </message>
+    <message>
+        <source>Offline · retrieved %1</source>
+        <translation>Offline · abgerufen am %1</translation>
+    </message>
+    <message>
+        <source>Folder · unknown</source>
+        <translation>Ordner · unbekannt</translation>
+    </message>
+    <message>
+        <source>Clear profile cache</source>
+        <translation>Profilspeicher leeren</translation>
+    </message>
+    <message>
+        <source>Filter by name</source>
+        <translation>Nach Namen filtern</translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Queue download</source>
+        <translation>Download vormerken</translation>
+    </message>
+    <message>
+        <source>Clear all saved listings for this profile?</source>
+        <translation>Alle gespeicherten Listen dieses Profils löschen?</translation>
+    </message>
+    <message>
+        <source>Could not clear listings.</source>
+        <translation>Listen konnten nicht gelöscht werden.</translation>
+    </message>
+    <message>
+        <source>Download queued</source>
+        <translation>Download vorgemerkt</translation>
     </message>
     <message>
         <source>Save current analysis</source>
