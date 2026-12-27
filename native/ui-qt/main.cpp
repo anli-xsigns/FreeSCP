@@ -241,6 +241,7 @@
 #include "documentsearch.h"
 #include "editordrafts.h"
 #include "editorhistory.h"
+#include "editorformatter.h"
 #include "workrecovery.h"
 #include "networkstate.h"
 #include "editorfont.h"

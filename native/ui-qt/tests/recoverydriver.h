@@ -1,3 +1,45 @@
+  uiCmd["formatter-test"]=[&](const QStringList &){
+    using syncTest::require;
+    QString refusal,error;
+    std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"fixture.js","a hello b\r\n",&refusal));
+    ed->show();
+    auto text=ed->findChild<QPlainTextEdit*>();
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    formatter::Rule r{"*.js",root+"/program $ ; test",{"upper","two words; $x"},true,1};
+    formatter::store({r});
+    require(formatter::rules().first().args==r.args && !QFileInfo::exists(root+"/marker"),"manual only");
+    auto c=text->textCursor();c.setPosition(2);c.setPosition(7,QTextCursor::KeepAnchor);text->setTextCursor(c);
+    QTimer::singleShot(30,ed.get(),[&]{
+      auto d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if(!dir.isEmpty()) for(int w:{550,900}){
+        d->resize(w,400);d->grab().save(dir+"/format"+QString::number(w)+".png");
+      }
+      d->reject();
+    });
+    ed->findChild<QAction*>("externalFormatter")->trigger();
+    QTimer accept;
+    QObject::connect(&accept,&QTimer::timeout,ed.get(),[&]{
+      auto d=QApplication::activeModalWidget();if(d && d->objectName()=="changeReview") d->findChild<QPushButton*>("applyReview")->click();
+    });
+    accept.start(20);
+    require(formatter::execute(text,r,true,error) && ed->text()=="a HELLO b\n","selection");
+    text->undo();require(ed->text()=="a hello b\n","undo");
+    require(formatter::execute(text,r,false,error) && ed->text()=="A HELLO B\n" &&
+            ed->kind().eol==editorlogic::Eol::CrLf,"document");
+    accept.stop();
+    for(QString mode:{"fail","invalid","slow","cancel","edit"}){
+      r.args[0]=mode;
+      if(mode=="cancel") QTimer::singleShot(50,ed.get(),[]{
+        for(auto w:QApplication::topLevelWidgets()) if(auto p=qobject_cast<QProgressDialog*>(w)) p->cancel();
+      });
+      if(mode=="edit") QTimer::singleShot(40,ed.get(),[&]{ed->setText("changed");});
+      require(!formatter::execute(text,r,false,error) && (error.isEmpty()==(mode=="cancel")),"error handling");
+    }
+    r.program=root+"/missing";
+    require(!formatter::execute(text,r,false,error) && ed->text()=="changed","stale and missing");
+    qInfo()<<"PASS explicit formatter, literal arguments, selection, CRLF, undo, failure, timeout, cancellation and stale edit";
+  };
   uiCmd["editorversions-test"]=[&](const QStringList &){
     using syncTest::require;
     qputenv("DRAFT_TEST_KEY",QByteArray(64,'b'));
@@ -41,6 +83,44 @@
       dialog->reject();
     });
     ed->findChild<QAction*>("history")->trigger();
+    ed->setText("draft\nkeep\nnew");
+    require(history::record(t,"prior\nkeep\nold"),"prior");
+    auto preview=[&](int mode){
+      QTimer::singleShot(20,ed.get(),[&]{
+        auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if(mode==0) dialog->findChild<QComboBox*>("compareTarget")->setCurrentIndex(2);
+        QTimer::singleShot(20,dialog,[&]{
+          auto review=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto tree=review->findChild<QTreeWidget*>();
+          require(tree && review->objectName()=="changeReview","comparison");
+          if(mode==0 || mode==1){
+            require(bool(review->findChild<QPushButton*>("applyReview"))==bool(mode),"historical readonly");
+            review->reject();return;
+          }
+          require(tree->topLevelItemCount()==2,"two blocks");
+          if(mode==2){
+            tree->topLevelItem(1)->setCheckState(0,Qt::Unchecked);
+            auto dir=qEnvironmentVariable("DASH_SHOT");
+            if(!dir.isEmpty()) for(int w:{550,900}){
+              review->resize(w,360);review->grab().save(dir+"/preview"+QString::number(w)+".png");
+            }
+          }
+          review->findChild<QPushButton*>("applyReview")->click();
+        });
+        dialog->findChild<QPushButton*>("compareVersion")->click();
+        dialog->reject();
+      });
+      ed->findChild<QAction*>("history")->trigger();
+    };
+    preview(0);preview(1);require(ed->text()=="draft\nkeep\nnew","cancel comparison");
+    preview(2);require(ed->text()=="prior\nkeep\nnew" && t.list().size()==3,"partial draft");
+    ed->findChild<QPlainTextEdit*>()->undo();require(ed->text()=="draft\nkeep\nnew","restore undo");
+    preview(3);require(ed->text()=="prior\nkeep\nold","whole version");
+    ed->findChild<QPlainTextEdit*>()->undo();
+    ed->setText("PRIVATE-PENDING");require(ed->save() && t.list().size()==4,"new version");
+    auto bad=t.list().first();QFile broken(bad.filePath());
+    require(broken.open(QIODevice::WriteOnly) && broken.write("bad")==3,"damage");broken.close();
+    require(key.unlock(false,true) && !history::read(t,bad,key,v) && ed->text()=="PRIVATE-PENDING","unreadable");
     settings.setValue("history/count",2);
     require(history::record(t,"third") && t.list().size()==2,"count");
     require(history::erase(t,t.list().first().fileName()) && t.list().size()==1,"delete one");

@@ -104,9 +104,10 @@ class EditorText : public QPlainTextEdit {
   QString baseline;
   QTimer compare;
   QMap<int,QString> symbols,original;
+  QString comparisonText() const {return document()->toRawText().replace(QChar::ParagraphSeparator,'\n');}
   void differences() {
     compare.stop();symbols.clear();original.clear();
-    auto now=toPlainText();
+    auto now=comparisonText();
     if(now!=baseline) {
       auto a=textdiff::splitLines((baseline+"\n").toStdString());
       auto b=textdiff::splitLines((now+"\n").toStdString());
@@ -354,7 +355,7 @@ protected:
     }
   }
 public:
-  void saved() {baseline=toPlainText();differences();}
+  void saved() {baseline=comparisonText();differences();}
   EditorText() {
     gutter.setToolTip(FscText::tr("+ inserted, ~ changed, − deleted"));
     compare.setSingleShot(true);
