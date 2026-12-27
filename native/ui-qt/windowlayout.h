@@ -3,6 +3,7 @@
 auto describeFrame=[&](int n,QMainWindow *w,QSplitter *split,FilePanel *a,FilePanel *b,FilePanel *side) {
   workspace::Frame frame;
   frame.number=n;
+  if (editorTabs->owner()==w) frame.dockHeight=editorTabs->panelHeight();
   frame.bounds=w->normalGeometry().isValid()?w->normalGeometry():w->geometry();
   frame.focused=lastBrowser==w;
   frame.right=side==b;
@@ -37,7 +38,7 @@ auto placeFrame=[](QMainWindow *w,workspace::Frame f){
   displayLayout::restore(w,f.bounds);
 };
 auto layoutProtected=[&] {
-  if (!openJobs().isEmpty() || !watcher->files().isEmpty() || scheduling || engine::insideEngine()) return true;
+  if (editorTabs->count() || !openJobs().isEmpty() || !watcher->files().isEmpty() || scheduling || engine::insideEngine()) return true;
   for (auto e:editors) if (e && e->isVisible()) return true;
   for (auto *w:companions) if (w->blocked) return true;
   return false;
@@ -71,7 +72,9 @@ restoreWindows=[&](const workspace::Layout &rows,QProgressDialog *progress,bool 
     return list.front().frame;
   };
   const auto mainFrame=activeFrame(first);
-  QPointer<QMainWindow> focus=&window;
+  QPointer<QMainWindow> focus=&window,dockTarget;
+  int dockHeight=mainFrame.dockHeight;
+  if (dockHeight) dockTarget=&window;
   QScopedValueRollback<bool> restoring(restoringSession,progress || recovery);
   restoreFlat(first,progress);
   if (progress && progress->wasCanceled()) return;
@@ -131,6 +134,7 @@ restoreWindows=[&](const workspace::Layout &rows,QProgressDialog *progress,bool 
     side->view()->setFocus();
     w->setWindowTitle(w->pages->tabText(w->pages->currentIndex())+" — FreeSCP");
     if (frame.focused) focus=w;
+    if (frame.dockHeight) {dockTarget=w;dockHeight=frame.dockHeight;}
     if (progress && progress->wasCanceled()) break;
   }
   if (replace && opened && !layoutProtected()) {
@@ -152,6 +156,8 @@ restoreWindows=[&](const workspace::Layout &rows,QProgressDialog *progress,bool 
     left->setTreeVisible(mainFrame.leftTree);right->setTreeVisible(mainFrame.rightTree);
     (mainFrame.right?right:left)->onActivated();
     explorer->setChecked(mainFrame.explorer);
+    if (dockTarget) editorTabs->attach(dockTarget,dockHeight);
+    else editorTabs->detach();
     if (focus) {
       focus->show();focus->raise();focus->activateWindow();
       if (auto *w=dynamic_cast<Companion*>(focus.data())) {

@@ -12,6 +12,7 @@ struct Frame {
   int number=-1;
   QRect bounds;
   int split=50;
+  int dockHeight=0;
   bool focused=false, explorer=false, right=false, leftTree=false, rightTree=false;
 };
 struct Tab {
@@ -31,7 +32,7 @@ inline QByteArray encode(const Layout & layout)
     const auto &f=t.frame;
     if (f.number>=0) {
       row["frame"]=QJsonObject{{"id",f.number},{"x",f.bounds.x()},{"y",f.bounds.y()},
-          {"width",f.bounds.width()},{"height",f.bounds.height()},{"split",f.split},
+          {"editorHeight",f.dockHeight},{"width",f.bounds.width()},{"height",f.bounds.height()},{"split",f.split},
           {"focus",f.focused},{"explorer",f.explorer},{"right",f.right},
           {"leftTree",f.leftTree},{"rightTree",f.rightTree}};
     }
@@ -56,6 +57,7 @@ inline Layout decode(const QByteArray & data)
           w<1 || w>32768 || h<1 || h>32768) return {};
       frame.bounds=QRect(x,y,w,h);
       frame.split=qBound(1,f["split"].toInt(50),99);
+      frame.dockHeight=qBound(0,f["editorHeight"].toInt(),32768);
       frame.focused=f["focus"].toBool();
       frame.explorer=f["explorer"].toBool();
       frame.right=f["right"].toBool();

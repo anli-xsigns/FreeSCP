@@ -9639,6 +9639,18 @@ Auswahl:
         <source>Unavailable directory</source>
         <translation>Verzeichnis nicht verfügbar</translation>
     </message>
+    <message>
+        <source>Dock editor here</source>
+        <translation>Editor hier andocken</translation>
+    </message>
+    <message>
+        <source>Undock editor</source>
+        <translation>Editor abdocken</translation>
+    </message>
+    <message>
+        <source>Show or hide editor</source>
+        <translation>Editor ein- oder ausblenden</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
