@@ -3046,3 +3046,16 @@ unchanged. tests/createbuttons.py checks both sides on local and SFTP paths,
 cancellation, FTP capabilities, English and German accessible names, light
 and dark themes, 16/24/32 px and two widths. display.py, appearance.py,
 german.py and keys.py cover customization, shortcuts and visual regressions.
+
+### FSC-291 · Additional windows on macOS
+
+The Dock menu offers New Window. An application-local AppKit monitor routes
+Command-N attributed to at.sidebar.Sidebar to the existing window factory.
+Physical keyboard input retains the configured session shortcut. A first
+request within 1.5 seconds of startup reuses the startup window. Modal and
+credential locks prevent creating additional windows.
+
+tests/sidebar.py exercises the source predicate and dispatch separately,
+window count, lock, independent active tab titles, minimize, restore and close.
+The isolated Cocoa run also checks NSWindow titles. These tests do not establish
+how an installed Sidebar version delivers an action to a pinned build.

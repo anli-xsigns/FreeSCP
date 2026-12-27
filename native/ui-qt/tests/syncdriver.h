@@ -33,7 +33,7 @@ inline void isolateSettings()
             qgetenv("WINSCP_UITEST") == "tab-test|rename" || qgetenv("WINSCP_UITEST") == "tab-test|reopen" ||
             qgetenv("WINSCP_UITEST") == "menu-test|background" ||
             qgetenv("WINSCP_UITEST") == "dock-test|show" || qgetenv("WINSCP_UITEST") == "dock-test|restart" ||
-            qgetenv("WINSCP_UITEST") == "dock-menu-test" || qgetenv("WINSCP_UITEST") == "service-test" ||
+            qgetenv("WINSCP_UITEST") == "sidebar-test" || qgetenv("WINSCP_UITEST") == "dock-menu-test" || qgetenv("WINSCP_UITEST") == "service-test" ||
             qgetenv("WINSCP_UITEST") == "link-test" || qgetenv("WINSCP_UITEST") == "folder-service-test" || qgetenv("WINSCP_UITEST") == "shortcut-test" || qgetenv("WINSCP_UITEST") == "share-test") &&
             qEnvironmentVariable("HOME") == root && qEnvironmentVariable("CFFIXED_USER_HOME") == root)) &&
           qgetenv("FREESCP_KEYCHAIN") == "off",
