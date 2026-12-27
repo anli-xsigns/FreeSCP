@@ -2390,3 +2390,39 @@ is a snapshot across multiple commands. Refresh after concurrent edits.
 Run tests/gitstatus.py and tests/panels.py with the test_sync_ui path. These
 use disposable repositories, an unresolved conflict, non-ASCII rename,
 10,000 files, isolated SFTP panes and index/content timestamp comparisons.
+
+### FSC-247 — Upload Git changes
+
+Commands → Upload Git changes compares two locally available commits from
+the repository containing the left pane, default HEAD~1 to HEAD. The preview
+shows the repository root, resolved IDs, destination and rename sources.
+Committed blobs use binary transfer. Working files and untracked files require
+explicit selection. The dialog accepts semicolon-separated glob exclusions.
+Git ignored untracked files are omitted. Existing transfer profile masks
+still apply. Former paths are never deleted. Symlinks and submodules are
+skipped. Conflicts, unsafe names, missing objects, partial clones and external
+filter configurations block review.
+
+The private staging tree is handed to the normal transfer queue and cannot
+be replayed after exit. Bounds are 5,000 rows, 64 MiB per file or Git command
+output, 512 MiB per selection and 20 seconds per Git command. Working inputs
+are hashed again before dispatch. Changes after dispatch do not modify the
+snapshot. No atomic transaction with concurrent editors or remote writers.
+
+tests/gittransfer.py exercises test_sync_ui over isolated SFTP and compares
+the exact inventory and bytes after cancellation, changed input and dispatch.
+
+### FSC-248 — Deployment profiles
+
+Commands → Deployment profiles stores a project directory, environment,
+saved site UUID and endpoint fingerprint, absolute destination, optional
+preset ID and exclusions. The fingerprint covers host, user, port, protocol
+and TLS settings. Missing, duplicate or changed references cannot be opened
+by display name. Saving a production environment requires confirmation before
+marking its saved connection. The mark stays even if the deployment profile
+is renamed, reclassified, copied or removed. Open folders only establishes the
+connection and navigates, without initiating any transfer.
+
+tests/deployment.py runs test_sync_ui three times using isolated SFTP roots.
+It verifies independent same-name profiles, project data retention, production
+protection and missing or changed references for projects with and without Git.

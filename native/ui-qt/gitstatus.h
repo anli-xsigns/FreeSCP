@@ -43,6 +43,7 @@ inline QProcessEnvironment environment() {
   env.insert("GIT_CONFIG_GLOBAL","/dev/null");
   env.insert("GIT_OPTIONAL_LOCKS","0");
   env.insert("GIT_NO_LAZY_FETCH","1");
+  env.insert("GIT_NO_REPLACE_OBJECTS","1");
   env.insert("GIT_ALLOW_PROTOCOL","");
   env.insert("GIT_TERMINAL_PROMPT","0");
   env.insert("LC_ALL","C");
@@ -73,6 +74,14 @@ inline bool run(QString dir,QStringList args,QByteArray &out,Stop stop,int empty
   return proc.error()!=QProcess::FailedToStart && proc.exitStatus()==QProcess::NormalExit &&
          (proc.exitCode()==0 || (proc.exitCode()==emptyCode && out.isEmpty()));
 }
+inline bool safeConfig(QString dir,Stop stop) {
+  QByteArray raw;
+  // External content filters may execute arbitrary programs and touch the
+  // network. Do not collect status for repositories that require them.
+  if (!run(dir,{"config","--name-only","--get-regexp",R"(^(filter\..*\.(clean|process)|extensions\.partialclone|remote\..*\.promisor)$)"},raw,stop,1) ||
+      !raw.isEmpty()) return false;
+  return true;
+}
 inline States inspect(QString dir,Stop stop) {
   QByteArray raw;
   if (!run(dir,{"rev-parse","--show-toplevel"},raw,stop) || !raw.endsWith('\n')) return {};
@@ -81,10 +90,7 @@ inline States inspect(QString dir,Stop stop) {
   auto rel=QDir(root).relativeFilePath(QFileInfo(dir).canonicalFilePath());
   if (rel.startsWith("../") || rel==".." || QDir::isAbsolutePath(rel)) return {};
   auto prefix=rel=="."?QByteArray():QFile::encodeName(rel+"/");
-  // External content filters may execute arbitrary programs and touch the
-  // network. Do not collect status for repositories that require them.
-  if (!run(dir,{"config","--name-only","--get-regexp",R"(^(filter\..*\.(clean|process)|extensions\.partialclone|remote\..*\.promisor)$)"},raw,stop,1) ||
-      !raw.isEmpty()) return {};
+  if (!safeConfig(dir,stop)) return {};
   if (!run(dir,{"ls-files","--stage","-z","--","."},raw,stop)) return {};
   States result;
   for (const auto &entry:raw.split('\0')) {

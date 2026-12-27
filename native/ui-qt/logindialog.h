@@ -27,6 +27,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
 
 // Saved sites (QSettings group "sites/<name>").
 QStringList savedSiteNames();
+bool siteMetadata(const QString &name, engine::ConnectOptions &o);
 bool loadUnattendedSite(const QString &name, engine::ConnectOptions &o);
 
 bool loadSite(const QString & name, engine::ConnectOptions & o);

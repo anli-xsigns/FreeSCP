@@ -172,6 +172,8 @@
 #include "serverinspector.h"
 #include "usercron.h"
 #include "mounts.h"
+#include "gittransfer.h"
+#include "deployment.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -5062,6 +5064,55 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  auto deploymentProfiles=[&] {
+    if (busy() || engine::credentialsLocked) return;
+    deployment::Editor dialog(&window,left->path(),transferSite(),right->isRemote()?right->path():"/");
+    if (dialog.exec()!=QDialog::Accepted) return;
+    const auto p=dialog.chosen;
+    const auto ref=p.resolve();
+    auto ready=[&] {
+      const auto i=tabBar->currentIndex();
+      return i>=0 && i<int(tabSessions.size()) && tabSessions[i].siteId==p.site && !tabSessions[i].lost &&
+        engine::remoteConnected() && transfer::endpointId(tabSessions[i].endpoint)==p.endpoint;
+    };
+    if (!p.valid() || ref.id.isEmpty() || busy() || engine::credentialsLocked) return;
+    if (!ready()) {
+      engine::ConnectOptions options;
+      if (!loadSite(ref.name,options) || u8(options.siteId)!=ref.id || deployment::fingerprint(options)!=p.endpoint) return;
+      options.remoteDir.clear();
+      options.localDir.clear();
+      if (!connectWith(options)) return;
+    }
+    if (ready() && p.valid() && right->isRemote() && right->navigate(p.path)) left->navigate(p.root);
+  };
+
+  auto uploadGit=[&] {
+    const auto session=dashboardTarget();
+    const auto folder=right->path();
+    const auto source=left->path();
+    auto allowed=[&] {
+      return !busy() && !engine::credentialsLocked && session.id && session.id==visibleSession() &&
+        session.id==engine::activeSessionId() && engine::remoteConnected() &&
+        right->isRemote() && !left->isRemote() && right->path()==folder && left->path()==source &&
+        engine::sessionWriteAllowed();
+    };
+    const auto title=FscText::tr("Upload Git changes");
+    const auto blocked=FscText::tr("Action blocked. Check the session and write access.");
+    if (!allowed()) {appMessage(&window,title,blocked);return;}
+    localGit::Transfer dialog(&window,source,session.address+" · "+folder);
+    if (dialog.exec()!=QDialog::Accepted || dialog.plan.paths.empty()) return;
+    if (!allowed()) {appMessage(&window,title,blocked);return;}
+    for (const auto &entry:dialog.plan.entries)
+      if (!writeGuard::allow(true,s8(QDir(folder).filePath(entry.path)))) {appMessage(&window,title,blocked);return;}
+    auto settings=profileTransfers(transferSite());
+    settings.mode=0;
+    settings.resume=2;
+    settings.fileNameCase=0;
+    settings.namePolicy=0;
+    settings.newerOnly=false;
+    settings.targetName.clear();
+    submit(dialog.plan.paths,folder,false,true,false,false,0,&settings,{},nullptr,{},nullptr,-1,true,dialog.plan.stage);
+  };
   auto openMounts=[&] {
     serverResources::Mounts dialog(&window,dashboardTarget,[&]{return right->path();},[&](QString path){
       QString error;
@@ -7136,6 +7187,8 @@ int main(int argc, char ** argv)
 
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     mCommands->addAction(searchAction);
+    mCommands->addAction(FscText::tr("Upload Git changes"),uploadGit);
+    mCommands->addAction(FscText::tr("Deployment profiles"),deploymentProfiles);
     mCommands->addSeparator();
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
     mCommands->addAction(FscText::tr("Project workflows"),[&] {

@@ -1,3 +1,159 @@
+  uiCmd["deployment-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    QStringList sites;
+    QSettings settings;
+    if (args.first()=="seed") {
+      for (int i=0;i<3;++i) {
+        engine::ConnectOptions o;
+        o.host="127.0.0.1";
+        o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+        o.user="test";
+        require(saveSite(QString("Saved%1").arg(i),o),"saved");
+      }
+      const auto presetId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+      require(saveTransferPresets({{presetId,TransferPreset{"Example",{}}}}),"template");
+      for (int i=0;i<3;++i) {
+        const auto s=deployment::sites().at(i);
+        deployment::Profile p{{},"Same",root+(i==0?"/repo":"/plain"),s.id,s.endpoint,
+              "/target"+QString::number(i),presetId,"*.secret",i};
+        require(deployment::store(p),"save");
+        require(production::marked(p.site)==(i==2),"production applied");
+        if (i==2) {
+          p.id.clear();
+          p.environment=0;
+          p.name="Another";
+          require(deployment::store(p) && p.protectedTarget(),"copy cannot bypass");
+        }
+      }
+    } else {
+      auto list=deployment::read();
+      const bool final=args.first()=="final";
+      require(list.size()==(final?3:4),"saved after restart");
+      for (const auto &saved:list) {
+        auto p=saved;
+        if (p.name=="Another") {
+          require(p.protectedTarget() && !p.matches(p.site,p.endpoint,123),"duplicate protected");
+          require(deployment::store(p,true),"remove only duplicate");
+          continue;
+        }
+        const int i=p.environment;
+        if (final) {
+          require(p.name==(i==1?"Edited":"Same"),"separate edits");
+          if (i==1) {
+            auto key="sites/"+p.resolve().name;
+            settings.setValue(key+"/port",1);
+            require(!p.valid(),"changed endpoint");
+            settings.setValue(key+"/port",qgetenv("TEST_PORTS").split(',')[i].toInt());
+            settings.setValue(key+"/siteId",QUuid::createUuid().toString(QUuid::WithoutBraces));
+            require(!p.valid(),"same name replacement");
+          }
+          continue;
+        }
+        require(p.name=="Same" && p.valid() && p.exclude=="*.secret" && !p.preset.isEmpty(),"profile identity");
+        require(p.summary().contains("test@127.0.0.1:") && p.summary().contains(p.path),"visible target");
+        const auto ref=p.resolve();
+        engine::ConnectOptions o;
+        require(siteMetadata(ref.name,o) && o.password.empty(),"metadata only");
+        o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
+        require(connectWith(o) && right->navigate(p.path),"separate roots");
+        require(!p.matches(p.site,"wrong",visibleSession()),"endpoint mismatch");
+        if (i==2) {
+          require(!engine::sessionWriteAllowed() && !p.matches(p.site,p.endpoint,visibleSession()),"locked");
+          production::grant(p.site,visibleSession(),10);
+        }
+        require(p.matches(p.site,p.endpoint,visibleSession()),"correct target");
+        if (i==1) {
+          p.name="Edited";
+          require(deployment::store(p),"edit");
+        }
+      }
+      if (!final) {
+        deployment::Editor editor(&window,root+"/plain",transferSite(),right->path());
+        editor.show();
+        auto *saved=editor.findChildren<QComboBox*>().first();
+        saved->setCurrentIndex(1);
+        const auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) {
+          editor.grab().save(shots+"/deployment.png");
+          editor.resize(480,410);
+          editor.grab().save(shots+"/deployment-small.png");
+        }
+        editor.close();
+      }
+    }
+    qInfo()<<"PASS deployment profiles"<<args.first();
+  };
+  uiCmd["git-upload-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.user="test";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    require(connectWith(o) && left->navigate(root+"/repo"),"Git SFTP");
+    auto before=nextJob;
+    auto exercise=[&](QString mode) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *view=dynamic_cast<localGit::Transfer*>(QApplication::activeModalWidget());
+        require(view,"Git dialog");
+        view->exclude->setText("*.secret");
+        view->preview->click();
+        qInfo()<<"preview"<<view->info->text();
+        require(view->send->isEnabled() && view->plan.target.size()==40 && view->plan.base!=view->plan.target,"commits");
+        QSet<QString> kinds;
+        int edited=0;
+        for (int i=0;i<view->tree->topLevelItemCount();++i) {
+          auto *item=view->tree->topLevelItem(i);
+          const auto file=item->text(1);
+          kinds.insert(item->text(0));
+          require(!file.endsWith(".secret") && !file.startsWith(".git/"),"exclusions");
+          if (item->text(0)=="Working copy") {
+            require(item->checkState(0)==Qt::Unchecked,"opt-in");
+            if (file=="explicit") item->setCheckState(0,Qt::Checked);
+          }
+          if (file=="edited") ++edited;
+          if (file=="escape" || file=="gone") require(item->isDisabled(),"skipped");
+        }
+        require(edited==2 && kinds.contains("New") && kinds.contains("Modified") && kinds.contains("Renamed") &&
+                kinds.contains("Deleted") && kinds.contains("Link or submodule skipped"),"changes");
+        if (mode=="cancel") {view->reject();return;}
+        if (mode=="stale") {
+          QFile f(root+"/repo/explicit");
+          require(f.open(QIODevice::Append) && f.write("!")>0,"working copy edit");
+          f.close();
+          view->send->click();
+          require(!view->send->isEnabled() && view->info->text().contains("changed"),"stale selection");
+          view->reject();
+          return;
+        }
+        auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) {
+          QApplication::processEvents();
+          view->grab().save(shots+"/git-transfer.png");
+          view->resize(580,490);
+          view->grab().save(shots+"/git-small.png");
+        }
+        view->send->click();
+        require(!view->isVisible(),"accepted");
+      });
+      uploadGit();
+    };
+    exercise("cancel");
+    exercise("stale");
+    require(nextJob==before,"no dispatch");
+    exercise("send");
+    require(nextJob>before,"submitted");
+    QElapsedTimer timer;
+    timer.start();
+    while ((!pendingTransfers.empty() || !running.empty() || gTransferRunning.load()) && timer.elapsed()<35000) {
+      QApplication::processEvents();
+      QThread::msleep(10);
+    }
+    require(pendingTransfers.empty() && running.empty(),"Git completion");
+    qInfo()<<"PASS selected Git changes, no stale or cancelled jobs";
+  };
   uiCmd["git-test"]=[&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
