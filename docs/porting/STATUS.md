@@ -2762,3 +2762,26 @@ Run tests/tab_ssh.py with test_sync_ui and --network, then tests/inactive.py,
 tests/networkwake.py and tests/existing.py with that binary. Uses actual
 loopback SSH drops, simulated reachability and clock jumps. No physical
 sleep, Wi-Fi changes or host login prompts are required.
+
+### FSC-269 — Queue a file without connecting
+
+Files → Queue offline transfer accepts a saved connection, one binary file
+and an existing destination folder. Supply absolute paths. Uploads record a
+local SHA-256 digest. The dialog reads metadata only from saved profiles.
+Queue entries contain paths and a profile/endpoint reference, no password.
+The earliest start uses local time. Ambiguous clock changes are rejected.
+The queue is persisted locally and can be paused or removed as usual.
+
+Connect the matching profile normally. By default resume the selected job
+explicitly (resume the queue first if paused). Automatic start must be chosen
+in the dialog and uses the existing bound timer while FreeSCP is open.
+It never logs in or uses the background service. Unknown download sources
+and changed uploads require approval. Existing target, partial, source,
+profile and write checks still apply. A matching profile name alone does
+not bind a replacement. A hash scan can take time for large local files.
+As with ordinary transfers, avoid concurrent writers during execution.
+
+Run tests/offline.py, tests/recovery.py and tests/timedqueue.py against
+test_sync_ui with the SFTP fixture. Covers two servers, no preparation
+login, restart, unchanged timestamps after edits, manual versus automatic
+start, removal, a simulated outage and byte-for-byte verification.

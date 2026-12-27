@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -31,6 +32,7 @@ inline QJsonArray encode(const Job & j)
           s.newerOnly, s.excludeHidden};
   if (!s.targetName.empty() || s.verifyContent) row.append(QString::fromStdString(s.targetName));
   if (s.verifyContent) row.append(true);
+  if (j.deferred) row.append(QJsonObject{{"offline",j.earliest},{"sha256",QString::fromLatin1(j.sourceHash)}});
   if (j.startAt) row.append(QJsonArray{j.startAt,j.scheduleId,j.backgroundStart,j.scheduledHold});
   return row;
 }
@@ -47,6 +49,13 @@ inline bool decode(const QJsonArray & original, Job & j)
     j.scheduledHold=when[3].toBool();
     if (j.startAt<=0 || QUuid(j.scheduleId).isNull() ||
         QUuid(j.scheduleId).toString(QUuid::WithoutBraces)!=j.scheduleId) return false;
+  }
+  if (a.size()>27 && a.last().isObject()) {
+    auto data=a.takeAt(a.size()-1).toObject();
+    j.deferred=true;
+    j.earliest=data["offline"].toInteger();
+    j.sourceHash=data["sha256"].toString().toLatin1();
+    if (j.earliest<1 || j.backgroundStart || (j.startAt && j.startAt!=j.earliest)) return false;
   }
   if (a.size() != 27 && a.size() != 28 && a.size()!=29) return false;
   j.source = a[0].toString();
@@ -79,6 +88,9 @@ inline bool decode(const QJsonArray & original, Job & j)
   s.excludeHidden = a[26].toBool();
   j.operation = j.move ? "Move" : j.download ? "Download" : j.upload ? "Upload" : "Copy";
   j.restored = true;
+  if (j.deferred && (j.upload==j.download || j.move || j.folder || j.site.isEmpty() || j.endpoint.isEmpty() ||
+      (j.upload && j.sourceHash.size()!=64) || (j.download && !j.sourceHash.isEmpty()) ||
+      j.source!=QDir::cleanPath(j.source) || j.destination!=QDir::cleanPath(j.destination))) return false;
   auto name = QFileInfo(j.source).fileName();
   if (j.download || j.upload) {
     if (s.fileNameCase == 1) name = name.toUpper();
