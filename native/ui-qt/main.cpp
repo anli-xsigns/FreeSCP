@@ -167,6 +167,7 @@
 #include "storagemap.h"
 #include "storageexport.h"
 #include "serverresources.h"
+#include "serverdashboard.h"
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
@@ -5035,6 +5036,25 @@ int main(int argc, char ** argv)
     copyOrMoveWithin(panel, move, sel, targetDir, newName);
   };
 
+  QPointer<serverResources::Dashboard> dashboard;
+  auto dashboardTarget=[&] {
+    const auto index=tabBar->currentIndex();
+    if (engine::credentialsLocked || index<0 || index>=int(tabSessions.size())) return serverResources::Target{};
+    const auto &tab=tabSessions[index];
+    if (tab.session<0 || tab.lost || !tab.sessionId) return serverResources::Target{};
+    const auto &e=tab.endpoint;
+    return serverResources::Target{tab.sessionId,tab.siteId,u8(e.user)+"@"+u8(e.host)+":"+QString::number(e.port)};
+  };
+  auto openDashboard=[&] {
+    if (!dashboard) {
+      dashboard=new serverResources::Dashboard(&window,dashboardTarget);
+      QObject::connect(tabBar,&QTabBar::currentChanged,dashboard,[&]{if (dashboard) dashboard->sync();});
+    }
+    dashboard->show();
+    dashboard->sync();
+    dashboard->raise();
+  };
+
   // Server and Protocol Information (the session's protocol, encryption, capabilities, free space).
   auto doSessionInfo = [&] {
     if (!engine::remoteConnected()) { appMessage(&window, FscText::tr("Server and Protocol Information"), FscText::tr("Connect a remote session first.")); return; }
@@ -7106,6 +7126,7 @@ int main(int argc, char ** argv)
       mSites->addAction(FscText::tr("Site &Manager\xE2\x80\xA6"), doConnect);
     });
     mTabs->addSeparator();
+    mTabs->addAction(appIcon("info"),FscText::tr("Server dashboard"),openDashboard);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);
