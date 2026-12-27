@@ -30,7 +30,50 @@
     input->undo();
     require(one->text()=="first\n","undo first");
     editorTabs->activate(two);
-    two->setText("edited\n");require(two->save(),"save local");
+    two->setText("edited\n");
+    auto *host=newWindow();
+    editorTabs->attach(host,240);
+    QApplication::processEvents();
+    require(editorTabs->owner()==host && editorTabs->count()==4,"dock");
+    auto *text=two->findChild<QPlainTextEdit*>();
+    auto key=[&](Qt::Key code,Qt::KeyboardModifiers mods=Qt::NoModifier){
+      QKeyEvent press(QEvent::KeyPress,code,mods);
+      QApplication::sendEvent(text,&press);
+      QKeyEvent release(QEvent::KeyRelease,code,mods);
+      QApplication::sendEvent(text,&release);
+    };
+    text->moveCursor(QTextCursor::Start);key(Qt::Key_Delete);
+    require(two->text()=="dited\n","text delete");
+    key(Qt::Key_Z,Qt::ControlModifier);
+    require(two->text()=="edited\n","text undo");
+    key(Qt::Key_S,Qt::ControlModifier);
+    require(!two->isModified(),"save once");
+    key(Qt::Key_F,Qt::ControlModifier);
+    bool search=false;
+    for (auto *line:two->findChildren<QLineEdit*>()) if(line->isVisible()) search=true;
+    require(search,"find");
+    auto *dock=host->findChild<QDockWidget*>("documentDock");
+    require(dock,"dock exists");
+    host->resizeDocks({dock},{210},Qt::Vertical);
+    QApplication::processEvents();
+    auto measured=dock->height();
+    workspace::Layout rows;
+    require(addWindows(rows)==0,"saved companion");
+    auto restored=workspace::decode(workspace::encode(rows));
+    require(!restored.isEmpty() && restored.last().frame.dockHeight==measured,"workspace dock");
+    for(int width:{780,1100}) {
+      host->resize(width,650);QApplication::processEvents();
+      host->grab().save(qEnvironmentVariable("DASH_SHOT")+"/dock"+QString::number(width)+".png");
+    }
+    dock->hide();
+    require(editorTabs->concealed() && two->text()=="edited\n","hide");
+    editorTabs->activate(two);
+    editorTabs->attach(&window);
+    require(editorTabs->owner()==&window && editorTabs->current()==two,"switch host");
+    editorTabs->attach(host);
+    require(host->close() && !editorTabs->owner() && editorTabs->current()==two &&
+            editorTabs->page(0)==one,"detach on host close");
+    qInfo()<<"PASS dock, editor keys, hide, workspace geometry, change host and detach";
     editorTabs->activate(remote[0]);
     remote[0]->setText("changed");require(remote[0]->save(),"save original session");
     remote[1]->setText("retain");
@@ -130,6 +173,7 @@
       w->current()->setSizes({350,650});
       w->current()->other->onActivated();
       w->current()->local->setTreeVisible(true);
+      editorTabs->attach(w,235);
       lastBrowser=w;
       save();
       auto raw=QSettings().value(key).toByteArray();
@@ -158,6 +202,7 @@
     auto verify=[&]{
       require(companions.size()==1 && tabBar->count()==1 && left->path()==root+"/second","one main");
       auto *w=*companions.begin();
+      require(editorTabs->owner()==w && editorTabs->panelHeight()==235,"workspace editor restored");
       require(w->pages->count()==3 && w->pages->currentIndex()==1 &&
         w->pages->tabText(1)=="One" && w->pages->tabText(2)=="Two" &&
         w->page(1)->other->path()=="/" && w->page(2)->other->path()=="/loaded" &&

@@ -7409,6 +7409,7 @@ int main(int argc, char ** argv)
     mMark->addAction(FscText::tr("&Clear Selection"), [&]{ active->clearSelection(); });
 
     auto * mFiles = mb->addMenu(FscText::tr("&Files"));
+    editorTabs->commands(mFiles,&window);
     mFiles->addAction(FscText::tr("Offline folders"),[&]{
       if (!secrets::unlocked()) {
         appMessage(&window,FscText::tr("Offline folders"),FscText::tr("Unlock protected storage to cache listings."));return;
@@ -8241,6 +8242,7 @@ int main(int argc, char ** argv)
   bool safeUpdateExit=false;
   closeGuard->canClose = [&]() -> bool {
     if (!explicitQuit && !confirmingExit && !closingLastCompanion && !companions.isEmpty()) {
+      if (editorTabs->owner()==&window) editorTabs->detach();
       window.hide();
       return false;
     }

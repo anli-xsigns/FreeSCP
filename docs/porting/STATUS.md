@@ -2900,3 +2900,17 @@ two isolated SFTP servers. Verified selection, undo, close veto, reordered
 pages, exact local CRLF bytes and separate remote writes. Reviewed 680 and
 1180 px views. Re-ran editorresume.py, editguard.py (including rejected
 upload), screens.py and workrecovery.py.
+
+### FSC-276 — Dock the editor
+
+Files → Editor in the first window and Tabs → Editor in additional windows
+move the open editor group to that window, release it or toggle visibility.
+Drag the bottom dock divider to resize. Closing the dock hides the pages.
+Closing an additional host releases the editor group. Quitting still checks
+all open documents, including hidden ones. Workspace frames save the host
+and requested height. Reopening files still follows the editor session policy.
+
+Offscreen tests/windows.py checked moving four local and SFTP pages between
+hosts, text Delete, Undo, Find and Save, visibility, host close, independent
+list selection and restoration of the dock after a process restart. Reviewed
+780 and 1100 px views. Re-ran editor restart, edit conflicts and crash recovery.

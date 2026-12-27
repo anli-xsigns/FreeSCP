@@ -234,6 +234,7 @@ newWindow=[&] {
       backgroundSessions.unite(sessions);
       scheduleCleanup();
     }
+    if (whole && editorTabs->owner()==w) editorTabs->detach();
     if (whole) {companions.remove(w);windowOrder.removeAll(w);}
     else {auto *p=w->page(index);w->pages->removeTab(index);p->deleteLater();}
     return true;
@@ -242,6 +243,7 @@ newWindow=[&] {
     if (w->pages->count()==1) w->close();else w->requestClose(i);
   });
   auto *menu=w->menuBar()->addMenu(FscText::tr("&Tabs"));
+  editorTabs->commands(menu,w);
   auto *bar=w->addToolBar(FscText::tr("&Tabs"));
   bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   auto action=[&](QString label,QString icon,QKeySequence key,std::function<void()> run){
