@@ -2426,3 +2426,28 @@ connection and navigates, without initiating any transfer.
 tests/deployment.py runs test_sync_ui three times using isolated SFTP roots.
 It verifies independent same-name profiles, project data retention, production
 protection and missing or changed references for projects with and without Git.
+
+### FSC-249 · Deployment preview
+
+From a saved deployment profile choose Preview with the SFTP destination
+already present. The source is the on-disk working tree including untracked
+files. Review secrets and exclusions before confirming. Git administrative
+directories are excluded. The preset only contributes file masks and hidden
+file filtering. Transfers use binary mode, preserving ordinary mode bits on
+replacement and requesting 0600 for new files. Only required parent folders
+are created. Empty directories are not mirrored. Target-only files require
+opt-in and a second confirmation for permanent removal.
+
+Comparison reads both trees synchronously (16 MiB per file, 128 MiB combined,
+10,000 names and 32 levels). Read failures and ambiguous names cannot be
+selected. The side-by-side viewer accepts UTF-8 up to 512 KiB per side and
+marks differing line positions in the first 10,000 lines. A fresh scan checks
+the selection and each operation rechecks content and access. Replacements
+require SFTP rename support. Use an exclusive maintenance window. This is not
+an atomic transaction and concurrent writers or server changes between checks
+can cause partial updates. Review the refreshed state before retrying.
+
+Run tests/deploypreview.py and tests/deployment.py with test_sync_ui offscreen
+and AsyncSSH. The fixture covers conflicts, link and mask handling, changed
+source/target bytes, new locks, cancellation, selected nested binary uploads,
+deletion consent and exact final contents. Also run the native non-sync suite.

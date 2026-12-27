@@ -1181,8 +1181,60 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Lokalen und entfernten Ordner synchronisieren (Ctrl+S)</translation>
     </message>
     <message>
+        <source>Only on target</source>
+        <translation>Nur am Ziel</translation>
+    </message>
+    <message>
+        <source>Source, destination or protection changed. Review the new state.</source>
+        <translation>Quelle, Ziel oder Schutz geändert. Neuen Stand prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot read the complete SFTP project. Check access and size limits.</source>
+        <translation>SFTP-Projekt nicht vollständig lesbar. Zugriff und Größenlimits prüfen.</translation>
+    </message>
+    <message>
+        <source>Temporary folder unavailable</source>
+        <translation>Temporärer Ordner nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Cannot write temporary file.</source>
+        <translation>Temporäre Datei kann nicht geschrieben werden.</translation>
+    </message>
+    <message>
+        <source>Deployment stopped. Check the target before continuing.</source>
+        <translation>Deployment angehalten. Vor dem Fortfahren Ziel prüfen.</translation>
+    </message>
+    <message>
         <source>Compare</source>
         <translation>Vergleichen</translation>
+    </message>
+    <message>
+        <source>Deploy selected</source>
+        <translation>Auswahl bereitstellen</translation>
+    </message>
+    <message>
+        <source>Selected: %1 · Upload: %2 · Delete: %3</source>
+        <translation>Ausgewählt: %1 · Hochladen: %2 · Löschen: %3</translation>
+    </message>
+    <message>
+        <source>Comparison requires UTF-8 text up to 512 KiB.</source>
+        <translation>Vergleich erfordert UTF-8-Text bis 512 KiB.</translation>
+    </message>
+    <message>
+        <source>Deployment preview</source>
+        <translation>Deployment-Vorschau</translation>
+    </message>
+    <message>
+        <source>Binary uploads, new files 0600. Only file filters from the preset apply.</source>
+        <translation>Binärübertragung, neue Dateien 0600. Aus der Vorlage gelten nur Dateifilter.</translation>
+    </message>
+    <message>
+        <source>Permanently delete the selected target files?</source>
+        <translation>Ausgewählte Zieldateien endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>Verified changes: %1</source>
+        <translation>Geprüfte Änderungen: %1</translation>
     </message>
     <message>
         <source>Compare directories: mark the files that differ (Shift+F2)</source>
