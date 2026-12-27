@@ -119,12 +119,18 @@ class Restore final:public QDialog {
     QSettings db;
     auto key=backup::key(id);
     if (db.value(key+"digest").toString()!=digest || backup::load(plan.profile,id).isEmpty()) {reload();return;}
+    QStringList paths;
+    for (int i:indices) paths<<files.at(i).toObject()["path"].toString();
+    history::Record log(plan.profile,paths,history::original(id));
+    if (log.db.status()!=QSettings::NoError) return;
     db.setValue(key+"restoring",true);
     db.sync();
     bool failed=db.status()!=QSettings::NoError;
     for (int i:indices) {
       if (failed || !rollback::restore(plan,id,i,files.at(i).toObject())) {failed=true;break;}
+      log.verified();
     }
+    if (!failed) log.outcome=history::Complete;
     reload();
     bool complete=!failed && !files.isEmpty();
     for (int i=0;i<db.value(key+"verified").toInt();++i)
@@ -135,7 +141,7 @@ class Restore final:public QDialog {
   }
 public:
   QTreeWidget *tree=new QTreeWidget;
-  Restore(QWidget *parent,const Plan &p):QDialog(parent),plan(p) {
+  Restore(QWidget *parent,const Plan &p,QString selected={}):QDialog(parent),plan(p) {
     setWindowTitle(FscText::tr("Restore a deployment…"));
     resize(740,480);
     auto *layout=new QVBoxLayout(this);
@@ -160,7 +166,7 @@ public:
     db.beginGroup("deploymentRuns");
     auto ids=db.childGroups();
     db.endGroup();
-    for (auto id:ids) if (db.value(backup::key(id)+"verified").toInt()>0) {
+    for (auto id:ids) if ((selected.isEmpty() || selected==id) && db.value(backup::key(id)+"verified").toInt()>0) {
       auto obj=backup::load(plan.profile,id);
       if (!obj.isEmpty()) runs->addItem(obj["created"].toString()+" · "+id,id);
     }

@@ -1,3 +1,91 @@
+  uiCmd["deploy-history-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    namespace h=deployment::history;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    QSettings db;
+    if (args.first()=="seed") {
+      deployment::Profile p{"one","Website",root+"/repo","site","digest","/var/www",{},"",1};
+      {
+        h::Record good(p,{"a","b"});
+        good.update("backup","fixture");
+        good.verified();good.verified();good.outcome=h::Complete;
+      }
+      QFile f(root+"/repo/a");
+      require(f.open(QIODevice::Append) && f.write("SECRET-CONTENT")==14,"fixture");
+      f.close();
+      {
+        h::Record cancelled(p,{"b"});
+        cancelled.outcome=h::Cancelled;
+      }
+      {
+        h::Record partial(p,{"a","b"},h::original("fixture"));
+        partial.verified();
+      }
+      p.environment=0;
+      p.name="Store";
+      QString lost;
+      {
+        h::Record dropped(p,{"a"});
+        lost=dropped.prefix;
+      }
+      db.remove(lost+"end");
+      db.remove(lost+"outcome");
+      db.setValue("deploymentRuns/fixture/verified",2);
+      db.sync();
+    } else {
+      h::Dialog dialog(&window);
+      dialog.show();
+      auto count=[&]{return dialog.tree->topLevelItemCount();};
+      const bool actual=args.first()=="actual";
+      if (actual) {
+        bool partial=false,complete=false,linked=false,cancel=false;
+        for (const auto &id:h::ids()) {
+          auto k=h::key(id);
+          int state=db.value(k+"outcome").toInt();
+          partial|=state==h::Partial;
+          complete|=state==h::Complete;
+          cancel|=state==h::Cancelled;
+          auto parent=db.value(k+"original").toString();
+          if (!parent.isEmpty() && db.contains(h::key(parent)+"backup")) linked=true;
+        }
+        require(partial && complete && cancel && linked,"actual outcomes");
+      } else {
+        require(count()==4,"restart");
+        dialog.project->setText("web");
+        require(count()==3,"project");
+        dialog.environment->setCurrentIndex(1);
+        require(!count(),"environment");
+        dialog.environment->setCurrentIndex(2);
+        dialog.outcome->setCurrentIndex(1+h::Complete);
+        require(count()==1,"result");
+        auto id=dialog.tree->topLevelItem(0)->data(0,Qt::UserRole).toString();
+        auto clean=db.value(h::key(id)+"source").toString();
+        require(clean.contains(FscText::tr("Unchanged")) && clean.size()>40,"commit");
+        dialog.outcome->setCurrentIndex(1+h::Cancelled);
+        require(count()==1 && dialog.findChild<QPlainTextEdit*>()->toPlainText().contains(FscText::tr("Local changes")),"dirty");
+        dialog.to->setDate(QDate::currentDate().addDays(-1));
+        require(!count(),"date");
+        dialog.to->setDate(QDate::currentDate());
+        dialog.environment->setCurrentIndex(0);
+        dialog.project->clear();
+        dialog.outcome->setCurrentIndex(1+h::Unknown);
+        require(count()==1,"interruption");
+        dialog.outcome->setCurrentIndex(0);
+        const auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) for (int width:{900,560}) {
+          dialog.resize(width,620);
+          dialog.grab().save(shots+"/history"+QString::number(width)+".png");
+        }
+        for (const auto &k:db.allKeys()) require(!db.value(k).toString().contains("SECRET-CONTENT"),"no content");
+        h::trim(2);
+        require(h::ids().size()==2,"retention");
+        h::trim(0);
+        require(h::ids().empty() && db.value("deploymentRuns/fixture/verified").toInt()==2,"independent clear");
+      }
+      dialog.close();
+    }
+    qInfo()<<"PASS deployment history"<<args.first();
+  };
   uiCmd["deploy-commands-test"]=[&](const QStringList &args) {
     using syncTest::require;
     using namespace deployment;

@@ -2516,3 +2516,22 @@ tests/deploycommands.py exercises an AsyncSSH SFTP-only server, isolated
 OpenSSH in Docker, local and remote exit codes, changed input, missing shell,
 literal special characters and an output marker. Run alongside the four other
 deployment scripts and native non-sync suite with Qt offscreen.
+
+### FSC-253 · Deployment history
+
+Commands → Deployment history filters by profile name, environment, inclusive
+local dates and outcome. Detail timestamps are UTC. Settings keep 50 runs by
+default (1–200). The log contains names and paths, a target fingerprint, a
+Git revision and working-tree status when safely available, ordered paths,
+verified progress, command phase status and backup or original run IDs.
+It excludes file contents, credentials, argument lists and command output.
+Use non-sensitive profile and file names. Git status may include ignored
+files. It describes the working tree, not a deployment of that commit.
+
+An interrupted record without an end time is unknown. Check the destination
+before retrying unverified operations. Restore opens the linked preview from
+a matching writable session. History removal does not prune backups.
+tests/deployhistory.py exercises filters, retention, simulated interruption,
+clean and dirty Git states across restarts. tests/deployrollback.py checks a
+real interrupted rollback and its link after restart. Also run the remaining
+deployment scripts and native non-sync tests.

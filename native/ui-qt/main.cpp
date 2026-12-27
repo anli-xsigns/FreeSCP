@@ -7196,6 +7196,26 @@ int main(int argc, char ** argv)
     mCommands->addAction(searchAction);
     mCommands->addAction(FscText::tr("Upload Git changes"),uploadGit);
     mCommands->addAction(FscText::tr("Deployment profiles"),deploymentProfiles);
+    mCommands->addAction(FscText::tr("Deployment history"),[&] {
+      if (busy() || engine::credentialsLocked) return;
+      deployment::history::Dialog dialog(&window);
+      if (dialog.exec()!=QDialog::Accepted || busy()) return;
+      QSettings db;
+      db.beginGroup("deploymentHistory/"+dialog.chosen);
+      auto i=tabBar->currentIndex();
+      for (const auto &p:deployment::read()) if (p.id==db.value("profile").toString() &&
+          i>=0 && i<int(tabSessions.size()) && !tabSessions[i].lost && visibleSession()==tabSessions[i].sessionId &&
+          p.matches(tabSessions[i].siteId,transfer::endpointId(tabSessions[i].endpoint),visibleSession())) {
+        auto id=db.value("backup").toString();
+        if (deployment::backup::load(p,id).isEmpty()) break;
+        auto plan=deployment::scan(p,visibleSession());
+        deployment::Restore restore(&window,plan,id);
+        restore.exec();
+        if (right->isRemote()) right->refresh();
+        return;
+      }
+      QMessageBox::warning(&window,dialog.windowTitle(),FscText::tr("Check the backup and open the matching writable session."));
+    });
     mCommands->addSeparator();
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
     mCommands->addAction(FscText::tr("Project workflows"),[&] {
