@@ -156,6 +156,18 @@
         <translation>Zielpfad</translation>
     </message>
     <message>
+        <source>Production only</source>
+        <translation>Nur Produktion</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Immer</translation>
+    </message>
+    <message>
+        <source>Local backup</source>
+        <translation>Lokale Sicherung</translation>
+    </message>
+    <message>
         <source>Enable production protection for this saved connection? It stays enabled if the profile changes or is removed.</source>
         <translation>Produktionsschutz für diese gespeicherte Verbindung aktivieren? Er bleibt auch nach dem Ändern oder Entfernen des Profils aktiv.</translation>
     </message>
@@ -1193,6 +1205,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>SFTP-Projekt nicht vollständig lesbar. Zugriff und Größenlimits prüfen.</translation>
     </message>
     <message>
+        <source>Backup verification failed. Deployment stopped.</source>
+        <translation>Sicherungsprüfung fehlgeschlagen. Deployment angehalten.</translation>
+    </message>
+    <message>
         <source>Temporary folder unavailable</source>
         <translation>Temporärer Ordner nicht verfügbar</translation>
     </message>
@@ -1215,6 +1231,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Selected: %1 · Upload: %2 · Delete: %3</source>
         <translation>Ausgewählt: %1 · Hochladen: %2 · Löschen: %3</translation>
+    </message>
+    <message>
+        <source>Local backup · about %1 · 30 days after completion · unencrypted</source>
+        <translation>Lokale Sicherung · ca. %1 · 30 Tage nach Abschluss · unverschlüsselt</translation>
     </message>
     <message>
         <source>Comparison requires UTF-8 text up to 512 KiB.</source>

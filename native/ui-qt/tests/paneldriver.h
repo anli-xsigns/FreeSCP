@@ -1,4 +1,5 @@
-  uiCmd["deploy-preview-test"]=[&](const QStringList &) {
+  uiCmd["deploy-preview-test"]=[&](const QStringList &args) {
+    const bool withBackup=args.first()=="backup";
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     engine::ConnectOptions o;
@@ -8,7 +9,42 @@
     require(connectWith(o),"connect");
     auto site=deployment::sites().first();
     deployment::Profile p{{},"Example",root+"/project",site.id,site.endpoint,"/target",{},"*.skip",0};
+    if (withBackup) {
+      portable::root=root+"/private";
+      auto prod=p;
+      prod.environment=2;
+      require(prod.backupEnabled() && !p.backupEnabled(),"production default");
+      p.backup=1;
+    }
     require(deployment::store(p),"profile");
+    if (withBackup) {
+      using namespace deployment::backup;
+      auto plan=deployment::scan(p,visibleSession());
+      QList<deployment::File> files;
+      for (const auto &item:plan.files) if (item.selectable()) files<<item;
+      require(files.size()==4,"backup scope");
+      Run full,interrupted,denied,damaged,active,expired;
+      require(!full.save(plan,files,[]{return false;},0),"space");
+      int n=0;
+      require(!interrupted.save(plan,files,[&]{return ++n==files.size()+2;}) &&
+              !QFileInfo::exists(deployment::backup::path(interrupted.id)),"abort before commit");
+      QFile deny(root+"/.read-fail");
+      require(deny.open(QIODevice::WriteOnly),"fixture");
+      deny.close();
+      require(!denied.save(plan,files),"read denial");
+      require(deny.remove(),"restore reads");
+      require(damaged.save(plan,files) && active.save(plan,files) && expired.save(plan,files),"save");
+      QFile corrupt(deployment::backup::path(damaged.id));
+      require(corrupt.open(QIODevice::Append) && corrupt.write("x")==1,"damage");
+      corrupt.close();
+      QSettings settings;
+      for (auto id:{expired.id,damaged.id}) settings.setValue(deployment::backup::key(id)+"completed",1);
+      expire(p);
+      require(!QFileInfo::exists(deployment::backup::path(expired.id)) && QFileInfo::exists(deployment::backup::path(active.id)) &&
+        QFileInfo::exists(deployment::backup::path(damaged.id)) && load(p,damaged.id).isEmpty(),"safe expiry");
+      require(!QFileInfo::exists(root+"/right/target/nested") && QFileInfo::exists(root+"/right/target/obsolete"),"safe failure");
+      qInfo()<<"PASS space, read refusal, interruption, registry and retention";
+    }
     deployment::Preview view(&window,p,visibleSession());
     view.show();
     auto row=[&](QString path) {
@@ -27,7 +63,7 @@
     auto shots=qEnvironmentVariable("DASH_SHOT");
     if (!shots.isEmpty()) for (int width:{850,540}) {
       view.resize(width,500);
-      view.grab().save(shots+"/preview"+QString::number(width)+".png");
+      view.grab().save(shots+(withBackup?"/backup":"/preview")+QString::number(width)+".png");
     }
     bool compared=false;
     QTimer::singleShot(0,&view,[&]{
@@ -88,6 +124,28 @@
     require(row("changed")->text(0)==deployment::kindName(deployment::Kind::Same) &&
             !QFileInfo::exists(root+"/right/target/obsolete"),"apply");
     view.close();
+    if (withBackup) {
+      using namespace deployment::backup;
+      db.beginGroup("deploymentRuns");
+      auto runs=db.childGroups();
+      db.endGroup();
+      int complete=0;
+      for (const auto &id:runs) {
+        if (db.value(deployment::backup::key(id)+"verified").toInt()!=3) continue;
+        auto files=load(p,id)["files"].toArray();
+        require(files.size()==3 && db.value(deployment::backup::key(id)+"completed").toLongLong()>1,"journal");
+        for (auto f:files) {
+          auto item=f.toObject();
+          auto name=item["path"].toString();
+          if (name=="nested/binary") require(!item["exists"].toBool(),"absent");
+          else require(QByteArray::fromBase64(item["data"].toString().toLatin1())==(name=="changed"?"OLD":"gone") &&
+            !item["mode"].toString().isEmpty() && item["mtime"].toString().toLongLong()>0,"original");
+        }
+        ++complete;
+      }
+      require(complete==1,"one completed run");
+      qInfo()<<"PASS backup inventory, mode, timestamps, digests and completion";
+    }
     qInfo()<<"PASS preview";
   };
   uiCmd["deployment-test"]=[&](const QStringList &args) {
