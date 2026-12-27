@@ -1,0 +1,71 @@
+  auto cloudFixture=[](cloudPanel::Panel &b,auto test){
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    auto wait=[&]{
+      QElapsedTimer timer;timer.start();
+      while(b.busy && timer.elapsed()<12000) QCoreApplication::processEvents(QEventLoop::AllEvents,20);
+      require(!b.busy,"cloud timeout");
+    };
+    QUrl login;
+    b.open=[&](QUrl url){login=url;return true;};
+    b.app->setText(b.dropbox()?"fixture":"fixture.apps.googleusercontent.com");
+    auto reply=[&](QString code,bool valid=true){
+      QUrlQuery q(login);
+      require(q.queryItemValue("code_challenge_method")=="S256" &&
+              q.queryItemValue("code_challenge").size()==43,"PKCE");
+      QTcpSocket s;
+      s.connectToHost(QHostAddress::LocalHost,b.auth.listener.serverPort());
+      require(s.waitForConnected(1000),"callback");
+      auto state=valid?q.queryItemValue("state").toUtf8():QByteArray("invalid");
+      s.write("GET /?code="+code.toUtf8()+"&state="+state+" HTTP/1.1\r\nHost: localhost\r\n\r\n");
+      s.flush();
+      QElapsedTimer timer;timer.start();
+      while (!s.bytesAvailable() && timer.elapsed()<1000) QCoreApplication::processEvents();
+      require(s.readAll().contains(valid?"200 OK":"400 Bad"),"callback state");
+    };
+    auto sign=[&](QString code){
+      b.secret->setText("PRIVATE-SECRET");b.signIn();reply(code);wait();
+    };
+    b.secret->setText("PRIVATE-SECRET");b.signIn();reply("foreign",false);b.cancel();
+    require(!b.auth.listener.isListening() && b.token.isEmpty(),"cancel callback");
+    sign("owner");require(!b.user.isEmpty() && !b.rows.empty(),"identity and list");
+    b.remember();require(b.saved->count()>=2,"profile");
+    b.show();
+    for(int width:{820,540}) {
+      b.resize(width,620);QCoreApplication::processEvents();
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if(!path.isEmpty()) b.grab().save(path+QString::number(width)+".png");
+    }
+    test(root,wait);
+    b.disconnectAccount();require(b.token.isEmpty() && b.rows.empty(),"disconnect");
+    sign("other");require(b.user.isEmpty() && b.token.isEmpty(),"account binding");
+  };
+  uiCmd["gcs-test"]=[&](const QStringList &){
+    using syncTest::require;
+    cloudPanel::Bucket b;
+    b.project->setText("optional");b.bucket->setText("first");b.root->setText("dir/");
+    cloudFixture(b,[&](QString root,auto wait){
+      require(b.rows.size()==2 && b.rows[0].folder && b.cursor=="more","prefix");
+      b.more->click();wait();require(b.rows.size()==3 && b.rows.last().name=="Ä #+.txt","page two");
+      auto obj=b.rows.last();
+      b.enqueue("get",[&]{b.get(obj,root+"/out",{});});
+      b.enqueue("put",[&]{b.put(root+"/new",{});});wait();
+      require(b.queue->topLevelItem(1)->text(1)=="Completed","upload");
+      b.enqueue("race",[&]{b.put(root+"/"+obj.name,obj);});wait();
+      require(b.status->text().contains("changed"),"race");
+      b.enqueue("delete",[&]{b.erase(obj);});wait();
+      require(b.status->text().contains("changed"),"stale delete");
+      b.enqueue("delete",[&]{b.erase(b.rows[1]);});wait();
+      require(b.status->text()=="Completed","delete");
+      b.browse("dir/denied/");wait();require(b.status->text()=="Access denied","denied");
+      b.browse("dir/");b.cancel();require(b.status->text()=="Cancelled","cancel");
+      b.browse("dir/expired/");wait();require(b.user.isEmpty() && b.status->text().contains("expired"),"expiry");
+      require(b.saved->itemData(1).toStringList().mid(1,3)==QStringList{"optional","first","dir/"},"saved scope");
+    });
+    cloudPanel::Bucket other;other.bucket->setText("second");other.root->setText("dir/");
+    cloudFixture(other,[&](QString root,auto wait){
+      auto obj=other.rows.last();other.enqueue("second",[&]{other.get(obj,root+"/second",{});});wait();
+    });
+    qInfo()<<"PASS GCS: scope, paging, Unicode, queue, conflict, deletion, denial, expiry, cancellation and account binding";
+  };

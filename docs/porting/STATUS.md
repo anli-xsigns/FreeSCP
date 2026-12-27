@@ -3139,3 +3139,23 @@ For FSC-259 and FSC-261 the project owner accepted loopback simulations
 as the functional evidence. No live Azure tenant, Microsoft account,
 browser consent screen, or production permission policy was tested.
 Validate provider configuration separately before operational use.
+
+### FSC-260 — Google Cloud Storage
+
+Tabs → Google Cloud Storage uses a Google desktop OAuth client ID and
+client secret, browser consent with PKCE and a session-only access token.
+Enable the Storage JSON API. Enter the bucket directly and optionally a
+directory prefix ending in a slash. Project is a profile label, not a
+billing override. The saved account ID must match on reauthentication.
+Disconnect clears local authorization. Provider cookies and grants remain.
+
+The separate serial queue buffers regular files up to 64 MiB. Use a
+new local filename. Refresh after remote changes. Upload uses generation
+zero for new keys and the selected generation for confirmed replacements.
+Deletion also requires the listed generation. Cancellation stops local
+processing and cannot reverse a committed remote operation. Recheck before
+resubmitting. No resumable uploads or transcoding support.
+
+Run tests/gcs.py in native/ui-qt with test_sync_ui. Owner accepted isolated
+loopback fixtures for two buckets, paging, denial, expiry, conflicts,
+transfers and scope. No real IAM roles, consent or live service tested.
