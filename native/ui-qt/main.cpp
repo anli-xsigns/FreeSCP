@@ -4229,8 +4229,18 @@ int main(int argc, char ** argv)
     }
     rq.s3Object=rq.remote && connOpts.protocol==engine::Protocol::S3;
     const auto bundle=OperationHistory::group();
+    const auto scope=panel->markScope();
+    const auto path=QDir(rq.location).filePath(sel.first());
+    rq.canAnnotate=sel.size()==1 && !scope.isEmpty();
+    if (rq.canAnnotate) rq.note=fileMarks::notes(scope).value(path).toString();
     const PropsResult r = showPropertiesDialog(&window, rq);
-    if (!r.accepted || !r.anything()) return;
+    if (!r.accepted) return;
+    if (rq.canAnnotate && rq.note!=r.note) {
+      if (!fileMarks::saveNote(scope,path,r.note))
+        appMessage(&window,FscText::tr("Local note"),FscText::tr("Could not save the local note."));
+      for (auto *pane:{left,right}) if (pane->markScope()==scope) pane->refreshNotes();
+    }
+    if (!r.anything()) return;
     QStringList failures,successes;
     QMap<QString,QString> errors;
     for (const QString & n : sel)

@@ -2405,6 +2405,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Endgültiges Löschen lässt sich nicht rückgängig machen.</translation>
     </message>
     <message>
+        <source>Could not save the local note.</source>
+        <translation>Die lokale Notiz konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
         <source>Operation not supported by the server.</source>
         <translation>Der Server unterstützt diesen Vorgang nicht.</translation>
     </message>
@@ -4459,6 +4463,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Auswahl auf die andere Seite herunterladen (F5)</translation>
     </message>
     <message>
+        <source>Local note</source>
+        <translation>Lokale Notiz</translation>
+    </message>
+    <message>
         <source> · Disk usage</source>
         <translation> · Speicherbelegung</translation>
     </message>
@@ -5205,6 +5213,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Set owner, group and permissions &amp;recursively</source>
         <translation>Eigentümer, Gruppe und Rechte &amp;rekursiv setzen</translation>
+    </message>
+    <message>
+        <source>Stored locally in plain text. Do not enter passwords or other secrets.</source>
+        <translation>Wird lokal im Klartext gespeichert. Keine Passwörter oder andere Geheimnisse eingeben.</translation>
+    </message>
+    <message>
+        <source>Remove note</source>
+        <translation>Notiz entfernen</translation>
     </message>
     <message>
         <source>The permissions must be three or four octal digits, for example 644 or 0755.</source>

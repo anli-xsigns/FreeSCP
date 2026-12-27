@@ -17,6 +17,11 @@
     if (args.first().startsWith("marks")) {
       const auto root=qEnvironmentVariable("SYNC_ROOT");
       const bool first=args.first()=="marks";
+      const auto endpoint=tabSessions[tabs.first()].endpoint;
+      const auto profile=endpointKey(endpoint,"note-test-1");
+      require(fileMarks::saveNote(profile,"/same","private") &&
+              fileMarks::notes(endpointKey(endpoint,"note-test-2")).isEmpty(),"same endpoint different profile");
+      fileMarks::relocate(profile,"/same");
       for (auto *pane:{left,right}) {
         const auto base=pane==left?root+"/marks":QString("/marks");
         require(pane->navigate(base),"mark directory");
@@ -38,6 +43,35 @@
           require(!index("sub").data(FileNameDelegate::Mark).isValid(),"unmark");
           actions[id-1]->trigger();
         }
+        const auto text=QStringLiteral("Ä & <b>中文</b>\n📂 %1 #?  ");
+        auto editNote=[&](QString name,QString previous,QString draft,bool accept){
+          pane->selectNames({name});
+          QTimer::singleShot(0,&window,[&]{
+            auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            auto *field=d?d->findChild<QPlainTextEdit*>("fileNote"):nullptr;
+            require(field && field->toPlainText()==previous,"plain note initial value");
+            field->setPlainText(draft);
+            if (accept) d->findChild<QPushButton*>("dialogOk")->click();
+            else d->reject();
+          });
+          doProps();
+          require(fileMarks::notes(pane->markScope()).value(base+"/"+name).toString()==
+                  (accept?draft:previous),"note saved or discarded");
+        };
+        const auto disk=pane==left?base:root+"/a/right/marks";
+        const auto time=QFileInfo(disk+"/item").lastModified();
+        if (first) {
+          editNote("item",{},"first",true);
+          editNote("item","first",text,true);
+          editNote("sub",{},text,true);
+        } else {
+          editNote("sub",text,{},true);
+          require(!index("sub").data(FileNameDelegate::Note).isValid(),"clear note");
+        }
+        editNote("item",text,"discard",false);
+        require(index("item").data(FileNameDelegate::Note).toBool() &&
+                !index("item").data(Qt::ToolTipRole).toString().contains("中文") &&
+                QFileInfo(disk+"/item").lastModified()==time,"private marker and unchanged timestamp");
         pane->sortByColumn(1);
         pane->setPartialName("item");
         pane->refresh();
@@ -55,11 +89,13 @@
           QPainter painter(&image);
           pane->view()->itemDelegateForColumn(0)->paint(&painter,opt,index("item"));
           painter.end();
+          require(image.pixelColor(4,3)==QColor("#ffdf73"),"note visible");
           require(image.pixelColor(6,21)==fileMarks::color(id),"color visible");
         }
         if (pane==right) {
           tabBar->setCurrentIndex(tabs[1]);
-          require(right->navigate(base) && !index("item").data(FileNameDelegate::Mark).isValid(),"other server");
+          require(right->navigate(base) && !index("item").data(FileNameDelegate::Mark).isValid() &&
+                  !index("item").data(FileNameDelegate::Note).isValid(),"other server");
           tabBar->setCurrentIndex(tabs[0]);
           right->onActivated();
         }
@@ -69,10 +105,10 @@
         doRename();
         require(index("renamed").data(FileNameDelegate::Mark)==id,"rename mark");
         require(copyOrMoveWithin(pane,true,{"renamed"},base+"/sub",{}),"move marked");
-        require(pane->navigate(base+"/sub") && index("renamed").data(FileNameDelegate::Mark)==id,"moved mark");
+        require(pane->navigate(base+"/sub") && index("renamed").data(FileNameDelegate::Mark)==id && index("renamed").data(FileNameDelegate::Note).toBool(),"moved mark and note");
         if (pane==left) {
           require(copyOrMoveWithin(pane,false,{"renamed"},base+"/sub","copy") &&
-                  !index("copy").data(FileNameDelegate::Mark).isValid(),"unmarked duplicate");
+                  !index("copy").data(FileNameDelegate::Mark).isValid() && !index("copy").data(FileNameDelegate::Note).isValid(),"unmarked duplicate");
         }
         pane->selectNames({"renamed"});
         gConfirmDelete=false;
@@ -82,9 +118,9 @@
         require(replacement.open(QIODevice::WriteOnly|QIODevice::NewOnly),"recreate");
         replacement.close();
         pane->refresh();
-        require(index("renamed").isValid() && !index("renamed").data(FileNameDelegate::Mark).isValid(),"deleted mark");
+        require(index("renamed").isValid() && !index("renamed").data(FileNameDelegate::Mark).isValid() && !index("renamed").data(FileNameDelegate::Note).isValid(),"deleted mark and note");
       }
-      qInfo()<<"PASS color labels"<<first;
+      qInfo()<<"PASS local notes and color labels"<<first;
       return;
     }
     if (args.first()=="scroll") {

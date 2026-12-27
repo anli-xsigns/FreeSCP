@@ -1992,3 +1992,17 @@ Verification and removal are separate operations. Use a private trash
 directory with no concurrent writers. Entries are removed children first
 without recursive deletion, so new children prevent removal of their parent.
 A failure can leave a partially removed tree. Inspect it manually.
+
+## Local item notes (FSC-220)
+
+Open Properties on one file or directory, then Local note. OK saves
+the plain text in local profile settings and Cancel discards edits.
+Remove note clears the draft. Do not put credentials here. Portable
+profiles also carry their settings when moved. A yellow note indicator
+and accessible label show that a note exists without revealing the text.
+
+The same path and profile rules as color labels apply. Renames and
+same-scope moves carry annotations, including descendants. Copies do
+not inherit them. Confirmed deletion clears them. Changes made outside
+FreeSCP cannot be tracked. Notes are separate from file attributes and
+are excluded from transfers, session logging and diagnostic exports.
