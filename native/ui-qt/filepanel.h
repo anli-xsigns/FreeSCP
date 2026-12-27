@@ -15,6 +15,7 @@
 
 #include "translations.h"
 #include "filemarks.h"
+#include "protectedpaths.h"
 #include <QCryptographicHash>
 #include "shortcuts.h"
 #include "toolbars.h"
@@ -543,6 +544,10 @@ public:
     layout->addWidget(nav);
     layout->addWidget(ops);
     layout->addWidget(FCaption);
+    protection=new QLabel(FscText::tr("Directory protected against changes"));
+    protection->setObjectName("directoryProtection");
+    protection->hide();
+    layout->addWidget(protection);
     auto *filterRow=new QHBoxLayout;
     quick->setObjectName("quickFilter");
     quick->setPlaceholderText(FscText::tr("Filter files and folders"));
@@ -894,6 +899,7 @@ public:
     }
     requestSpace(listError.empty());
     FCaption->setPath(FPath);
+    protection->setVisible(protectedPaths::covers(QSettings().value(protectedPaths::key(FRemote)).toMap(),FPath,false));
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
                            listedHistory.lock()==history && listedRemote==FRemote;
     listedHistory=history;
@@ -1651,6 +1657,7 @@ private:
 
   QLineEdit *quick=new QLineEdit;
   QLabel *hits=new QLabel;
+  QLabel *protection;
   PathCaption * FCaption;
   QComboBox * FDirCombo;
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;

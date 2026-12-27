@@ -4,6 +4,7 @@
 // Calls the ported engine/rtlcompat and converts UnicodeString <-> UTF-8 std::string.
 //---------------------------------------------------------------------------
 #include "enginebridge.h"
+#include "writeguard.h"
 
 #include <vcl.h>              // ported RTL + platform layer (rtlcompat): UnicodeString,
                               // FindFirst/TSearchRec, path helpers, GetEnvironmentVariable.
@@ -918,8 +919,20 @@ std::string formatSize(std::int64_t bytes)
   return buf;
 }
 
+static std::string guardedChild(const std::string &dir,const std::string &name) {
+  if (dir.empty() || name.empty()) return {};
+  return dir+(dir.back()!='/'?"/":"")+name;
+}
+static std::string guardedRemote(const std::string &name) {
+  return !name.empty() && name.front()=='/' ? name : guardedChild(remoteCurrentDir(),name);
+}
+static std::string transferTarget(const std::string &source,const std::string &dir,const TransferSettings *settings) {
+  const auto name=settings && !settings->targetName.empty()?settings->targetName:source.substr(source.rfind('/')+1);
+  return guardedChild(dir,name);
+}
 bool copyFile(const std::string & srcUtf8, const std::string & dstUtf8)
 {
+  if (!writeGuard::allow(false,dstUtf8,nullptr)) return false;
   std::error_code ec;
   if (std::filesystem::is_directory(srcUtf8, ec))
   {
@@ -935,6 +948,7 @@ bool copyFile(const std::string & srcUtf8, const std::string & dstUtf8)
 
 bool localMakeDir(const std::string & dirUtf8, const std::string & nameUtf8, std::string * error)
 {
+  if (!writeGuard::allow(false,guardedChild(dirUtf8,nameUtf8),error)) return false;
   std::error_code ec;
   bool ok = std::filesystem::create_directory(std::filesystem::path(dirUtf8) / nameUtf8, ec);
   if (!ok && error) *error = ec ? ec.message() : "already exists";
@@ -943,6 +957,7 @@ bool localMakeDir(const std::string & dirUtf8, const std::string & nameUtf8, std
 
 bool localDelete(const std::string & dirUtf8, const std::string & nameUtf8, std::string * error)
 {
+  if (!writeGuard::allow(false,guardedChild(dirUtf8,nameUtf8),error)) return false;
   std::error_code ec;
   std::filesystem::remove_all(std::filesystem::path(dirUtf8) / nameUtf8, ec);
   if (ec && error) *error = ec.message();
@@ -952,6 +967,8 @@ bool localDelete(const std::string & dirUtf8, const std::string & nameUtf8, std:
 bool localRename(const std::string & dirUtf8, const std::string & oldUtf8, const std::string & newUtf8,
                  std::string * error)
 {
+  if (!writeGuard::allow(false,guardedChild(dirUtf8,oldUtf8),error) ||
+      !writeGuard::allow(false,guardedChild(dirUtf8,newUtf8),error)) return false;
   // Never replaces an existing entry (rename(2) would, silently - a file, or an empty directory):
   // as on Windows, where the local panel's rename fails when the name is taken. Renaming to another
   // letter case on a case-insensitive volume is the same entry, and allowed.
@@ -1712,8 +1729,8 @@ std::mutex g_poolMtx;
 
 // FTP's single-connection state machine doesn't run reliably in parallel instances; gate it out.
 // A login that needed one-time codes cannot be repeated without asking the user again; stay serial.
-bool canDetachTransfer() { return g_lastParams.valid && !g_lastParams.interactive; }
-bool parallelSupported() { return g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
+bool canDetachTransfer() { return writeGuard::allow(true,{}) && g_lastParams.valid && !g_lastParams.interactive; }
+bool parallelSupported() { return writeGuard::allow(true,{}) && g_lastParams.valid && g_lastParams.o.protocol != engine::Protocol::Ftp && !g_lastParams.interactive; }
 
 static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
@@ -1898,6 +1915,7 @@ void setProgressSinkVia(int handle, const std::function<bool(const engine::Trans
 
 bool uploadVia(int handle, const std::string & localPathUtf8, const std::string & remoteDirUtf8, std::string * error, const TransferSettings * settings)
 {
+  if (!writeGuard::allow(true,{},error)) return false;
   ParConn * c = poolGet(handle);
   if (!c || !c->term || !c->term->Active) { if (error) *error = "parallel connection invalid"; return false; }
   std::lock_guard<std::recursive_mutex> lk(c->mtx);
@@ -1917,6 +1935,7 @@ bool uploadVia(int handle, const std::string & localPathUtf8, const std::string 
 
 bool downloadVia(int handle, const std::string & remotePathUtf8, const std::string & localDirUtf8, std::string * error, const TransferSettings * settings)
 {
+  if (!writeGuard::destination(false,transferTarget(remotePathUtf8,localDirUtf8,settings),error)) return false;
   ParConn * c = poolGet(handle);
   if (!c || !c->term || !c->term->Active) { if (error) *error = "parallel connection invalid"; return false; }
   std::lock_guard<std::recursive_mutex> lk(c->mtx);
@@ -1985,6 +2004,7 @@ void FillPlainCopyParam(TCopyParamType & cp)
 bool uploadToRemote(const std::string & localPathUtf8, const std::string & remoteDirUtf8,
                     std::string * error, bool plain, const TransferSettings * settings)
 {
+  if (!writeGuard::destination(true,transferTarget(localPathUtf8,remoteDirUtf8,settings),error)) return false;
   LogLine("uploadToRemote('" + localPathUtf8 + "' -> '" + remoteDirUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  upload: not connected"); return false; }
@@ -2021,6 +2041,7 @@ static TRemoteFile * queuedFile(const std::string & path, std::unique_ptr<TRemot
 bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & localDirUtf8,
                         std::string * error, bool plain, const TransferSettings * settings)
 {
+  if (!writeGuard::destination(false,transferTarget(remotePathUtf8,localDirUtf8,settings),error)) return false;
   LogLine("downloadFromRemote('" + remotePathUtf8 + "' -> '" + localDirUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  download: not connected"); return false; }
@@ -2070,6 +2091,7 @@ bool resumeFtp(int session,bool upload,const std::string &source,const std::stri
 bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   try
   {
@@ -2088,6 +2110,7 @@ bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
 bool removeSftpEntry(int session, const std::string &path, bool directory)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,path,nullptr)) return false;
   if (!remoteConnected() || g_terminal->FSProtocol!=cfsSFTP || activeSessionId()!=session ||
       path.empty() || path.front()!='/') return false;
   try {
@@ -2104,6 +2127,7 @@ bool removeSftpEntry(int session, const std::string &path, bool directory)
 
 bool remoteDelete(const std::string & nameUtf8, std::string * error, bool absolute)
 {
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   LogLine("remoteDelete('" + nameUtf8 + "') ...");
   ENGINE_LOCK;
   if (!remoteConnected()) { if (error) *error = "not connected"; LogLine("  delete: not connected"); return false; }
@@ -2134,6 +2158,7 @@ bool editorSftp() {
 bool updateExisting(int session, const std::string &target, int fd, long long size, bool &changed, std::string &error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,target,&error)) return false;
   try {
     if (session!=activeSessionId() || !editorSftp() || !g_terminal->IsCapable[fcRename] ||
         target.empty() || target.front()!='/' || std::filesystem::path(target).lexically_normal()!=target) {
@@ -2151,6 +2176,7 @@ bool updateExisting(int session, const std::string &target, int fd, long long si
 
 bool publishEditorFile(const std::string &from,const std::string &to,bool replace,std::string &error) {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,from,&error) || !writeGuard::allow(true,to,&error)) return false;
   if (!editorSftp() || from==to || UnixExtractFilePath(FromU8(from))!=UnixExtractFilePath(FromU8(to))) return false;
   try {
     auto *fs=g_terminal->GetFileSystemForCapability(fcRename);
@@ -2199,6 +2225,8 @@ bool exclusiveRenameSupported() {
 }
 bool moveWithoutReplacement(const std::string & from, const std::string & to, std::string & error) {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,from,&error) ||
+      !writeGuard::allow(true,to,&error)) return false;
   if (!exclusiveRenameSupported() || from.empty() || to.empty() || from.front() != '/' || to.front() != '/')
     return false;
   try {
@@ -2222,6 +2250,8 @@ bool exclusiveRename(const std::string & from, const std::string & to, std::stri
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(oldNameUtf8),error) ||
+      !writeGuard::allow(true,guardedRemote(newNameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   try
   {
@@ -2253,6 +2283,7 @@ std::string remoteFileOctal(const std::string & nameUtf8)
 bool remoteChmod(const std::string & nameUtf8, const std::string & octalUtf8, bool recursive, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   try
   {
@@ -2446,6 +2477,7 @@ bool objectAcl(int session,const std::string &folder,const std::string &name,
 {
   ENGINE_LOCK;
   result.clear();
+  if (!body.empty() && !writeGuard::allow(true,guardedChild(folder,name),&error)) return false;
   error="The S3 object is no longer selected.";
   if (!remoteConnected() || AS().id!=session || AS().params.o.protocol!=Protocol::S3 ||
       ToU8(g_terminal->CurrentDirectory)!=folder || name.empty() || name.find('/')!=std::string::npos)
@@ -2467,6 +2499,7 @@ bool objectAcl(int session,const std::string &folder,const std::string &name,
 bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
   if (p.setRights)
   {
@@ -2528,7 +2561,9 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
 bool remoteCreateLink(const std::string & nameUtf8, const std::string & targetUtf8, bool symbolic, std::string * error)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
   if (!remoteConnected()) { if (error) *error = "not connected"; return false; }
+  if (!symbolic && !writeGuard::allow(true,guardedRemote(targetUtf8),error)) return false;
   if (nameUtf8.empty() || targetUtf8.empty()) { if (error) *error = "The link name and its target cannot be empty."; return false; }
   if (!g_terminal->IsCapable[symbolic ? fcSymbolicLink : fcHardLink])
   { if (error) *error = symbolic ? "The server does not support symbolic links." : "The server does not support hard links."; return false; }
@@ -2546,6 +2581,8 @@ namespace {
 bool CopyOrMove(bool move, const std::string & nameUtf8, const std::string & targetDirUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;
+  if ((move && !writeGuard::allow(true,guardedRemote(nameUtf8),error)) ||
+      !writeGuard::allow(true,guardedChild(targetDirUtf8,newNameUtf8.empty()?nameUtf8:newNameUtf8),error)) return false;
   if (!engine::remoteConnected()) { if (error) *error = "not connected"; return false; }
   if (targetDirUtf8.empty()) { if (error) *error = "The target directory cannot be empty."; return false; }
   if (!g_terminal->IsCapable[move ? fcRemoteMove : fcRemoteCopy])
@@ -2880,6 +2917,8 @@ std::string remoteLinkText(const std::string & path) {
 bool replaceRemoteLink(const std::string & path, const std::string & temporary,
                        const std::string & expected, const std::string & target) {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,path,nullptr) ||
+      !writeGuard::allow(true,temporary,nullptr)) return false;
   if (expected.empty() || target.empty() || remoteLinkText(path)!=expected) return false;
   const auto old=FromU8(path), tmp=FromU8(temporary);
   if (UnixExtractFilePath(old)!=UnixExtractFilePath(tmp) || tmp==old) return false;
@@ -3075,6 +3114,7 @@ bool syncCanRemoveFolders()
 bool syncRemoveEntry(const std::string & path, bool directory, std::string & error, bool allowFtp)
 {
   ENGINE_LOCK;
+  if (!writeGuard::allow(true,path,&error)) return false;
   if (!remoteConnected() || path.empty() || path.front() != '/' || path == "/" ||
       path.find_first_of("\r\n") != std::string::npos) return false;
   try {
@@ -3112,6 +3152,15 @@ bool synchronizeApply(std::string * error, ScpRetry * retry)
 {
   ENGINE_LOCK;
   if (g_checklist == nullptr) { if (error) *error = "nothing to synchronize"; return false; }
+  for (int i=0;i<g_checklist->Count;++i) {
+    const auto *item=g_checklist->Item[i];
+    if (!item->Checked) continue;
+    const bool remote=item->Action==TSynchronizeChecklist::saUploadNew ||
+        item->Action==TSynchronizeChecklist::saUploadUpdate || item->Action==TSynchronizeChecklist::saDeleteRemote;
+    auto dir=ToU8(remote?item->Info2.Directory:item->Info1.Directory);
+    if (dir.empty() && !writeGuard::allow(remote,{},error)) return false;
+    if (!writeGuard::allow(remote,guardedChild(dir,ToU8(item->GetFileName())),error)) return false;
+  }
   try
   {
     TCopyParamType cp; FillCopyParam(cp);

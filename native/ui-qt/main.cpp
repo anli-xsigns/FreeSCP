@@ -167,6 +167,7 @@
 #include "logviewer.h"
 #include "batchrename.h"
 #include "fileundo.h"
+#include "protectiondialog.h"
 #include "operationhistory.h"
 #include "openrules.h"
 #include <unistd.h>
@@ -1473,6 +1474,7 @@ int main(int argc, char ** argv)
     if (!outgoing) crlf=bytes.contains("\r\n");
     bytes.replace("\r\n","\n");
     if (outgoing && crlf) bytes.replace("\n","\r\n");
+    if (!writeGuard::allow(false,path.toStdString())) return false;
     QSaveFile output(path);
     return output.open(QIODevice::WriteOnly) && output.write(bytes)==bytes.size() && output.commit();
   };
@@ -1724,6 +1726,7 @@ int main(int argc, char ** argv)
         if (!fresh.isValid() || !engine::downloadFromRemote(s8(job.destination),s8(fresh.path()),&error,false,&binary))
           return QString("failed: reload unavailable");
         QFile input(fresh.filePath(QFileInfo(path).fileName()));
+        if (!writeGuard::allow(false,path.toStdString())) return QString("failed: protected");
         QSaveFile output(path);
         if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) return QString("failed: reload");
         auto bytes=input.readAll();
@@ -2070,6 +2073,11 @@ int main(int argc, char ** argv)
         auto & attempt = records[id];
         if (!attempt.started) attempt.started = QDateTime::currentMSecsSinceEpoch();
         attempt.historyAttempts = attempt.retries + 1;
+        if (!writeGuard::allow(job.upload,job.destination.toStdString()) ||
+            ((job.move || (job.relay.move && job.download)) && !writeGuard::allow(job.download,job.source.toStdString()))) {
+          finishJob(id,QString("failed: ")+writeGuard::denied);
+          continue;
+        }
         const auto rejection = preflight(job);
         if (job.cancelled->load() || !records.contains(id) || job.pause->pending()) continue;
         if (!rejection.isEmpty()) { completeAttempt(id, rejection); continue; }
@@ -3836,7 +3844,7 @@ int main(int argc, char ** argv)
       { QFile f(tmp); f.open(QIODevice::WriteOnly); f.close(); }
       ok = engine::uploadToRemote(s8(tmp), s8(active->path()), &err, true);
     } else {
-      QFile f(active->path() + "/" + name); ok = !f.exists() && f.open(QIODevice::WriteOnly | QIODevice::NewOnly); if (ok) f.close(); else err = "cannot create";
+      QFile f(active->path() + "/" + name); ok = writeGuard::allow(false,f.fileName().toStdString()) && !f.exists() && f.open(QIODevice::WriteOnly | QIODevice::NewOnly); if (ok) f.close(); else err = "cannot create";
     }
     logAction(active,{},FscText::tr("Create file"),{},QDir(active->path()).filePath(name),ok);
     active->refresh();
@@ -4067,7 +4075,9 @@ int main(int argc, char ** argv)
       const auto path=storage::child(root,name);
       QString destination,reason;
       extern bool moveToSystemTrash(const QString &,QString &,QString &);
-      const bool ok=moveToSystemTrash(path,destination,reason);
+      const bool allowed=writeGuard::allow(false,path.toStdString());
+      if (!allowed) reason=FscText::tr("Write blocked by directory protection");
+      const bool ok=allowed && moveToSystemTrash(path,destination,reason);
       if (ok) {
         if (!group) group=beginUndo(pane,title);
         fileUndo.add(group,path,destination);
@@ -4261,6 +4271,7 @@ int main(int argc, char ** argv)
       {
         const auto path=QDir(panel->path()).filePath(n);
         QString err;
+        if (!writeGuard::allow(false,path.toStdString())) { errors[n]=writeGuard::denied; continue; }
         if (r.rightsChanged && !localChmod(path,r.octal.toInt(nullptr,8),&err)) errors[n]=err;
         if (r.timeChanged) {
           const timespec times[]={{0,UTIME_OMIT},{time_t(r.modified.toSecsSinceEpoch()),0}};
@@ -4351,8 +4362,8 @@ int main(int argc, char ** argv)
     bool ok=false;
     if (owner==pane->history && pane->path()==folder && read(path)==old) {
       if (remote) ok=engine::replaceRemoteLink(s8(path),s8(tmp),s8(old),s8(target));
-      else if (::symlink(QFile::encodeName(target),QFile::encodeName(tmp))==0) {
-        ok=read(tmp)==target && read(path)==old && ::rename(QFile::encodeName(tmp),QFile::encodeName(path))==0;
+      else if (writeGuard::allow(false,tmp.toStdString()) && ::symlink(QFile::encodeName(target),QFile::encodeName(tmp))==0) {
+        ok=writeGuard::allow(false,path.toStdString()) && read(tmp)==target && read(path)==old && ::rename(QFile::encodeName(tmp),QFile::encodeName(path))==0;
         if (!ok && read(tmp)==target) ::unlink(QFile::encodeName(tmp));
       }
     }
@@ -4786,6 +4797,10 @@ int main(int argc, char ** argv)
       if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
       if (remote && !sameSession("Save")) return false;
       const auto target=remote ? QDir(remoteDir).filePath(f) : localPath;
+      if (!writeGuard::allow(remote,target.toStdString())) {
+        appMessage(&window,FscText::tr("Save"),FscText::tr("Write blocked by directory protection"));
+        return false;
+      }
       QByteArray expected;
       const auto action=editguard::decide(ed,target,sessionId,*baseline,expected);
       if (action==editguard::Action::Copy) editguard::preserve(ed,target,&out);
@@ -6369,6 +6384,12 @@ int main(int argc, char ** argv)
       left->refresh(); right->refresh();
     });
     mFiles->setObjectName("filesMenu");
+    mFiles->addAction(FscText::tr("Protected directories…"),[&] {
+      if (busy() || engine::insideEngine()) return;
+      protectedPaths::manage(&window,active->isRemote(),active->path());
+      left->refresh();
+      right->refresh();
+    });
     auto * mNew = mFiles->addMenu(appIcon("newfile"), FscText::tr("&New"));
     mNew->addAction(appIcon("newfile"), FscText::tr("&File\xE2\x80\xA6\tShift+F4"), doNewFile);
     mNew->addAction(appIcon("newdir"), FscText::tr("&Directory\xE2\x80\xA6\tF7"), doMkdir);

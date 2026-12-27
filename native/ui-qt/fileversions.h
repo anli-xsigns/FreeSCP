@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "editguard.h"
 #include <QCheckBox>
 #include <QLabel>
@@ -98,6 +99,7 @@ public:
     if (!r.valid() || (!expected.isEmpty() && r.hash!=expected) ||
         editguard::version(r.copy,remote)!="missing") return false;
     if (!remote) {
+      if (!writeGuard::allow(false,r.copy.toStdString())) return false;
       QFile in(path),out(r.copy);
       if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::NewOnly|QIODevice::WriteOnly)) return false;
       auto cleanup=qScopeGuard([&]{out.remove();});
@@ -170,6 +172,7 @@ public:
         if (!r.valid() || r.target!=item.target || !safeDir(QFileInfo(r.copy).path(),remote) ||
             editguard::version(r.copy,remote)!=r.hash || ++count<=keep) continue;
         std::string error;
+        if (!writeGuard::allow(remote,r.copy.toStdString())) continue;
         if (remote ? engine::remoteDelete(r.copy.toStdString(),&error,true) : QFile::remove(r.copy))
           settings.remove(key+"records/"+id);
       }
@@ -179,6 +182,7 @@ public:
 };
 
 inline bool restore(QWidget *parent,bool remote,Record r,QString dest) {
+  if (!writeGuard::allow(remote,dest.toStdString())) return false;
   if (!r.valid() || !safeDir(QFileInfo(r.copy).path(),remote) || !dest.startsWith('/') ||
       QDir::cleanPath(dest)!=dest || !safeDir(QFileInfo(dest).path(),remote)) return false;
   auto prior=editguard::version(dest,remote);

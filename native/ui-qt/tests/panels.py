@@ -21,7 +21,7 @@ async def run(root):
         (folder / ".folder").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
-        for phase in ("initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews", "scroll", "marks", "marksRestart"):
+        for phase in ("guard","initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews", "scroll", "marks", "marksRestart"):
             if phase=="quick":
                 (src/"quick/Alpha dir").mkdir(parents=True)
                 for name in ("Alpha.txt","Alpha.bin","beta.txt",".alpha"):
@@ -44,6 +44,14 @@ async def run(root):
                     for i in range(250):
                         (folder/f"long/file{i:03}.txt").touch()
                         (folder/f"long/sub/file{i:03}.txt").touch()
+            if phase=="guard":
+                (root/"sync-source").mkdir()
+                (root/"sync-source/add").write_bytes(b"denied")
+                for folder in (root,src):
+                    (folder/"protected/sub").mkdir(parents=True)
+                    (folder/"protected/sub/file").write_bytes(b"retain")
+                    (folder/"protected2").mkdir()
+                    (folder/"alias").symlink_to("protected")
             if phase=="marks":
                 for folder in (src,dst):
                     (folder/"marks/sub").mkdir(parents=True)
@@ -64,6 +72,15 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+            if phase=="guard":
+                assert not (src/"protected/sub/add").exists()
+                assert (src/"protected2/add").read_bytes()==b"denied"
+                assert sum(n for op,n in first.operations if op=="upload")==len(b"denied")
+                assert not any(op=="download" for op,n in first.operations)
+                first.operations.clear()
+                for folder in (root,src):
+                    assert (folder/"protected/sub/file").read_bytes()==b"retain"
+                    assert (folder/"protected2/new").is_dir()
             if phase=="marks":
                 assert all((f.read_bytes(),f.stat().st_mtime_ns)==before for f,before in original.items())
                 print("PASS note edits preserve bytes and timestamps")

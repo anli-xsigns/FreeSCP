@@ -1,3 +1,4 @@
+#include "writeguard.h"
 #include "historyadapters.h"
 #include "syncbackend.h"
 #include <QCryptographicHash>
@@ -40,6 +41,7 @@ Tree localTree(const fs::path & directory)
       const auto path = root / name;
       if (fs::canonical(path) != path || fs::is_directory(path) != directory)
         throw std::runtime_error("Path changed. Compare again: " + name.string());
+      if (!writeGuard::allow(false,path.string())) throw std::runtime_error(writeGuard::denied);
       fs::remove(path);
     },
     [root](const fs::path & name) {

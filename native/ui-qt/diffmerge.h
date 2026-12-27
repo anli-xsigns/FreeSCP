@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "diffview.h"
 #include "editor.h"
 #include "editguard.h"
@@ -51,6 +52,7 @@ struct Document {
       const auto action=editguard::decide(parent,side.target,side.session,baseline,expected,false);
       if (action==editguard::Action::Copy) editguard::preserve(parent,side.target,&out);
       if (action!=editguard::Action::Write) return false;
+      if (!writeGuard::allow(side.session!=0,side.target.toStdString())) return false;
       versions::Backup backup(side.session!=0);
       if (!backup.take(side.target,expected)) {
         appMessage(parent,FscText::tr("Save"),FscText::tr("Could not verify backup. Destination unchanged."));

@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "servertrash.h"
 #include "filemarks.h"
 #include <QCryptographicHash>
@@ -104,6 +105,8 @@ class FileUndo {
   QString restore(Step &step,ServerTrash &trash) {
     if (!connected()) return FscText::tr("Reconnect to the original session or enable verification.");
     std::string error;
+    if (!writeGuard::allow(session!=0,step.current.toStdString()) ||
+        !writeGuard::allow(session!=0,step.original.toStdString())) return writeGuard::denied;
     if (!parents(step.current,true) || !parents(step.original,true) ||
         transfer::inspectPath(step.original,session!=0,error).exists || !error.empty())
       return FscText::tr("Destination occupied or inaccessible.");

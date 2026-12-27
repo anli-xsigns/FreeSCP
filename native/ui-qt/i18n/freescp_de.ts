@@ -2413,6 +2413,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Der Server unterstützt diesen Vorgang nicht.</translation>
     </message>
     <message>
+        <source>Write blocked by directory protection</source>
+        <translation>Schreibzugriff durch Verzeichnisschutz blockiert</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
@@ -2943,6 +2947,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Read SFTP files after changes and before undo for this session? Up to 16 MiB per item. No file contents are saved.</source>
         <translation>In dieser Sitzung nach Änderungen und vor dem Rückgängigmachen SFTP-Dateien lesen? Bis zu 16 MiB je Eintrag. Dateiinhalte werden nicht gespeichert.</translation>
+    </message>
+    <message>
+        <source>Protected directories…</source>
+        <translation>Geschützte Verzeichnisse…</translation>
     </message>
     <message>
         <source>&amp;New</source>
@@ -4437,6 +4445,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Right file list</source>
         <translation>Rechte Dateiliste</translation>
+    </message>
+    <message>
+        <source>Directory protected against changes</source>
+        <translation>Verzeichnis gegen Änderungen geschützt</translation>
     </message>
     <message>
         <source>Filter files and folders</source>
@@ -8032,6 +8044,42 @@ Auswahl:
     <message>
         <source>Create directory %1?</source>
         <translation>Ordner %1 anlegen?</translation>
+    </message>
+    <message>
+        <source>Protected directories</source>
+        <translation>Geschützte Verzeichnisse</translation>
+    </message>
+    <message>
+        <source>Blocks writes by FreeSCP. Shell commands and external programs are outside this protection. Server paths apply to all connections.</source>
+        <translation>Sperrt Schreibzugriffe durch FreeSCP. Freie Shell-Befehle und externe Programme sind davon ausgenommen. Serverpfade gelten für alle Verbindungen.</translation>
+    </message>
+    <message>
+        <source>All servers</source>
+        <translation>Alle Server</translation>
+    </message>
+    <message>
+        <source>Absolute directory path</source>
+        <translation>Absoluter Verzeichnispfad</translation>
+    </message>
+    <message>
+        <source>Include subdirectories</source>
+        <translation>Unterverzeichnisse einschließen</translation>
+    </message>
+    <message>
+        <source>Protect directory</source>
+        <translation>Verzeichnis schützen</translation>
+    </message>
+    <message>
+        <source>Remove protection…</source>
+        <translation>Schutz aufheben…</translation>
+    </message>
+    <message>
+        <source>Check the path, existing rules and permissions. Links are not allowed.</source>
+        <translation>Pfad, vorhandene Regeln und Berechtigungen prüfen. Links sind nicht zulässig.</translation>
+    </message>
+    <message>
+        <source>Allow changes again in %1?</source>
+        <translation>Änderungen in %1 wieder zulassen?</translation>
     </message>
 </context>
 </TS>

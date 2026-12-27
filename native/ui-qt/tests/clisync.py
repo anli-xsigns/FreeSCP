@@ -41,7 +41,16 @@ with tempfile.TemporaryDirectory() as tmp:
     (left/"skip.ignore").write_bytes(b"ignore")
     old = right/"old"
     old.write_bytes(b"preserve")
-    before = settings.read_bytes()
+    def protect(action):
+        subprocess.run([exe,"--schedule-tick","--json"],env=dict(env,TEST_AGENT=action),
+                       capture_output=True,check=True,timeout=15)
+    protect("protect")
+    guarded=run()
+    run("--execute",guarded["plan"],"--allow-delete",code=9)
+    assert not (right/"nested").exists() and old.read_bytes()==b"preserve"
+    protect("unlock")
+    print("PASS protected CLI preview and denied execution across restart")
+    before=settings.read_bytes()
     first = run()
     assert first["direction"]=="upload" and first["exclusions"]==["*.ignore"]
     assert first["deletes"] and any(c["action"]=="delete-right" for c in first["changes"])

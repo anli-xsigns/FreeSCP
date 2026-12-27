@@ -1,4 +1,5 @@
 #pragma once
+#include "writeguard.h"
 #include "enginebridge.h"
 #include <QFileInfo>
 #include <QDir>
@@ -161,7 +162,7 @@ struct Job {
     auto tick = Clock::now();
     double credit = 0;
     auto copy = [&](const fs::path & src, const fs::path & dst) {
-      if (checkpoint()) return false;
+      if (checkpoint() || !writeGuard::allow(false,dst.string(),&error)) return false;
       if (fs::is_symlink(src)) {
         fs::copy_symlink(src, dst);
         return true;
@@ -284,6 +285,8 @@ struct Job {
   QString execute(int handle, const std::function<bool()> & checkpoint) const {
     const auto & cancel = *cancelled;
     if (checkpoint()) return "cancelled";
+    if (!writeGuard::allow(upload,destination.toStdString()) ||
+        (move && !writeGuard::allow(download,source.toStdString()))) return QString("failed: ")+writeGuard::denied;
     if (ftpOffset>0) {
       const auto result=resumeVerified(checkpoint);
       return cancel.load()?QString("cancelled"):result;

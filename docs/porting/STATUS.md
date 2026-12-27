@@ -2006,3 +2006,23 @@ same-scope moves carry annotations, including descendants. Copies do
 not inherit them. Confirmed deletion clears them. Changes made outside
 FreeSCP cannot be tracked. Notes are separate from file attributes and
 are excluded from transfers, session logging and diagnostic exports.
+
+## Protected directories (FSC-221)
+
+Files → Protected directories manages absolute local paths or absolute
+server paths across **all** connections in the current FreeSCP settings.
+A rule protects the directory and direct entries. Include subdirectories
+extends it to every depth. Removing protection requires confirmation.
+FreeSCP also blocks operations on ancestors that could move or remove
+the protected path. A panel label indicates protected directories.
+Names are compared by components with case folding and Unicode normalization.
+Changing the rule affects future execution, including existing queue items,
+CLI sync and scheduled runs. It cannot recall a write already in progress.
+
+With rules on the relevant side, ambiguous targets, traversal, link
+components and unchecked recursive merges into existing target directories
+are refused. Use a new directory for a whole-tree transfer. Server rules
+use the active session to inspect components, so detached transfers are
+disabled while such rules exist. These are application checks. They do not
+change server permissions, stop external programs, control arbitrary shell
+commands or prevent a concurrent writer from exchanging a checked path.
