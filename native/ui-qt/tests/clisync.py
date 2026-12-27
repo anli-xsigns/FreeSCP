@@ -57,6 +57,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert settings.read_bytes()==before and list(right.iterdir())==[old]
     assert run("--execute", first["plan"], code=8)["status"]=="deletion-blocked"
     assert list(right.iterdir())==[old]
+    settings.write_bytes(before+b"\n[prefs]\ndeleteCount=1\n")
+    assert run("--execute",run()["plan"],"--allow-delete",code=8)["status"]=="deletion-review-required"
+    assert list(right.iterdir())==[old]
+    settings.write_bytes(before)
+    print("PASS unattended mirror threshold overrides deletion approval")
     stamp = file.stat().st_mtime_ns
     file.write_bytes(b"two")
     os.utime(file, ns=(stamp,stamp))

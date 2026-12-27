@@ -1,5 +1,6 @@
 #pragma once
 #include "trashproof.h"
+#include "deletionreview.h"
 #include <QSpinBox>
 #include "translations.h"
 #include <QCheckBox>
@@ -146,6 +147,9 @@ public:
     if (selection.isEmpty() || QMessageBox::warning(parent,FscText::tr("Permanent deletion"),
         FscText::tr("Permanently delete %n tracked trash item(s) including folder contents?",nullptr,int(selection.size())),
         QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return {};
+    deletionReview::Targets targets;
+    for (const auto &id:selection) targets.append(deletionReview::Target{QDir(path()).filePath(id),session});
+    if (!deletionReview::approve(parent,targets,FscText::tr("Permanent deletion"))) return {};
     QStringList errors;
     auto bundle=QUuid::createUuid().toString(QUuid::WithoutBraces);
     for (const auto &id : selection) {
@@ -188,12 +192,21 @@ public:
     }
     return result;
   }
-  int cleanDue(QDateTime now) {
+  int cleanDue(QDateTime now,QWidget *parent=nullptr) {
     const auto days=retentionDays();
     const auto group=QUuid::createUuid().toString(QUuid::WithoutBraces);
     QSettings db;
     int count=0;
-    for (const auto &item:due(days,now)) {
+    const auto candidates=due(days,now);
+    deletionReview::Targets targets;
+    for (const auto &item:candidates)
+      if (item.bytes>=0 && item.digest.size()==32) targets.append(deletionReview::Target{item.path,session});
+    if (!(parent ? deletionReview::approve(parent,targets,FscText::tr("Permanent deletion"))
+                 : deletionReview::unattended(targets))) {
+      if (history) for (const auto &item:candidates) history(group,item.path,deletionReview::reason());
+      return 0;
+    }
+    for (const auto &item:candidates) {
       if (retentionDays()!=days) break;
       const auto dir=item.receipt[1];
       auto status=FscText::tr("Skipped");
@@ -307,7 +320,7 @@ public:
     QObject::connect(off,&QPushButton::clicked,&dialog,[&]{setRetention(&dialog,0);update();});
     QObject::connect(run,&QPushButton::clicked,&dialog,[&]{
       if (retentionDays()!=days->value()) return;
-      status->setText(FscText::tr("Removed: %1").arg(cleanDue(QDateTime::currentDateTimeUtc())));
+      status->setText(FscText::tr("Removed: %1").arg(cleanDue(QDateTime::currentDateTimeUtc(),&dialog)));
       refresh();
       update();
     });

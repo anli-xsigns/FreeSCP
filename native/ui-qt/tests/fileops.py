@@ -17,7 +17,15 @@ async def run(root, protocol):
         for name in ("link", "changed", "denied"):
             (folder/name).symlink_to("./item3.txt")
         (folder/"broken").symlink_to("missing")
-        os.link(folder/"exists.txt", folder/"hard")
+        os.link(folder/"item2.txt", folder/"hard")
+        (folder/"batch/sub").mkdir(parents=True)
+        (folder/"batch/alias").symlink_to("../folder")
+        for name,mode in (("a",0o600),("sub/b",0o640),("skip",0o600),("locked",0o600)):
+            file=folder/"batch"/name
+            file.write_text(name)
+            file.chmod(mode)
+            os.utime(file,(1700000000,1700000000))
+        (folder/"batch/sub").chmod(0o700)
         (folder/"folder").mkdir()
         (folder/"folder/child").write_text("unchanged")
         for n, name in enumerate(("item3.txt","folder","folder/child","exists.txt")):
@@ -41,7 +49,7 @@ async def run(root, protocol):
     SFTPServerHandler._return_types = {**SFTPServerHandler._return_types, extension: FXP_EXTENDED_REPLY}
     SFTPServerHandler._packet_handlers = {**SFTPServerHandler._packet_handlers, extension: lookup}
     async with backend(protocol, root) as server:
-        server.ownership={}
+        server.ownership={b"a":(12345,3344),b"b":(12346,3344)}
         server.time_fixture=True
         server.link_fixture=True
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
@@ -56,7 +64,7 @@ async def run(root, protocol):
                 app.kill()
                 await app.wait()
         print("virtual ownership",server.ownership)
-        assert server.ownership=={b"item3.txt":(12346,3344)},server.ownership
+        assert server.ownership=={b"item3.txt":(12346,3344),b"a":(12345,3344),b"b":(12346,3344)},server.ownership
     limited=True
     for case in ["limited","missing"]:
         if case=="missing":
@@ -72,6 +80,11 @@ async def run(root, protocol):
                     await app.wait()
     print("PASS limited and unavailable account lists, retained known values, independent server IDs")
     for folder in (tree, root / "local"):
+        for name,mode in (("a",0o611),("sub/b",0o641),("skip",0o600),("locked",0o600),("sub",0o710)):
+            file=folder/"batch"/name
+            assert file.stat().st_mode&0o777==mode,(file,oct(file.stat().st_mode))
+            if file.is_file():
+                assert int(file.stat().st_mtime)==1700000000
         assert (folder/"P-file-07.txt").read_text()=="item"
         assert (folder/"P-file2-08.txt").read_text()=="existing target"
         for name in ("item2","item3","exists"):
@@ -86,6 +99,7 @@ async def run(root, protocol):
         assert os.readlink(folder/"denied")=="./item3.txt"
         assert not list(folder.glob(".freescp-link-*"))
     assert 1 in lookups and 2 in lookups
+    print("PASS nested local/SFTP preview, distinct bit masks, deselection, protected entries, links, changed state and isolated retry")
     print("PASS user/group query, case-sensitive names and numeric filters")
     print("PASS local and SFTP links, relative and absolute targets, broken, changed, denied, hard links")
     print("PASS local and SFTP timestamps, mixed selection, nonrecursive, coarse time, denial and opt-in")

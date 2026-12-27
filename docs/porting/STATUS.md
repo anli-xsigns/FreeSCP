@@ -2044,3 +2044,39 @@ profiles for the same host do not share it.
 The offscreen panels suite uses two disposable SFTP roots, equal tab titles,
 a duplicated session, a simulated clock offset and screen lock callback,
 an actual reconnect and a second process with the saved profiles.
+
+### FSC-223 — Review large deletions
+
+Preferences sets the inclusive item count and known size in MiB for an
+additional confirmation (defaults 100 entries or 1024 MiB). The scan counts
+folders and links once, without descending into links. A partial listing
+also requires review. The details include paths and session IDs (0 local).
+Changes to the selection invalidate the action. After approval the listing
+is checked again. This is a scope check, not an atomic filesystem snapshot.
+Concurrent writes and inaccessible contents cannot be fully detected.
+
+Direct deletion, moving to trash, purging tracked items and interactive
+synchronization share the limits. Unattended cleanup and mirror actions
+skip a batch requiring confirmation. CLI sync reports
+`deletion-review-required` even with explicit delete permission. A write
+lock takes precedence. Tests cover threshold boundaries, a changed tree
+and selection, incomplete permissions, SFTP links, cleanup and CLI sync.
+
+### FSC-224 — Batch property changes
+
+For a selection or directory, choose **Properties → Batch rules…**. Set
+and clear disjoint octal masks separately for files and directories.
+Blank fields preserve each item's values. Ownership controls require
+server capability. Select recursion explicitly. The regular multi-item
+and recursive property changes also show a per-path preview before Apply.
+
+The preview reuses the deletion inventory, keeps links and protected paths
+out of the write set and visits children before parents. The operation
+rechecks state before each write. The server may still refuse a change or
+modify a path concurrently. Cancellation takes effect between items.
+The operation history records each outcome. A retry shows a new preview
+for failed or interrupted rows only. Completed changes are retained.
+
+Offscreen file operations tests cover local and SFTP masks, times, virtual
+SFTP identities, denied updates, changed state, exclusions, unchecked
+rows and a separately approved retry.

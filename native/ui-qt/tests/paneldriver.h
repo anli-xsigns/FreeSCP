@@ -86,6 +86,64 @@
               !production::permitted(site,id),"reconnect");
       return;
     }
+    if (args.first()=="bulk") {
+      using namespace deletionReview;
+      auto root=left->path();
+      QSettings db;
+      db.setValue("prefs/deleteCount",4);
+      db.setValue("prefs/deleteMiB",1);
+      const Targets tree{{root+"/tree",0}};
+      auto local=scan(tree);
+      require(!local.incomplete && local.entries.size()==4 && local.bytes==4 && local.needsReview(),"nested, link");
+      const Targets server{{"/tree",visibleSession()}};
+      const auto remote=scan(server);
+      require(!remote.incomplete && remote.entries.size()==4 && remote.bytes==4,"remote tree");
+      for (int delta:{-1,0,1}) {
+        db.setValue("prefs/deleteCount",4-delta);
+        require(local.needsReview()==(delta>=0),"count boundary");
+        db.setValue("prefs/deleteCount",5);
+        local.bytes=1048576+delta;
+        require(local.needsReview()==(delta>=0),"size boundary");
+      }
+      require(scan(tree,[]{return true;}).cancelled,"scan cancellation");
+      const auto sub=root+"/tree/sub";
+      const auto mode=QFile::permissions(sub);
+      require(QFile::setPermissions(sub,{}) && !unattended(tree),"unreadable subtree");
+      require(QFile::setPermissions(sub,mode),"restore permissions");
+      db.setValue("prefs/deleteCount",4);
+      require(right->navigate("/"),"root");
+      right->onActivated();
+      right->selectNames({"tree"});
+      gConfirmDelete=false;
+      int prompts=0;
+      QTimer answers;
+      QObject::connect(&answers,&QTimer::timeout,&window,[&] {
+        auto *ask=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!ask) return;
+        ++prompts;
+        require(ask->text().contains("Permanent deletion") && ask->text().contains("/tree") &&
+                ask->defaultButton()==ask->button(QMessageBox::Cancel),"operation, path, default");
+        if (prompts==1) {
+          QFile extra(root+"/tree/new");
+          require(extra.open(QIODevice::WriteOnly) && extra.write("x")==1,"extend selection");
+          ask->button(QMessageBox::Yes)->click();
+        } else if (prompts==2) {
+          require(ask->text().contains("descendants: 5"),"recount");
+          ask->close();
+        } else if (prompts==3) {
+          right->selectNames({"alpha"});
+          ask->button(QMessageBox::Yes)->click();
+        } else ask->button(QMessageBox::Cancel)->click();
+      });
+      answers.start(10);
+      doDelete();
+      require(prompts==2 && QFile::exists(root+"/tree/new"),"expanded scope, close cancels");
+      doDelete();
+      require(prompts==3 && QFile::exists(root+"/tree/new") && QFile::exists(root+"/alpha"),"changed selection");
+      answers.stop();
+      qInfo()<<"PASS recursive deletion thresholds, links, cancellation, incomplete data and changed selection";
+      return;
+    }
     if (args.first()=="guard") {
       const QString root=qEnvironmentVariable("SYNC_ROOT");
       transfer::Job queued;

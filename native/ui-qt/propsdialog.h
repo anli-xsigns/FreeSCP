@@ -37,6 +37,7 @@ struct PropsRequest
 struct PropsResult
 {
   QString note;
+  bool batch = false;
   bool accepted = false;
   bool rightsChanged = false; QString octal; bool addXToDirs = false;
   bool ownerChanged = false;  QString owner;

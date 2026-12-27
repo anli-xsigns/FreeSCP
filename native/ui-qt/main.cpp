@@ -207,6 +207,7 @@
 #include "propsdialog.h"
 #include <QTableWidget>
 #include "localops.h"
+#include "batchprops.h"
 #include "syncdialog.h"
 #include "keepuptodate.h"
 #include "connectwindow.h"
@@ -4153,6 +4154,11 @@ int main(int argc, char ** argv)
         FscText::tr("Move selected items to the macOS Trash? (%1)").arg(items.size()),
         QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
     if (pane->isRemote() || pane->path()!=root) return;
+    deletionReview::Targets targets;
+    for (const auto &name:items) targets.append(deletionReview::Target{storage::child(root,name),0});
+    if (!deletionReview::approve(&window,targets,title,[&] {
+          return active==pane && !pane->isRemote() && pane->path()==root && pane->selectedItems()==items;
+        })) return;
     QStringList errors;
     quint64 group=0;
     for (const auto &name:items) {
@@ -4185,6 +4191,18 @@ int main(int argc, char ** argv)
     QStringList sel = active->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
     auto trash = serverTrash();
+    auto *original=active;
+    const auto base=active->path();
+    const int session=visibleSession();
+    const bool remote=active->isRemote();
+    auto review=[&](const QString &operation) {
+      deletionReview::Targets targets;
+      for (const auto &name:sel) targets.append(deletionReview::Target{storage::child(base,name),remote?session:0});
+      return deletionReview::approve(&window,targets,operation,[&]{
+        return active==original && session==visibleSession() && active->path()==base &&
+               active->isRemote()==remote && active->selectedItems()==sel;
+      });
+    };
     const auto bundle=OperationHistory::group();
 #ifdef Q_OS_MACOS
     if (!active->isRemote()) {
@@ -4213,6 +4231,7 @@ int main(int argc, char ** argv)
       if (gConfirmDelete && appMessage(&window, FscText::tr("Server trash"),
           FscText::tr("Move %n item(s) to server trash?", nullptr, int(sel.size())),
           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+      if (!review(FscText::tr("Move to server trash")+" · "+trash.path())) return;
       QStringList errors;
       quint64 group=0;
       for (const auto &name : sel) {
@@ -4235,6 +4254,7 @@ int main(int argc, char ** argv)
     }
     if (!permanentLocal && gConfirmDelete && appMessage(&window, FscText::tr("Delete"), FscText::tr("Delete %n item(s)?", nullptr, int(sel.size())),
                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    if (!review(FscText::tr("Permanent deletion"))) return;
     engine::logLine("[ui] doDelete: " + std::to_string(sel.size()) + " item(s) remote=" + (active->isRemote() ? "1" : "0") + " in '" + s8(active->path()) + "'");
     int ok = 0; std::string err, lastErr;
     auto & scan=active->history->analysis;
@@ -4329,6 +4349,16 @@ int main(int argc, char ** argv)
     if (rq.canAnnotate) rq.note=fileMarks::notes(scope).value(path).toString();
     const PropsResult r = showPropertiesDialog(&window, rq);
     if (!r.accepted) return;
+    if (r.batch || (r.anything() && (r.recursive || sel.size()>1))) {
+      const auto session=rq.remote?visibleSession():0;
+      const auto site=actionSite(session);
+      batchProps::run(&window,rq,r,session,[&](QString path,QString result) {
+        operations.add(bundle,site,FscText::tr("Properties"),path,{},result);
+      });
+      panel->refresh();
+      panel->selectNames(sel);
+      return;
+    }
     if (rq.canAnnotate && rq.note!=r.note) {
       if (!fileMarks::saveNote(scope,path,r.note))
         appMessage(&window,FscText::tr("Local note"),FscText::tr("Could not save the local note."));
@@ -5870,6 +5900,13 @@ int main(int argc, char ** argv)
     cbHidden->setObjectName("showHidden");
     auto * cbDel = new QCheckBox(FscText::tr("Confirm file deletion")); cbDel->setChecked(gConfirmDelete);
     cbDel->setObjectName("confirmDelete");
+    auto *deleteCount=new QSpinBox;
+    auto *deleteMiB=new QSpinBox;
+    for (auto *limit:{deleteCount,deleteMiB}) limit->setRange(1,2147483647);
+    deleteCount->setValue(deletionReview::countLimit());
+    deleteMiB->setValue(deletionReview::sizeLimit());
+    deleteCount->setPrefix(FscText::tr("Extra confirmation from item count: "));
+    deleteMiB->setPrefix(FscText::tr("Or size in MiB: "));
     auto * cbOvr = new QCheckBox(FscText::tr("Confirm overwrites")); cbOvr->setChecked(gConfirmOverwrite);
     cbOvr->setObjectName("confirmOverwrite");
     auto * cbSession = new QCheckBox(FscText::tr("Restore open tabs at startup (local tabs and saved connections)"));
@@ -5924,7 +5961,7 @@ int main(int argc, char ** argv)
     envLay->addWidget(finderIcons);
     envLay->addWidget(thumbnails);
 #endif
-    envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(cbOvr);
+    envLay->addWidget(cbHidden); envLay->addWidget(cbDel); envLay->addWidget(deleteCount); envLay->addWidget(deleteMiB); envLay->addWidget(cbOvr);
     envLay->addSpacing(10); envLay->addWidget(cbUpd); envLay->addWidget(autoInstall); envLay->addWidget(updHint); envLay->addStretch(1);
     tabs->addTab(envTab, FscText::tr("Environment"));
 
@@ -6222,6 +6259,8 @@ int main(int argc, char ** argv)
     QSettings s;
     s.setValue("ssh/agentSocket", agEdit->text().trimmed());
     engine::setAgentSocket(s8(agEdit->text().trimmed()));
+    s.setValue("prefs/deleteCount",deleteCount->value());
+    s.setValue("prefs/deleteMiB",deleteMiB->value());
     s.setValue("prefs/showHidden", gShowHidden); s.setValue("prefs/confirmDelete", gConfirmDelete);
     s.setValue("prefs/confirmOverwrite", gConfirmOverwrite);
     if (applyLimits()) dispatch();

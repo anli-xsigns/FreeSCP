@@ -1,3 +1,4 @@
+#include "deletionreview.h"
 #include "handbook.h"
 #include "synclog.h"
 #include "translations.h"
@@ -275,6 +276,8 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
       if (confirmation == DialogModel::Confirmation::Mirror && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
           FscText::tr("Apply the preview with deletion enabled?"), QMessageBox::Yes | QMessageBox::Cancel,
           QMessageBox::Cancel) != QMessageBox::Yes) return;
+      if (!deletionReview::approve(&dlg,deletionReview::changes(preview->items,first,second,!local),
+                                   FscText::tr("Permanent deletion"),[&]{return previewModel->preview()==preview;})) return;
       syncLog::Run record(syncLog::Manual,first,second,int(options.direction),loaded.isEmpty()?QString():QSettings().value("syncProfiles/"+loaded+"/name").toString());
       try {
         if (!fixed || preview->canApply()) session->apply(preview);

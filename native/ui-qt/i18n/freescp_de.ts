@@ -1261,8 +1261,30 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Verbleibend: %1   Tempo: %2   Restzeit: %3</translation>
     </message>
     <message>
+        <source>Skipped: deletion requires additional confirmation.</source>
+        <translation>Übersprungen. Die Löschung erfordert eine zusätzliche Bestätigung.</translation>
+    </message>
+    <message>
+        <source>Counting items…</source>
+        <translation>Einträge werden gezählt…</translation>
+    </message>
+    <message>
         <source>Session %1</source>
         <translation>Sitzung %1</translation>
+    </message>
+    <message>
+        <source>Items including descendants: %1
+Known size: %2 bytes</source>
+        <translation>Einträge einschließlich Unterordnern: %1
+Bekannte Größe: %2 Byte</translation>
+    </message>
+    <message>
+        <source>Incomplete count. Some items could not be inspected.</source>
+        <translation>Unvollständige Angaben. Einige Einträge konnten nicht geprüft werden.</translation>
+    </message>
+    <message>
+        <source>Confirm deletion</source>
+        <translation>Löschung bestätigen</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -2549,6 +2571,14 @@ Sitzung: %3</translation>
     <message>
         <source>Confirm file deletion</source>
         <translation>Löschen von Dateien bestätigen</translation>
+    </message>
+    <message>
+        <source>Extra confirmation from item count: </source>
+        <translation>Zusätzliche Bestätigung ab Eintragszahl: </translation>
+    </message>
+    <message>
+        <source>Or size in MiB: </source>
+        <translation>Oder Größe in MiB: </translation>
     </message>
     <message>
         <source>Confirm overwrites</source>
@@ -4577,12 +4607,52 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Rechte</translation>
     </message>
     <message>
+        <source>Set bits (octal)</source>
+        <translation>Bits setzen (oktal)</translation>
+    </message>
+    <message>
+        <source>Clear bits (octal)</source>
+        <translation>Bits entfernen (oktal)</translation>
+    </message>
+    <message>
         <source>Owner</source>
         <translation>Eigentümer</translation>
     </message>
     <message>
         <source>Group</source>
         <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Link or inaccessible path</source>
+        <translation>Link oder nicht zugänglicher Pfad</translation>
+    </message>
+    <message>
+        <source>Permission denied</source>
+        <translation>Zugriff verweigert</translation>
+    </message>
+    <message>
+        <source>Batch rules…</source>
+        <translation>Stapelregeln…</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>Unterordner einschließen</translation>
+    </message>
+    <message>
+        <source>Enter non-overlapping octal masks.</source>
+        <translation>Gib Oktalmasken ohne Überschneidungen ein.</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Aktuell</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Geplant</translation>
+    </message>
+    <message>
+        <source>Review %1 unfinished items again?</source>
+        <translation>%1 offene Einträge erneut prüfen?</translation>
     </message>
     <message>
         <source>Matches: %1</source>

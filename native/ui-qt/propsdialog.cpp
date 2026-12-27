@@ -300,6 +300,11 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
     layout->addWidget(clear,0,Qt::AlignLeft);
   }
   auto * bb = okCancel(d);
+  if (!single || rq.anyDirectory) {
+    auto *batch=bb->addButton(FscText::tr("Batch rules…"),QDialogButtonBox::ActionRole);
+    batch->setObjectName("batchRules");
+    QObject::connect(batch,&QPushButton::clicked,&d,[&]{ res.batch=true; d.accept(); });
+  }
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
     if (!panellogic::validOctal(s8(octEdit->text())))
@@ -309,6 +314,7 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 
   if (execDialog(d, "properties") != QDialog::Accepted) return res;
   res.accepted = true;
+  if (res.batch) return res;
   if (note) res.note=note->document()->toRawText().replace(QChar::ParagraphSeparator, QChar::LineFeed);
   res.timeChanged = rq.canChangeTime && timeToggle->isChecked();
   res.modified = when->dateTime();
