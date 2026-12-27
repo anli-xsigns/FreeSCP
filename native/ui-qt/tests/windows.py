@@ -58,13 +58,16 @@ async def run(root):
             sftp_factory=lambda ch,d=directory:Audit(ch,chroot=os.fsencode(d))))
     try:
         key=os.urandom(32).hex()
-        for phase in ("parallel","serial","move"):
+        for phase in ("parallel","serial","move","layout-seed","layout-restart","layout-isolated"):
             active=peak=0
             both=asyncio.Event()
             env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),SYNC_ROOT=str(root),
                      TEST_PORTS=",".join(str(s.get_port()) for s in servers),DRAFT_TEST_KEY=key,
                      FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",WINSCP_QUERY_ANSWER="Connect Once",
                      WINSCP_UITEST=("handoff-test" if phase=="move" else "windows-test")+"|"+phase,DASH_SHOT=os.getenv("DASH_SHOT",""))
+            if phase.startswith("layout"):
+                env["WINSCP_SETTINGS_ORG"]="isolated" if phase=="layout-isolated" else "layout"
+                env["WINSCP_UITEST"]="layout-test|"+phase
             count=len(calls)
             app=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
             try:
@@ -73,6 +76,8 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+            if phase.startswith("layout"):
+                continue
             if phase=="move":
                 assert (root/"first/same.txt").read_bytes()==b"Alpha"
                 print("PASS moved transfer exact contents")

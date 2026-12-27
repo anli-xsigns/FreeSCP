@@ -3864,8 +3864,13 @@ int main(int argc, char ** argv)
                           i == curTab ? right->path() : paths.value(local ? 1 : 0),
                           local, tab.pinned, i == curTab};
   };
+  std::function<int(workspace::Layout &)> addWindows;
+  std::function<void(const workspace::Layout &,QProgressDialog *,bool)> restoreWindows;
+  bool replacingLayout=false;
+  workspace::Layout lastClosingLayout;
+  int lastClosingSkipped=0;
   auto saveWorkspace = [&] {
-    if (busy() || !tabBar->count()) return;
+    if (busy()) return;
     bool ok = false;
     const auto name = QInputDialog::getText(&window, "Save Workspace", "Workspace name:",
                                              QLineEdit::Normal, {}, &ok).trimmed();
@@ -3908,6 +3913,10 @@ int main(int argc, char ** argv)
       }
       layout.append(t);
     }
+    auto skipped=addWindows(layout);
+    if (skipped && QMessageBox::question(&window,FscText::tr("Workspace"),
+        FscText::tr("Skip %1 unsaved connection(s) in additional windows?").arg(skipped),
+        QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
     if (layout.isEmpty()) return;
     QStringList created;
     auto pending = create.cbegin();
@@ -3932,7 +3941,7 @@ int main(int argc, char ** argv)
     for (auto it = create.cbegin(); it != create.cend(); ++it)
       tabSessions[it.key()].siteId = settings.value("sites/" + it.value() + "/siteId").toString();
   };
-  auto restoreLayout = [&](const workspace::Layout & layout, QProgressDialog * progress = nullptr) {
+  auto restoreFlat = [&](const workspace::Layout & layout, QProgressDialog * progress = nullptr) {
     QScopedValueRollback<bool> restoring(restoringSession,progress!=nullptr);
     QStringList issues;
     int activeIndex = -1;
@@ -3982,6 +3991,13 @@ int main(int argc, char ** argv)
     if (activeIndex >= 0) tabBar->setCurrentIndex(activeIndex);
     tabBar->update();
     if (!issues.isEmpty()) appMessage(&window, FscText::tr("Workspace"), issues.join('\n'));
+  };
+  auto restoreLayout = [&](const workspace::Layout &layout,QProgressDialog *progress=nullptr,bool recovery=false) {
+    if (replacingLayout) return;
+    QScopedValueRollback<bool> guard(replacingLayout,true);
+    if (!layout.isEmpty() && layout.front().frame.number>=0)
+      restoreWindows(layout,progress,recovery);
+    else restoreFlat(layout,progress);
   };
   auto chooseWorkspace = [&](bool remove) {
     if (busy()) return;
@@ -7210,6 +7226,7 @@ int main(int argc, char ** argv)
   auto showPreferences=[&]{preferencesAt({});};
   #include "additionalwindows.h"
   #include "movetabs.h"
+  #include "windowlayout.h"
   auto *searchAction=new QAction(FscText::tr("Search connections, commands and settings"),&window);
   searchAction->setObjectName("quickSearchAction");
   QAction * actPrefs = nullptr;
@@ -8279,7 +8296,10 @@ int main(int argc, char ** argv)
   window.installEventFilter(closeGuard);
   lastCompanion=[&] {
     QScopedValueRollback<bool> lastGuard(closingLastCompanion,true);
-    return closeGuard->canClose();
+    if (!closeGuard->canClose()) return false;
+    lastClosingLayout.clear();
+    lastClosingSkipped=addWindows(lastClosingLayout);
+    return true;
   };
   QObject::connect(&app, &QApplication::aboutToQuit, [] { removePrivateTemp(); });
 
@@ -8304,12 +8324,13 @@ int main(int argc, char ** argv)
   bool reviewing=false;
   QTimer checkpointTimer;
   auto saveCheckpoint=[&]{
-    if (reviewing || engine::credentialsLocked || engine::insideEngine()) return;
+    if (reviewing || replacingLayout || engine::credentialsLocked || engine::insideEngine()) return;
     workspace::Layout layout;
     for (int i=0;i<tabBar->count() && i<int(tabSessions.size());++i) {
       auto tab=describeTab(i);
       if (tab.local || !tab.profile.isEmpty()) layout.append(tab);
     }
+    addWindows(layout);
     if (!checkpoint.save(layout)) window.statusBar()->showMessage(FscText::tr("Could not save workspace checkpoint."));
   };
   if (monitor && checkpoint.start(queueDirectory)) {
@@ -8351,7 +8372,7 @@ int main(int argc, char ** argv)
   }
   auto restoreCheckpoint=[&]{
     if (!reviewing) return;
-    if (!engine::credentialsLocked && !checkpoint.tabs.isEmpty()) restoreLayout(checkpoint.tabs);
+    if (!engine::credentialsLocked && !checkpoint.tabs.isEmpty()) restoreLayout(checkpoint.tabs,nullptr,true);
     for (auto id:checkpoint.ids) {
       drafts::Record r;r.id=id;
       drafts::Key key;
@@ -8418,6 +8439,11 @@ int main(int argc, char ** argv)
         const auto t = describeTab(i);
         if (!t.local && t.profile.isEmpty()) { ++skipped; continue; }
         layout.append(t);
+      }
+      skipped+=addWindows(layout);
+      if (!lastClosingLayout.isEmpty() && companions.isEmpty()) {
+        layout+=lastClosingLayout;
+        skipped+=lastClosingSkipped;
       }
       if (layout.isEmpty()) s.remove("lastSession/layout");
       else s.setValue("lastSession/layout", workspace::encode(layout));

@@ -35,6 +35,14 @@ struct Companion final : QMainWindow {
   }
 };
 QSet<Companion*> companions;
+QList<QPointer<Companion>> windowOrder;
+QPointer<QMainWindow> lastBrowser=&window;
+QObject::connect(&app,&QApplication::focusChanged,&window,[&](QWidget*,QWidget *next){
+  if (!next) return;
+  auto *top=next->window();
+  if (top==&window) lastBrowser=&window;
+  for (auto *w:companions) if (w==top) lastBrowser=w;
+});
 TabHandoff handoff;
 handoff.watch(tabBar);
 QPointer<Companion> resumeWindow;
@@ -98,6 +106,7 @@ std::function<Companion*()> newWindow;
 newWindow=[&] {
   auto *w=new Companion;
   companions.insert(w);
+  windowOrder.append(w);
   w->setAttribute(Qt::WA_DeleteOnClose);
   w->resize(1100,650);
   w->setCentralWidget(w->pages);
@@ -225,7 +234,7 @@ newWindow=[&] {
       backgroundSessions.unite(sessions);
       scheduleCleanup();
     }
-    if (whole) companions.remove(w);
+    if (whole) {companions.remove(w);windowOrder.removeAll(w);}
     else {auto *p=w->page(index);w->pages->removeTab(index);p->deleteLater();}
     return true;
   };

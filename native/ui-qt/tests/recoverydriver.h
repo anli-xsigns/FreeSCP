@@ -1,3 +1,112 @@
+  uiCmd["layout-test"]=[&](const QStringList &args){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    auto key="workspaces/Lab";
+    if (args.first()=="layout-isolated") {
+      require(!QSettings().contains(key),"test profile isolated");
+      qInfo()<<"PASS settings isolation";return;
+    }
+    auto save=[&]{
+      QTimer::singleShot(0,[&]{
+        auto *input=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+        require(input,"name dialog");
+        input->setTextValue("Lab");input->accept();
+      });
+      saveWorkspace();
+    };
+    if (args.first()=="layout-seed") {
+      engine::ConnectOptions o;
+      o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[0].toInt();
+      o.localDir=s8(root+"/first");o.password="fixture";
+      require(saveSite("Profile",o) && loadSite("Profile",o),"site");
+      addLocalTab();
+      left->navigate(root+"/second");setTabTitle(curTab,"Initial");
+      auto *w=newWindow();
+      w->resize(1000,550);w->move(22,38);
+      w->login(o);
+      require(w->pages->count()==2,"first page");
+      w->current()->other->navigate("/");
+      w->pages->setTabText(1,"One");
+      o.remoteDir="/loaded";
+      w->login(o);
+      require(w->pages->count()==3,"second page");
+      w->pages->setTabText(2,"Two");
+      w->pages->setCurrentIndex(1);
+      w->current()->setSizes({350,650});
+      w->current()->other->onActivated();
+      w->current()->local->setTreeVisible(true);
+      lastBrowser=w;
+      save();
+      auto raw=QSettings().value(key).toByteArray();
+      auto saved=workspace::decode(raw);
+      require(saved.size()==4 && saved[2].profile==saved[3].profile &&
+              saved[2].frame.number==1 && saved[2].frame.leftTree && saved[2].frame.right &&
+              !raw.contains("fixture") && !raw.contains("127.0.0.1") && !raw.contains("password"),"safe layout");
+      qInfo()<<"PASS multiple saved windows";return;
+    }
+    auto layout=workspace::decode(QSettings().value(key).toByteArray());
+    require(layout.size()==4,"read after restart");
+    auto legacy=layout;
+    for (auto &row:legacy) row.frame={};
+    require(workspace::decode(workspace::encode(legacy)).front().frame.number==-1,"legacy read");
+    int questions=0;bool approve=false;
+    QTimer answer;
+    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box) return;
+      if (box->button(QMessageBox::Yes)) {
+        ++questions;box->button(approve?QMessageBox::Yes:QMessageBox::Cancel)->click();
+      } else box->accept();
+    });
+    answer.start(10);
+    restoreLayout(layout);
+    auto verify=[&]{
+      require(companions.size()==1 && tabBar->count()==1 && left->path()==root+"/second","one main");
+      auto *w=*companions.begin();
+      require(w->pages->count()==3 && w->pages->currentIndex()==1 &&
+        w->pages->tabText(1)=="One" && w->pages->tabText(2)=="Two" &&
+        w->page(1)->other->path()=="/" && w->page(2)->other->path()=="/loaded" &&
+        w->page(1)->info.sessionId!=w->page(2)->info.sessionId,"duplicate profile paths");
+      qInfo()<<"layout state"<<layout[2].frame.split<<w->current()->sizes()<<w->current()->local->treeVisible()<<(w->current()->side==w->current()->other)<<w->size();
+      require(w->current()->local->treeVisible() && w->current()->side==w->current()->other &&
+              w->current()->sizes().first()<w->current()->sizes().last(),"view restored");
+      return w;
+    };
+    auto *original=verify();
+    restoreLayout(layout);
+    require(questions==1 && original==verify(),"cancel preserves");
+    approve=true;
+    QString refusal;
+    auto *ed=EditorWindow::create(&window,"fixture","old",&refusal);
+    require(ed,"draft editor");
+    editors.append(ed);ed->show();ed->setText("NOT_IN_LAYOUT");
+    restoreLayout(layout);
+    require(questions==1 && ed->isModified() && companions.contains(original),"editor veto");
+    save();
+    require(!QSettings().value(key).toByteArray().contains("NOT_IN_LAYOUT"),"no draft in layout");
+    ed->hide();ed->deleteLater();
+    int before=questions;
+    pauseAll->trigger();
+    submit({root+"/Alpha/same.txt"},root+"/second",false,false,false);
+    require(pendingTransfers.size()==1,"queued");
+    restoreLayout(layout);
+    require(questions==before && pendingTransfers.size()==1 && companions.contains(original),"queue veto");
+    cancelJobs({pendingTransfers.front()});
+    resumeAll->trigger();
+    uiCmd.at("wait")({"100"});
+    require(openJobs().isEmpty(),"canceled fixture");
+    require(questions==before,"no replacement prompt");
+    restoreLayout(layout);
+    require(questions==before+1 && original!=verify(),"replace once");
+    save();
+    auto again=workspace::decode(QSettings().value(key).toByteArray());
+    require(again.size()==4 && again[2].right=="/" && again[3].right=="/loaded","roundtrip");
+    auto broken=again;broken[3].profile="missing";
+    restoreLayout(broken);
+    require(companions.size()==1 && (*companions.begin())->pages->count()==2,"missing profile skip");
+    answer.stop();
+    qInfo()<<"PASS restart, legacy, duplicate profile, cancel, repeat, missing profile";
+  };
   uiCmd["handoff-test"]=[&](const QStringList &){
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
