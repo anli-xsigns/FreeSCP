@@ -3139,3 +3139,71 @@ For FSC-259 and FSC-261 the project owner accepted loopback simulations
 as the functional evidence. No live Azure tenant, Microsoft account,
 browser consent screen, or production permission policy was tested.
 Validate provider configuration separately before operational use.
+
+### FSC-260 — Google Cloud Storage
+
+Tabs → Google Cloud Storage uses a Google desktop OAuth client ID and
+client secret, browser consent with PKCE and a session-only access token.
+Enable the Storage JSON API. Enter the bucket directly and optionally a
+directory prefix ending in a slash. Project is a profile label, not a
+billing override. The saved account ID must match on reauthentication.
+Disconnect clears local authorization. Provider cookies and grants remain.
+
+The separate serial queue buffers regular files up to 64 MiB. Use a
+new local filename. Refresh after remote changes. Upload uses generation
+zero for new keys and the selected generation for confirmed replacements.
+Deletion also requires the listed generation. Cancellation stops local
+processing and cannot reverse a committed remote operation. Recheck before
+resubmitting. No resumable uploads or transcoding support.
+
+Run tests/gcs.py in native/ui-qt with test_sync_ui. Owner accepted isolated
+loopback fixtures for two buckets, paging, denial, expiry, conflicts,
+transfers and scope. No real IAM roles, consent or live service tested.
+
+### FSC-262 — Google Drive
+
+Tabs → Google Drive uses a Google desktop OAuth client and the Drive API.
+Use a dedicated account. The requested Drive scope can modify files across
+that account. A blank start ID opens My Drive. Saved IDs are resolved on
+each sign-in. The start folder limits navigation, not OAuth permissions.
+The connection and queue limits above apply. Use unused names for uploads.
+A name preflight cannot exclude another writer creating the same name
+concurrently. Select by ID, refresh after changes and avoid concurrent
+edits. Delete sends a file to trash. Shortcuts are never followed.
+Select an available export MIME type and supply the destination extension.
+Provider export limits apply. Shared drives are outside this scope.
+
+Run tests/gdrive.py with test_sync_ui. The owner accepted loopback coverage
+of duplicate names, pagination, shortcuts, denied access, saved folder,
+binary transfers, mutations and document export. Actual browser consent,
+provider policies and document conversion remain untested.
+
+### FSC-263 — Dropbox
+
+Tabs → Dropbox requires a dedicated **App Folder** app key. Configure
+http://127.0.0.1:53687/ as the exact callback and grant account_info.read,
+files.metadata.read, files.content.read and files.content.write. A free
+loopback port 53687 is required. Dropbox controls the visible root. FreeSCP
+cannot distinguish a Full Dropbox key from an App Folder key. Do not use a
+Full Dropbox key for a restricted connection. The saved app key and account
+ID must match. Browser PKCE and session-only tokens require a new login
+after disconnect or restart. The connection shows the app root and account.
+
+Use the serial transfer queue with new local names and files up to 64 MiB.
+Uploads above 4 MiB use upload sessions. Refresh after changes. Conflicts
+do not auto-rename files. HTTP 429 pauses the panel for Retry-After and
+retries a request once for delays up to 120 seconds. Other failures require
+inspection before resubmitting. Cancellation cannot undo a committed write.
+Incomplete upload sessions are left to expire. Avoid concurrent renames.
+
+Run tests/dbx.py with test_sync_ui. The owner accepted simulated coverage of
+the restricted root, account binding, names, revisions, chunk transfers,
+throttling and cancellation. Actual app permissions, browser consent, service
+responses and provider quotas remain unverified. No live approval.
+
+Provider tests use a temporary home and Qt offscreen. For example, from
+native/ui-qt after building test_sync_ui run the following with Python 3.
+
+    for suite in azure onedrive gcs gdrive dbx; do
+        python3 "tests/$suite.py" ../build/ui-qt/test_sync_ui || exit 1
+    done

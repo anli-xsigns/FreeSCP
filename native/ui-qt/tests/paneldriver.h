@@ -1,3 +1,4 @@
+#include "cloudfixtures.h"
   uiCmd["azure-test"]=[&](const QStringList &){
     using syncTest::require;
     using namespace azure;

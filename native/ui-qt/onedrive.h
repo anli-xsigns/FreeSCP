@@ -51,9 +51,9 @@ struct Auth:QObject {
       });
     });
   }
-  QUrl begin(QString app) {
+  QUrl begin(QString app,quint16 port=0) {
     reset();
-    if (!listener.listen(QHostAddress::LocalHost)) return {};
+    if (!listener.listen(QHostAddress::LocalHost,port)) return {};
     redirect="http://localhost:"+QByteArray::number(listener.serverPort())+"/";
     state=randomString();verifier=randomString();
     auto hash=QCryptographicHash::hash(verifier,QCryptographicHash::Sha256);

@@ -10081,6 +10081,98 @@ Auswahl:
         <source>No syntax errors.</source>
         <translation>Keine Syntaxfehler.</translation>
     </message>
+    <message>
+        <source>Access denied</source>
+        <translation>Zugriff verweigert</translation>
+    </message>
+    <message>
+        <source>Bucket</source>
+        <translation>Bucket</translation>
+    </message>
+    <message>
+        <source>Choose an unused local name.</source>
+        <translation>Einen freien lokalen Namen wählen.</translation>
+    </message>
+    <message>
+        <source>Client ID</source>
+        <translation>Client-ID</translation>
+    </message>
+    <message>
+        <source>Client secret</source>
+        <translation>Clientschlüssel</translation>
+    </message>
+    <message>
+        <source>Continue in your browser</source>
+        <translation>Im Browser fortfahren</translation>
+    </message>
+    <message>
+        <source>Export format</source>
+        <translation>Exportformat</translation>
+    </message>
+    <message>
+        <source>New connection</source>
+        <translation>Neue Verbindung</translation>
+    </message>
+    <message>
+        <source>Object ID</source>
+        <translation>Objekt-ID</translation>
+    </message>
+    <message>
+        <source>Operation failed (HTTP %1)</source>
+        <translation>Vorgang fehlgeschlagen (HTTP %1)</translation>
+    </message>
+    <message>
+        <source>Project (optional)</source>
+        <translation>Projekt (optional)</translation>
+    </message>
+    <message>
+        <source>Save failed</source>
+        <translation>Speichern fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Session expired. Sign in again.</source>
+        <translation>Sitzung abgelaufen. Erneut anmelden.</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Anmelden</translation>
+    </message>
+    <message>
+        <source>Start folder ID</source>
+        <translation>ID des Startordners</translation>
+    </message>
+    <message>
+        <source>Target changed. Refresh before retrying.</source>
+        <translation>Ziel geändert. Vor erneutem Versuch aktualisieren.</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Exportieren</translation>
+    </message>
+    <message>
+        <source>My Drive</source>
+        <translation>Meine Ablage</translation>
+    </message>
+    <message>
+        <source>No export available</source>
+        <translation>Kein Export verfügbar</translation>
+    </message>
+    <message>
+        <source>App scope</source>
+        <translation>App-Bereich</translation>
+    </message>
+    <message>
+        <source>Choose an unused name.</source>
+        <translation>Einen freien Namen wählen.</translation>
+    </message>
+    <message>
+        <source>Dropbox App Folder key</source>
+        <translation>Dropbox-App-Schlüssel für App-Ordner</translation>
+    </message>
+    <message>
+        <source>Rate limited. Waiting…</source>
+        <translation>Anfragelimit erreicht. Warte…</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
