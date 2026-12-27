@@ -1929,6 +1929,59 @@ static ResourceProbe changeRemote(bool container,int sessionId,ServerItem item,S
   };
 }
 
+// Execute one explicitly approved argv on a fresh, pinned SSH session.
+// Never return stdout, stderr or command text to the deployment log.
+ResourceProbe deploymentCommand(int sessionId,const std::string &directory,
+    const std::vector<std::string> &args,const std::function<bool()> &cancel)
+{
+  using Result=std::vector<std::string>;
+  auto valid=[](const std::string &s) {
+    return s.find_first_of("\r\n")==std::string::npos && s.find('\0')==std::string::npos;
+  };
+  if (directory.empty() || directory.front()!='/' || !valid(directory) ||
+      args.empty() || args.front().empty() || args.front().front()!='/') return {};
+  auto quote=[](const std::string &s) {
+    std::string out="'";
+    for (char c:s) {
+      if (c=='\'') out+="'\\''";
+      else out+=c;
+    }
+    return out+"'";
+  };
+  auto line="(cd "+quote(directory)+" && exec";
+  for (const auto &arg:args) {
+    if (!valid(arg)) return {};
+    line+=" "+quote(arg);
+  }
+  line+=" </dev/null) >/dev/null 2>&1";
+  if (line.size()>24000) return {};
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") || credentialsLocked || sessionId<=0 || activeSessionId()!=sessionId || !remoteConnected() ||
+      !sessionWriteAllowed()) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() || params.o.protocol!=Protocol::Sftp) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,sessionId,line,cancel]() -> Result {
+    try {
+      if (cancel()) return {};
+      auto connection=openPrivateTerminal(params,true,60);
+      if (!connection->term->IsCapable[fcAnyCommand]) return {};
+      {
+        std::unique_lock<std::recursive_mutex> guard(g_engineMutex,std::try_to_lock);
+        if (!guard || cancel() || credentialsLocked || activeSessionId()!=sessionId ||
+            !remoteConnected() || !sessionWriteAllowed()) return {};
+      }
+      connection->term->OnShowExtendedException=[](TTerminal *,Exception *,void *) {};
+      bool success=false;
+      connection->term->AnyCommand(FromU8(line),[&](const UnicodeString &value,TCaptureOutputType type) {
+        if (type==cotExitCode) success=ToU8(value)=="0";
+      });
+      if (success && !cancel()) return {"ok"};
+    } catch (...) {}
+    return {};
+  };
+}
+
 ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel)
 {
   return changeRemote(false,sessionId,item,action,cancel);

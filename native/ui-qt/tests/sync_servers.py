@@ -75,7 +75,7 @@ def metadata(root):
 
 
 @asynccontextmanager
-async def scp_server(root):
+async def scp_server(root, *, sftp=False):
     if not shutil.which("docker") or subprocess.call(
             ["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20):
         unavailable("SCP requires a running Docker daemon")
@@ -86,9 +86,10 @@ async def scp_server(root):
         docker("exec", cid, "adduser", "-D", "test")
         docker("exec", "-i", cid, "chpasswd", data=("test:" + server.password + "\n").encode())
         docker("exec", cid, "ssh-keygen", "-A")
-        # Empty configuration: no SFTP subsystem or fallback.
+        # The SCP-only tests must have no SFTP fallback.
         docker("exec", cid, "/usr/sbin/sshd", "-f", "/dev/null", "-o", "AllowUsers=test",
-               "-o", "DisableForwarding=yes", "-o", "PasswordAuthentication=yes")
+               "-o", "DisableForwarding=yes", "-o", "PasswordAuthentication=yes",
+               *(["-o","Subsystem=sftp internal-sftp"] if sftp else []))
         yield server
     finally:
         docker("stop", "-t", "1", cid)

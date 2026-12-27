@@ -236,8 +236,20 @@
         <translation>Zeiteinstellungen zurücksetzen</translation>
     </message>
     <message>
+        <source>Running command…</source>
+        <translation>Befehl läuft…</translation>
+    </message>
+    <message>
         <source>None</source>
         <translation>Kein Proxy</translation>
+    </message>
+    <message>
+        <source>Before deployment</source>
+        <translation>Vor dem Deployment</translation>
+    </message>
+    <message>
+        <source>After deployment</source>
+        <translation>Nach dem Deployment</translation>
     </message>
     <message>
         <source>Telnet proxy</source>
@@ -1209,6 +1221,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Sicherungsprüfung fehlgeschlagen. Deployment angehalten.</translation>
     </message>
     <message>
+        <source>Pre-deployment command stopped or outcome unknown. No transfer started.</source>
+        <translation>Vorbefehl angehalten oder Ergebnis unklar. Keine Übertragung gestartet.</translation>
+    </message>
+    <message>
         <source>Temporary folder unavailable</source>
         <translation>Temporärer Ordner nicht verfügbar</translation>
     </message>
@@ -1219,6 +1235,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Deployment stopped. Check the target before continuing.</source>
         <translation>Deployment angehalten. Vor dem Fortfahren Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>Files verified. Post-deployment command stopped or outcome unknown. Check before retrying.</source>
+        <translation>Dateien geprüft. Nachbefehl angehalten oder Ergebnis unklar. Vor einem erneuten Versuch prüfen.</translation>
     </message>
     <message>
         <source>Compare</source>
@@ -1249,8 +1269,16 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
         <translation>Binärübertragung, neue Dateien 0600. Aus der Vorlage gelten nur Dateifilter.</translation>
     </message>
     <message>
+        <source>Restore a deployment…</source>
+        <translation>Deployment zurücknehmen…</translation>
+    </message>
+    <message>
         <source>Permanently delete the selected target files?</source>
         <translation>Ausgewählte Zieldateien endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>Cannot prepare commands.</source>
+        <translation>Befehle können nicht vorbereitet werden.</translation>
     </message>
     <message>
         <source>Verified changes: %1</source>
@@ -5079,8 +5107,40 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Neuer absoluter Dateipfad</translation>
     </message>
     <message>
+        <source>Restore selected</source>
+        <translation>Auswahl wiederherstellen</translation>
+    </message>
+    <message>
+        <source>No verified changes available for this target.</source>
+        <translation>Für dieses Ziel liegen keine geprüften Änderungen vor.</translation>
+    </message>
+    <message>
         <source>Restored</source>
         <translation>Wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>Not verified</source>
+        <translation>Nicht geprüft</translation>
+    </message>
+    <message>
+        <source>Changed or blocked</source>
+        <translation>Geändert oder gesperrt</translation>
+    </message>
+    <message>
+        <source>Remove new file</source>
+        <translation>Neue Datei entfernen</translation>
+    </message>
+    <message>
+        <source>Pending: %1</source>
+        <translation>Ausstehend: %1</translation>
+    </message>
+    <message>
+        <source>Restore stopped. Review pending files.</source>
+        <translation>Wiederherstellung angehalten. Offene Dateien prüfen.</translation>
+    </message>
+    <message>
+        <source>Files only. Commands and database changes are not reversed.</source>
+        <translation>Nur Dateien. Befehlswirkungen und Datenbankänderungen bleiben bestehen.</translation>
     </message>
     <message>
         <source>Not restored. Check access, conflicts, backup settings and version contents.</source>

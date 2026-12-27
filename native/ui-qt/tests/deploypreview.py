@@ -40,6 +40,11 @@ async def exercise(root):
         if proc.returncode:
             print(out.decode()[-750:],flush=True)
         assert proc.returncode==0 and b"PASS" in out
+    if os.getenv("PREVIEW_MODE")=="rollback":
+        assert {str(f.relative_to(dst)):f.read_bytes() for f in dst.rglob("*") if f.is_file()}=={
+            "same":b"same","excluded.skip":b"target","case":b"keep","changed":b"OLD","obsolete":b"gone"}
+        print("PASS restored inventory")
+        return
     assert {str(f.relative_to(dst)):f.read_bytes() for f in dst.rglob("*") if f.is_file()}=={
         "same":b"same","excluded.skip":b"target","case":b"keep","changed":b"NEW","nested/binary":b"\x00\xff"}
     print("PASS SFTP preview, cancellation, drift, protection, explicit deletion and exact inventory")

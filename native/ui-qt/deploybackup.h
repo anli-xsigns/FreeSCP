@@ -73,6 +73,16 @@ inline void expire(const Profile &profile) {
 inline qint64 estimate(int count,qint64 bytes) {
   return (bytes+2)/3*4+count*1024LL+8192;
 }
+inline QString stamp(QString target) {
+  engine::DirEntry e;
+  std::string error;
+  auto meta=transfer::inspectPath(target,true,error,nullptr,&e);
+  if (!error.empty() || meta.link || meta.folder || meta.partial) return {};
+  if (!meta.exists) return "missing";
+  auto mode=engine::remoteFileOctal(target.toStdString());
+  if (!e.mtimeSecs || mode.empty()) return {};
+  return QString::number(e.mtimeSecs)+":"+QString::fromStdString(mode);
+}
 struct Run {
   QString id;
   bool save(const Plan &plan,const QList<File> &files,std::function<bool()> stop=[] {return false;},
@@ -110,9 +120,12 @@ struct Run {
     db.sync();
     return db.status()==QSettings::NoError && !load(p,id).isEmpty();
   }
-  bool record(int count,bool complete) const {
+  bool record(int count,bool complete,QString target,bool removed) const {
     if (id.isEmpty()) return true;
     QSettings db;
+    auto meta=stamp(target);
+    if (meta.isEmpty() || (meta=="missing")!=removed) return false;
+    db.setValue(key(id)+"after/"+QString::number(count-1),meta);
     db.setValue(key(id)+"verified",count);
     if (complete) db.setValue(key(id)+"completed",QDateTime::currentSecsSinceEpoch());
     db.sync();

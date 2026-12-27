@@ -39,11 +39,12 @@ inline QString preserve(QWidget *parent,QString source,const QByteArray *bytes=n
 }
 
 inline bool upload(QString local,QString target,const QByteArray &expected,std::string &error,
-                   std::function<bool()> stop=[] {return false;}) {
+                   std::function<bool()> stop=[] {return false;},
+                   std::function<bool(QString)> staged={}) {
   if (!writeGuard::allow(true,target.toStdString(),&error)) return false;
   const auto dir=QFileInfo(target).path();
   if (!engine::editorSftp()) {
-    if (stop() || expected!=version(target,true)) { error="Target changed"; return false; }
+    if (staged || stop() || expected!=version(target,true)) { error="Target changed"; return false; }
     return engine::uploadToRemote(local.toStdString(),dir.toStdString(),&error,true);
   }
   // Stage under a unique sibling. Never unlink the original to retry an upload.
@@ -66,7 +67,7 @@ inline bool upload(QString local,QString target,const QByteArray &expected,std::
     return false;
   }
   auto cleanup=qScopeGuard([&]{ std::string ignored; engine::remoteDelete(path.toStdString(),&ignored,true); });
-  if (stop() || version(target,true)!=expected || stop()) {
+  if (stop() || (staged && !staged(path)) || stop() || version(target,true)!=expected || stop()) {
     error="Target changed during transfer or transfer cancelled";
     return false;
   }

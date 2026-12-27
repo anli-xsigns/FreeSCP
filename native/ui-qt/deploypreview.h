@@ -198,25 +198,32 @@ inline bool parents(const Plan &plan,const File &file) {
 }
 }
 #include "deploybackup.h"
+#include "deploycommands.h"
 namespace deployment {
-inline QString execute(const Plan &plan,const QList<File> &selected,QStringList &completed) {
+inline QString execute(const Plan &plan,const QList<File> &selected,QStringList &completed,
+                       const hooks::Steps &steps={},QWidget *parent=nullptr) {
   if (!plan.error.isEmpty() || selected.empty() || !plan.allowed()) return stale();
   auto consistent=[&] {
     auto fresh=scan(plan.profile,plan.session);
     if (!fresh.error.isEmpty() || fresh.settings!=plan.settings) return false;
     QHash<QString,const File*> byName;
     for (const auto &file:std::as_const(fresh.files)) byName.insert(file.path,&file);
-    for (const auto &item:selected) {
+    if (!steps.empty() && fresh.files.size()!=plan.files.size()) return false;
+    for (const auto &item:(steps.empty()?selected:plan.files)) {
       const auto *current=byName.value(item.path);
-      if (!current || !current->same(item) || !item.selectable()) return false;
+      if (!current || !current->same(item)) return false;
     }
     return true;
   };
+  for (const auto &item:selected) if (!item.selectable()) return stale();
   if (!consistent()) return stale();
   backup::Run run;
   auto failed=FscText::tr("Backup verification failed. Deployment stopped.");
   if (!run.save(plan,selected)) return failed;
   if (!run.id.isEmpty() && !consistent()) return stale();
+  if (!hooks::run(steps,false,plan,parent))
+    return FscText::tr("Pre-deployment command stopped or outcome unknown. No transfer started.");
+  if (!steps.empty() && !consistent()) return stale();
   const auto prior=engine::remoteCurrentDir();
   auto restore=qScopeGuard([&]{if (engine::activeSessionId()==plan.session) engine::listRemoteDir(prior);});
   QTemporaryDir staging;
@@ -239,12 +246,17 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
     if (!ok || editguard::version(target,true)!=(item.kind==Kind::Remote?QByteArray("missing"):editguard::digest(item.source)))
       return FscText::tr("Deployment stopped. Check the target before continuing.")+"\n"+item.path;
     completed<<item.path;
-    if (!run.record(completed.size(),completed.size()==selected.size())) return failed;
+    if (!run.record(completed.size(),completed.size()==selected.size(),target,item.kind==Kind::Remote)) return failed;
   }
+  if (!hooks::run(steps,true,plan,parent))
+    return FscText::tr("Files verified. Post-deployment command stopped or outcome unknown. Check before retrying.");
   if (!run.id.isEmpty()) backup::expire(plan.profile);
   return {};
 }
 
+}
+#include "deployrollback.h"
+namespace deployment {
 class Preview final:public QDialog {
   Plan plan;
   QLabel *summary=new QLabel;
@@ -252,6 +264,7 @@ class Preview final:public QDialog {
   QPushButton *compare=new QPushButton(FscText::tr("Compare"));
   QPushButton *apply=new QPushButton(FscText::tr("Deploy selected"));
   bool applied=false;
+  hooks::Picker *picker=new hooks::Picker;
   void totals() {
     qint64 size=0,original=0;
     int count=0,deletions=0;
@@ -337,8 +350,18 @@ public:
     tree->header()->setSectionResizeMode(1,QHeaderView::Stretch);
     tree->setTextElideMode(Qt::ElideMiddle);
     layout->addWidget(tree);
+    layout->addWidget(picker);
     layout->addWidget(summary);
     layout->addWidget(result);
+    auto *rollback=new QPushButton(FscText::tr("Restore a deployment…"));
+    rollback->setAutoDefault(false);
+    layout->addWidget(rollback,0,Qt::AlignLeft);
+    connect(rollback,&QPushButton::clicked,this,[this] {
+      if (!plan.allowed()) {reload();return;}
+      Restore dialog(this,plan);
+      dialog.exec();
+      reload();
+    });
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close);
     auto *refresh=buttons->addButton(FscText::tr("Refresh"),QDialogButtonBox::ActionRole);
     buttons->addButton(compare,QDialogButtonBox::ActionRole);
@@ -382,10 +405,16 @@ public:
       if (!confirm(summary->text())) return;
       if (!removed.empty() && (!confirm(FscText::tr("Permanently delete the selected target files?")+"\n"+names.mid(0,12).join("\n")) ||
           !deletionReview::approve(this,removed,windowTitle(),[this]{return plan.allowed();}))) return;
+      auto steps=picker->take();
+      if (!steps.empty()) {
+        QString text;
+        if (!hooks::prepare(steps,plan,selected,text)) {result->setText(FscText::tr("Cannot prepare commands."));return;}
+        if (!commands::confirm(this,text,true)) return;
+      }
       applied=true;
       apply->setEnabled(false);
       QStringList completed;
-      auto error=execute(plan,selected,completed);
+      auto error=execute(plan,selected,completed,steps,this);
       reload();
       result->setText(FscText::tr("Verified changes: %1").arg(completed.size())+"\n"+error+"\n"+result->text());
     });
