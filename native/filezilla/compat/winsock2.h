@@ -129,7 +129,7 @@ inline int fz_bind(SOCKET s, const struct sockaddr * a, socklen_t l)
 { int r = ::bind(s, a, l); if (getenv("FZ_TRACE")) fprintf(stderr, "[fz] bind sock=%d r=%d errno=%d\n", s, r, errno); return r; }
 #define bind fz_bind
 inline ssize_t fz_send(SOCKET s, const void * b, size_t n, int f)
-{ std::lock_guard<std::mutex> guard(ftpTransfer::io);
+{ std::lock_guard<std::mutex> guard(*ftpTransfer::io);
   ssize_t r = ::send(s, b, n, f);
   if (getenv("FZ_TRACE") && n < 200) { fprintf(stderr, "[fz] send sock=%d n=%zd: ", s, r); fwrite(b, 1, (r>0?(size_t)r:0), stderr); }
   return r; }
@@ -139,7 +139,7 @@ inline ssize_t fz_send(SOCKET s, const void * b, size_t n, int f)
 // with nothing pending to come back WSAEWOULDBLOCK ("No data to read"). With a blocking recv the FTP
 // worker hung there on the first such event - any connection through a proxy never got past login.
 inline ssize_t fz_recv(SOCKET s, void * b, size_t n, int f)
-{ std::lock_guard<std::mutex> guard(ftpTransfer::io);
+{ std::lock_guard<std::mutex> guard(*ftpTransfer::io);
   ssize_t r = ::recv(s, b, n, f | MSG_DONTWAIT);
   if (getenv("FZ_TRACE") && !(f & MSG_PEEK)) fprintf(stderr, "[fz] recv sock=%d n=%zd\n", s, r);
   return r; }

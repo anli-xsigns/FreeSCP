@@ -1727,6 +1727,7 @@ TRemoteFile * FindInListing(const UnicodeString & name)
 namespace {
 struct ParConn
 {
+  std::shared_ptr<std::mutex> socket=std::make_shared<std::mutex>();
   std::unique_ptr<TSessionData> data;
   std::unique_ptr<TTerminal> term;
   std::recursive_mutex mtx;            // serializes THIS connection only (parallelism across conns)
@@ -1737,15 +1738,15 @@ std::vector<std::unique_ptr<ParConn>> g_pool;
 std::mutex g_poolMtx;
 }
 
-// FTP's single-connection state machine doesn't run reliably in parallel instances; gate it out.
 // A login that needed one-time codes cannot be repeated without asking the user again; stay serial.
 bool canDetachTransfer() { return (!writeGuard::production || writeGuard::production(g_lastParams.o.siteId,0,true)) && writeGuard::allow(true,{}) && g_lastParams.valid && !g_lastParams.interactive; }
-bool parallelSupported() { return canDetachTransfer() && g_lastParams.o.protocol != engine::Protocol::Ftp; }
+bool parallelSupported() { return canDetachTransfer(); }
 
 static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
 {
     if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     auto c = std::make_unique<ParConn>();
+    ftpTransfer::Binding binding(c->socket);
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;
     po.forwardAgent=false; // parallel transfers, probes and background sessions
@@ -1767,6 +1768,15 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
         if (cp->sink) { engine::TransferProgress tp; tp.file = ToU8(P.FileName); tp.transferred = P.TransferredSize; tp.operationBytes = P.TotalTransferred; tp.total = P.TransferSize; tp.cps = (std::int64_t)P.CPS(); if (cp->sink(tp)) P.SetCancel(csCancel); } };
     c->term->OnShowExtendedException = [](TTerminal *, Exception * E, void *)
       { if (E != nullptr) { g_lastTransferError = ExceptionToU8(*E); LogLine("  engine error (parallel): " + g_lastTransferError); } };
+    if (po.protocol==Protocol::Ftp) {
+      // Never grant new trust or repeat a rejected login from a queue worker.
+      c->term->OnPromptUser=[](TTerminal *,TPromptKind,UnicodeString,UnicodeString,TStrings *,TStrings *,bool &ok,void *){ok=false;};
+      c->term->OnQueryUser=[](TObject *,const UnicodeString &query,TStrings *,unsigned int answers,
+                            const TQueryParams *params,unsigned int &answer,TQueryType type,void *) {
+        g_lastTransferError=ToU8(query);
+        answer=(answers & qaAbort)?qaAbort:(answers & qaCancel)?qaCancel:qaNo;
+      };
+    }
     if (probe) {
       c->term->OnQueryUser = [](TObject *, const UnicodeString &, TStrings *, unsigned int answers,
                                const TQueryParams *, unsigned int & answer, TQueryType, void *) {
@@ -1907,6 +1917,11 @@ static ParConn * poolGet(int handle)
   // Only the vector itself may move as other sessions are added.
   std::lock_guard<std::mutex> pk(g_poolMtx);
   return (handle >= 1 && handle <= (int)g_pool.size()) ? g_pool[handle - 1].get() : nullptr;
+}
+
+std::shared_ptr<std::mutex> ftpSocket(int handle) {
+  auto *c=poolGet(handle);
+  return c?c->socket:ftpTransfer::primary;
 }
 
 void closeParallelConnection(int handle)

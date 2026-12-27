@@ -2,6 +2,7 @@
 // winmsg.cpp — Win32 message-pump + WSAAsyncSelect emulation (see winmsg.h).
 //---------------------------------------------------------------------------
 #include "winmsg.h"
+#include "transferpause.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -204,11 +205,12 @@ struct SelectThreadStopper
 HANDLE StartRoutineThread(unsigned long (* Routine)(void *), void * Parameter, bool Suspended);   // rtlcompat (WinThreads.h)
 
 namespace {
-struct ThreadStart { LPTHREAD_START_ROUTINE fn; void * param; DWORD tid; };
+struct ThreadStart { LPTHREAD_START_ROUTINE fn; void * param; DWORD tid; std::shared_ptr<std::mutex> socket; };
 unsigned long threadTrampoline(void * p)
 {
   ThreadStart st = *static_cast<ThreadStart *>(p);
   delete static_cast<ThreadStart *>(p);
+  ftpTransfer::io=st.socket;
   t_tid = st.tid;                                  // the id PostThreadMessage will be given
   unsigned long r = st.fn ? st.fn(st.param) : 0;
   { std::lock_guard<std::mutex> lk(g_mtx);         // nobody will read this thread's messages any more
@@ -228,7 +230,7 @@ HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE fn, void * param, DWO
   // 10000) before TFileZillaIntern and the tools object are deleted. With a handle rtlcompat did
   // not know, that wait returned at once and the still-running thread touched freed memory
   // (crash when an FTP session was closed). CREATE_SUSPENDED is honoured (see RoutineThreadObject).
-  return StartRoutineThread(threadTrampoline, new ThreadStart{ fn, param, id }, (flags & CREATE_SUSPENDED) != 0);
+  return StartRoutineThread(threadTrampoline, new ThreadStart{ fn, param, id, ftpTransfer::io }, (flags & CREATE_SUSPENDED) != 0);
 }
 // ResumeThread / SetThreadPriority / WaitForSingleObject / CloseHandle are provided by rtlcompat
 // (WinThreads/SysExtra).

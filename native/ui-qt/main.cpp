@@ -1148,6 +1148,7 @@ int main(int argc, char ** argv)
   QHash<quint64, QPersistentModelIndex> jobRows;
   QList<quint64> pendingTransfers;
   const QStringList priorities{FscText::tr("High"), FscText::tr("Normal"), FscText::tr("Low")};
+  QSet<int> serialFtp; // Do not repeat a rejected extra login for this session.
   QMultiMap<int, int> availableHandles; // immutable session id -> idle worker handle
   bool poolOpen = false;
   transfer::QueueStore store;
@@ -1860,7 +1861,7 @@ int main(int argc, char ** argv)
         source.size>=0 && shown.size>=0 && shown.size<=std::numeric_limits<qint64>::max()-source.size &&
         (!job.upload || engine::editorSftp());
       const bool reliable = !partial && source.comparable() && target.comparable();
-      const bool ftpCandidate=!partial && !blocked && job.modified && source.size==job.size && job.ftpCandidate(shown.size,source.size);
+      const bool ftpCandidate=exclusive && !partial && !blocked && job.modified && source.size==job.size && job.ftpCandidate(shown.size,source.size);
       const bool resumable = ftpCandidate || (partial && transfer::verifiedPrefix(job, source, shown));
       if (partial && job.retries && !resumable) return QString("failed: unverified partial file");
       auto & rule = source.folder ? job.rules->folders : job.rules->files;
@@ -2134,7 +2135,7 @@ int main(int argc, char ** argv)
         }
         if (job.pause->pending()) continue;
         if (std::any_of(occupied.cbegin(), occupied.cend(), [&](const auto & other) {
-              return job.conflicts(other) || (job.pause->ftp && other.pause->ftp);
+              return job.conflicts(other);
             })) continue;
         // Bind preflight and connection creation to the original session. The
         // worker never consults the foreground tab after it receives its handle.
@@ -2166,7 +2167,8 @@ int main(int argc, char ** argv)
         int handle = 0;
         if (detached) {
           handle = availableHandles.take(job.session);
-          if (!handle) {
+          if (!handle && job.pause->ftp && serialFtp.contains(job.session) && !occupied.empty()) continue;
+          if (!handle && !(job.pause->ftp && serialFtp.contains(job.session))) {
             while (!availableHandles.isEmpty() && availableHandles.size() + occupied.size() >= limit) {
               auto oldest = availableHandles.begin();
               engine::closeParallelConnection(oldest.value());
@@ -2174,6 +2176,10 @@ int main(int argc, char ** argv)
             }
             std::string error;
             handle = engine::openParallelConnection(&error);
+            if (!handle && job.pause->ftp) {
+              serialFtp.insert(job.session);
+              if (!occupied.isEmpty()) continue;
+            }
             if (!handle && (!occupied.isEmpty() || background)) {
               completeAttempt(id, "failed: " + u8(error));
               continue;
@@ -2191,7 +2197,7 @@ int main(int argc, char ** argv)
           if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
           continue;
         }
-        if (!job.appendExpected.isEmpty() && handle) {
+        if ((!job.appendExpected.isEmpty() || job.ftpOffset>0) && handle) {
           availableHandles.insert(job.session,handle);
           handle=0;
         }
@@ -2246,6 +2252,7 @@ int main(int argc, char ** argv)
       saveQueue();
       for (const auto & job : jobs) {
         const int handle = handles.takeFirst();
+        if (job.pause->ftp) job.pause->pump=engine::ftpSocket(handle);
         std::thread([&, job, handle] {
           const auto cancel = job.cancelled;
           auto checkpoint = [&, id = job.id, pause = job.pause, cancel] {
@@ -3090,6 +3097,7 @@ int main(int argc, char ** argv)
     }
     for (int id : retired) {
       backgroundSessions.remove(id);
+      serialFtp.remove(id);
       while (availableHandles.contains(id)) engine::closeParallelConnection(availableHandles.take(id));
       const int index = engine::sessionIndex(id);
       if (index < 0) continue;

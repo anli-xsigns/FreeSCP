@@ -26,6 +26,7 @@ class Pause {
   std::condition_variable changed;
   std::atomic<bool> requested{false};
 public:
+  std::shared_ptr<std::mutex> pump=ftpTransfer::primary;
   bool ftp = false;
   bool individual = false; // GUI only
   void set(bool stop) {
@@ -40,7 +41,7 @@ public:
     if (!requested) return;
     std::unique_lock<std::mutex> lock(mutex);
     if (!requested) return;
-    std::unique_lock<std::mutex> socket(ftpTransfer::io, std::defer_lock);
+    std::unique_lock<std::mutex> socket(*pump, std::defer_lock);
     if (ftp) socket.lock();
     parked();
     changed.wait(lock, [&] { return !requested; });
