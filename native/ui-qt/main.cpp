@@ -123,6 +123,7 @@
 #include "bandwidth.h"
 #include "queuestore.h"
 #include "scheduledjob.h"
+#include "s3prefix.h"
 #include "transferhistory.h"
 #include "verifiedmove.h"
 #include "overwrite.h"
@@ -4278,6 +4279,63 @@ int main(int argc, char ** argv)
     QApplication::clipboard()->setText(paths.join("\n"));
     window.statusBar()->showMessage(FscText::tr("Copied %n path(s) to clipboard", nullptr, int(paths.size())));
   };
+  auto s3Folder=[&](FilePanel *panel,const QString &name) {
+    if (!panel->isRemote() || connOpts.protocol!=engine::Protocol::S3) return false;
+    auto *entry=panel->entryNamed(name);
+    return entry && entry->isDir;
+  };
+  auto runPrefix=[&](FilePanel *panel,QString name,QString to,bool move) {
+    gTransferRunning=true;
+    auto reset=qScopeGuard([&]{gTransferRunning=false;panel->refresh();dispatch();});
+    const auto title=FscText::tr("S3 folder");
+    s3Prefix::Plan plan;
+    const auto group=OperationHistory::group();
+    plan.record=[&](QString action,QString source,QString destination,bool ok) {
+      logAction(panel,group,action,source,destination,ok);
+    };
+    QProgressDialog progress(title,FscText::tr("Cancel"),0,0,&window);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(250);
+    plan.cancelled=[&] {QCoreApplication::processEvents();return progress.wasCanceled();};
+    const auto source=QDir(panel->path()).filePath(name);
+    const bool ready=plan.prepare(source,to,move);
+    progress.hide();
+    if (!ready) {
+      if (!progress.wasCanceled()) appMessage(&window,title,FscText::tr("Cannot inspect these S3 folders. Use separate prefixes in one bucket.")+"\n"+plan.error);
+      return;
+    }
+    QStringList details;
+    for (const auto &e:plan.rows) details<<(e.conflict?"⚠ ":"")+e.from+" → "+e.to;
+    auto text=plan.path(plan.prefix)+" → "+plan.path(plan.target)+"\n"+
+      FscText::tr("Objects: %1 · Bytes: %2 · Conflicts: %3 · Deletions: %4")
+      .arg(plan.rows.size()).arg(plan.bytes).arg(plan.conflicts).arg(move?plan.rows.size():0)+"\n"+
+      FscText::tr("Partial results are possible. Existing objects block the operation. Avoid concurrent changes.");
+    QMessageBox preview(QMessageBox::Warning,title,text,QMessageBox::Cancel,&window);
+    preview.setTextFormat(Qt::PlainText);
+    preview.setDetailedText(details.join("\n"));
+    if (!plan.conflicts) preview.addButton(QMessageBox::Ok);
+    preview.setDefaultButton(QMessageBox::Cancel);
+    if (preview.exec()!=QMessageBox::Ok) return;
+    if (move && (plan.rows.size()>=deletionReview::countLimit() || plan.bytes>=qint64(deletionReview::sizeLimit())*1048576)) {
+      QMessageBox confirm(QMessageBox::Warning,FscText::tr("Confirm deletion"),text,
+                          QMessageBox::Yes|QMessageBox::Cancel,&window);
+      confirm.setTextFormat(Qt::PlainText);
+      confirm.setDefaultButton(QMessageBox::Cancel);
+      if (confirm.exec()!=QMessageBox::Yes) return;
+    }
+    do {
+      progress.reset();
+      progress.show();
+      if (plan.execute()) return;
+      progress.hide();
+      if (progress.wasCanceled()) return;
+      QMessageBox retry(QMessageBox::Warning,title,FscText::tr("Incomplete S3 operation. Check the history before retrying open steps.")+"\n"+plan.error,
+                        QMessageBox::Retry|QMessageBox::Cancel,&window);
+      retry.setTextFormat(Qt::PlainText);
+      retry.setDefaultButton(QMessageBox::Cancel);
+      if (retry.exec()!=QMessageBox::Retry) return;
+    } while (true);
+  };
   static QString scriptedRename;   // WINSCP_UITEST "rename|<side>|<new name>": the name typed
   auto doRename = [&] {
     if (busy()) return;
@@ -4302,6 +4360,10 @@ int main(int argc, char ** argv)
     scriptedRename.clear();
     if (!okIn || nn.isEmpty() || nn == sel.first()) return;
     std::string err;
+    if (s3Folder(active,sel.first())) {
+      runPrefix(active,sel.first(),QDir(active->path()).filePath(nn),true);
+      return;
+    }
     bool ok = active->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
                                  : engine::localRename(s8(active->path()), s8(sel.first()), s8(nn), &err);
     auto group=ok?beginUndo(active,FscText::tr("Rename")):0;
@@ -4888,6 +4950,10 @@ int main(int argc, char ** argv)
     auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),names.size(),dest,settings,true);
     if (target!=dest || session!=visibleSession() || busy() || !valid()) return;
     if (src==dst && src->isRemote()) {
+      if (names.size()==1 && s3Folder(src,names.first())) {
+        runPrefix(src,names.first(),QDir(dest).filePath(names.first()),move);
+        return;
+      }
       if (!move && names.size()==1 && src->entryNamed(names.first())->isDir) {
         const auto result=duplicateTree(&window,QDir(src->path()).filePath(names.first()),dest,names.first(),true);
         logAction(src,{},FscText::tr("Copy"),QDir(src->path()).filePath(names.first()),QDir(dest).filePath(names.first()),result.isEmpty());
@@ -4911,6 +4977,13 @@ int main(int argc, char ** argv)
     FilePanel * panel = active;
     const QStringList sel = panel->selectedItems();
     if (sel.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No files selected")); return; }
+    if (sel.size()==1 && s3Folder(panel,sel.first())) {
+      QString directory=panel->path(),name=move?sel.first():FscText::tr("%1 copy").arg(sel.first());
+      const auto session=visibleSession();
+      if (showRemoteCopyDialog(&window,move,sel,directory,name) && session==visibleSession() && !busy())
+        runPrefix(panel,sel.first(),QDir(resolveTarget(panel,directory)).filePath(name),move);
+      return;
+    }
     if (!move) {
       for (const auto & name : sel) {
         const auto * entry = panel->entryNamed(name);

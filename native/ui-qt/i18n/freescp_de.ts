@@ -2541,6 +2541,26 @@ Sitzung: %3</translation>
         <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
     </message>
     <message>
+        <source>S3 folder</source>
+        <translation>S3-Ordner</translation>
+    </message>
+    <message>
+        <source>Cannot inspect these S3 folders. Use separate prefixes in one bucket.</source>
+        <translation>Diese S3-Ordner können nicht geprüft werden. Wählen Sie getrennte Präfixe im selben Bucket.</translation>
+    </message>
+    <message>
+        <source>Objects: %1 · Bytes: %2 · Conflicts: %3 · Deletions: %4</source>
+        <translation>Objekte: %1 · Bytes: %2 · Konflikte: %3 · Löschungen: %4</translation>
+    </message>
+    <message>
+        <source>Partial results are possible. Existing objects block the operation. Avoid concurrent changes.</source>
+        <translation>Teilergebnisse sind möglich. Vorhandene Objekte blockieren den Vorgang. Vermeiden Sie gleichzeitige Änderungen.</translation>
+    </message>
+    <message>
+        <source>Incomplete S3 operation. Check the history before retrying open steps.</source>
+        <translation>S3-Vorgang unvollständig. Prüfen Sie den Verlauf, bevor Sie offene Schritte wiederholen.</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
@@ -8328,6 +8348,10 @@ Auswahl:
     <message>
         <source>Choose an unambiguous future time that exists in this time zone.</source>
         <translation>Wähle eine eindeutige zukünftige Uhrzeit, die in dieser Zeitzone existiert.</translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation>Prüfen</translation>
     </message>
 </context>
 </TS>
