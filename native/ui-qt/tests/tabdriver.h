@@ -1060,7 +1060,7 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
     tabs->setCurrentIndex(1);
     left->navigate(root);
     tabs->setCurrentIndex(0);
-    require(QSettings().value("sites/Fast/localDir") == root &&
+    require(QSettings().value("sites/Fast/localDir") == root + "/Fast" &&
             QSettings().value("sites/Slow/localDir") == root + "/Slow", "profile identity");
     tabs->setCurrentIndex(1);
     QTimer::singleShot(0, [] {

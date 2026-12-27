@@ -820,7 +820,7 @@ public:
   struct Navigation {
     storage::Scan analysis;
     QStringList paths;
-    QString quick,quickPath;
+    QString quick,quickPath,lastListed;
     struct Selection {
       QStringList names;
       QString focus,anchor;
@@ -919,6 +919,7 @@ public:
       quick->setText(history->quick);
     }
     requestSpace(listError.empty());
+    if (listError.empty()) history->lastListed=FPath;
     FCaption->setPath(FPath);
     protection->setVisible(protectedPaths::covers(QSettings().value(protectedPaths::key(FRemote)).toMap(),FPath,false));
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&

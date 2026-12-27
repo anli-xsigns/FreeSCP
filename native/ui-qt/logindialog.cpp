@@ -1072,30 +1072,43 @@ bool saveSite(const QString & name, const engine::ConnectOptions & o, const QStr
   return writeSite(name, o, carryFrom, {});
 }
 
-bool rememberSiteLocalDir(const QString & identity, const QString & path, const QString & siteId)
+void rememberSiteFolders(const QString &id,const QString &local,const QString &remote)
 {
-  const QString wanted = identity.trimmed();
-  if (wanted.isEmpty() || path.isEmpty()) return false;
+  if (engine::credentialsLocked || QUuid(id).isNull()) return;
   QSettings s;
   s.beginGroup("sites");
-  for (const QString & site : s.childGroups())
-  {
-    s.beginGroup(site);
-    const QString user = s.value("user").toString();
-    const QString host = s.value("host").toString();
-    const QString candidate = user.isEmpty() ? host : host.isEmpty() ? user : user + "@" + host;
-    if (siteId.isEmpty() ? candidate == wanted : s.value("siteId").toString() == siteId)
-    {
-      s.setValue("localDir", portable::store(QDir::cleanPath(path)));
-      s.endGroup();
-      s.endGroup();
-      s.sync();
-      return true;
+  for (const auto &name:s.childGroups()) {
+    if (s.value(name+"/siteId").toString()!=id) continue;
+    s.endGroup();
+    const auto key="lastFolders/"+id;
+    auto previous=s.value(key).toStringList();
+    s.setValue(key,QStringList{local.isEmpty()?previous.value(0):portable::store(local),
+                               remote.isEmpty()?previous.value(1):remote});
+    return;
+  }
+}
+
+QStringList siteFoldersForOpen(const engine::ConnectOptions &o)
+{
+  const auto id=u8(o.siteId);
+  if (QUuid(id).isNull()) return {};
+  QSettings s;
+  const auto last=s.value("lastFolders/"+id).toStringList();
+  if (last.size()!=2) return {};
+  s.beginGroup("sites");
+  for (const auto &name:s.childGroups()) {
+    s.beginGroup(name);
+    if (s.value("siteId").toString()==id) {
+      // An edited target overrides only its own side.
+      QString local,remote;
+      if (u8(o.localDir)==portable::resolve(s.value("localDir").toString()) && !last[0].isEmpty())
+        local=portable::resolve(last[0]);
+      if (u8(o.remoteDir)==s.value("remoteDir").toString()) remote=last[1];
+      return {local,remote};
     }
     s.endGroup();
   }
-  s.endGroup();
-  return false;
+  return {};
 }
 
 bool renameSite(const QString & from, const QString & to)
@@ -1342,6 +1355,7 @@ void deleteSite(const QString & name)
   const QString id = s.value("sites/" + name + "/siteId").toString();
   recentSites::forget(id);
   if (!QUuid(id).isNull()) {
+    s.remove("lastFolders/"+id);
     s.remove("sync/sites/" + id);
     s.remove("transferProfiles/" + id);
   }
