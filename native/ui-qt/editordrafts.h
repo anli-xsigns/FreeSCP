@@ -139,7 +139,7 @@ public:
   QByteArray digest() const {return *baseline;}
   inline static QPointer<EditorWindow> last;
   bool eventFilter(QObject *,QEvent *event) override {
-    if (event->type()==QEvent::WindowActivate) last=editor;
+    if (event->type()==QEvent::WindowActivate && editor->isVisible()) last=editor;
     return false;
   }
   Record data;

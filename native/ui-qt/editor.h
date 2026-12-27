@@ -38,7 +38,7 @@ public:
   void applyViewport(const QVariantMap &state);
   bool closeForSession();
   bool closingForSession=false;
-  std::function<void()> draftChanged,draftFinished;
+  std::function<void()> draftChanged,draftFinished,acceptedClose;
   std::function<bool()> draftFailed;
   void recoverText(const QString &value,editorlogic::FileKind kind);
   void reloadConfirmed() { FReloadConfirmed=true; }

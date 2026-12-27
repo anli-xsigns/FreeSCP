@@ -4,6 +4,7 @@
 #include "translations.h"
 #include "shortcuts.h"
 #include "editor.h"
+#include "displaylayout.h"
 #include "editorfont.h"
 #include "editorsyntax.h"
 #include "editortext.h"
@@ -423,11 +424,12 @@ void EditorWindow::updateStatus()
 
 QVariantMap EditorWindow::viewportState() const {
   return {{"cursor",FEdit->textCursor().position()},{"top",FEdit->verticalScrollBar()->value()},
-          {"left",FEdit->horizontalScrollBar()->value()},{"geometry",saveGeometry()}};
+          {"left",FEdit->horizontalScrollBar()->value()},{"geometry",window()->saveGeometry()},{"logicalRect",window()->normalGeometry()}};
 }
 
 void EditorWindow::applyViewport(const QVariantMap &state) {
-  restoreGeometry(state["geometry"].toByteArray());
+  window()->restoreGeometry(state["geometry"].toByteArray());
+  displayLayout::restore(window(),state["logicalRect"].toRect());
   auto cursor=FEdit->textCursor();
   cursor.setPosition(qBound(0,state["cursor"].toInt(),FEdit->document()->characterCount()-1));
   FEdit->setTextCursor(cursor);
@@ -453,7 +455,7 @@ void EditorWindow::closeEvent(QCloseEvent * e)
     question.setDefaultButton(QMessageBox::Cancel);
     question.exec();
     if (question.clickedButton()==keep) {
-      if (draftFailed && draftFailed()) {e->accept();return;}
+      if (draftFailed && draftFailed()) {if (acceptedClose) acceptedClose();e->accept();return;}
       e->ignore();return;
     }
     auto result=question.standardButton(question.clickedButton());
@@ -466,6 +468,7 @@ void EditorWindow::closeEvent(QCloseEvent * e)
     if (r == QMessageBox::Save && !save()) { e->ignore(); return; }
   }
   if (draftFinished) draftFinished();
+  if (acceptedClose) acceptedClose();
   e->accept();
 }
 

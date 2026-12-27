@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <QScreen>
+#include "displaylayout.h"
 #include <QGuiApplication>
 #include <QApplication>
 #include <QTextBlock>
@@ -236,6 +237,7 @@
 #include "launcherenv.h"
 #include "externaleditor.h"
 #include "editor.h"
+#include "editortabs.h"
 #include "editordrafts.h"
 #include "workrecovery.h"
 #include "networkstate.h"
@@ -524,7 +526,9 @@ int main(int argc, char ** argv)
     gEditors = loadEditors(); }
   engine::setTransferSettings(loadTransferSettings());   // text/binary, timestamps, masks, resume, speed limit
 
+  displayLayout::Monitor displayMonitor;
   QMainWindow window;
+  window.setProperty("commanderWindow",true);
   // A double edge remains distinct on both light and dark surfaces.
   class FocusRing final : public QFocusFrame {
   public:
@@ -568,7 +572,8 @@ int main(int argc, char ** argv)
       sz = sz.boundedTo(scr->availableGeometry().size() - QSize(40, 60));
     window.resize(sz); }
   { QSettings s;
-    if (s.contains("win/geometry")) window.restoreGeometry(s.value("win/geometry").toByteArray()); }
+    if (s.contains("win/geometry")) window.restoreGeometry(s.value("win/geometry").toByteArray());
+    displayLayout::restore(&window,s.value("win/logicalRect").toRect()); }
 
   // Main toolbar, in the order of WinSCP's Commander: session, synchronization, tools, queue,
   // transfer settings. File operations live on each panel's own toolbar (see filepanel.h).
@@ -597,7 +602,7 @@ int main(int argc, char ** argv)
   auto * tbPrefs  = tb->addAction(appIcon("settings"), FscText::tr("Preferences"));
   auto * actTree = new QAction(appIcon("tree"), FscText::tr("Directory &tree"), &window); actTree->setCheckable(true);
   auto *mainTools=new ToolbarLayout(tb,"main",{"tab","disconnect","sync","compare","browse","terminal","queue","log","transfer","preferences"});
-  window.setMinimumWidth(960);
+  displayLayout::restore(&window,window.geometry());
 
   // Panels.
   auto * splitter = new QSplitter(Qt::Horizontal);
@@ -5629,6 +5634,8 @@ int main(int argc, char ** argv)
   // writes it back (and uploads it for a remote file). The file's encoding and line endings are kept.
   std::function<FilePanel*(int)> movedEditorPanel;
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
+  auto *editorTabs=new EditorTabs(&window);
+  editorTabs->selected=[](EditorWindow *ed){drafts::Session::last=ed;};
   auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={}) {
     if (busy()) return;
     bool fromDraft=recovery && recovery->when.isValid();
@@ -5641,6 +5648,30 @@ int main(int argc, char ** argv)
     { editOutside(f, *e); return; }
     bool remote = recovery?recovery->remote:active->isRemote();
     QString remoteDir = recovery?QFileInfo(recovery->path).path():active->path();
+    auto path=QDir(remoteDir).filePath(f);
+    QStringList identity;
+    QString origin=remoteDir;
+    if (remote) {
+      if (!recovery && (curTab<0 || !tabSessions.at(curTab).sessionId)) return;
+      auto site=recovery?recovery->site:tabSessions[curTab].siteId;
+      auto endpoint=recovery?recovery->endpoint:transfer::endpointId(tabSessions[curTab].endpoint);
+      auto id=site.isEmpty()?(recovery?recovery->id:QString::number(tabSessions[curTab].sessionId)):site;
+      identity=QStringList{"remote",id,endpoint,path};
+      origin=workspace::profileName(site);
+      if (origin.isEmpty()) origin=recovery?recovery->profile:tabBar->tabText(curTab)+" · "+FscText::tr("Session %1").arg(tabSessions[curTab].sessionId);
+      origin+=" · "+remoteDir;
+    } else identity=QStringList{"local",QDir::cleanPath(path)};
+    if (fromDraft) {
+      // Never replace another open, independently edited draft.
+      if (auto *existing=editorTabs->find(identity)) {
+        auto *session=drafts::Session::find(existing);
+        if (!session || session->data.id!=recovery->id) identity<<recovery->id;
+      }
+    }
+    if (auto *open=editorTabs->find(identity)) {
+      editorTabs->activate(open);
+      return;
+    }
     QString localPath;
     if (remote)
     {
@@ -5677,6 +5708,16 @@ int main(int argc, char ** argv)
       }
     }
     const int bound = remote && !recovery ? engine::activeSessionId() : 0;
+    auto selectTarget=[bound,site=draft.site,endpoint=draft.endpoint,&tabSessions,tabBar,&movedEditorPanel]{
+      if (bound && movedEditorPanel(bound)) return;
+      for (int i=0;i<int(tabSessions.size());++i) {
+        const auto &t=tabSessions[i];
+        if (!t.sessionId || (bound?t.sessionId!=bound:site.isEmpty()) ||
+            t.siteId!=site || transfer::endpointId(t.endpoint)!=endpoint) continue;
+        tabBar->setCurrentIndex(i);
+        return;
+      }
+    };
     auto sameSession = [&movedEditorPanel,bound,site=draft.site,endpoint=draft.endpoint,&window,&tabSessions,tabBar](const QString &what) -> bool {
       if (bound && movedEditorPanel(bound) && engine::activeSessionId()==bound) return true;
       int index=tabBar->currentIndex();
@@ -5698,6 +5739,7 @@ int main(int argc, char ** argv)
     ed->onLoaded=[baseline](const QByteArray &value){ *baseline=editguard::digest(value); };
     ed->onSave = [=, &window, &left, &right, &movedEditorPanel](const QByteArray & out) -> bool {
       if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
+      if (remote) selectTarget();
       QPointer<FilePanel> moved=bound?movedEditorPanel(bound):nullptr;
       const int previous=moved?engine::activeSessionId():-1;
       auto restore=qScopeGuard([previous]{if(previous>=0) engine::switchSession(engine::sessionIndex(previous));});
@@ -5761,6 +5803,7 @@ int main(int argc, char ** argv)
       if (remote)
       {
         if (gTransferRunning.load()) { if (error) *error = "A transfer is running; try again when it has finished."; return false; }
+        selectTarget();
         QPointer<FilePanel> moved=bound?movedEditorPanel(bound):nullptr;
         const int previous=moved?engine::activeSessionId():-1;
         auto restore=qScopeGuard([previous]{if(previous>=0) engine::switchSession(engine::sessionIndex(previous));});
@@ -5782,7 +5825,7 @@ int main(int argc, char ** argv)
     };
     if (!recovery) remember();
     editors.append(ed);
-    ed->show();
+    editorTabs->append(ed,identity,path,origin);
   };
   auto recoverDrafts=[&]{
     drafts::recover(&window,[&](drafts::Record r){editFile(true,r);});
@@ -5860,7 +5903,7 @@ int main(int argc, char ** argv)
       if (row["active"].toBool()) focus=ed;
     }
     if (previous>=0 && previous<tabBar->count()) tabBar->setCurrentIndex(previous);
-    if (focus) {focus->raise();focus->activateWindow();}
+    if (focus) editorTabs->activate(focus);
   };
   auto resumeDocuments=[&]{
     if (uiScripted()) return;
@@ -8148,12 +8191,16 @@ int main(int argc, char ** argv)
   };
   auto * closeGuard = new CloseGuard; closeGuard->setParent(&window);
   auto closeEditors = [&] {
-    const QList<QPointer<EditorWindow>> open = editors;
+    QList<QPointer<EditorWindow>> open;
+    for (int i=0;i<editorTabs->count();++i) open.append(editorTabs->page(i));
+    for (auto ed:editors) if (ed && ed->isVisible() && !editorTabs->contains(ed)) open.append(ed);
     bool reopen=QSettings().value("editor/reopen",false).toBool();
     auto last=drafts::Session::last;
     QVariantList rows;
     for (const auto &e:open) {
-      if (!e || !e->isVisible()) continue;
+      if (!e) continue;
+      if (editorTabs->contains(e)) editorTabs->activate(e);
+      else if (!e->isVisible()) continue;
       auto session=drafts::Session::find(e);
       if (!reopen || !session) {
         if (!e->close()) {if (e) e->raise();return false;}
@@ -8450,6 +8497,7 @@ int main(int argc, char ** argv)
       s.setValue("lastSession/skipped", skipped);
     }
     s.setValue("win/geometry", window.saveGeometry());
+    s.setValue("win/logicalRect",window.normalGeometry());
     s.setValue("win/splitter", explorer->isChecked() ? commanderLayout : splitter->saveState());
   });
 
@@ -8831,7 +8879,7 @@ int main(int argc, char ** argv)
     fprintf(stdout, "[icons] %d blank=%d\n", (int)names.size(), blank); fflush(stdout);
   };
   // --- internal editor: edit|left opens the selected file; the others act on the last editor opened ---
-  auto lastEditor = [&]() -> EditorWindow * { for (int i = editors.size() - 1; i >= 0; --i) if (editors[i]) return editors[i]; return nullptr; };
+  auto lastEditor = [&]() -> EditorWindow * { if (editorTabs->current()) return editorTabs->current(); for (int i = editors.size() - 1; i >= 0; --i) if (editors[i]) return editors[i]; return nullptr; };
   uiCmd["edit"] = [&](const QStringList & a) { side(a.value(0))->onActivated(); doEdit(); };
   uiCmd["editinfo"] = [&](const QStringList &) {
     EditorWindow * e = lastEditor();

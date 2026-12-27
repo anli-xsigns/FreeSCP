@@ -2867,3 +2867,36 @@ Qt offscreen tests/windows.py exercised restart and a second settings scope,
 two paths under one SFTP profile, repeated save and replacement, cancellation,
 editor and queue protection, missing profiles and legacy records. Also ran
 tests/workrecovery.py, FTP tabs.py and non-sync CTests.
+
+### FSC-274 — Display changes
+
+Main windows and editor sessions keep logical rectangles alongside Qt's
+saved geometry. Workspace placement uses the available display containing
+the center, then the largest overlap, then the primary display. Screen and
+DPI changes recheck visible windows after 150 ms. Fallback positioning does
+not write named layouts. New dialogs on another screen follow their owner.
+
+tests/screens.py ran against virtual offscreen displays in isolated macOS
+and Linux guests at 1440×900 (1×), 1920×1080 (1.5×) and 2560×1600 (2×).
+Negative origins and unplug/replug were simulated. Checked an editor,
+selection, saved layout and dialog buttons. tests/windows.py also changed
+the available area during a held SFTP read. No physical monitor was unplugged.
+
+### FSC-275 — Internal editor tabs
+
+One editor window hosts independent documents. Local identity uses the clean
+path, remote identity uses the profile and endpoint (or live session ID for
+unsaved connections) plus path. Selecting an existing document reuses its
+page. The title and tooltip show the full target. Saving or reloading a
+remote page selects its original connection when needed. Disconnected pages
+retain their draft and cannot write through another profile.
+
+Tab order and active page follow the existing opt-in editor session policy.
+Each modified page gets its own close decision. Cancel leaves the remaining
+pages open. Earlier explicit saves or discards stay in effect.
+
+Qt offscreen tests/windows.py opened four equal names in two folders and on
+two isolated SFTP servers. Verified selection, undo, close veto, reordered
+pages, exact local CRLF bytes and separate remote writes. Reviewed 680 and
+1180 px views. Re-ran editorresume.py, editguard.py (including rejected
+upload), screens.py and workrecovery.py.

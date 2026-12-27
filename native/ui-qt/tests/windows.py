@@ -58,7 +58,7 @@ async def run(root):
             sftp_factory=lambda ch,d=directory:Audit(ch,chroot=os.fsencode(d))))
     try:
         key=os.urandom(32).hex()
-        for phase in ("parallel","serial","move","layout-seed","layout-restart","layout-isolated"):
+        for phase in ("parallel","serial","move","layout-seed","layout-restart","layout-isolated","edit-tabs"):
             active=peak=0
             both=asyncio.Event()
             env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),SYNC_ROOT=str(root),
@@ -68,6 +68,10 @@ async def run(root):
             if phase.startswith("layout"):
                 env["WINSCP_SETTINGS_ORG"]="isolated" if phase=="layout-isolated" else "layout"
                 env["WINSCP_UITEST"]="layout-test|"+phase
+            if phase=="edit-tabs":
+                env["WINSCP_UITEST"]="edit-tabs"
+                for folder in ("first","second"):
+                    (root/folder/"same.txt").write_bytes((folder+"\r\n").encode())
             count=len(calls)
             app=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
             try:
@@ -76,6 +80,13 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+            if phase=="edit-tabs":
+                assert (root/"Alpha/same.txt").read_bytes()==b"changed"
+                assert (root/"Beta/same.txt").read_bytes()==b"Beta"
+                assert (root/"first/same.txt").read_bytes()==b"first\r\n"
+                assert (root/"second/same.txt").read_bytes()==b"edited\r\n"
+                print("PASS local CRLF, isolated server writes and tab targets")
+                continue
             if phase.startswith("layout"):
                 continue
             if phase=="move":
