@@ -113,6 +113,7 @@ class Editor final:public QDialog {
     open->setEnabled(existing && p.valid() && preset->currentIndex()>=0 && p.site==original.site && p.endpoint==original.endpoint &&
       p.path==original.path && p.root==original.root && p.name==original.name && p.exclude==original.exclude &&
       p.preset==original.preset && p.environment==original.environment);
+    preview->setEnabled(open->isEnabled());
     remove->setEnabled(existing);
     copy->setEnabled(existing);
     save->setEnabled(p.valid() && preset->currentIndex()>=0);
@@ -142,6 +143,8 @@ class Editor final:public QDialog {
   }
 public:
   Profile chosen;
+  bool review=false;
+  QPushButton *preview=new QPushButton(FscText::tr("Preview"));
   Editor(QWidget *parent,QString project,QString site,QString destination):QDialog(parent),
       initialRoot(QFileInfo(project).canonicalFilePath()),initialSite(site),initialPath(destination) {
     setWindowTitle(FscText::tr("Deployment profiles"));
@@ -168,7 +171,7 @@ public:
     layout->addWidget(target,1);
     auto *actions=new QHBoxLayout;
     layout->addLayout(actions);
-    for (auto *b:{save,copy,remove,open}) {actions->addWidget(b);b->setAutoDefault(false);}
+    for (auto *b:{save,copy,remove,open,preview}) {actions->addWidget(b);b->setAutoDefault(false);}
     connect(saved,&QComboBox::currentIndexChanged,this,&Editor::select);
     for (auto *field:{name,root,path,exclude}) connect(field,&QLineEdit::textChanged,this,[this]{updateTarget();});
     for (auto *field:{env,connection,preset}) connect(field,&QComboBox::currentIndexChanged,this,[this]{updateTarget();});
@@ -191,6 +194,7 @@ public:
       if (QMessageBox::question(this,windowTitle(),FscText::tr("Remove this profile only? Files and connections will be kept."),
            QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)==QMessageBox::Yes && store(p,true)) reload();
     });
+    connect(preview,&QPushButton::clicked,this,[this]{review=true;open->click();});
     connect(open,&QPushButton::clicked,this,[this]{
       updateTarget();
       if (open->isEnabled()) {chosen=form();accept();}

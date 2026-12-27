@@ -174,6 +174,7 @@
 #include "mounts.h"
 #include "gittransfer.h"
 #include "deployment.h"
+#include "deploypreview.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -5073,6 +5074,7 @@ int main(int argc, char ** argv)
     auto ready=[&] {
       const auto i=tabBar->currentIndex();
       return i>=0 && i<int(tabSessions.size()) && tabSessions[i].siteId==p.site && !tabSessions[i].lost &&
+        visibleSession()==tabSessions[i].sessionId && visibleSession()==engine::activeSessionId() &&
         engine::remoteConnected() && transfer::endpointId(tabSessions[i].endpoint)==p.endpoint;
     };
     if (!p.valid() || ref.id.isEmpty() || busy() || engine::credentialsLocked) return;
@@ -5083,7 +5085,12 @@ int main(int argc, char ** argv)
       options.localDir.clear();
       if (!connectWith(options)) return;
     }
-    if (ready() && p.valid() && right->isRemote() && right->navigate(p.path)) left->navigate(p.root);
+    if (!ready() || !p.valid() || !right->isRemote()) return;
+    if (dialog.review) {
+      deployment::Preview preview(&window,p,visibleSession());
+      preview.exec();
+      if (ready()) right->refresh();
+    } else if (right->navigate(p.path)) left->navigate(p.root);
   };
 
   auto uploadGit=[&] {

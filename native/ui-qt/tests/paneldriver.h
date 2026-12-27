@@ -1,3 +1,95 @@
+  uiCmd["deploy-preview-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="test";o.port=qgetenv("TEST_PORT").toInt();
+    require(saveSite("Example",o) && siteMetadata("Example",o),"site");
+    o.password=qgetenv("TEST_PASS").toStdString();
+    require(connectWith(o),"connect");
+    auto site=deployment::sites().first();
+    deployment::Profile p{{},"Example",root+"/project",site.id,site.endpoint,"/target",{},"*.skip",0};
+    require(deployment::store(p),"profile");
+    deployment::Preview view(&window,p,visibleSession());
+    view.show();
+    auto row=[&](QString path) {
+      auto found=view.tree->findItems(path,Qt::MatchExactly,1);
+      require(found.size()==1,"preview row");
+      return found.first();
+    };
+    auto button=[&](const char *name){return view.findChild<QPushButton*>(name);};
+    auto result=view.findChild<QLabel*>("deployResult");
+    qInfo()<<result->text();
+    for (auto path:{"link","Case","case"}) require(row(path)->text(0)==deployment::kindName(deployment::Kind::Conflict),"conflict");
+    require(row("same")->text(0)==deployment::kindName(deployment::Kind::Same) &&
+            row("excluded.skip")->text(0)==deployment::kindName(deployment::Kind::Excluded),"classification");
+    require(row("obsolete")->checkState(0)==Qt::Unchecked,"deletion default");
+    view.tree->setCurrentItem(row("changed"));
+    auto shots=qEnvironmentVariable("DASH_SHOT");
+    if (!shots.isEmpty()) for (int width:{850,540}) {
+      view.resize(width,500);
+      view.grab().save(shots+"/preview"+QString::number(width)+".png");
+    }
+    bool compared=false;
+    QTimer::singleShot(0,&view,[&]{
+      auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      require(dialog && dialog->findChildren<QPlainTextEdit*>().size()==2,"text comparison");
+      compared=true;
+      dialog->accept();
+    });
+    button("compareFiles")->click();
+    require(compared,"compare");
+    auto select=[&] {
+      auto total=view.findChild<QLabel*>("deployTotals");
+      auto before=total->text();
+      row("new")->setCheckState(0,Qt::Unchecked);
+      require(total->text()!=before,"totals");
+    };
+    auto answer=[&](bool accept) {
+      auto box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      require(box!=nullptr,"confirmation");
+      box->button(accept?QMessageBox::Ok:QMessageBox::Cancel)->click();
+    };
+    auto run=[&](bool remove,bool accept) {
+      select();
+      if (remove) row("obsolete")->setCheckState(0,Qt::Checked);
+      QTimer::singleShot(0,&view,[&] {
+        answer(true);
+        if (remove) QTimer::singleShot(0,&view,[&]{answer(accept);});
+      });
+      button("deploy")->click();
+      qInfo()<<result->text();
+    };
+    auto change=[&](QString name,QByteArray bytes) {
+      QFile f(root+name);
+      require(f.open(QIODevice::WriteOnly) && f.write(bytes)==bytes.size(),"fixture");
+    };
+    auto untouched=[&]{
+      require(!QFileInfo::exists(root+"/right/target/nested") && QFileInfo::exists(root+"/right/target/obsolete"),"no writes");
+    };
+    run(true,false);
+    untouched();
+    view.reload();
+    change("/project/changed","NEW");
+    run(false,true);
+    require(result->text().contains(deployment::stale()),"source drift");
+    untouched();
+    change("/right/target/changed","OLD");
+    run(false,true);
+    require(result->text().contains(deployment::stale()),"target drift");
+    untouched();
+    QSettings db;
+    db.setValue(protectedPaths::key(true),QVariantMap{{"/target/changed",true}});
+    run(false,true);
+    require(!(row("changed")->flags()&Qt::ItemIsUserCheckable),"new lock");
+    untouched();
+    db.remove(protectedPaths::key(true));
+    view.reload();
+    run(true,true);
+    require(row("changed")->text(0)==deployment::kindName(deployment::Kind::Same) &&
+            !QFileInfo::exists(root+"/right/target/obsolete"),"apply");
+    view.close();
+    qInfo()<<"PASS preview";
+  };
   uiCmd["deployment-test"]=[&](const QStringList &args) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
