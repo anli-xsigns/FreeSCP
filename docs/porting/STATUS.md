@@ -3159,3 +3159,21 @@ resubmitting. No resumable uploads or transcoding support.
 Run tests/gcs.py in native/ui-qt with test_sync_ui. Owner accepted isolated
 loopback fixtures for two buckets, paging, denial, expiry, conflicts,
 transfers and scope. No real IAM roles, consent or live service tested.
+
+### FSC-262 — Google Drive
+
+Tabs → Google Drive uses a Google desktop OAuth client and the Drive API.
+Use a dedicated account. The requested Drive scope can modify files across
+that account. A blank start ID opens My Drive. Saved IDs are resolved on
+each sign-in. The start folder limits navigation, not OAuth permissions.
+The connection and queue limits above apply. Use unused names for uploads.
+A name preflight cannot exclude another writer creating the same name
+concurrently. Select by ID, refresh after changes and avoid concurrent
+edits. Delete sends a file to trash. Shortcuts are never followed.
+Select an available export MIME type and supply the destination extension.
+Provider export limits apply. Shared drives are outside this scope.
+
+Run tests/gdrive.py with test_sync_ui. The owner accepted loopback coverage
+of duplicate names, pagination, shortcuts, denied access, saved folder,
+binary transfers, mutations and document export. Actual browser consent,
+provider policies and document conversion remain untested.

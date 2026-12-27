@@ -69,3 +69,27 @@
     });
     qInfo()<<"PASS GCS: scope, paging, Unicode, queue, conflict, deletion, denial, expiry, cancellation and account binding";
   };
+  uiCmd["gdrive-test"]=[&](const QStringList &){
+    using syncTest::require;
+    cloudPanel::Drive b;b.root->setText("start");
+    cloudFixture(b,[&](QString root,auto wait){
+      b.more->click();wait();
+      require(b.rows.size()==5 && b.rows[0].name==b.rows[1].name && b.rows[1].id=="two","duplicates");
+      require(!b.rows[2].folder && !b.rows[2].downloadable && !b.rows[3].downloadable,"shortcut and no export");
+      require(b.rows[4].formats.contains("application/pdf"),"export options");
+      b.enqueue("binary",[&]{b.get(b.rows[1],root+"/out",{});});
+      b.enqueue("export",[&]{b.get(b.rows[4],root+"/pdf","application/pdf");});wait();
+      b.enqueue("cancel",[&]{b.get(b.rows[4],root+"/cancel","application/pdf");});b.cancel();
+      b.enqueue("upload",[&]{b.put(root+"/new",{});});
+      b.enqueue("mkdir",[&]{b.edit({},"folder");});
+      b.enqueue("rename",[&]{b.edit(b.rows[1],"renamed");});
+      b.enqueue("trash",[&]{b.erase(b.rows[0]);});wait();
+      require(b.status->text()=="Completed","mutations");
+      b.enqueue("conflict",[&]{b.edit({},"taken");});wait();
+      require(b.status->text().contains("changed"),"conflict");
+      b.browse("forbidden");wait();require(b.rows.empty() && b.status->text()=="Access denied","no fallback");
+      cloudPanel::Drive restart;restart.saved->setCurrentIndex(1);restart.saved->activated(1);
+      require(restart.initial()=="start","restore folder");
+    });
+    qInfo()<<"PASS Google Drive: object IDs, paging, shortcut, export, transfer, folder, rename, trash, conflict and restart";
+  };

@@ -186,6 +186,7 @@
 #include "azureblob.h"
 #include "nextcloud.h"
 #include "onedrive.h"
+#include "googledrive.h"
 #include "googlebucket.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
@@ -7764,6 +7765,11 @@ int main(int argc, char ** argv)
     });
     mTabs->addAction("Google Cloud Storage",[&] {
       auto *browser=new cloudPanel::Bucket(&window);
+      browser->setAttribute(Qt::WA_DeleteOnClose);
+      browser->show();
+    });
+    mTabs->addAction("Google Drive",[&] {
+      auto *browser=new cloudPanel::Drive(&window);
       browser->setAttribute(Qt::WA_DeleteOnClose);
       browser->show();
     });

@@ -10145,6 +10145,18 @@ Auswahl:
         <source>Target changed. Refresh before retrying.</source>
         <translation>Ziel geändert. Vor erneutem Versuch aktualisieren.</translation>
     </message>
+    <message>
+        <source>Export</source>
+        <translation>Exportieren</translation>
+    </message>
+    <message>
+        <source>My Drive</source>
+        <translation>Meine Ablage</translation>
+    </message>
+    <message>
+        <source>No export available</source>
+        <translation>Kein Export verfügbar</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
