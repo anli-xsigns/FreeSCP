@@ -2451,3 +2451,25 @@ Run tests/deploypreview.py and tests/deployment.py with test_sync_ui offscreen
 and AsyncSSH. The fixture covers conflicts, link and mask handling, changed
 source/target bytes, new locks, cancellation, selected nested binary uploads,
 deletion consent and exact final contents. Also run the native non-sync suite.
+
+### FSC-250 · Local SFTP deployment backups
+
+Production connections require backups. Other profiles can choose Always.
+Review the selected paths, estimated space, retention and storage directory
+before confirming. Treat the data as sensitive. The owner-only directory
+(0700) contains unencrypted JSON files (0600) under application data, or
+portable state. Keep that state private, local and separate from both trees.
+
+One file per run records the profile, endpoint, environment, destination,
+timestamps (engine local seconds), mode, original bytes or absence, and
+SHA-256 values. ACLs, ownership and extended attributes are not copied.
+Verification uses a digest in local settings and a second scan before writing
+to the project. Protect both settings and files. These checks address damage,
+not tampering by a local account with access to both. A verified prefix count
+advances after each successful operation. Incomplete runs are retained.
+A successful backed-up deployment prunes matching intact completed backups
+after 30 days. Changed profiles or damaged files can require manual cleanup.
+
+Run tests/deploybackup.py, deploypreview.py and deployment.py with test_sync_ui.
+They exercise injected zero available space, SFTP read denial, interruption
+before commit, retention, corruption, inventory and independent profiles.

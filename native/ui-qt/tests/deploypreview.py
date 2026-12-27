@@ -21,8 +21,9 @@ async def exercise(root):
     (dst/"changed").write_text("old")
     (dst/"obsolete").write_bytes(b"gone")
     async with backend("sftp",root) as server:
+        server.edit_fixture=True
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),SYNC_ROOT=str(root),
-            FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",WINSCP_UITEST="deploy-preview-test|run",
+            FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",WINSCP_UITEST="deploy-preview-test|"+os.getenv("PREVIEW_MODE","run"),
             DASH_SHOT=os.getenv("DASH_SHOT",""),WINSCP_QUERY_ANSWER="Connect Once",
             TEST_PASS=server.password,TEST_PORT=str(server.port))
         proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
@@ -33,7 +34,11 @@ async def exercise(root):
                 proc.kill()
                 await proc.wait()
         assert server.password.encode() not in out
-        print(out.decode()[-750:],flush=True)
+        for line in out.decode().splitlines():
+            if line.startswith("PASS "):
+                print(line)
+        if proc.returncode:
+            print(out.decode()[-750:],flush=True)
         assert proc.returncode==0 and b"PASS" in out
     assert {str(f.relative_to(dst)):f.read_bytes() for f in dst.rglob("*") if f.is_file()}=={
         "same":b"same","excluded.skip":b"target","case":b"keep","changed":b"NEW","nested/binary":b"\x00\xff"}

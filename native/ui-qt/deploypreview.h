@@ -26,11 +26,13 @@ inline QString kindName(Kind k) {
 struct File {
   QString path;
   QByteArray source,target;
+  QString mode;
+  qint64 mtime=0;
   transfer::Metadata local,remote;
   Kind kind=Kind::Conflict;
   bool selectable() const {return kind==Kind::Added || kind==Kind::Changed || kind==Kind::Remote;}
   bool same(const File &other) const {
-    return path==other.path && kind==other.kind && local.sameAs(other.local) && remote.sameAs(other.remote) &&
+    return mode==other.mode && mtime==other.mtime && path==other.path && kind==other.kind && local.sameAs(other.local) && remote.sameAs(other.remote) &&
            source==other.source && target==other.target;
   }
 };
@@ -46,7 +48,7 @@ struct Plan {
         profile.protectedTarget()!=production || !profile.valid()) return false;
     for (const auto &p:read()) if (p.id==profile.id)
       return p.site==profile.site && p.endpoint==profile.endpoint && p.path==profile.path && p.root==profile.root &&
-             p.preset==profile.preset && p.exclude==profile.exclude && p.environment==profile.environment;
+             p.preset==profile.preset && p.exclude==profile.exclude && p.environment==profile.environment && p.backup==profile.backup;
     return false;
   }
   bool allowed() const {
@@ -115,7 +117,8 @@ inline Plan scan(const Profile &p,int session,std::function<bool()> stop=[] {ret
       }
       std::string error;
       item.local=transfer::inspectPath(src,false,error);
-      if (there.contains(name)) item.remote=transfer::inspectPath(dst,true,error);
+      engine::DirEntry details;
+      if (there.contains(name)) item.remote=transfer::inspectPath(dst,true,error,nullptr,&details);
       auto &a=item.local,&b=item.remote;
       if (group.size()>1 || !error.empty() || a.exists!=here.contains(name) || b.exists!=there.contains(name) ||
           a.link || b.link || a.partial || b.partial || (a.exists && b.exists && a.folder!=b.folder)) {
@@ -142,6 +145,11 @@ inline Plan scan(const Profile &p,int session,std::function<bool()> stop=[] {ret
       item.kind=!a.exists?Kind::Remote:!b.exists?Kind::Added:item.source==item.target?Kind::Same:Kind::Changed;
       if (item.selectable() && (!protectedPaths::check(true,dst.toStdString()) ||
           !protectedPaths::unambiguous(true,dst))) item.kind=Kind::Conflict;
+      if (p.backupEnabled() && item.selectable() && b.exists) {
+        item.mode=QString::fromStdString(engine::remoteFileOctal(dst.toStdString()));
+        item.mtime=details.mtimeSecs;
+        if (!QRegularExpression("^[0-7]{3,4}$").match(item.mode).hasMatch() || !item.mtime) item.kind=Kind::Conflict;
+      }
       plan.files<<item;
     }
     return true;
@@ -165,7 +173,9 @@ inline bool unchanged(const Plan &plan,const File &item) {
   auto dst=QDir(plan.profile.path).filePath(item.path);
   std::string error;
   QByteArray data;
-  return transfer::inspectPath(dst,true,error).sameAs(item.remote) && error.empty() &&
+  engine::DirEntry details;
+  return transfer::inspectPath(dst,true,error,nullptr,&details).sameAs(item.remote) &&
+         (item.mode.isEmpty() || (item.mtime==details.mtimeSecs && item.mode.toStdString()==engine::remoteFileOctal(dst.toStdString()))) && error.empty() &&
          (!item.remote.exists || (readBytes(dst,item.remote,data) && data==item.target));
 }
 inline bool parents(const Plan &plan,const File &file) {
@@ -186,14 +196,27 @@ inline bool parents(const Plan &plan,const File &file) {
   }
   return true;
 }
+}
+#include "deploybackup.h"
+namespace deployment {
 inline QString execute(const Plan &plan,const QList<File> &selected,QStringList &completed) {
   if (!plan.error.isEmpty() || selected.empty() || !plan.allowed()) return stale();
-  auto fresh=scan(plan.profile,plan.session);
-  if (!fresh.error.isEmpty() || fresh.settings!=plan.settings) return stale();
-  for (const auto &item:selected) {
-    auto it=std::find_if(fresh.files.cbegin(),fresh.files.cend(),[&](const File &f){return f.path==item.path;});
-    if (it==fresh.files.cend() || !it->same(item) || !item.selectable()) return stale()+"\n"+item.path;
-  }
+  auto consistent=[&] {
+    auto fresh=scan(plan.profile,plan.session);
+    if (!fresh.error.isEmpty() || fresh.settings!=plan.settings) return false;
+    QHash<QString,const File*> byName;
+    for (const auto &file:std::as_const(fresh.files)) byName.insert(file.path,&file);
+    for (const auto &item:selected) {
+      const auto *current=byName.value(item.path);
+      if (!current || !current->same(item) || !item.selectable()) return false;
+    }
+    return true;
+  };
+  if (!consistent()) return stale();
+  backup::Run run;
+  auto failed=FscText::tr("Backup verification failed. Deployment stopped.");
+  if (!run.save(plan,selected)) return failed;
+  if (!run.id.isEmpty() && !consistent()) return stale();
   const auto prior=engine::remoteCurrentDir();
   auto restore=qScopeGuard([&]{if (engine::activeSessionId()==plan.session) engine::listRemoteDir(prior);});
   QTemporaryDir staging;
@@ -216,7 +239,9 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
     if (!ok || editguard::version(target,true)!=(item.kind==Kind::Remote?QByteArray("missing"):editguard::digest(item.source)))
       return FscText::tr("Deployment stopped. Check the target before continuing.")+"\n"+item.path;
     completed<<item.path;
+    if (!run.record(completed.size(),completed.size()==selected.size())) return failed;
   }
+  if (!run.id.isEmpty()) backup::expire(plan.profile);
   return {};
 }
 
@@ -228,15 +253,19 @@ class Preview final:public QDialog {
   QPushButton *apply=new QPushButton(FscText::tr("Deploy selected"));
   bool applied=false;
   void totals() {
-    qint64 size=0;
+    qint64 size=0,original=0;
     int count=0,deletions=0;
     for (int i=0;i<tree->topLevelItemCount();++i) if (tree->topLevelItem(i)->checkState(0)==Qt::Checked) {
       auto &file=plan.files[i];
       ++count;
+      original+=file.target.size();
       if (file.kind==Kind::Remote) ++deletions;
       else size+=file.source.size();
     }
     summary->setText(FscText::tr("Selected: %1 · Upload: %2 · Delete: %3").arg(count).arg(QLocale().formattedDataSize(size)).arg(deletions));
+    if (plan.profile.backupEnabled()) summary->setText(summary->text()+"\n"+
+      FscText::tr("Local backup · about %1 · 30 days after completion · unencrypted").arg(
+        QLocale().formattedDataSize(backup::estimate(count,original)))+"\n"+backup::root());
     apply->setEnabled(!applied && count && plan.error.isEmpty() && plan.allowed());
   }
   void difference() {
