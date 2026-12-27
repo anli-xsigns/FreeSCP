@@ -179,6 +179,7 @@
 #include "deploymulti.h"
 #include "networkshares.h"
 #include "nfsshares.h"
+#include "onedrive.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -7299,6 +7300,11 @@ int main(int argc, char ** argv)
     workspaces->addAction(FscText::tr("Load Workspace…"), [&] { chooseWorkspace(false); })->setObjectName("loadWorkspace");
     workspaces->addAction(FscText::tr("Delete Workspace…"), [&] { chooseWorkspace(true); })->setObjectName("deleteWorkspace");
     mTabs->addAction(appIcon("disconnect"), FscText::tr("&Close Tab (Disconnect)\tCtrl+Shift+W"), doDisconnect);
+    mTabs->addAction(FscText::tr("OneDrive"),[&] {
+      auto *browser=new cloudDrive::Browser(&window);
+      browser->setAttribute(Qt::WA_DeleteOnClose);
+      browser->show();
+    });
     mTabs->addAction(FscText::tr("NFS mounts"),[&] {
       auto *browser=new shares::Nfs(&window);
       browser->setAttribute(Qt::WA_DeleteOnClose);

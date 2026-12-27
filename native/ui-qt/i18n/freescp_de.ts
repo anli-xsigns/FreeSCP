@@ -3877,6 +3877,10 @@ Sitzung: %3</translation>
         <translation>Webhook-Einstellungen</translation>
     </message>
     <message>
+        <source>OneDrive</source>
+        <translation>OneDrive</translation>
+    </message>
+    <message>
         <source>NFS mounts</source>
         <translation>NFS-Einhängepunkte</translation>
     </message>
@@ -7144,8 +7148,64 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Messstände je Reihe: </translation>
     </message>
     <message>
+        <source>Choose another Microsoft account</source>
+        <translation>Anderes Microsoft-Konto wählen</translation>
+    </message>
+    <message>
+        <source>Check target</source>
+        <translation>Ziel prüfen</translation>
+    </message>
+    <message>
+        <source>Session expired. Disconnect and sign in again.</source>
+        <translation>Sitzung abgelaufen. Trennen und neu anmelden.</translation>
+    </message>
+    <message>
+        <source>Incomplete (HTTP %1). Refresh and check the target.</source>
+        <translation>Unvollständig (HTTP %1). Aktualisieren und Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>%1 entries · %2 unsupported</source>
+        <translation>%1 Einträge · %2 nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>%1 löschen?</translation>
+    </message>
+    <message>
+        <source>Rename %1 to %2?</source>
+        <translation>%1 in %2 umbenennen?</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Neuer Ordner</translation>
+    </message>
+    <message>
+        <source>File exceeds 128 MiB.</source>
+        <translation>Datei ist größer als 128 MiB.</translation>
+    </message>
+    <message>
+        <source>Choose a new file name.</source>
+        <translation>Neuen Dateinamen wählen.</translation>
+    </message>
+    <message>
+        <source>Public client ID</source>
+        <translation>Öffentliche Client-ID</translation>
+    </message>
+    <message>
+        <source>Sign in via browser</source>
+        <translation>Im Browser anmelden</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Account</source>
+        <translation>Konto</translation>
     </message>
     <message>
         <source>Save current analysis</source>
