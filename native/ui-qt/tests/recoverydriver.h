@@ -41,6 +41,44 @@
       dialog->reject();
     });
     ed->findChild<QAction*>("history")->trigger();
+    ed->setText("draft\nkeep\nnew");
+    require(history::record(t,"prior\nkeep\nold"),"prior");
+    auto preview=[&](int mode){
+      QTimer::singleShot(20,ed.get(),[&]{
+        auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if(mode==0) dialog->findChild<QComboBox*>("compareTarget")->setCurrentIndex(2);
+        QTimer::singleShot(20,dialog,[&]{
+          auto review=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto tree=review->findChild<QTreeWidget*>();
+          require(tree && review->objectName()=="changeReview","comparison");
+          if(mode==0 || mode==1){
+            require(bool(review->findChild<QPushButton*>("applyReview"))==bool(mode),"historical readonly");
+            review->reject();return;
+          }
+          require(tree->topLevelItemCount()==2,"two blocks");
+          if(mode==2){
+            tree->topLevelItem(1)->setCheckState(0,Qt::Unchecked);
+            auto dir=qEnvironmentVariable("DASH_SHOT");
+            if(!dir.isEmpty()) for(int w:{550,900}){
+              review->resize(w,360);review->grab().save(dir+"/preview"+QString::number(w)+".png");
+            }
+          }
+          review->findChild<QPushButton*>("applyReview")->click();
+        });
+        dialog->findChild<QPushButton*>("compareVersion")->click();
+        dialog->reject();
+      });
+      ed->findChild<QAction*>("history")->trigger();
+    };
+    preview(0);preview(1);require(ed->text()=="draft\nkeep\nnew","cancel comparison");
+    preview(2);require(ed->text()=="prior\nkeep\nnew" && t.list().size()==3,"partial draft");
+    ed->findChild<QPlainTextEdit*>()->undo();require(ed->text()=="draft\nkeep\nnew","restore undo");
+    preview(3);require(ed->text()=="prior\nkeep\nold","whole version");
+    ed->findChild<QPlainTextEdit*>()->undo();
+    ed->setText("PRIVATE-PENDING");require(ed->save() && t.list().size()==4,"new version");
+    auto bad=t.list().first();QFile broken(bad.filePath());
+    require(broken.open(QIODevice::WriteOnly) && broken.write("bad")==3,"damage");broken.close();
+    require(key.unlock(false,true) && !history::read(t,bad,key,v) && ed->text()=="PRIVATE-PENDING","unreadable");
     settings.setValue("history/count",2);
     require(history::record(t,"third") && t.list().size()==2,"count");
     require(history::erase(t,t.list().first().fileName()) && t.list().size()==1,"delete one");

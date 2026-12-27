@@ -1,5 +1,6 @@
 #pragma once
 #include "editordrafts.h"
+#include "editorpreview.h"
 
 namespace history {
 inline QString folder(){return drafts::dir()+"/versions";}
@@ -104,9 +105,13 @@ inline void show(EditorWindow *ed,const Target &t,const std::optional<QByteArray
   QLabel title;title.setTextFormat(Qt::PlainText);title.setText(t.profile+" · "+t.path);title.setWordWrap(true);
   layout.addWidget(&title);
   auto list=new QListWidget;layout.addWidget(list);
+  auto target=new QComboBox;target->setObjectName("compareTarget");
+  target->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  auto review=new QPushButton(FscText::tr("Compare selected version"));review->setObjectName("compareVersion");
+  auto row=new QHBoxLayout;row->addWidget(target,1);row->addWidget(review);layout.addLayout(row);
   auto error=FscText::tr("Version storage is locked, unavailable or damaged.");
   auto refresh=[&]{
-    list->clear();drafts::Key key;
+    list->clear();target->clear();target->addItem(FscText::tr("Current editor text"));drafts::Key key;
     auto entries=t.list();
     if(entries.isEmpty()) return;
     if(!key.unlock(false,true)){list->addItem(error);return;}
@@ -115,9 +120,32 @@ inline void show(EditorWindow *ed,const Target &t,const std::optional<QByteArray
       auto item=new QListWidgetItem(read(t,f,key,v)?v.time.toLocalTime().toString(Qt::ISODateWithMs)+" · "+v.profile+
           " · "+QString::number(v.data.size())+" B":error,list);
       item->setData(Qt::UserRole,f.fileName());
+      target->addItem(item->text(),f.fileName());
     }
     list->setCurrentRow(0);
   };
+  QObject::connect(review,&QPushButton::clicked,&dialog,[&]{
+    auto item=list->currentItem();if(!item) return;
+    auto name=item->data(Qt::UserRole).toString();
+    drafts::Key key;
+    Version past,reference;
+    auto get=[&](QString id,Version &v)->std::optional<QString>{
+      if(!read(t,QFileInfo(folder()+"/"+id),key,v)) return {};
+      return EditorWindow::decodeText(v.data);
+    };
+    if(!key.unlock(false,true)){QMessageBox::warning(&dialog,dialog.windowTitle(),error);return;}
+    auto after=get(name,past);
+    bool live=target->currentIndex()==0;
+    auto before=live?std::optional<QString>(ed->text()):get(target->currentData().toString(),reference);
+    if(!after || !before){QMessageBox::warning(&dialog,dialog.windowTitle(),error);return;}
+    auto text=ed->findChild<QPlainTextEdit*>();
+    auto cursor=text->textCursor();cursor.select(QTextCursor::Document);
+    if(editorpreview::review(&dialog,cursor,*before,*after,t.profile+" · "+t.path+"\n"+target->currentText(),item->text(),
+        live && !text->isReadOnly(),true,[&]{
+          Version check;
+          return !text->isReadOnly() && key.unlock(false,true) && get(name,check)==after;
+        })) dialog.accept();
+  });
   QObject::connect(apply,&QPushButton::clicked,&dialog,[&]{
     QSettings settings;
     settings.setValue("history/enabled",toggle->isChecked());

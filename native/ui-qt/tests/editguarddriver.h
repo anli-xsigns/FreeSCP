@@ -212,7 +212,11 @@
       editFile(true);
       auto editor=lastEditor();
       require(editor && editor->text()=="base","start");
-      editor->setText("mine");
+      auto cursor=editor->findChild<QPlainTextEdit*>()->textCursor();
+      cursor.select(QTextCursor::Document);
+      QTimer::singleShot(10,editor,[]{QApplication::activeModalWidget()->findChild<QPushButton*>("applyReview")->click();});
+      require(editorpreview::review(editor,cursor,"base","mine","live","previous",true,true) &&
+              read(target)=="base","apply without upload");
       write(target,"peer");
       auto choose=[&](QString action,bool changed=false) {
         int calls=0;

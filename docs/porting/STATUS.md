@@ -3003,3 +3003,12 @@ exports do not collect the private version store.
 
 Offscreen tests/editorversions.py checks two endpoints, isolated profiles,
 failed and duplicate writes, wrong key, lock, expiry, count, space and deletion.
+
+### FSC-284 · Compare and restore versions
+
+Select a version and compare against another version (read-only) or current
+editor text. Check individual differing blocks or apply all as one undoable
+edit. This restores text in the current encoding and EOL mode. Nothing is
+sent until Save. tests/editorversions.py verifies cancellation, partial and
+full restore, undo and corrupt storage. tests/editguard.py exercises local and
+SFTP conflicts after preview. Comparison also preserves non-breaking spaces.

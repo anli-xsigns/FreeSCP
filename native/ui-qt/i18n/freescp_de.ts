@@ -6708,8 +6708,16 @@ Aktion: %2</translation>
         <translation>Historieneinstellungen übernehmen</translation>
     </message>
     <message>
+        <source>Compare selected version</source>
+        <translation>Ausgewählte Version vergleichen</translation>
+    </message>
+    <message>
         <source>Version storage is locked, unavailable or damaged.</source>
         <translation>Versionsspeicher ist gesperrt, nicht verfügbar oder beschädigt.</translation>
+    </message>
+    <message>
+        <source>Current editor text</source>
+        <translation>Aktueller Editorinhalt</translation>
     </message>
     <message>
         <source>Clear file history</source>
@@ -7686,6 +7694,18 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Review changes</source>
         <translation>Änderungen ansehen</translation>
+    </message>
+    <message>
+        <source>No text differences</source>
+        <translation>Keine Textunterschiede</translation>
+    </message>
+    <message>
+        <source>Apply to editor</source>
+        <translation>In Editor übernehmen</translation>
+    </message>
+    <message>
+        <source>The source changed or is unavailable. Review again.</source>
+        <translation>Die Quelle wurde geändert oder ist nicht verfügbar. Bitte erneut prüfen.</translation>
     </message>
     <message>
         <source>Update…</source>
