@@ -1303,8 +1303,8 @@ int main(int argc, char ** argv)
   // Cancel after that long; with WINSCP_DIALOG_SHOTS the window is saved as connecting.png when the
   // login ends.
   bool lanTimeout=false;
-  auto connectShowing = [&](const engine::ConnectOptions & o, bool reopen) -> engine::ConnectResult {
-    ConnectWindow cw(&window, QString("%1@%2").arg(u8(o.user), u8(o.host)), [] { engine::cancelConnect(); });
+  auto connectShowing = [&](const engine::ConnectOptions & o, bool reopen, QWidget *parent=nullptr) -> engine::ConnectResult {
+    ConnectWindow cw(parent?parent:&window, QString("%1@%2").arg(u8(o.user), u8(o.host)), [] { engine::cancelConnect(); });
     engine::setInformationCallback([&cw](const std::string & step) { cw.addStep(u8(step)); });
     gConnectWindow = &cw;
     cw.show();
@@ -1527,7 +1527,7 @@ int main(int argc, char ** argv)
   };
 
   auto rowOf = [&](quint64 id) { return jobRows.value(id).row(); };
-  QSet<int> backgroundSessions;
+  QSet<int> backgroundSessions, companionSessions;
   bool pendingActivation = false;
   QTimer closeTimer;
   closeTimer.setSingleShot(true);
@@ -1551,7 +1551,7 @@ int main(int argc, char ** argv)
 #ifdef Q_OS_MACOS
     if (window.isHidden()) { window.show(); window.raise(); window.activateWindow(); }
 #endif
-    window.close();
+    if (window.close()) app.quit();
   };
   updates::setQuitHandler(doQuit);
   QTimer checkQuit;
@@ -1872,7 +1872,9 @@ int main(int argc, char ** argv)
 
   // Reserve the connection before asking. A later login prompt must not
   // separate consent from the final comparison.
+  std::function<QWidget*(const transfer::Job&)> dialogOwner=[&](const transfer::Job&){return &window;};
   auto checkOverwrite = [&](transfer::Job & job, bool & prompted, bool exclusive) {
+    auto *parentWindow=dialogOwner(job);
     using transfer::Decision;
     if (job.editor) {
       const auto path=job.source;
@@ -1886,8 +1888,8 @@ int main(int argc, char ** argv)
       if (hash.size()!=64 || hash!=editguard::version(path,false)) return QString("failed: working copy changed");
       if (hash==watchedVersion.value(path)) return QString("skipped");
       prompted=true;
-      const auto action=editguard::decide(&window,job.destination,job.session,watchedRemoteVersion.value(path,watchedVersion.value(path)),job.editorExpected);
-      if (action==editguard::Action::Copy) editguard::preserve(&window,snapshot);
+      const auto action=editguard::decide(parentWindow,job.destination,job.session,watchedRemoteVersion.value(path,watchedVersion.value(path)),job.editorExpected);
+      if (action==editguard::Action::Copy) editguard::preserve(parentWindow,snapshot);
       if (action==editguard::Action::Reload && hash==editguard::version(path,false)) {
         engine::TransferSettings binary;
         binary.resume=2;
@@ -1935,7 +1937,7 @@ int main(int argc, char ** argv)
       if (!error.empty()) return "failed: " + u8(error);
       if (job.restored && target.partial && !partialReviewed && (job.upload || job.download)) {
         prompted = true;
-        if (QMessageBox::question(&window, FscText::tr("Partial transfer"),
+        if (QMessageBox::question(parentWindow, FscText::tr("Partial transfer"),
             FscText::tr("Restart from the beginning and keep the unverified partial file?\n") + job.destination,
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return QString("skipped");
         partialReviewed = true;
@@ -1990,7 +1992,7 @@ int main(int argc, char ** argv)
         prompted = true;
         auto connection = queueModel->item(rowOf(job.id), 9)->text();
         if (job.session) connection += " · " + u8(engine::sessionLabel(engine::sessionIndex(job.session)));
-        choice = transfer::compareFiles(&window, source, shown, job.source,
+        choice = transfer::compareFiles(parentWindow, source, shown, job.source,
             partial ? job.destination + ".filepart" : job.destination,
             connection, job.upload, job.download, number,
             qMax(previous, number) + remaining, changed, partial, resumable, apply, canAppend);
@@ -2002,7 +2004,7 @@ int main(int argc, char ** argv)
         if (appendVersion.size()!=64) return QString("failed: target not verified");
         QMessageBox box(QMessageBox::Question,FscText::tr("Append"),
           FscText::tr("Append the entire source to %1?\nExpected final size: %2 bytes.").arg(job.destination).arg(source.size+shown.size),
-          QMessageBox::Yes|QMessageBox::Cancel,&window);
+          QMessageBox::Yes|QMessageBox::Cancel,parentWindow);
         box.setObjectName("appendConfirmation");
         box.setTextFormat(Qt::PlainText);
         box.setDefaultButton(QMessageBox::Cancel);
@@ -2019,11 +2021,11 @@ int main(int argc, char ** argv)
         QString name;
         bool ok = true;
         if (individual) {
-          name = QInputDialog::getText(&window, FscText::tr("Rename destination"),
+          name = QInputDialog::getText(parentWindow, FscText::tr("Rename destination"),
               FscText::tr("New name in the same directory"), QLineEdit::Normal, path.fileName(), &ok);
           if (!ok) return QString("cancelled");
           if (!transfer::validTargetName(name) || name == path.fileName()) {
-            appMessage(&window, FscText::tr("Rename destination"), FscText::tr("Enter a different file name without paths or wildcards."));
+            appMessage(parentWindow, FscText::tr("Rename destination"), FscText::tr("Enter a different file name without paths or wildcards."));
             changed = true;
             continue;
           }
@@ -2485,13 +2487,13 @@ int main(int argc, char ** argv)
               serialFtp.insert(job.session);
               if (!occupied.isEmpty()) continue;
             }
-            if (!handle && (!occupied.isEmpty() || background)) {
+            if (!handle && (!occupied.isEmpty() || (background && !companionSessions.contains(job.session)))) {
               completeAttempt(id, "failed: " + u8(error));
               continue;
             }
           }
         }
-        if (!handle && background) {
+        if (!handle && background && !companionSessions.contains(job.session)) {
           finishJob(id, "failed: switch to the original tab and retry");
           continue;
         }
@@ -2576,8 +2578,12 @@ int main(int argc, char ** argv)
       saveQueue();
       for (const auto & job : jobs) {
         const int handle = handles.takeFirst();
+        // A non-detachable transfer has exclusive engine use until completion.
+        // Never fall back to the foreground window's session.
+        const int prior=(!handle && companionSessions.contains(job.session))?engine::activeSessionId():-1;
+        if (prior>=0) engine::switchSession(engine::sessionIndex(job.session));
         if (job.pause->ftp) job.pause->pump=engine::ftpSocket(handle);
-        std::thread([&, job, handle] {
+        std::thread([&, job, handle, prior] {
           const auto cancel = job.cancelled;
           auto checkpoint = [&, id = job.id, pause = job.pause, cancel] {
             pause->wait([&] {
@@ -2625,8 +2631,9 @@ int main(int argc, char ** argv)
                  QString("done") : QString("failed: ")+u8(editError)) : job.execute(handle, checkpoint);
           engine::setQueueWorker(false);
           if (handle) engine::setProgressSinkVia(handle, nullptr); else engine::setProgressSink(nullptr);
-          QMetaObject::invokeMethod(&window, [&, id = job.id, session = job.session, status, handle] {
-            afterEngine(&window, [&, id, session, status, handle] {
+          QMetaObject::invokeMethod(&window, [&, id = job.id, session = job.session, status, handle, prior] {
+            afterEngine(&window, [&, id, session, status, handle, prior] {
+              if (prior>=0) engine::switchSession(engine::sessionIndex(prior));
               const bool copiedMove = records.value(id).restored && records.value(id).move && status == "done";
               completeAttempt(id, copiedMove ? QString("partial: copied, source retained") : status);
               if (handle) {
@@ -3164,11 +3171,11 @@ int main(int argc, char ** argv)
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
                     const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {},
-                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false, std::shared_ptr<QTemporaryDir> sharedFiles={}) {
+                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false, std::shared_ptr<QTemporaryDir> sharedFiles={}, const TabInfo *origin=nullptr, QWidget *sourceWindow=nullptr) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
-    if ((download || upload) && !editor) session = boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
+    if ((download || upload) && !editor) session = origin ? origin->sessionId : boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
     QStringList sources=paths;
     QMap<QString,destinationNames::Item> mapped;
     if (settings.namePolicy && !editor && !relay && !deliver && !move) {
@@ -3182,7 +3189,7 @@ int main(int argc, char ** argv)
       };
       for (const auto &path:paths)
         if (!plan.scan(path,directory)) { failure(); return; }
-      if (!plan.review(&window,items)) return;
+      if (!plan.review(sourceWindow?sourceWindow:&window,items)) return;
       if (busy() || ((download || upload) && engine::activeSessionId()!=session) ||
           !plan.createFolders(items)) { failure(); return; }
       sources.clear();
@@ -3275,20 +3282,25 @@ int main(int argc, char ** argv)
       jobs.back().size = size;
       jobs.back().folder = folder;
       const int current = boundTab >= 0 ? boundTab : tabBar->currentIndex();
-      if (!upload && !download && current >= 0) jobs.back().localTab = tabSessions[current].identity;
-      if ((upload || download) && current >= 0 && current < int(tabSessions.size())) {
-        jobs.back().site = tabSessions[current].siteId;
-        jobs.back().endpoint = transfer::endpointId(tabSessions[current].endpoint);
-        jobs.back().server = transfer::serverKey(tabSessions[current].endpoint);
+      const auto *source = origin ? origin :
+          (current>=0 && current<int(tabSessions.size()) ? &tabSessions[current] : nullptr);
+      if (!upload && !download && source) jobs.back().localTab = source->identity;
+      if ((upload || download) && source) {
+        jobs.back().site=source->siteId;
+        jobs.back().endpoint=transfer::endpointId(source->endpoint);
+        jobs.back().server=transfer::serverKey(source->endpoint);
+        jobs.back().sftp=source->endpoint.protocol==engine::Protocol::Sftp;
+        jobs.back().pause->ftp=source->endpoint.protocol==engine::Protocol::Ftp;
       }
-      jobs.back().sftp = (upload || download) && current >= 0 &&
-          current < int(tabSessions.size()) && tabSessions[current].endpoint.protocol == engine::Protocol::Sftp;
-      jobs.back().pause->ftp = (upload || download) && current >= 0 &&
-          current < int(tabSessions.size()) && tabSessions[current].endpoint.protocol == engine::Protocol::Ftp;
       jobs.back().pause->set(queuePaused);
       records.insert(id, jobs.back());
       const int row = queueAdd(jobs.back(), size, folder);
-      if (boundTab >= 0 && !relay) {
+      if (origin && session) {
+        auto *cell=queueModel->item(row,9);
+        cell->setIcon(tabColor::profileIcon(workspace::profileName(origin->siteId)));
+        cell->setText(FscText::tr("%1 · Session %2").arg(origin->standardTitle).arg(session));
+        cell->setToolTip(Qt::convertFromPlainText(cell->text()));
+      } else if (boundTab >= 0 && !relay) {
         auto * connection = queueModel->item(row, 9);
         connection->setIcon(tabColor::profileIcon(workspace::profileName(tabSessions[boundTab].siteId)));
         connection->setText(FscText::tr("%1 · Session %2").arg(tabBar->tabText(boundTab)).arg(session));
@@ -3568,6 +3580,7 @@ int main(int argc, char ** argv)
     }
     for (int id : retired) {
       backgroundSessions.remove(id);
+      companionSessions.remove(id);
       serialFtp.remove(id);
       while (availableHandles.contains(id)) engine::closeParallelConnection(availableHandles.take(id));
       const int index = engine::sessionIndex(id);
@@ -7182,6 +7195,7 @@ int main(int argc, char ** argv)
   QObject::connect(tabBar, &QTabBar::currentChanged, &window, showXferCaption);
 
   auto showPreferences=[&]{preferencesAt({});};
+  #include "additionalwindows.h"
   auto *searchAction=new QAction(FscText::tr("Search connections, commands and settings"),&window);
   searchAction->setObjectName("quickSearchAction");
   QAction * actPrefs = nullptr;
@@ -7595,6 +7609,7 @@ int main(int argc, char ** argv)
     mCommands->addAction(appIcon("terminal"), FscText::tr("Open &Terminal\tCtrl+T"), doOpenTerminal);
 
     auto * mTabs = mb->addMenu(FscText::tr("&Tabs"));
+    mTabs->addAction(FscText::tr("New Window"),[&]{newWindow();},QKeySequence("Ctrl+Shift+N"));
     mTabs->addAction(appIcon("newtab"), FscText::tr("&New Tab\xE2\x80\xA6\tCtrl+N"), doConnect);
     mTabs->addAction(appIcon("folder"), FscText::tr("New &Local Tab"), addLocalTab);
     mTabs->addAction(reopen);
@@ -8133,6 +8148,10 @@ int main(int argc, char ** argv)
   bool hiddenForWork=false;
   QObject::connect(&app,&QGuiApplication::applicationStateChanged,&window,[&](Qt::ApplicationState state) {
     if (state==Qt::ApplicationActive && hiddenForWork && !window.isVisible()) {
+      if (resumeWindow) {
+        resumeWindow->show();resumeWindow->raise();resumeWindow->activateWindow();
+        resumeWindow.clear();hiddenForWork=false;return;
+      }
       window.show();
       window.raise();
       window.activateWindow();
@@ -8140,9 +8159,13 @@ int main(int argc, char ** argv)
   });
   closeGuard->shown=[&]{hiddenForWork=false;};
 #endif
-  bool confirmingExit = false;
+  bool confirmingExit = false, closingLastCompanion = false;
   bool safeUpdateExit=false;
   closeGuard->canClose = [&]() -> bool {
+    if (!explicitQuit && !confirmingExit && !closingLastCompanion && !companions.isEmpty()) {
+      window.hide();
+      return false;
+    }
 #ifdef Q_OS_MACOS
     if (!explicitQuit && !confirmingExit && QSettings().value("menu/stayRunning",false).toBool()) {
       hiddenForWork=true;
@@ -8240,6 +8263,10 @@ int main(int argc, char ** argv)
     return verifySnapshot() && before == failures;
   };
   window.installEventFilter(closeGuard);
+  lastCompanion=[&] {
+    QScopedValueRollback<bool> lastGuard(closingLastCompanion,true);
+    return closeGuard->canClose();
+  };
   QObject::connect(&app, &QApplication::aboutToQuit, [] { removePrivateTemp(); });
 
   const bool normalSession = qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") &&
@@ -9057,6 +9084,8 @@ int main(int argc, char ** argv)
   if (!welcomeDue) QTimer::singleShot(1200, &window, [&]{ updates::check(&window, false); });
 
   int rc = app.exec();
+  qDeleteAll(companions);
+  companions.clear();
   updates::setQuitHandler({});
 #ifdef Q_OS_MACOS
   freeScpSetShortcutHandler(nullptr);

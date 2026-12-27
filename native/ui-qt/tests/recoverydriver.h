@@ -1,3 +1,80 @@
+  uiCmd["windows-test"]=[&](const QStringList &args){
+    gLimits.global=args.first()=="parallel"?2:1;
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    auto *a=newWindow(),*b=newWindow();
+    int initial=engine::activeSessionId();
+    int i=0;
+    for (auto *w:{a,b}) {
+      engine::ConnectOptions o;
+      o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+      o.localDir=s8(root+(i?"/second":"/first"));o.password="fixture";
+      w->login(o);
+      require(w->pages->count()==2 && engine::activeSessionId()==initial,"isolated login");
+      auto *p=w->current();
+      p->other->navigate("/");
+      p->other->selectNames({"same.txt"});
+      p->other->onActivated();
+      require(p->other->selected(true)==QStringList{"same.txt"},"selection");
+      ++i;
+    }
+    require(a->windowTitle()==b->windowTitle() && a->current()->info.sessionId!=b->current()->info.sessionId,"same titles");
+    a->current()->local->setTreeVisible(true);
+    b->current()->local->setTreeVisible(false);
+    b->pages->setCurrentIndex(0);
+    b->current()->local->navigate(root);
+    require(a->current()->other->selected(true).size()==1 && a->current()->local->treeVisible(),"independent");
+    b->pages->setCurrentIndex(1);
+    require(!b->current()->local->treeVisible() && b->current()->local->path()==root+"/second","restore");
+    for(int width:{980,1320}) {
+      a->resize(width,590);
+      QApplication::processEvents();
+      a->grab().save(qEnvironmentVariable("DASH_SHOT")+"/window"+QString::number(width)+".png");
+    }
+    QTimer answer;
+    int questions=0;
+    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box) return;
+      if (box->button(QMessageBox::Yes)) {
+        ++questions;
+        b->current()->local->onActivated();
+        box->button(QMessageBox::Yes)->click();
+      } else box->reject();
+    });
+    answer.start(15);
+    pauseAll->trigger();
+    for (auto *w:{a,b}) {
+      w->current()->other->onActivated();
+      bool hit=false;
+      for (auto *action:w->findChildren<QAction*>()) if (action->shortcut()==QKeySequence("F5")) {
+        action->trigger();hit=true;break;
+      }
+      require(hit,"copy action");
+    }
+    require(questions==2 && pendingTransfers.size()==2 && queueModel->rowCount()==2 &&
+            queueModel->item(0,9)->text()!=queueModel->item(1,9)->text(),"queue identity");
+    require(dialogOwner(records[pendingTransfers[0]])==a && dialogOwner(records[pendingTransfers[1]])==b,"dialog owner");
+    require(!a->close() && a->isVisible(),"keep pending");
+    window.close();
+    require(!window.isVisible() && a->isVisible() && b->isVisible(),"first window hidden");
+    doQuit();
+    require(a->isVisible() && b->isVisible() && openJobs().size()==2,"cancel quit");
+    window.close();
+    answer.stop();
+    resumeAll->trigger();
+    QElapsedTimer elapsed;elapsed.start();
+    while ((!openJobs().isEmpty() || gTransferRunning.load()) && elapsed.elapsed()<15000) {
+      QApplication::processEvents();QThread::msleep(5);
+    }
+    require(openJobs().isEmpty() && QFile::exists(root+"/first/same.txt") &&
+            QFile::exists(root+"/second/same.txt"),"both downloads");
+    require(a->close(),"close first");
+    settleTabs();
+    require(b->current()->other->navigate("/loaded") && b->current()->other->entryNamed("note.txt"),"remaining session");
+    require(b->close() && companions.isEmpty(),"close second");
+    qInfo()<<"PASS two windows, identical titles, session routing, queue, close, index change";
+  };
   uiCmd["listing-cache-test"]=[&](const QStringList &args){
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");

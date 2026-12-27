@@ -1739,6 +1739,18 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Angehefteten Tab schließen: „</translation>
     </message>
     <message>
+        <source>Transfer settings</source>
+        <translation>Übertragungseinstellungen</translation>
+    </message>
+    <message>
+        <source>Review destination names in the first window.</source>
+        <translation>Zielnamen im ersten Fenster prüfen.</translation>
+    </message>
+    <message>
+        <source>Copy %1 item(s) to %2 in %3 (session %4)?</source>
+        <translation>%1 Einträge nach %2 in %3 kopieren (Sitzung %4)?</translation>
+    </message>
+    <message>
         <source>Close Tabs</source>
         <translation>Tabs schließen</translation>
     </message>
@@ -1757,6 +1769,14 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Cancel transfers and close</source>
         <translation>Übertragungen abbrechen und schließen</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Neues Fenster</translation>
+    </message>
+    <message>
+        <source>Tree</source>
+        <translation>Ordnerbaum</translation>
     </message>
     <message>
         <source>%1@%2 — FreeSCP</source>
