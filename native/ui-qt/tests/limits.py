@@ -47,6 +47,8 @@ async def run(root):
                        QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root), FREESCP_KEYCHAIN="off",
                        WINSCP_UITEST="limits-test|" + phase, WINSCP_QUERY_ANSWER="Connect Once",
                        SSH_AUTH_SOCK="", TEST_PORTS=",".join(str(s.get_port()) for s in servers))
+            if "--windows" in sys.argv:
+                env["TEST_RATE_WINDOWS"]="1"
             app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
             try:
                 assert await asyncio.wait_for(app.wait(), 95 if rates else 45) == 0

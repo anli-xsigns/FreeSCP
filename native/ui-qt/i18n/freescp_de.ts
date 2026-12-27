@@ -2071,6 +2071,30 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Geöffnet: </translation>
     </message>
     <message>
+        <source>Next rate change: %1</source>
+        <translation>Nächster Limitwechsel: %1</translation>
+    </message>
+    <message>
+        <source>Bandwidth schedules</source>
+        <translation>Bandbreitenzeitpläne</translation>
+    </message>
+    <message>
+        <source>Global</source>
+        <translation>Global</translation>
+    </message>
+    <message>
+        <source>Current connection</source>
+        <translation>Aktuelle Verbindung</translation>
+    </message>
+    <message>
+        <source>Other connection</source>
+        <translation>Andere Verbindung</translation>
+    </message>
+    <message>
+        <source>Choose a name, weekdays and different start and end times.</source>
+        <translation>Wähle einen Namen, Wochentage und unterschiedliche Anfangs- und Endzeiten.</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
     </message>
@@ -2477,6 +2501,30 @@ Benutzer: %2
 Sitzung: %3</translation>
     </message>
     <message>
+        <source>Select individual files to verify contents.</source>
+        <translation>Wähle einzelne Dateien für die Inhaltsprüfung aus.</translation>
+    </message>
+    <message>
+        <source>Serial connection</source>
+        <translation>Serielle Verbindung</translation>
+    </message>
+    <message>
+        <source>Verify file contents</source>
+        <translation>Dateiinhalte prüfen</translation>
+    </message>
+    <message>
+        <source>SHA-256 verified</source>
+        <translation>SHA-256 bestätigt</translation>
+    </message>
+    <message>
+        <source>Verification incomplete or mismatched</source>
+        <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
+    </message>
+    <message>
+        <source>Verify again without copying</source>
+        <translation>Erneut prüfen ohne Kopieren</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
@@ -2529,6 +2577,10 @@ Sitzung: %3</translation>
         <translation>Maximale parallele Übertragungen:</translation>
     </message>
     <message>
+        <source>Adjust parallel transfers per server</source>
+        <translation>Parallele Übertragungen je Server anpassen</translation>
+    </message>
+    <message>
         <source>Total speed (KB/s):</source>
         <translation>Gesamtgeschwindigkeit (KB/s):</translation>
     </message>
@@ -2551,6 +2603,10 @@ Sitzung: %3</translation>
     <message>
         <source>Selected transfer (KB/s):</source>
         <translation>Gewählte Übertragung (KB/s):</translation>
+    </message>
+    <message>
+        <source>Could not save bandwidth schedules.</source>
+        <translation>Die Bandbreitenzeitpläne konnten nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>System language</source>
@@ -6584,6 +6640,26 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Delete all transfer history?</source>
         <translation>Gesamten Übertragungsverlauf löschen?</translation>
+    </message>
+    <message>
+        <source>Testing one more slot</source>
+        <translation>Ein weiterer Platz wird getestet</translation>
+    </message>
+    <message>
+        <source>Throughput increased</source>
+        <translation>Durchsatz gestiegen</translation>
+    </message>
+    <message>
+        <source>No sustained gain</source>
+        <translation>Kein dauerhafter Zuwachs</translation>
+    </message>
+    <message>
+        <source>Server overloaded</source>
+        <translation>Server überlastet</translation>
+    </message>
+    <message>
+        <source>Measuring throughput</source>
+        <translation>Durchsatz wird gemessen</translation>
     </message>
     <message>
         <source>Use global limit</source>

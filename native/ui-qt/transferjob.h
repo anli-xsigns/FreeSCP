@@ -105,6 +105,7 @@ struct Job {
   qint64 started = 0;
   int historyAttempts = 0;
   bool manualRetry = false;
+  QString verification;
   QString deliveryTarget;
   std::shared_ptr<std::atomic<qint64>> historyBytes = std::make_shared<std::atomic<qint64>>(0);
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
@@ -305,7 +306,13 @@ struct Job {
     else ok = copyLocal(checkpoint, error);
     if (cancel.load()) return "cancelled";
     if (!ok) return "failed: " + QString::fromStdString(error.empty() ? "copy unsuccessful" : error);
-    if (!move) return "done";
+    if (!move || settings.verifyContent) return "done";
+    return removeOriginal(checkpoint);
+  }
+  QString removeOriginal(const std::function<bool()> &checkpoint) const {
+    std::string error;
+    const auto src=source.toStdString();
+    bool ok;
     // The engine can report success after filtering out files. Do not remove
     // the original when the operation could have skipped part of the tree.
     if ((download || upload || folder) && (settings.newerOnly || settings.excludeHidden || !settings.fileMask.empty()))

@@ -129,6 +129,7 @@
 #include "servertrash.h"
 #include "previewsource.h"
 #include "checksums.h"
+#include "transferverify.h"
 #include "editguard.h"
 #include "fileversions.h"
 #include "comparetools.h"
@@ -1153,6 +1154,21 @@ int main(int argc, char ** argv)
   bool poolOpen = false;
   transfer::QueueStore store;
   auto redistribute = [&] { bandwidth.distribute(records, running, parked); };
+  auto *rateSummary=new QLabel;
+  rateSummary->setTextFormat(Qt::PlainText);
+  rateSummary->setWordWrap(true);
+  queueLay->insertWidget(1,rateSummary);
+  std::function<QDateTime()> rateNow=[] {return QDateTime::currentDateTime();};
+  auto refreshRates=[&](bool force){
+    if (!bandwidth.schedule.update(rateNow(),force)) return;
+    rateSummary->setText(bandwidth.schedule.summary());
+    rateSummary->setVisible(!rateSummary->text().isEmpty());
+    redistribute();
+  };
+  auto *rateTimer=new QTimer(&window);
+  QObject::connect(rateTimer,&QTimer::timeout,&window,[&]{refreshRates(false);});
+  rateTimer->start(2000);
+  refreshRates(true);
   QSet<quint64> suspending;
   bool savingExit = false;
   auto persistQueue = [&](bool verify) {
@@ -1702,6 +1718,8 @@ int main(int argc, char ** argv)
     queueCell(row, 5, {});
   };
   auto preflight = [&](const transfer::Job & job) {
+    if (job.folder && (job.settings.verifyContent || job.relay.settings.verifyContent))
+      return QString("failed: ")+FscText::tr("Select individual files to verify contents.");
     if (job.relay.to && job.download) {
       if (!job.staging || !job.staging->isValid()) return QString("failed: no private staging directory");
       const QStorageInfo disk(job.staging->path());
@@ -1856,7 +1874,7 @@ int main(int argc, char ** argv)
       const auto shown = partial ? transfer::inspectPath(job.destination + ".filepart", job.upload, error) : target;
       if (!error.empty()) return "failed: " + u8(error);
       const bool blocked = source.folder != shown.folder || source.link || shown.link;
-      const bool canAppend=exclusive && !partial && !blocked && !source.folder && !job.relay.to &&
+      const bool canAppend=!job.settings.verifyContent && exclusive && !partial && !blocked && !source.folder && !job.relay.to &&
         !job.move && !job.promised && !job.folder && job.settings.mode==0 && source.size==job.size &&
         source.size>=0 && shown.size>=0 && shown.size<=std::numeric_limits<qint64>::max()-source.size &&
         (!job.upload || engine::editorSftp());
@@ -2001,9 +2019,70 @@ int main(int argc, char ** argv)
   // Dispatch one wave at a time. Session switches remain locked until all
   // queued work drains. Only the GUI thread ever resolves ids to model rows.
   std::function<void()> dispatch;
+  transfer::Adaptive adaptive;
+  QElapsedTimer slotClock;
+  slotClock.start();
+  auto manualSlots=[&](const QString &key){
+    const int cap=gLimits.perServer(key);
+    return cap?qMin(cap,gLimits.global):gLimits.global;
+  };
+  auto *slotSummary=new QLabel;
+  slotSummary->setTextFormat(Qt::PlainText);
+  slotSummary->setWordWrap(true);
+  slotSummary->hide();
+  queueLay->insertWidget(1,slotSummary);
+  QHash<quint64,qint64> sampled;
+  auto sampleSlots=[&] {
+    if (!adaptive.enabled || (running.empty() && pendingTransfers.empty())) {
+      sampled.clear();
+      slotSummary->hide();
+      return;
+    }
+    QMap<QString,int> counts;
+    QSet<QString> waiting,serial;
+    QHash<QString,qint64> delta;
+    QHash<quint64,qint64> current;
+    for (auto id:pendingTransfers) {
+      const auto job=records.value(id);
+      if (job.server.isEmpty() || job.pause->pending() || job.retryAt) continue;
+      waiting.insert(job.server);
+      counts[job.server]+=0;
+      if (serialFtp.contains(job.session)) serial.insert(job.server);
+    }
+    for (auto id:running) {
+      if (parked.contains(id)) continue;
+      const auto job=records.value(id);
+      if (job.server.isEmpty()) continue;
+      const auto bytes=job.historyBytes->load();
+      delta[job.server]+=qMax<qint64>(0,bytes-sampled.value(id,bytes));
+      current[id]=bytes;
+      ++counts[job.server];
+      if (serialFtp.contains(job.session) || !poolOpen) serial.insert(job.server);
+    }
+    sampled.swap(current);
+    QStringList lines;
+    bool changed=false;
+    for (auto it=counts.cbegin();it!=counts.cend();++it) {
+      const auto &key=it.key();
+      const auto manual=serial.contains(key)?1:manualSlots(key);
+      const int old=adaptive.effective(key,manual);
+      adaptive.sample(key,manual,it.value(),!queuePaused && waiting.contains(key),delta.value(key),slotClock.elapsed());
+      const int limit=adaptive.effective(key,manual);
+      changed|=limit>old;
+      lines << key+" · "+QString::number(limit)+" · "+(serial.contains(key)?
+               FscText::tr("Serial connection"):adaptive.reason(key));
+    }
+    slotSummary->setText(lines.join("   "));
+    slotSummary->setVisible(!lines.isEmpty());
+    if (changed && !queuePaused) dispatch();
+  };
+  auto *slotTimer=new QTimer(&window);
+  QObject::connect(slotTimer,&QTimer::timeout,&window,sampleSlots);
+  slotTimer->start(2000);
   auto completeAttempt = [&](quint64 id, QString status) {
     if (!records.contains(id)) return;
     auto & job = records[id];
+    if (status.startsWith("failed")) adaptive.overload(job.server,status,slotClock.elapsed());
     if (suspending.remove(id) && (status == "cancelled" || status.startsWith("failed"))) {
       // A controlled interruption is still an open job. Use recovery's
       // source/partial checks even if the second disk write fails.
@@ -2048,6 +2127,25 @@ int main(int argc, char ** argv)
         sortPending();
         queueStatus(row, queuePaused || job.pause->pending() ? "paused" : "waiting");
         return;
+      }
+    }
+    if (status=="done" && job.settings.verifyContent && !job.editor) {
+      const auto frozen=job;
+      const auto label=FscText::tr("Verify file contents");
+      queueCell(rowOf(id),0,label);
+      const auto verified=transfer::verifyCopy(&window,frozen);
+      job.verification=verified?FscText::tr("SHA-256 verified"):FscText::tr("Verification incomplete or mismatched");
+      queueCell(rowOf(id),0,job.operation+" · "+job.verification);
+      if (!verified) status="partial: "+job.verification;
+      else if (job.move) {
+        const int previous=engine::activeSession();
+        const int owner=engine::sessionIndex(job.session);
+        if ((job.download || job.upload) && owner<0) status="partial: source retained";
+        else {
+          if (owner>=0) engine::switchSession(owner);
+          status=frozen.removeOriginal([&]{return frozen.cancelled->load();});
+          if (previous>=0) engine::switchSession(previous);
+        }
       }
     }
     if (job.relay.move && job.upload && status == "done") {
@@ -2102,6 +2200,7 @@ int main(int argc, char ** argv)
       gTransferRunning = true;
     }
     if (!running.isEmpty() && !poolOpen) return;
+    refreshRates(false);
     const int limit = gLimits.global;
     while (!pendingTransfers.isEmpty() && !queuePaused) {
       int activeCount = running.size() - parked.size();
@@ -2117,9 +2216,13 @@ int main(int argc, char ** argv)
       for (const auto id : waiting) {
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.cancelled->load()) continue;
-        if ((!occupied.empty() && job.relay.move) ||
-            std::any_of(occupied.cbegin(), occupied.cend(), [](const auto & other) { return other.relay.move; })) continue;
-        const int maxServer = gLimits.perServer(job.server);
+        // Content verification temporarily owns the foreground session(s).
+        auto exclusive=[](const transfer::Job &other){
+          return other.relay.move || other.settings.verifyContent || other.relay.settings.verifyContent;
+        };
+        if ((!occupied.empty() && exclusive(job)) ||
+            std::any_of(occupied.cbegin(),occupied.cend(),exclusive)) continue;
+        const int maxServer = adaptive.effective(job.server,manualSlots(job.server));
         if (maxServer && counts.value(job.server) >= maxServer) continue;
         if (parked.contains(id)) {
           if (job.pause->individual) continue;
@@ -2177,6 +2280,7 @@ int main(int argc, char ** argv)
             std::string error;
             handle = engine::openParallelConnection(&error);
             if (!handle && job.pause->ftp) {
+              adaptive.overload(job.server,u8(error),slotClock.elapsed());
               serialFtp.insert(job.session);
               if (!occupied.isEmpty()) continue;
             }
@@ -2364,12 +2468,14 @@ int main(int argc, char ** argv)
   cancelSelected->setObjectName("queue.cancelSelected");
   auto * removeSelected = new QAction(FscText::tr("Remove"), queueView);
   removeSelected->setObjectName("queue.removeSelected");
+  auto *verifySelected=new QAction(FscText::tr("Verify again without copying"),queueView);
+  verifySelected->setObjectName("queue.verifySelected");
   auto * retrySelected = new QAction(FscText::tr("Retry"), queueView);
   retrySelected->setObjectName("queue.retrySelected");
   auto * retryFailed = new QAction(FscText::tr("Retry all failed"), queueView);
   retryFailed->setObjectName("queue.retryFailed");
   const QList<QList<QAction*>> selectionGroups{
-    {pauseSelected,resumeSelected,retrySelected}, {higher,lower,high,normal,low},
+    {pauseSelected,resumeSelected,retrySelected,verifySelected}, {higher,lower,high,normal,low},
     {cancelSelected,removeSelected}};
   auto * controls = new QHBoxLayout;
   for (auto * action : {pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, retryFailed, pauseAll, resumeAll}) {
@@ -2472,6 +2578,9 @@ int main(int argc, char ** argv)
     resumeAll->setEnabled(queuePaused);
     cancelSelected->setEnabled(cancel);
     removeSelected->setEnabled(remove);
+    const auto chosen=selectedIds();
+    verifySelected->setEnabled(!gTransferRunning.load() && chosen.size()==1 &&
+      !records.value(chosen.first()).verification.isEmpty() && !running.contains(chosen.first()));
     retrySelected->setEnabled(retry);
     retryFailed->setEnabled(failed);
     btnClear->setEnabled(completed);
@@ -2637,6 +2746,30 @@ int main(int argc, char ** argv)
     showTotals();
     if (!queuePaused) dispatch();
   };
+  QObject::connect(verifySelected,&QAction::triggered,&window,[&] {
+    const auto ids=selectedIds();
+    if (busy() || ids.size()!=1) return;
+    const auto id=ids.first();
+    auto copy=records.value(id);
+    if (copy.verification.isEmpty()) return;
+    gTransferRunning=true;
+    const auto release=qScopeGuard([&]{gTransferRunning=false; refreshActions();});
+    copy.cancelled=std::make_shared<std::atomic<bool>>(false);
+    const bool ok=transfer::verifyCopy(&window,copy);
+    copy.operation=FscText::tr("Verify file contents");
+    copy.verification=ok?FscText::tr("SHA-256 verified"):FscText::tr("Verification incomplete or mismatched");
+    copy.started=QDateTime::currentMSecsSinceEpoch();
+    copy.historyBytes=std::make_shared<std::atomic<qint64>>(0);
+    copy.historyAttempts=1;
+    const auto row=rowOf(id);
+    if (row<0) return;
+    history.finish(copy,queueModel->item(row,9)->text(),ok?"done":"failed: verification");
+    records[id].verification=copy.verification;
+    queueCell(row,0,records.value(id).operation+" · "+copy.verification);
+    if (!copy.move && !copy.relay.move)
+      queueStatus(row,ok?QString("done"):"partial: "+copy.verification);
+    window.statusBar()->showMessage(copy.verification);
+  });
   QObject::connect(retrySelected, &QAction::triggered, &window, [&] { retry(false); });
   QObject::connect(retryFailed, &QAction::triggered, &window, [&] { retry(true); });
   QObject::connect(queueView, &QTableView::customContextMenuRequested, &window, [=](QPoint point) {
@@ -3795,6 +3928,9 @@ int main(int argc, char ** argv)
     auto * edit = new QLineEdit(defTarget); edit->setReadOnly(fixed); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
     choice.addControls(&d, lay);
+    auto *verify=new QCheckBox(FscText::tr("Verify file contents"));
+    verify->setObjectName("verifyJob");
+    lay->addWidget(verify);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     bb->addButton(handbook::button(&d,"transfer"),QDialogButtonBox::HelpRole);
     bb->button(QDialogButtonBox::Ok)->setText(op);
@@ -3809,6 +3945,7 @@ int main(int argc, char ** argv)
       return {};
     }
     selected = choice.settings;
+    selected.verifyContent|=verify->isChecked();
     return edit->text();
   };
   // A directory as typed in a dialog -> the path the panel will show for it: relative to the panel's
@@ -5362,6 +5499,9 @@ int main(int argc, char ** argv)
     if (valid) path->setReadOnly(true);
     form->addRow(FscText::tr("Destination folder"), path);
     auto * summary = addText(FscText::tr("Upload settings"), {});
+    auto *verifyRelay=new QCheckBox(FscText::tr("Verify file contents"));
+    verifyRelay->setVisible(!moving);
+    form->addRow(verifyRelay);
     if (moving) addText(FscText::tr("Move"), FscText::tr("Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again."));
     auto * message = addText({}, {});
     auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -5404,6 +5544,7 @@ int main(int argc, char ** argv)
       relay.sftp = target.endpoint.protocol == engine::Protocol::Sftp;
       relay.ftp = target.endpoint.protocol == engine::Protocol::Ftp;
       relay.settings = profileTransfers(target.siteId);
+      relay.settings.verifyContent|=verifyRelay->isChecked();
       if (moving) {
         if (directory.contains(QChar('\0')) || directory.contains("://") || sourceDirectory.contains("://") ||
             sourceDirectory.contains('\n') || sourceDirectory.contains('\r')) {
@@ -5837,6 +5978,10 @@ int main(int argc, char ** argv)
     global->setRange(1, 9);
     global->setValue(gLimits.global);
     form->addRow(FscText::tr("Maximum parallel transfers:"), global);
+    auto *automatic=new QCheckBox(FscText::tr("Adjust parallel transfers per server"));
+    automatic->setObjectName("adaptiveSlots");
+    automatic->setChecked(adaptive.enabled);
+    form->addRow(automatic);
     const auto key = transfer::serverKey(server);
     const auto label = protocolName(server.protocol) + " " + u8(server.host) + ":" + key.section(':', 1, 1);
     auto * local = gLimits.addServerField(form, key, label);
@@ -5849,8 +5994,10 @@ int main(int argc, char ** argv)
     form->addRow(FscText::tr("Total speed (KB/s):"), total);
     form->addRow(site.isEmpty() ? FscText::tr("Current connection (KB/s):") :
                                  FscText::tr("Current profile (KB/s):"), profile);
-    return [&, global, local, key, total, profile, site, session] {
+    return [&, global, local, key, total, profile, site, session, automatic] {
       if (!gLimits.save(global->value(), key, local->value())) return false;
+      adaptive.enable(automatic->isChecked());
+      if (!adaptive.enabled) slotSummary->hide();
       bandwidth.save(total->value(), site, session, profile->value());
       redistribute();
       return true;
@@ -5864,6 +6011,11 @@ int main(int argc, char ** argv)
     dialog.setWindowTitle(FscText::tr("Transfer limits"));
     auto * form = new QFormLayout(&dialog);
     auto apply = limitFields(form);
+    auto draft=bandwidth.schedule;
+    auto *schedules=new QPushButton(FscText::tr("Bandwidth schedules"));
+    schedules->setObjectName("rateWindows");
+    form->addRow(schedules);
+    QObject::connect(schedules,&QPushButton::clicked,&dialog,[&]{draft.edit(&dialog,transferSite());});
     const auto ids = selectedIds();
     const auto id = ids.size() == 1 ? ids.first() : 0;
     auto * speed = transfer::Bandwidth::field(records.value(id).settings.speedLimitKB, "jobKB");
@@ -5874,6 +6026,8 @@ int main(int argc, char ** argv)
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() == QDialog::Accepted && apply()) {
+      if (draft.save()) { bandwidth.schedule=draft; refreshRates(true); }
+      else QMessageBox::warning(&window,dialog.windowTitle(),FscText::tr("Could not save bandwidth schedules."));
       if (id && records.contains(id) && speed->isEnabled() && canCancel(statusOf(id))) {
         records[id].settings.speedLimitKB = speed->value();
         saveQueue();

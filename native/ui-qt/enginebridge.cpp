@@ -1445,6 +1445,22 @@ ConnectResult connectSftp(const std::string & host, int port,
 }
 
 void setPromptCallback(const std::function<bool(const PromptRequest &, std::vector<std::string> &)> & cb) { g_promptCb = cb; }
+int verificationConversion(const TransferSettings &settings,const std::string &path,bool upload,std::int64_t size)
+{
+  ENGINE_LOCK;
+  if (!settings.mode) return 0;
+  try {
+    TCopyParamType cp;
+    FillCopyParam(cp,&settings);
+    TFileMasks::TParams params{};
+    params.Size=size;
+    if (!cp.UseAsciiTransfer(FromU8(path),upload?osLocal:osRemote,params)) return 0;
+    if (!g_lastParams.valid) return -1;
+    if (g_lastParams.o.protocol==Protocol::Ftp) return -1;
+    return g_lastParams.o.serverCrLf ? (upload?1:2) : 0;
+  } catch (...) { return -1; }
+}
+
 void setTransferSettings(const TransferSettings & settings) { std::lock_guard<std::mutex> lk(g_xferMtx); g_xfer = settings; }
 TransferSettings transferSettings() { std::lock_guard<std::mutex> lk(g_xferMtx); return g_xfer; }
 std::string defaultTextMask()

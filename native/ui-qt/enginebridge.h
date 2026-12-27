@@ -308,10 +308,13 @@ struct TransferSettings
   std::string fileMask;            // include/exclude mask ("*.jpg; *.png | *.tmp"), empty = everything
   bool newerOnly = false;          // transfer only files newer than the target
   bool excludeHidden = false;      // skip hidden (dot) files
+  bool verifyContent=false;
   std::string targetName;          // literal top-level rename for one queue item only
 };
 bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,
                const TransferSettings &settings,std::int64_t offset,std::string &error);
+// 0 = unchanged, 1 = local LF to CRLF, 2 = CRLF to local LF, -1 = unknown
+int verificationConversion(const TransferSettings &,const std::string &,bool upload,std::int64_t size);
 void setTransferSettings(const TransferSettings & settings);
 TransferSettings transferSettings();
 // The engine's default text-file mask (shown when the user has not set one).

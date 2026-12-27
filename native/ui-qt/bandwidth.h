@@ -1,11 +1,13 @@
 #pragma once
 #include "transferjob.h"
 #include "transferlimits.h"
+#include "bandwidthschedule.h"
 #include <algorithm>
 #include <climits>
 
 namespace transfer {
 struct Bandwidth {
+  RateSchedule schedule;
   int global = 0;
   QVariantMap profiles;
   QHash<int, int> direct;
@@ -13,6 +15,7 @@ struct Bandwidth {
   static int valid(int kb) { return kb >= 0 && kb <= 10000000 ? kb : 0; }
 
   void load(QSettings & s) {
+    schedule.load(s);
     global = valid(s.value("prefs/bandwidthKB").toInt());
     profiles = s.value("prefs/profileBandwidthKB").toMap();
   }
@@ -60,9 +63,10 @@ struct Bandwidth {
     }
     for (const auto & ids : groups) {
       const auto & job = jobs.constFind(ids.first()).value();
-      divide(rates, ids, connection(job.site, job.session));
+      const int timed=job.site.isEmpty()?0:schedule.caps.value(job.site);
+      divide(rates, ids, RateSchedule::tighter(connection(job.site,job.session),timed));
     }
-    divide(rates, rates.keys(), global);
+    divide(rates, rates.keys(), RateSchedule::tighter(global,schedule.caps.value(QString())));
     for (auto it = rates.cbegin(); it != rates.cend(); ++it)
       jobs.constFind(it.key()).value().rate->store(it.value());
   }

@@ -2097,3 +2097,50 @@ It measures payload intervals on loopback FTP and explicit FTPS, compares
 bytes for same-name transfers, checks pause, resume, cancellation, limits,
 changed certificate and refused connections. `tests/ftprestart.py` covers
 the separate interrupted-file workflow.
+
+### FSC-226 — Adaptive queue concurrency
+
+The optional per-server control in Limits starts with one active job.
+After three two-second saturated intervals with work waiting, it tries one
+additional slot within manual limits. Three more samples must show a 15%
+aggregate throughput increase to keep it. A flat trial or two overload
+responses within 30 seconds lower the limit and impose a 30-second cooldown.
+This controls admissions only. Paused jobs and priorities still use the
+ordinary dispatcher. Disable to restore manual limits. The queue shows
+the server key, active ceiling and reason. The limits driver covers the
+clock model, two loopback servers, runtime reductions, pause and restart.
+
+### FSC-227 — Optional content verification
+
+Transfer presets and individual copies can request SHA-256 verification
+for regular files. A preset requirement remains in force. Use individual
+files rather than a recursive folder job. The queue reserves the foreground
+session during checked jobs, prefers native server hashes and asks before
+each additional full remote read. Converted files require the expected
+output bytes, including LF and CRLF conversion according to the session.
+FTP text conversion cannot be predicted reliably and remains unverified.
+The check compares the two endpoints of a server relay directly.
+
+A mismatch, a cancelled check or an unavailable proof leaves a move source
+in place. Server moves retain their mandatory verification. The operation
+column and transfer history show the check result. Use **Verify again
+without copying** on a retained row to compare current contents without
+rewriting the target or removing the source. The original sessions must
+still exist. Tests use isolated SFTP fixtures, timestamp-preserving
+single-byte edits, consent refusal, text and binary transfers and a relay.
+
+### FSC-228 — Scheduled bandwidth limits
+
+Choose **Limits → Bandwidth schedules**. Select local weekdays, start
+(inclusive), end (exclusive) and a positive rate in KiB/s. Leaving the
+connection box clear applies the window globally. Connection windows
+require a saved site. Overnight windows belong to the starting weekday.
+The smallest active cap applies together with the manual job, site and
+global budgets. Disable by clearing the check beside a window, or remove
+it. Confirm the schedule and the enclosing limits dialog to save.
+
+The queue displays active names and the next change. Re-evaluation every
+two seconds and at dispatch uses local civil time, including repeated
+hours and wake from sleep, without opening sessions or submitting jobs.
+The limits test with `--rates --windows` measures live SFTP traffic and
+checks restart, overlapping windows, week boundaries and DST.
