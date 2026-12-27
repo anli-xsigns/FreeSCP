@@ -13,6 +13,7 @@
 #ifndef WINSCP_UIQT_FILEPANEL_H
 #define WINSCP_UIQT_FILEPANEL_H
 
+#include "gitstatus.h"
 #include "translations.h"
 #include "filemarks.h"
 #include "protectedpaths.h"
@@ -175,7 +176,7 @@ public:
 class FilePanel : public QWidget
 {
 public:
-  enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup, ColUsage };
+  enum Column { ColName, ColSize, ColType, ColChanged, ColRights, ColOwner, ColGroup, ColUsage, ColGit };
 
   std::function<void(bool)> onClipboardCopy;
   std::function<void()> onClipboardPaste;
@@ -928,6 +929,7 @@ public:
       std::vector<size_t>().swap(visibleOrder);
     }
     FAll = std::move(entries);
+    refreshGit();
     followListing();
     applyFilters();
     if (listError.empty()) { restoreSelection(); addRecent(FPath); }
@@ -993,6 +995,7 @@ public:
         case ColChanged: c = (a.mtimeSecs < b.mtimeSecs) ? -1 : (a.mtimeSecs > b.mtimeSecs) ? 1 : 0; break;
         case ColRights: c = QString::compare(u8(a.rights), u8(b.rights)); break;
         case ColOwner: c = QString::compare(ownerOf(a), ownerOf(b)); break;
+        case ColGit: c = git.states.value(u8(a.name)).xy.compare(git.states.value(u8(b.name)).xy); break;
         case ColGroup: c = QString::compare(u8(a.groupName), u8(b.groupName)); break;
         case ColType: c = QString::compare(typeOf(a), typeOf(b), Qt::CaseInsensitive); break;
         default: break;
@@ -1066,6 +1069,24 @@ public:
     }
   };
 
+  localGit::Reader git{[this] {
+    auto pos=std::find(FColumns.begin(),FColumns.end(),ColGit);
+    if (FRemote || pos==FColumns.end()) return;
+    int index=int(pos-FColumns.begin());
+    if (FSortCol==index) {
+      const auto selected=selectedItems();
+      sortEntries();
+      renderEntries();
+      if (!selected.isEmpty()) selectNames(selected);
+    } else FModel->refreshColumn(index);
+  }};
+  void refreshGit() {
+    auto pos=std::find(FColumns.begin(),FColumns.end(),ColGit);
+    git.clear();
+    if (FRemote || FPath.isEmpty() || pos==FColumns.end() || FView->isColumnHidden(int(pos-FColumns.begin()))) return;
+    git.read(FPath);
+    FModel->refreshColumn(int(pos-FColumns.begin()));
+  }
   QVariantMap marks,notes;
   QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
     QStandardItem * it = nullptr;
@@ -1107,6 +1128,12 @@ public:
       case ColChanged: it = new QStandardItem(e.isParent ? QString() : formatPanelTime(e.mtimeSecs, e.mtimeHasSeconds)); break;
       case ColRights: it = new QStandardItem(u8(e.rights)); break;
       case ColOwner: it = new QStandardItem(ownerOf(e)); break;
+      case ColGit: {
+        const auto text=e.isParent || e.isDir?QString():git.pending()?QString("…"):git.states.value(u8(e.name)).text();
+        it=new QStandardItem(text);
+        it->setToolTip(text=="—"?FscText::tr("Git status unavailable"):text);
+        break;
+      }
       case ColGroup: it = new QStandardItem(u8(e.groupName)); break;
       case ColUsage: {
         it = new QStandardItem;
@@ -1500,13 +1527,13 @@ private:
   static QString columnTitle(Column c)
   {
     switch (c) { case ColName: return FscText::tr("Name"); case ColSize: return FscText::tr("Size"); case ColType: return FscText::tr("Type");
-                 case ColChanged: return FscText::tr("Changed"); case ColRights: return FscText::tr("Rights"); case ColOwner: return FscText::tr("Owner"); case ColGroup: return FscText::tr("Group"); case ColUsage: return FscText::tr("Storage share"); }
+                 case ColChanged: return FscText::tr("Changed"); case ColRights: return FscText::tr("Rights"); case ColOwner: return FscText::tr("Owner"); case ColGroup: return FscText::tr("Group"); case ColUsage: return FscText::tr("Storage share"); case ColGit: return "Git"; }
     return QString();
   }
   static int defaultWidth(Column c)
   {
     switch (c) { case ColName: return 180; case ColSize: return 72; case ColType: return 118;
-                 case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; case ColUsage: return 178; }
+                 case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; case ColUsage: return 178; case ColGit: return 210; }
     return 80;
   }
   // WinSCP's default columns: local = Name, Size, Type, Changed; remote = Name, Size, Changed, Rights, Owner, Group.
@@ -1518,6 +1545,7 @@ private:
     FModel->replace(0);
     if (!usageBar) usageBar=new storage::Bar(FView);
     if (usageColumn>=0) FView->setItemDelegateForColumn(usageColumn,nullptr);
+    if (!FRemote) FColumns.push_back(ColGit);
     usageColumn=int(FColumns.size());
     FColumns.push_back(ColUsage);
     FView->setItemDelegateForColumn(usageColumn,usageBar);
@@ -1595,7 +1623,8 @@ private:
     FConfiguring = true;
     QSettings settings;
     for (int i=0; i<int(FColumns.size()); ++i)
-      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),FColumns[i]!=ColUsage).toBool());
+      FView->setColumnHidden(i,FColumns[i]!=ColName && !settings.value(columnKey(FColumns[i]),FColumns[i]!=ColUsage && FColumns[i]!=ColGit).toBool());
+    refreshGit();
     FConfiguring = false;
     if (FView->isColumnHidden(FSortCol)) changeSort(0,true);
   }

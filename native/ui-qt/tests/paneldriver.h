@@ -1,3 +1,62 @@
+  uiCmd["git-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    auto *grid=left->view();
+    auto *model=grid->model();
+    auto *header=grid->horizontalHeader();
+    require(left->navigate(root+"/first"),"open local");
+    header->customContextMenuRequested(QPoint(10,10));
+    auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    require(popup && popup->actions()[4]->text()=="Git" && !popup->actions()[4]->isChecked(),"optional Git");
+    popup->actions()[4]->trigger();
+    popup->close();
+    auto state=[&](QString file) {
+      for (int i=0;i<model->rowCount();++i)
+        if (model->index(i,0).data().toString()==file) return model->index(i,4).data().toString();
+      return QString();
+    };
+    auto wait=[&](QString file) {
+      QElapsedTimer t;
+      t.start();
+      while (state(file)=="…" && t.elapsed()<20000) {QApplication::processEvents();QThread::msleep(10);}
+      require(state(file)!="…","responsive");
+    };
+    wait("both");
+    for (auto file:{"both","added","untracked","clean","conflict","changed","new ü name","ignored"})
+      qInfo()<<file<<state(QString::fromUtf8(file));
+    require(state("both")=="Staged: Modified · Local: Modified" && state("clean")=="Unchanged" &&
+       state("untracked")=="Untracked" && state("conflict")=="Conflict" && state("added")=="Staged: New" &&
+       state("changed")=="Local: Modified" && state(QString::fromUtf8("new ü name"))=="Staged: Renamed" &&
+       state("ignored")=="—","Git states");
+    auto shots=qEnvironmentVariable("DASH_SHOT");
+    if (!shots.isEmpty()) {
+      for (int width:{1280,940}) {
+        window.resize(width,640);
+        grid->scrollTo(model->index(1,4));
+        QApplication::processEvents();
+        grid->grab().save(shots+"/git"+QString::number(width)+".png");
+      }
+    }
+    require(left->navigate(root+"/large"),"large");
+    require(state("first")=="…","asynchronous");
+    require(left->navigate(root+"/second"),"switch");
+    wait("both");
+    require(state("both")=="Unchanged","second repo");
+    QFile f(root+"/change");
+    require(f.open(QIODevice::WriteOnly),"external signal");
+    QElapsedTimer delay;delay.start();
+    while (!QFileInfo::exists(root+"/done") && delay.elapsed()<5000) {QApplication::processEvents();QThread::msleep(10);}
+    left->refresh();
+    wait("both");
+    require(state("both")=="Local: Modified","refresh");
+    require(left->navigate(root+"/second/inner"),"subdir");
+    wait("tracked");
+    require(state("tracked")=="Local: Modified","relative");
+    require(left->navigate(root),"outside");
+    wait("change");
+    require(state("change")=="—","no false clean");
+    qInfo()<<"PASS Git status, staged and working, conflicts, rename, switch, refresh, large, outside";
+  };
   uiCmd["panel-test"] = [&](const QStringList & args) {
     using syncTest::require;
     QList<int> tabs;
@@ -636,7 +695,7 @@
     }
     auto menu = [&](FilePanel * pane, int index, bool hidden, bool trigger) {
       auto * header = pane->view()->horizontalHeader();
-      const int n = pane->isRemote() ? 7 : 5;
+      const int n = pane->isRemote() ? 7 : 6;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
       require(popup && popup->actions().size()==n+5,"columns");

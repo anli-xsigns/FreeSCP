@@ -2399,8 +2399,36 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verknüpfungsziel bearbeiten…</translation>
     </message>
     <message>
+        <source>Untracked</source>
+        <translation>Nicht verfolgt</translation>
+    </message>
+    <message>
         <source>New</source>
         <translation>Neu</translation>
+    </message>
+    <message>
+        <source>Type changed</source>
+        <translation>Typ geändert</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Kopiert</translation>
+    </message>
+    <message>
+        <source>Renamed</source>
+        <translation>Umbenannt</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>Gelöscht</translation>
+    </message>
+    <message>
+        <source>Staged: %1</source>
+        <translation>Vorgemerkt: %1</translation>
+    </message>
+    <message>
+        <source>Local: %1</source>
+        <translation>Lokal: %1</translation>
     </message>
     <message>
         <source>Cut</source>
@@ -4709,6 +4737,10 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Local note</source>
         <translation>Lokale Notiz</translation>
+    </message>
+    <message>
+        <source>Git status unavailable</source>
+        <translation>Git-Status nicht verfügbar</translation>
     </message>
     <message>
         <source> · Disk usage</source>
