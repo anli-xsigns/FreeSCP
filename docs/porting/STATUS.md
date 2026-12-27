@@ -2846,3 +2846,24 @@ a closed destination, a held SFTP read, editor reload before and after return,
 selection, scroll anchor, pin, title, symbol, color, history and both paths.
 Login counts stayed unchanged across the moves, including after the delayed
 probe interval. The transfer worker had its own login before the drag.
+
+### FSC-273 — Window layouts
+
+A workspace row may include frame number, normal geometry, split, tree and
+side state, Explorer mode for the first window, and last active window.
+Rows contain plaintext paths and profile references. Draft data, credentials
+and connection settings are excluded. Arrays without frames keep the old
+single-window append behavior. Saving prompts before omitting temporary
+logins in additional windows. Their profiles must be saved first to include
+them.
+
+Loading a multi-window layout over open tabs asks before replacing all tabs,
+including pinned ones. Finish pending jobs and close editors first. Missing
+profiles are reported individually. Restore can be partial when a site is
+unavailable. Startup and crash recovery share the same reader, with recovery
+taking precedence. Geometry is constrained to the available screen.
+
+Qt offscreen tests/windows.py exercised restart and a second settings scope,
+two paths under one SFTP profile, repeated save and replacement, cancellation,
+editor and queue protection, missing profiles and legacy records. Also ran
+tests/workrecovery.py, FTP tabs.py and non-sync CTests.

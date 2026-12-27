@@ -2865,6 +2865,10 @@ Sitzung: %3</translation>
         <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
     </message>
     <message>
+        <source>Skip %1 unsaved connection(s) in additional windows?</source>
+        <translation>%1 ungespeicherte Verbindungen in weiteren Fenstern überspringen?</translation>
+    </message>
+    <message>
         <source>Use the integrated terminal for SSH jump servers.</source>
         <translation>Für SSH-Sprungserver das integrierte Terminal verwenden.</translation>
     </message>
@@ -9610,6 +9614,30 @@ Auswahl:
     <message>
         <source>Move to new window</source>
         <translation>In neues Fenster verschieben</translation>
+    </message>
+    <message>
+        <source>Close editors and finish transfers before replacing these windows.</source>
+        <translation>Vor dem Ersetzen der Fenster Editoren schließen und Übertragungen abschließen.</translation>
+    </message>
+    <message>
+        <source>Replace all open windows and tabs, including pinned tabs?</source>
+        <translation>Alle offenen Fenster und Tabs einschließlich angehefteter Tabs ersetzen?</translation>
+    </message>
+    <message>
+        <source>Window %1, tab %2</source>
+        <translation>Fenster %1, Tab %2</translation>
+    </message>
+    <message>
+        <source>Profile missing or unavailable.</source>
+        <translation>Profil fehlt oder ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Login failed or cancelled.</source>
+        <translation>Anmeldung fehlgeschlagen oder abgebrochen.</translation>
+    </message>
+    <message>
+        <source>Unavailable directory</source>
+        <translation>Verzeichnis nicht verfügbar</translation>
     </message>
 </context>
 <context>
