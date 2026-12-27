@@ -34,15 +34,7 @@ addWindows=[&](workspace::Layout &rows) {
   return skipped;
 };
 auto placeFrame=[](QMainWindow *w,workspace::Frame f){
-  auto *screen=QGuiApplication::screenAt(f.bounds.center());
-  if (!screen) screen=QGuiApplication::primaryScreen();
-  if (!screen) return;
-  const auto area=screen->availableGeometry();
-  auto r=f.bounds;
-  r.setSize(r.size().boundedTo(area.size()));
-  r.moveLeft(qBound(area.left(),r.left(),area.right()-r.width()+1));
-  r.moveTop(qBound(area.top(),r.top(),area.bottom()-r.height()+1));
-  w->setGeometry(r);
+  displayLayout::restore(w,f.bounds);
 };
 auto layoutProtected=[&] {
   if (!openJobs().isEmpty() || !watcher->files().isEmpty() || scheduling || engine::insideEngine()) return true;

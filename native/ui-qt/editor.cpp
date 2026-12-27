@@ -4,6 +4,7 @@
 #include "translations.h"
 #include "shortcuts.h"
 #include "editor.h"
+#include "displaylayout.h"
 #include "editorfont.h"
 #include "editorsyntax.h"
 #include "editortext.h"
@@ -423,11 +424,12 @@ void EditorWindow::updateStatus()
 
 QVariantMap EditorWindow::viewportState() const {
   return {{"cursor",FEdit->textCursor().position()},{"top",FEdit->verticalScrollBar()->value()},
-          {"left",FEdit->horizontalScrollBar()->value()},{"geometry",saveGeometry()}};
+          {"left",FEdit->horizontalScrollBar()->value()},{"geometry",saveGeometry()},{"logicalRect",normalGeometry()}};
 }
 
 void EditorWindow::applyViewport(const QVariantMap &state) {
   restoreGeometry(state["geometry"].toByteArray());
+  displayLayout::restore(this,state["logicalRect"].toRect());
   auto cursor=FEdit->textCursor();
   cursor.setPosition(qBound(0,state["cursor"].toInt(),FEdit->document()->characterCount()-1));
   FEdit->setTextCursor(cursor);

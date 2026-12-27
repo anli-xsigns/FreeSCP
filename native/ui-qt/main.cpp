@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <QScreen>
+#include "displaylayout.h"
 #include <QGuiApplication>
 #include <QApplication>
 #include <QTextBlock>
@@ -524,7 +525,9 @@ int main(int argc, char ** argv)
     gEditors = loadEditors(); }
   engine::setTransferSettings(loadTransferSettings());   // text/binary, timestamps, masks, resume, speed limit
 
+  displayLayout::Monitor displayMonitor;
   QMainWindow window;
+  window.setProperty("commanderWindow",true);
   // A double edge remains distinct on both light and dark surfaces.
   class FocusRing final : public QFocusFrame {
   public:
@@ -568,7 +571,8 @@ int main(int argc, char ** argv)
       sz = sz.boundedTo(scr->availableGeometry().size() - QSize(40, 60));
     window.resize(sz); }
   { QSettings s;
-    if (s.contains("win/geometry")) window.restoreGeometry(s.value("win/geometry").toByteArray()); }
+    if (s.contains("win/geometry")) window.restoreGeometry(s.value("win/geometry").toByteArray());
+    displayLayout::restore(&window,s.value("win/logicalRect").toRect()); }
 
   // Main toolbar, in the order of WinSCP's Commander: session, synchronization, tools, queue,
   // transfer settings. File operations live on each panel's own toolbar (see filepanel.h).
@@ -597,7 +601,7 @@ int main(int argc, char ** argv)
   auto * tbPrefs  = tb->addAction(appIcon("settings"), FscText::tr("Preferences"));
   auto * actTree = new QAction(appIcon("tree"), FscText::tr("Directory &tree"), &window); actTree->setCheckable(true);
   auto *mainTools=new ToolbarLayout(tb,"main",{"tab","disconnect","sync","compare","browse","terminal","queue","log","transfer","preferences"});
-  window.setMinimumWidth(960);
+  displayLayout::restore(&window,window.geometry());
 
   // Panels.
   auto * splitter = new QSplitter(Qt::Horizontal);
@@ -8450,6 +8454,7 @@ int main(int argc, char ** argv)
       s.setValue("lastSession/skipped", skipped);
     }
     s.setValue("win/geometry", window.saveGeometry());
+    s.setValue("win/logicalRect",window.normalGeometry());
     s.setValue("win/splitter", explorer->isChecked() ? commanderLayout : splitter->saveState());
   });
 

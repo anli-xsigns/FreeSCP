@@ -1,3 +1,44 @@
+  uiCmd["screens-test"]=[&](const QStringList &){
+    using syncTest::require;
+    using namespace displayLayout;
+    QRect mainArea(0,24,1440,850),secondary(-1920,25,1920,1040),saved(-1650,90,1150,650);
+    require(choose(saved,{mainArea,secondary},mainArea)==secondary &&
+            fit(saved,secondary,{4,28,4,4})==saved,"negative monitor");
+    auto fallback=choose(saved,{mainArea},mainArea);
+    require(mainArea.contains(fit(saved,fallback,{4,28,4,4}).marginsAdded({4,28,4,4})),"unplug");
+    workspace::Tab row{"","Window","","/","/",true,false,true};
+    row.frame.bounds=saved;row.frame.number=0;
+    auto bytes=workspace::encode({row});
+    QSettings().setValue("workspaces/Screens",bytes);
+    auto *w=newWindow();
+    auto *p=w->current();
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    p->local->navigate(root);p->local->selectNames({"sample.txt"});
+    QString problem;
+    auto *ed=EditorWindow::create(w,"example","contents",&problem);
+    require(ed,"editor");
+    ed->show();QApplication::processEvents();
+    auto viewport=ed->viewportState();
+    require(viewport.value("logicalRect").toRect().isValid(),"editor logical geometry");
+    for (auto area:{secondary,mainArea,QRect(0,0,800,540),secondary}) {
+      constrain(w,saved,area);
+      constrain(ed,saved,area);
+      require(area.contains(w->frameGeometry()) && area.contains(ed->frameGeometry()),"visible frames");
+      require(w->current()==p && p->local->selected(true).contains("sample.txt"),"selection");
+    }
+    require(w->geometry()==saved && QSettings().value("workspaces/Screens").toByteArray()==bytes,"restore without overwrite");
+    QDialog dialog(w);
+    auto *form=new QVBoxLayout(&dialog);
+    form->addWidget(new QLabel("FreeSCP"));
+    auto *actions=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    form->addWidget(actions);
+    dialog.show();QApplication::processEvents();
+    require(dialog.rect().contains(actions->geometry()) &&
+      !actions->button(QDialogButtonBox::Ok)->geometry().intersects(actions->button(QDialogButtonBox::Cancel)->geometry()),"dialog actions");
+    auto *screen=QGuiApplication::primaryScreen();
+    qInfo()<<"PASS screen"<<screen->geometry()<<screen->devicePixelRatio()<<"negative, disconnect, reconnect, editor, selection and dialog";
+    dialog.close();ed->close();w->close();
+  };
   uiCmd["layout-test"]=[&](const QStringList &args){
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
@@ -173,6 +214,10 @@
     while (!QFile::exists(root+"/started") && elapsed.elapsed()<6000) {QApplication::processEvents();QThread::msleep(5);}
     require(running.size()==1 && queueNavigation,"live isolated transfer");
     auto job=*running.begin();
+    const auto previousFrame=a->geometry();
+    displayLayout::constrain(a,QRect(-1700,45,1100,630),QRect(0,0,1100,680));
+    require(running.contains(job) && a->current()==page && page->other->selected(true).contains("same.txt"),"unplug during transfer");
+    a->setGeometry(previousFrame);
     before=QFileInfo(root+"/logins").size();
     handoff.source=bar;handoff.identity=identity;
     QMimeData mime;handoff.payload=&mime;
