@@ -9,7 +9,52 @@
     o.user="test";
     o.password="test";
     require(connectWith(o),"FTP connection");
-    require(!engine::parallelSupported(),"one connection");
+    require(engine::parallelSupported(),"parallel capable");
+    if (args.size()>1) {
+      const auto mode=args.at(1);
+      const bool down=mode=="down" || mode=="cancel";
+      const bool single=mode=="global" || mode=="server" || mode=="reject" || mode=="cert";
+      require(gLimits.save(mode=="global"?1:2,transfer::serverKey(tabSessions[tabBar->currentIndex()].endpoint),
+                           mode=="server"?1:2),"limits");
+      auto state=[&](int i){return queueModel->item(i,6)->text();};
+      auto until=[&](auto predicate) {
+        QElapsedTimer timer;
+        timer.start();
+        while (!predicate() && timer.elapsed()<20000) {
+          QEventLoop loop;
+          QTimer::singleShot(20,&loop,&QEventLoop::quit);
+          loop.exec();
+        }
+        qInfo()<<"queue"<<state(0)<<state(1);
+        require(predicate(),"FTP queue timeout");
+      };
+      pauseAll->trigger();
+      auto settings=engine::transferSettings();
+      settings.resume=2;
+      settings.speedLimitKB=512;
+      for (const QString dir:{"/a","/b"}) {
+        auto local=root+"/local"+dir;
+        submit({(down?dir:local)+"/same"},down?local:dir,down,!down,false,false,0,&settings);
+      }
+      require(pendingTransfers.size()==2,"two jobs");
+      resumeAll->trigger();
+      qInfo()<<"started"<<state(0)<<state(1);
+      require(state(0)=="active" && state(1)==(single?"waiting":"active"),"slot assignment");
+      if (mode=="up" || mode=="cancel") {
+        auto bytes=[&](QString dir){return QFileInfo(root+(down?"/local":"/right")+dir+"/same").size();};
+        until([&]{return bytes("/a")>0 && bytes("/b")>0;});
+        queueView->selectRow(0);
+        pauseSelected->trigger();
+        until([&]{return state(0)=="paused";});
+        const auto previous=bytes("/b");
+        until([&]{return bytes("/b")>previous;});
+        if (mode=="cancel") cancelSelected->trigger();
+        else resumeSelected->trigger();
+      }
+      until([&]{return !gTransferRunning.load();});
+      require(state(1)=="done" && (mode=="cancel"?state(0)!="done":state(0)=="done"),"queue outcome");
+      return;
+    }
     for (const auto &name:QStringList{"up","down","bad","denied","again"}) {
       const auto local=root+"/local/"+name,remote="/"+name;
       transfer::Job job;

@@ -729,8 +729,7 @@ a Cancel button (aborts via the engine progress sink -> SetCancel(csCancel)) and
 Engine progress sink reports TransferProgress {file, transferred, total, cps} and returns bool to
 cancel. Parallel transfers: a >1-file plain remote copy fans out over 2 concurrent connections
 (enginebridge parallel pool: per-ParConn TTerminal + own mutex, so no global-lock serialization).
-Verified byte-perfect (MD5) for SFTP over 2 connections, repeatable. FTP gated to serial
-(parallelSupported()==false — its single-connection backend can't run concurrent instances).
+Verified byte-perfect (MD5) for SFTP over 2 connections, repeatable. FTP and FTPS coverage is documented under FSC-225 below.
 
 ## GUI polish + real-world hardening (drag&drop, editor, auth, and two critical crash/stall fixes)
 The GUI is now a daily-usable WinSCP Commander, and two bugs that only appeared against REAL servers
@@ -913,7 +912,7 @@ GUI offscreen: connect, 3-item queued download over parallel connections, exit c
   the UI has no "UTF-8 file names: On" switch yet.
 - FTP timers are still stubs (`SetTimer`/`KillTimer` in filezilla/compat/winmsg.h): FileZilla's own
   keep-alive and timeout timers never fire. Two simultaneous FTP sessions are now isolated at the
-  message-queue level but were not exercised; `parallelSupported()` still returns false for FTP.
+  message-queue level but were not exercised; see FSC-225 for subsequent FTP pool tests.
 - `DWORD` is `unsigned long` (8 bytes) in rtlcompat — no failure traced to it, but it is not the
   Windows width.
 - Release artifacts (v0.1.1) predate all of the above; a new signed build has not been cut.
@@ -1012,7 +1011,7 @@ direct, 7.7 s through a tunnel; an idle tunnelled session uses ~0.15 s CPU per 1
 - Compare Files is read-only and loads both files in memory (text view up to 16 MB each).
 - S3 "rename directory" in the harness ops test reports `rename ok=0` (unchanged, pre-existing).
 - (FTP timers: implemented in the bug hunt below.) Two simultaneous FTP sessions in tabs work for
-  listing and transfers (adversarial suite); `parallelSupported()` still returns false for FTP.
+  listing and transfers (adversarial suite); see FSC-225 for subsequent FTP pool tests.
 
 
 ## Pre-release bug hunt for 0.3.0 (2026-11-16)
@@ -2080,3 +2079,21 @@ for failed or interrupted rows only. Completed changes are retained.
 Offscreen file operations tests cover local and SFTP masks, times, virtual
 SFTP identities, denied updates, changed state, exclusions, unchecked
 rows and a separately approved retry.
+
+### FSC-225 — Parallel FTP and FTPS queue transfers
+
+Independent queue copies use one private terminal per active job, retaining
+the original profile, port, TLS mode, trust and full paths. FileZilla pump
+threads inherit their own connection lock. Pausing a job only fences that
+socket pump. Global and per-server active limits continue to apply. Two
+parallel jobs can use two data sessions in addition to the browser login.
+A rejected worker login disables extra logins for the rest of that tab.
+The queue reuses an available session or the original connection serially.
+There is no downgrade to plaintext. Verified FTP REST of a partial file
+still uses the original connection exclusively.
+
+Run `tests/ftpparallel.py <test_sync_ui>` with pyftpdlib and pyOpenSSL.
+It measures payload intervals on loopback FTP and explicit FTPS, compares
+bytes for same-name transfers, checks pause, resume, cancellation, limits,
+changed certificate and refused connections. `tests/ftprestart.py` covers
+the separate interrupted-file workflow.

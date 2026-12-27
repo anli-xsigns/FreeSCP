@@ -14,6 +14,7 @@
 #define WINSCP_UIQT_ENGINEBRIDGE_H
 
 #include "syncitem.h"
+#include <mutex>
 #include "verificationstream.h"
 #include <string>
 #include <vector>
@@ -509,7 +510,8 @@ void closeSession(int i);           // close + remove session i
 
 //--- parallel-transfer connection pool (extra connections to the same server) ---
 // Open an additional connection to the primary's server. Returns a handle (>=1) or 0 on failure.
-bool parallelSupported();   // false for FTP (its backend can't run concurrent connections reliably)
+bool parallelSupported();
+std::shared_ptr<std::mutex> ftpSocket(int handle);
 int openParallelConnection(std::string * error = nullptr);
 void setProgressSinkVia(int handle, const std::function<bool(const TransferProgress &)> & cb);
 bool uploadVia(int handle, const std::string & localPath, const std::string & remoteDir, std::string * error = nullptr, const TransferSettings * settings = nullptr);

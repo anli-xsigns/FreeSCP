@@ -243,9 +243,10 @@ Porting FileZilla's async engine, the bugs that actually stalled FTP at runtime 
 Parallel transfers need multiple connections. Each connection = its own TTerminal + TSessionData +
 a per-connection mutex; do NOT route them through the global engine mutex (that re-serializes them).
 With that, 2 concurrent SFTP downloads are byte-perfect and crash-free across repeated runs — the
-PuTTY/neon/OpenSSL globals survive concurrent use for these backends. FTP (FileZilla) is the
-exception: its CMainThread/control-socket state machine is effectively a singleton per process, so a
-2nd concurrent instance fails (0 bytes); gate FTP to serial (parallelSupported()). Pattern: open a
+PuTTY/neon/OpenSSL globals survive concurrent use for these backends. FTP also needs message routing
+by worker thread and a per-connection socket lock for independent pauses.
+FSC-225 exercises both directions with overlapping loopback payloads.
+Pattern: open a
 pool, run N workers pulling from a shared atomic index, each worker sets its connection's own
 progress sink (setProgressSinkVia) keyed to its current queue row; a coordinator thread joins them
 and marshals completion to the UI thread.
