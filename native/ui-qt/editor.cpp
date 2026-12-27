@@ -266,6 +266,7 @@ bool EditorWindow::load(const QByteArray & bytes, QString * refusal, std::option
   FFormatChanged=false;
   FEdit->setPlainText(text);
   FEdit->document()->setModified(false);
+  static_cast<EditorText*>(FEdit)->saved();
   updateTitle(); updateStatus();
   return true;
 }
@@ -348,6 +349,7 @@ bool EditorWindow::save()
   if (draftFinished) draftFinished();
   FFormatChanged=false;
   FEdit->document()->setModified(false);
+  static_cast<EditorText*>(FEdit)->saved();
   updateTitle(); updateStatus();
   return true;
 }
@@ -465,7 +467,7 @@ void EditorWindow::updateStatus()
     ch = FscText::tr("   Character: %1 (0x%2)").arg(cp).arg(QString::number(cp, 16).toUpper().rightJustified(2, QChar('0')));
   }
   FPos->setText(FscText::tr("Line: %1/%2   Column: %3%4").arg(c.blockNumber() + 1).arg(FEdit->blockCount()).arg(c.positionInBlock() + 1).arg(ch));
-  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString()));
+  FEnc->setText(FscText::tr("Encoding: %1   %2%3").arg(editorlogic::encodingName(FKind.encoding), editorlogic::eolName(FKind.eol), FKind.mixedEol ? FscText::tr(" (mixed, normalize on save)") : QString())+(FFormatChanged?FscText::tr(" (format changed)"):QString()));
 }
 
 QVariantMap EditorWindow::viewportState() const {

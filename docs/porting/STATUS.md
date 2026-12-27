@@ -2981,3 +2981,11 @@ scanner skips quotes, backticks and comments. It is lexical and does not
 parse regular expression literals or heredocs. Editing clears folds.
 tests/codeassist.py checks nesting, incomplete blocks, mouse toggling,
 navigation, dirty state and complete save bytes even while collapsed.
+
+### FSC-282 · Saved text comparison
+
+The editor gutter uses +, ~ and − against the last load or confirmed save.
+Alt+F7 and Alt+Shift+F7 jump between blocks and reveal hidden lines. Format
+offers an original lines preview. Format-only changes appear in the status bar.
+tests/codeassist.py covers preview, navigation, undo/redo, failed and successful
+save callbacks. tests/editguard.py covers actual local/SFTP conflicts.

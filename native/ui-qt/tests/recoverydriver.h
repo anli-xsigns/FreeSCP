@@ -14,6 +14,27 @@
       auto set=[&](QString value){text->setPlainText(value);text->moveCursor(QTextCursor::End);};
       auto run=[&](QString name){auto a=ed->findChild<QAction*>(name);require(a,"editor action");a->trigger();};
       bool code=ext!="txt";
+      if(ext=="js") {
+        set("{\nold\n}\nkeep\nremoved\nlast");
+        ed->onSave=[](const QByteArray &){return true;};require(ed->save(),"baseline");
+        text->selectAll();text->insertPlainText("{\nnew\n}\nkeep\nlast\nadded");
+        text->moveCursor(QTextCursor::Start);run("foldAll");run("nextChange");
+        auto g=text->findChild<QWidget*>("lineNumbers");
+        auto count=[&]{return g->property("changeBlocks").toInt();};
+        require(count()==3 && text->textCursor().blockNumber()==1 && text->textCursor().block().isVisible(),"change jump");
+        run("previewChange");
+        auto view=text->findChild<QPlainTextEdit*>("originalLines");
+        require(view && view->toPlainText()=="old\n","original lines");view->close();QApplication::processEvents();text->setFocus();
+        run("prevChange");require(text->textCursor().blockNumber()==5,"wrap previous");
+        text->undo();run("nextChange");require(count()==0,"undo marks");
+        text->redo();run("nextChange");require(count()==3,"redo marks");
+        ed->onSave=[](const QByteArray &){return false;};
+        require(!ed->save() && count()==3,"failed upload retains marks");
+        ed->onSave=[](const QByteArray &){return true;};
+        require(ed->save() && count()==0,"reset marks");
+        run("eol-CRLF");run("nextChange");require(count()==0 && ed->isModified(),"format only");
+        run("eol-LF");require(ed->save(),"save format");
+      }
       set("\t{");send(Qt::Key_Return,"\r");
       require(text->toPlainText()==(code?"\t{\n\t\t":"\t{\n\t"),"tab newline");
       run("spaces");run("indent2");

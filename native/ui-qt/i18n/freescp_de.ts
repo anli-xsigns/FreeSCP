@@ -4911,6 +4911,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation> (gemischt, beim Speichern vereinheitlichen)</translation>
     </message>
     <message>
+        <source> (format changed)</source>
+        <translation> (Format geändert)</translation>
+    </message>
+    <message>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -4955,6 +4959,18 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Nur Text</translation>
     </message>
     <message>
+        <source>Original lines</source>
+        <translation>Ursprüngliche Zeilen</translation>
+    </message>
+    <message>
+        <source>Inserted lines</source>
+        <translation>Eingefügte Zeilen</translation>
+    </message>
+    <message>
+        <source>+ inserted, ~ changed, − deleted</source>
+        <translation>+ eingefügt, ~ geändert, − gelöscht</translation>
+    </message>
+    <message>
         <source>Automatic indentation</source>
         <translation>Automatische Einrückung</translation>
     </message>
@@ -4973,6 +4989,14 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Expand all blocks</source>
         <translation>Alle Blöcke ausklappen</translation>
+    </message>
+    <message>
+        <source>Next change</source>
+        <translation>Nächste Änderung</translation>
+    </message>
+    <message>
+        <source>Previous change</source>
+        <translation>Vorherige Änderung</translation>
     </message>
     <message>
         <source>Line numbers</source>
