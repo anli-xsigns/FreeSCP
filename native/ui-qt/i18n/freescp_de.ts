@@ -536,6 +536,10 @@
         <translation>Serverzeit</translation>
     </message>
     <message>
+        <source>Use SFTP without a proxy or single SSH tunnel.</source>
+        <translation>SFTP ohne Proxy oder einzelnen SSH-Tunnel verwenden.</translation>
+    </message>
+    <message>
         <source>Choose a supported proxy. Telnet and local programs require SFTP or SCP without a tunnel.</source>
         <translation>Wählen Sie einen unterstützten Proxy. Telnet und lokale Programme erfordern SFTP oder SCP ohne Tunnel.</translation>
     </message>
@@ -2811,6 +2815,10 @@ Sitzung: %3</translation>
     <message>
         <source>Could not save the start time.</source>
         <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Use the integrated terminal for SSH jump servers.</source>
+        <translation>Für SSH-Sprungserver das integrierte Terminal verwenden.</translation>
     </message>
     <message>
         <source>The integrated terminal requires SOCKS4, SOCKS5 or HTTP CONNECT and /usr/bin/nc with Unix socket support. Check the proxy address and credentials.</source>
@@ -6662,6 +6670,38 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Separator</source>
         <translation>Trennlinie</translation>
+    </message>
+    <message>
+        <source>SSH jump servers</source>
+        <translation>SSH-Sprungserver</translation>
+    </message>
+    <message>
+        <source>SFTP only. Add up to six servers in connection order. Verify each public host key independently.</source>
+        <translation>Nur SFTP. Bis zu sechs Server in Verbindungsreihenfolge hinzufügen. Jeden öffentlichen Hostschlüssel unabhängig prüfen.</translation>
+    </message>
+    <message>
+        <source>OpenSSH key file</source>
+        <translation>OpenSSH-Schlüsseldatei</translation>
+    </message>
+    <message>
+        <source>Absolute path, no passphrase prompt</source>
+        <translation>Absoluter Pfad, keine Passphrasenabfrage</translation>
+    </message>
+    <message>
+        <source>Host name</source>
+        <translation>Hostname</translation>
+    </message>
+    <message>
+        <source>Private key</source>
+        <translation>Privater Schlüssel</translation>
+    </message>
+    <message>
+        <source>Public host key</source>
+        <translation>Öffentlicher Hostschlüssel</translation>
+    </message>
+    <message>
+        <source>Check the jump server, identity and public host key.</source>
+        <translation>Sprungserver, Identität und öffentlichen Hostschlüssel prüfen.</translation>
     </message>
     <message>
         <source>Up</source>

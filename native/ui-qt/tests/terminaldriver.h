@@ -1,3 +1,77 @@
+  uiCmd["jump-chain-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    engine::ConnectOptions o;
+    if (args.first()=="save") {
+      o.host="destination.invalid";o.user="test";o.port=22;
+      o.jumps={{"127.0.0.1","user0",s8(root+"/id0"),qgetenv("PIN0").toStdString(),qEnvironmentVariableIntValue("JUMP_PORT")},
+               {"second.invalid","user1","",qgetenv("PIN1").toStdString(),2222,true}};
+      jumpRoute::Editor editor(&window,o.jumps);
+      editor.show();
+      auto move=[&](QString action) {
+        for (auto *b:editor.findChildren<QPushButton*>()) if (b->text()==action) b->click();
+      };
+      move(FscText::tr("Down"));
+      require(editor.entries[0].host=="second.invalid","order");
+      move(FscText::tr("Up"));
+      auto shots=qEnvironmentVariable("DASH_SHOT");
+      if (!shots.isEmpty()) for (int w:{720,480}) {
+        editor.resize(w,520);editor.grab().save(shots+"/jumps"+QString::number(w)+".png");
+      }
+      move(FscText::tr("Remove"));
+      require(editor.entries.size()==1,"remove");
+      editor.close();
+      require(saveSite("Route",o),"save");
+      qInfo()<<"PASS saved route";
+      return;
+    }
+    require(siteMetadata("Route",o) && o.jumps.size()==2 && o.jumps[1].host=="second.invalid","restart");
+    o.password=qgetenv("TEST_PASS").toStdString();
+    require(connectWith(o),"SFTP");
+    auto session=visibleSession();
+    std::string error;
+    require(engine::downloadFromRemote("/payload",s8(root),&error,true),"download");
+    auto wait=[&](auto predicate,const char *message) {
+      QElapsedTimer timer;
+      timer.start();
+      while (!predicate() && timer.elapsed()<10000) {
+        QApplication::processEvents();
+        QThread::msleep(10);
+      }
+      if (!predicate() && embedded) qInfo()<<embedded->screen->toPlainText().replace(u8(o.password),"*").right(220);
+      require(predicate(),message);
+    };
+    integratedTerminal();
+    require(embedded && embedded->running(),"terminal");
+    wait([&]{return embedded->screen->toPlainText().contains("password:",Qt::CaseInsensitive);},"auth");
+    embedded->screen->send(QByteArray::fromStdString(o.password)+"\r");
+    wait([&]{return embedded->screen->toPlainText().contains("READY>");},"terminal login");
+    for (int i=0;i<2;++i) {
+      auto bad=o;
+      bad.jumps[i].pin=o.jumps[1-i].pin;
+      auto refused=engine::connect(bad);
+      qInfo()<<u8(refused.error).left(120);
+      require(!refused.ok && refused.error.find("SSH jump "+std::to_string(i+1))!=std::string::npos,"pin refused");
+    }
+    auto invalid=o;
+    invalid.proxyMethod=3;
+    invalid.proxyHost="127.0.0.1";
+    invalid.proxyPort=1;
+    require(!engine::connect(invalid).ok,"invalid combination");
+    auto wrong=o;
+    wrong.jumps[1].user="wrong";
+    require(!engine::connect(wrong).ok,"authentication refused");
+    std::atomic<bool> stop{false};
+    auto result=connectionTest::check(o,stop);
+    require(result==connectionTest::Success || result==connectionTest::Trust,"test connection");
+    stop=true;
+    require(connectionTest::check(o,stop)==connectionTest::Cancelled,"cancel");
+    require(embedded->running() && engine::activeSessionId()==session &&
+      !engine::listRemoteDir("/",&error,true).empty(),"independent sessions");
+    delete terminals.data();
+    require(engine::reconnect().ok && engine::activeSessionId()==session,"reconnect");
+    qInfo()<<"PASS pinned jump chain";
+  };
   uiCmd["terminal-test"] = [&](const QStringList &args) {
     using syncTest::require;
     auto profileEdit=[&](const QString &ref,const QString &action,const QString &name,int lines,bool commit) {

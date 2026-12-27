@@ -89,6 +89,11 @@ struct ConnectResult
 enum class Protocol { Sftp = 0, Scp = 1, WebDav = 2, S3 = 3, Ftp = 4 };
 
 // Everything the Login dialog can configure for one connection.
+struct Jump {
+  std::string host,user,identity,pin;
+  int port=22;
+  bool agent=false;
+};
 struct ConnectOptions
 {
   std::string host; int port = 22;
@@ -114,6 +119,7 @@ struct ConnectOptions
   std::string agentIdentity;       // base64 SSH public blob, empty for automatic selection
   bool useAgent = true;           // SSH: try the keys of the running ssh-agent first (also for the tunnel)
   // SSH tunnel (jump host): the session is opened through a local port forwarded by this SSH server.
+  std::vector<Jump> jumps;
   bool tunnel = false;
   std::string tunnelHost; int tunnelPort = 22;
   std::string tunnelUser, tunnelPassword, tunnelKeyFile;   // tunnelPassword = key passphrase if a key is set

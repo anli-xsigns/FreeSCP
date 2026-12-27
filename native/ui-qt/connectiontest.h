@@ -11,7 +11,7 @@
 namespace connectionTest {
 enum Result { Success,Cancelled,Resolution,Trust,Authentication,Timeout,Connection,Locked };
 
-inline Result check(engine::ConnectOptions options,std::atomic<bool> &stop) {
+inline Result check(engine::ConnectOptions options,std::atomic<bool> &stop,QString *hop=nullptr) {
   bool trust=false,auth=false;
   engine::LoginCallbacks callbacks;
   callbacks.query=[&](const engine::ServerQuery &q) {
@@ -29,6 +29,8 @@ inline Result check(engine::ConnectOptions options,std::atomic<bool> &stop) {
   callbacks.diagnosticOnly=true;
   // Never publish a test terminal. Close it on its worker before showing the result.
   engine::openSession(options,callbacks,result);
+  if (hop && !options.jumps.empty() && result.error.rfind("SSH jump ",0)==0)
+    *hop=QString::fromStdString(result.error);
   if (engine::credentialsLocked) return Locked;
   if (stop) return Cancelled;
   if (result.ok) return Success;
@@ -74,8 +76,9 @@ public:
     auto *button=new QPushButton(FscText::tr("Cancel"));
     layout->addWidget(button);
     connect(button,&QPushButton::clicked,this,&Dialog::reject);
+    QString hop;
     auto task=std::async(std::launch::async,[&,options] {
-      try { return check(options,stop); } catch (...) { return Connection; }
+      try { return check(options,stop,&hop); } catch (...) { return Connection; }
     });
     QTimer timer;
     connect(&timer,&QTimer::timeout,this,[&] {
@@ -84,7 +87,7 @@ public:
       timer.stop();
       running=false;
       const auto result=stop?Cancelled:task.get();
-      label->setText(describe(result));
+      label->setText(result==Cancelled || hop.isEmpty()?describe(result):hop);
       button->setText(FscText::tr("Close"));
       button->setEnabled(true);
       setProperty("outcome",int(result));

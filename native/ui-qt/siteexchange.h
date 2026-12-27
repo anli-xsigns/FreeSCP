@@ -42,6 +42,7 @@ inline QJsonObject collect(QStringList names,const QString &root)
   names.removeDuplicates();
   for (const auto &name:names) {
     s.beginGroup("sites/"+name);
+    if (s.contains("sshJumpRoute")) {s.endGroup();continue;}
     QJsonObject obj{{"name",name},{"protocol",0},{"port",22}};
     for (const auto &k:strings) if (s.contains(k)) obj[k]=s.value(k).toString();
     for (const auto &k:flags) if (s.contains(k)) obj[k]=s.value(k).toBool();
