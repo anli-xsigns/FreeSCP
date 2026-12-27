@@ -3207,3 +3207,26 @@ native/ui-qt after building test_sync_ui run the following with Python 3.
     for suite in azure onedrive gcs gdrive dbx; do
         python3 "tests/$suite.py" ../build/ui-qt/test_sync_ui || exit 1
     done
+
+### FSC-292 through FSC-295 — Saved connections and Qt controls
+
+A saved site remembers successful local and remote listings by site ID.
+Closing a tab records its own folders. On normal exit the active tab wins
+for duplicate connections. Explicit workspace and reopened tab paths take
+precedence. Configured directories remain separate fallback values.
+The history is independent of workspace restoration.
+
+Preferences offers Compact, Standard and Large toolbar text independently
+of icon size. The function bar places complete commands in its overflow
+menu. The connection editor uses taller single-line fields and scrollable
+advanced pages. On macOS Qt owns the switch prompt to preserve app language.
+
+Run tests/folders.py with test_sync_ui and pyftpdlib for a two-process
+loopback test. Run tests/barlayout.py, tests/display.py and tests/keys.py
+with the same binary. tests/createbuttons.py also needs the SFTP fixture.
+Run test_site_delete with TEST_SWITCH=1 and FREESCP_LANGUAGE=en or de.
+TEST_FIELDS=light or dark with TEST_FIELD_GROWTH=1 measures all pages at
+multiple sizes. Set TEST_SITE_SHOTS to an output prefix. The default test
+platform is offscreen. Only inside a disposable macOS VM use TEST_SITE_VM=1
+and QT_QPA_PLATFORM=cocoa. Compare the recorded device pixel ratios at
+1x and 2x and capture both control geometry and visible bezels.

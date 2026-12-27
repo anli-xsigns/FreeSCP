@@ -1324,9 +1324,12 @@ static void properties(bool reopen)
   }
 }
 
+#include "site_switch.h"
+#include "site_fields.h"
+
 int main(int argc, char ** argv)
 {
-  qputenv("QT_QPA_PLATFORM", "offscreen");
+  if (!qEnvironmentVariableIsSet("TEST_SITE_VM")) qputenv("QT_QPA_PLATFORM", "offscreen");
   qunsetenv("WINSCP_LOGIN_SELECT_SITE");
   qunsetenv("WINSCP_LOGIN_SAVE_AS");
   QApplication app(argc, argv);
@@ -1356,6 +1359,29 @@ int main(int argc, char ** argv)
       for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
         s.setValue("mock/" + name + "/" + service + " [DeleteTest]", true);
     }
+  }
+  if (qEnvironmentVariableIsSet("TEST_FIELDS")) {
+    Appearance appearance;
+    appearance.save(qgetenv("TEST_FIELDS")=="dark"?Appearance::Dark:Appearance::Light);
+    QTimer::singleShot(80,[]{fieldChecks(false);});
+    showLoginDialog(nullptr);
+    engine::ConnectOptions o;
+    o.protocol=engine::Protocol::Sftp;o.proxyMethod=2;o.tunnel=true;
+    QTimer::singleShot(80,[]{fieldChecks(true);});
+    testAdvancedTime(nullptr,o);
+    o.protocol=engine::Protocol::Ftp;o.tunnel=false;
+    QTimer::singleShot(80,[]{fieldChecks(true);});
+    testAdvancedTime(nullptr,o);
+    qInfo()<<"PASS fields"<<QApplication::platformName()<<qgetenv("TEST_FIELDS");
+    return 0;
+  }
+  if (qEnvironmentVariableIsSet("TEST_SWITCH")) {
+    AppCatalog catalog;
+    bool german=qEnvironmentVariable("FREESCP_LANGUAGE")=="de";
+    if (german) CHECK(FscText::install(catalog));
+    QTimer::singleShot(60,[=]{checkSwitch(german);});
+    showLoginDialog(nullptr);
+    return 0;
   }
   if (qEnvironmentVariableIsSet("TEST_PROPERTIES")) {
     AppCatalog catalog;

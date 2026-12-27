@@ -819,9 +819,9 @@ int main(int argc, char ** argv)
     if (queueUnavailable) descriptions.insert("*",QString());
     return descriptions;
   };
-  auto rememberTab = [&](int i, const QString & path) {
+  auto rememberTab = [&](int i) {
     const auto & tab = tabSessions.at(i);
-    if (tab.session >= 0) rememberSiteLocalDir(tab.standardTitle, path, tab.siteId);
+    if (tab.session>=0) rememberSiteFolders(tab.siteId,tab.localHistory->lastListed,tab.otherHistory->lastListed);
   };
   tabBar->setTabsClosable(true);
   tabBar->setExpanding(false);
@@ -842,10 +842,7 @@ int main(int argc, char ** argv)
   centralLay->addWidget(splitter, 1);
 
   // Bottom function-key bar (the iconic WinSCP/Norton-Commander row).
-  auto * fkeys = new QWidget;
-  auto * fkLay = new QHBoxLayout(fkeys);
-  fkLay->setContentsMargins(2, 1, 2, 1);
-  fkLay->setSpacing(0);
+  auto * fkeys = new iconsizes::FunctionBar;
   fkeys->setObjectName("fkeys");
   fkeys->setStyleSheet(QString("QWidget#fkeys { border-top:1px solid palette(mid); } ") + kFlatButtons);
   central->setLayout(centralLay);
@@ -1034,7 +1031,7 @@ int main(int argc, char ** argv)
     const auto tools=iconsizes::tools();
     mainTools->resizeIcons(tools);
     newTabBtn->setIconSize(tools);
-    for (auto *button : fkeys->findChildren<QToolButton*>()) button->setIconSize(tools);
+    fkeys->refresh();
     for (auto *panel : {left,right}) {
       table(panel->view(),lists,18);
       panel->updateIconSizes(tools,iconsizes::lists());
@@ -3558,7 +3555,6 @@ int main(int argc, char ** argv)
       else
       {
         saveRemotePaths();
-        rememberTab(curTab, left->path());
       }
     }
     tabSwitching = true; activateTab(i); tabSwitching = false;
@@ -3662,7 +3658,7 @@ int main(int argc, char ** argv)
       const auto oldRight = i == curTab && !pendingActivation ? right->path() : oldPaths.value(localTab ? 1 : 0);
       closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
       reopen->setEnabled(true);
-      if (!localTab) rememberTab(i, oldLocal);
+      if (!localTab) rememberTab(i);
       if (terminals) terminals->detach(tabSessions[i].sessionId);
       tabBar->removeTab(i);
       tabSessions.erase(tabSessions.begin() + i);
@@ -3700,7 +3696,6 @@ int main(int argc, char ** argv)
       else
       {
         saveRemotePaths();
-        rememberTab(curTab, left->path());
       }
     }
     tabSwitching = true;
@@ -3721,10 +3716,10 @@ int main(int argc, char ** argv)
   //--- operations ---------------------------------------------------------
   // After a successful connect (interactive or scripted): show the session in the remote panel.
   bool restoringSession=false;
-  auto sessionOpened = [&](const engine::ConnectOptions & o, const engine::ConnectResult & r) {
+  auto sessionOpened = [&](const engine::ConnectOptions & o, const engine::ConnectResult & r,bool explicitPair=false) {
     left->useHistory(std::make_shared<FilePanel::Navigation>());
     right->useHistory(std::make_shared<FilePanel::Navigation>());
-    if (o.localDir.empty()) { left->history->paths << left->path(); left->history->index=0; }
+    const auto last=explicitPair ? QStringList{} : siteFoldersForOpen(o);
     right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)),
         endpointKey({o.host,o.user,o.port,o.protocol,o.tls,o.ftpExplicitTls},u8(o.siteId)));
     remoteHome = u8(r.currentDir);
@@ -3733,25 +3728,16 @@ int main(int argc, char ** argv)
     connHost = u8(o.host); connUser = u8(o.user); connPort = o.port;
     connSsh = (o.protocol == engine::Protocol::Sftp || o.protocol == engine::Protocol::Scp);
     right->navigate(u8(r.currentDir));
-    // The site's directories (Advanced > Directories). Like WinSCP, a remote directory that cannot
-    // be opened is reported and the session stays in the home directory.
-    if (!o.remoteDir.empty() && u8(o.remoteDir) != right->path()) right->navigate(u8(o.remoteDir));
-    if (!o.localDir.empty())
-    {
-      const QString remembered = u8(o.localDir);
-      if (QFileInfo(remembered).isDir())
-        left->navigate(remembered);
-      else
-      {
-        // A remembered local folder may have been renamed, deleted, or belong to a disk that is
-        // currently offline. Keep the panel's current valid folder; if that is no longer valid,
-        // use the user's home directory instead. Persist the fallback so the same bad path is not
-        // retried on every connection.
-        QString fallback = left->path();
-        if (!QFileInfo(fallback).isDir()) fallback = u8(engine::homeDir());
-        left->navigate(fallback);
-        rememberSiteLocalDir(QString("%1@%2").arg(u8(o.user), u8(o.host)), fallback, u8(o.siteId));
-      }
+    QString ignored;
+    const auto remote=last.value(1),local=last.value(0);
+    if (remote.isEmpty() || (remote!=right->history->lastListed && !right->navigate(remote,&ignored))) {
+      if (!o.remoteDir.empty() && u8(o.remoteDir)!=right->history->lastListed)
+        right->navigate(u8(o.remoteDir),&ignored);
+    }
+    auto openLocal=[&](const QString &path){return !path.isEmpty() && left->navigate(path,&ignored);};
+    if (!openLocal(local) && !openLocal(u8(o.localDir))) {
+      if (!local.isEmpty() || !o.localDir.empty() || !openLocal(left->path()))
+        openLocal(u8(engine::homeDir()));
     }
     right->onActivated();
     actDisconnect->setEnabled(true);
@@ -3763,7 +3749,7 @@ int main(int argc, char ** argv)
     addSessionTab(QString("%1@%2").arg(u8(o.user), u8(o.host)), o);
     readSessionStatus(); refreshPanelRoles();
   };
-  auto connectWith = [&](engine::ConnectOptions o) -> bool {
+  auto connectWith = [&](engine::ConnectOptions o,bool explicitPair=false) -> bool {
     window.statusBar()->showMessage(FscText::tr("Connecting\xE2\x80\xA6"));
     QString route = routeSummary(o);
     log(QString("Connecting to %1:%2%3 \xE2\x80\xA6").arg(u8(o.host)).arg(o.port).arg(route.isEmpty() ? QString() : " via " + route));
@@ -3825,7 +3811,7 @@ int main(int argc, char ** argv)
       window.statusBar()->showMessage(FscText::tr("Connection failed"));
       return false;
     }
-    sessionOpened(o, r);
+    sessionOpened(o, r,explicitPair);
     window.statusBar()->clearMessage();      // not "Connecting..." left behind
     return true;
   };
@@ -3861,7 +3847,7 @@ int main(int argc, char ** argv)
       }
       o.localDir = s8(entry.leftPath);
       o.remoteDir = s8(entry.rightPath);
-      if (!connectWith(o)) return;
+      if (!connectWith(o,true)) return;
     }
     setTabTitle(curTab, entry.title);
     tabSessions[curTab].color = entry.color;
@@ -3987,7 +3973,7 @@ int main(int argc, char ** argv)
         o.forwardAgent=false; // restored tabs do not inherit agent access
         o.localDir = s8(t.left);
         o.remoteDir = s8(t.right);
-        if (!connectWith(o)) {
+        if (!connectWith(o,true)) {
           issues << prefix + "Login failed or cancelled.";
           continue;
         }
@@ -4064,7 +4050,7 @@ int main(int argc, char ** argv)
       options.forwardAgent=false;
       options.remoteDir = s8(index == curTab ? right->path() : paths.value(0));
       options.localDir = s8(index == curTab ? left->path() : paths.value(1));
-      connectWith(options);
+      connectWith(options,true);
     });
     duplicate->setEnabled(!gTransferRunning.load() && engine::connectedSession(tabSessions[index].session));
     menu->addSeparator();
@@ -7950,7 +7936,7 @@ int main(int argc, char ** argv)
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     b->setFocusPolicy(Qt::TabFocus);
     QObject::connect(b, &QToolButton::clicked, fn);
-    fkLay->addWidget(b, 1);
+    fkeys->add(b);
     return b;
   };
   addFKey("rename", FscText::tr("F2 Rename"), doRename);
@@ -7961,6 +7947,7 @@ int main(int argc, char ** argv)
   addFKey("delete", FscText::tr("F8 Delete"), doDelete);
   addFKey("properties", FscText::tr("F9 Properties"), doProps);
   addFKey("quit", FscText::tr("F10 Quit"), doQuit);
+  fkeys->refresh();
 
 #ifdef Q_OS_MACOS
   struct FinderSelection { macServices::Action action; QStringList paths; std::shared_ptr<QTemporaryDir> stage; };
@@ -8567,8 +8554,8 @@ int main(int argc, char ** argv)
   QObject::connect(&app,&QApplication::aboutToQuit,&window,[&]{checkpointTimer.stop();checkpoint.clean();});
   // Persist window geometry + splitter on quit.
   QObject::connect(&app, &QApplication::aboutToQuit, [&]{
-    if (curTab >= 0 && curTab < tabBar->count())
-      rememberTab(curTab, left->path());
+    for (int i=0;i<tabBar->count();++i) if (i!=curTab) rememberTab(i);
+    if (curTab>=0 && curTab<tabBar->count()) rememberTab(curTab);
     QSettings s;
     if (engine::credentialsLocked) return;
     if (normalSession && workspace::restoreEnabled()) {
@@ -9079,6 +9066,7 @@ int main(int argc, char ** argv)
 #include "tests/credentialdriver.h"
 #include "tests/appenddriver.h"
 #include "tests/paneldriver.h"
+#include "tests/folderdriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
 #include "tests/storagedriver.h"

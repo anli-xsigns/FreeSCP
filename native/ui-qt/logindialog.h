@@ -37,8 +37,9 @@ bool loadSite(const QString & name, engine::ConnectOptions & o);
 // kept as it is. Renaming (`carryFrom` != `name`, then deleteSite(carryFrom)) moves the keychain items.
 // deleteSite deletes the site's keychain items too.
 bool saveSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom = QString());
-// Remember the left-panel directory for a saved site identified as "user@host".
-bool rememberSiteLocalDir(const QString & identity, const QString & path, const QString & siteId = {});
+// Store successful listings by stable saved profile ID, independent of start directories.
+void rememberSiteFolders(const QString &id,const QString &local,const QString &remote);
+QStringList siteFoldersForOpen(const engine::ConnectOptions &options);
 void deleteSite(const QString & name);
 // Save under `to`, then delete `from` (Login > Manage > Rename). False: nothing was changed.
 bool renameSite(const QString & from, const QString & to);
@@ -56,7 +57,7 @@ bool showAuthPrompt(QWidget * parent, const engine::PromptRequest & rq, std::vec
 // The engine's questions while a session opens (server identity first): see engine::ServerQuery.
 int askServerQuery(QWidget * parent, const engine::ServerQuery & q);
 
-#ifdef FREESCP_SYNC_TEST
+#if defined(FREESCP_SYNC_TEST) || defined(FREESCP_SITE_TEST)
 bool testAdvancedTime(QWidget *, engine::ConnectOptions &);
 #endif
 

@@ -10173,6 +10173,14 @@ Auswahl:
         <source>Rate limited. Waiting…</source>
         <translation>Anfragelimit erreicht. Warte…</translation>
     </message>
+    <message>
+        <source>Compact</source>
+        <translation>Kompakt</translation>
+    </message>
+    <message>
+        <source>Toolbar font</source>
+        <translation>Werkzeugleistenschrift</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

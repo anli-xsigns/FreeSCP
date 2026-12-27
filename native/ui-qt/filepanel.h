@@ -323,7 +323,7 @@ public:
     layout->setSpacing(0);
 
     auto toolBtn = [this](const QString & icon, const QString & tip, const QString & text = QString()) {
-      auto * b = new QToolButton;
+      QToolButton *b = new iconsizes::PanelButton;
       b->setIcon(appIcon(icon)); b->setToolTip(tip); b->setAutoRaise(true); b->setFocusPolicy(Qt::TabFocus); b->setAccessibleName(tip);
       b->setProperty("panelTool",true);
       b->setIconSize(iconsizes::tools());
@@ -382,6 +382,7 @@ public:
       });
     }
     auto *buttons=new QToolBar;
+    buttons->setStyleSheet("QToolBar { spacing: 2px; }");
     buttons->setIconSize(iconsizes::tools());
     buttons->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
     navLay->addWidget(buttons);
@@ -391,7 +392,7 @@ public:
     }
     navigation=new ToolbarLayout(buttons,side,{"open","filter","back","forward","parent","root","home","refresh","find","tree"});
     auto *more=new QToolButton;
-    more->setText("…");
+    more->setText("…");more->setProperty("panelTool",true);
     more->setToolTip(FscText::tr("Navigation commands and toolbar settings"));
     more->setAccessibleName(more->toolTip());
     auto *popup=new QMenu(more);
@@ -708,8 +709,10 @@ public:
     FView->setIconSize(lists);
     FTree->setIconSize(lists);
     FDirCombo->setIconSize(lists);
+    const auto font=iconsizes::toolbarFont(iconsizes::fontIndex());
+    FDirCombo->setFont(font);
     for (auto *button : findChildren<QToolButton*>())
-      if (button->property("panelTool").toBool()) button->setIconSize(tools);
+      if (button->property("panelTool").toBool()) iconsizes::fit(button,tools,font);
     navigation->resizeIcons(tools);
     auto *rows=FView->verticalHeader();
     rows->setDefaultSectionSize(qMax(lists.height()+2,FView->fontMetrics().height()+4));
@@ -820,7 +823,7 @@ public:
   struct Navigation {
     storage::Scan analysis;
     QStringList paths;
-    QString quick,quickPath;
+    QString quick,quickPath,lastListed;
     struct Selection {
       QStringList names;
       QString focus,anchor;
@@ -919,6 +922,7 @@ public:
       quick->setText(history->quick);
     }
     requestSpace(listError.empty());
+    if (listError.empty()) history->lastListed=FPath;
     FCaption->setPath(FPath);
     protection->setVisible(protectedPaths::covers(QSettings().value(protectedPaths::key(FRemote)).toMap(),FPath,false));
     const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
