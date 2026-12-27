@@ -2371,3 +2371,9 @@ two launches in a private home and independent shell and SFTP-only sessions.
 ### FSC-197 — Eight-hour recovery test
 
 See [the measured run and reproduction steps](SOAK.md).
+
+### FSC-199 — Package qualification in progress
+
+See [offline package qualification](../../native/scripts/qualification/README.md).
+Development fixtures passed the Linux and macOS functional checks. No stapled
+notarization ticket was proven. The combined report remains blocked.
