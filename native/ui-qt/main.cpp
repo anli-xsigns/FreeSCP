@@ -207,6 +207,7 @@
 #include "propsdialog.h"
 #include <QTableWidget>
 #include "localops.h"
+#include "batchprops.h"
 #include "syncdialog.h"
 #include "keepuptodate.h"
 #include "connectwindow.h"
@@ -4348,6 +4349,16 @@ int main(int argc, char ** argv)
     if (rq.canAnnotate) rq.note=fileMarks::notes(scope).value(path).toString();
     const PropsResult r = showPropertiesDialog(&window, rq);
     if (!r.accepted) return;
+    if (r.batch || (r.anything() && (r.recursive || sel.size()>1))) {
+      const auto session=rq.remote?visibleSession():0;
+      const auto site=actionSite(session);
+      batchProps::run(&window,rq,r,session,[&](QString path,QString result) {
+        operations.add(bundle,site,FscText::tr("Properties"),path,{},result);
+      });
+      panel->refresh();
+      panel->selectNames(sel);
+      return;
+    }
     if (rq.canAnnotate && rq.note!=r.note) {
       if (!fileMarks::saveNote(scope,path,r.note))
         appMessage(&window,FscText::tr("Local note"),FscText::tr("Could not save the local note."));

@@ -44,7 +44,7 @@ struct Scope {
     return entries==other.entries && bytes==other.bytes && incomplete==other.incomplete;
   }
 };
-inline Scope scan(const Targets &targets,std::function<bool()> stop={}) {
+inline Scope scan(const Targets &targets,std::function<bool()> stop={},bool recursive=true,bool inspectOnly=false) {
   namespace fs=std::filesystem;
   Scope result;
   const int previous=engine::activeSessionId();
@@ -66,7 +66,7 @@ inline Scope scan(const Targets &targets,std::function<bool()> stop={}) {
       engine::switchSession(i);
     }
     if (!QDir::isAbsolutePath(target.path) || target.path=="/" ||
-        QDir::cleanPath(target.path)!=target.path || !writeGuard::allow(remote,target.path.toStdString())) {
+        QDir::cleanPath(target.path)!=target.path || (!inspectOnly && !writeGuard::allow(remote,target.path.toStdString()))) {
       result.blocked=true;
       break;
     }
@@ -105,7 +105,7 @@ inline Scope scan(const Targets &targets,std::function<bool()> stop={}) {
         folder=it->isDir;
         link=it->isLink;
         if (!folder && !link) size=it->size;
-        if (folder && !link) {
+        if (recursive && folder && !link) {
           const auto children=list(path);
           for (auto child=children.cbegin();child!=children.cend();++child)
             pending.append(QDir(path).filePath(child.key()));
@@ -117,7 +117,7 @@ inline Scope scan(const Targets &targets,std::function<bool()> stop={}) {
         if (ec || !fs::exists(status)) { result.incomplete=true; result.entries[key]="?"; continue; }
         folder=fs::is_directory(status);
         link=fs::is_symlink(status);
-        if (folder) {
+        if (folder && recursive) {
           for (fs::directory_iterator i(file,ec),end; !ec && i!=end; i.increment(ec)) {
             const auto raw=i->path().string();
             const auto child=QString::fromStdString(raw);
@@ -126,7 +126,7 @@ inline Scope scan(const Targets &targets,std::function<bool()> stop={}) {
             if (stop && stop()) { result.cancelled=true; return result; }
           }
         } else if (fs::is_regular_file(status)) size=fs::file_size(file,ec);
-        else if (!link) result.incomplete=true;
+        else if (!link && !folder) result.incomplete=true;
         if (ec) result.incomplete=true;
       }
       result.entries[key]=link?"link":folder?"dir":QString::number(size);

@@ -2523,8 +2523,13 @@ bool remoteSetProperties(const std::string & nameUtf8, const RemoteProps & p, st
   if (p.setGroup && !g_terminal->IsCapable[fcGroupChanging]) { if (error) *error = "The server does not support changing the group."; return false; }
   try
   {
-    TRemoteFile * rf = FindInListing(FromU8(nameUtf8));
-    if (rf == nullptr) { if (error) *error = "file not in current listing"; return false; }
+    std::unique_ptr<TRemoteFileList> listing;
+    const bool absolute=!nameUtf8.empty() && nameUtf8.front()=='/';
+    TRemoteFile *rf=absolute ? queuedFile(nameUtf8,listing) : FindInListing(FromU8(nameUtf8));
+    if (!rf || (absolute && (rf->IsSymLink || p.recursive))) {
+      if (error) *error="Missing or unsafe property target";
+      return false;
+    }
     TRemoteProperties props;
     TValidProperties valid;
     if (p.setTime) {

@@ -4607,12 +4607,52 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Rechte</translation>
     </message>
     <message>
+        <source>Set bits (octal)</source>
+        <translation>Bits setzen (oktal)</translation>
+    </message>
+    <message>
+        <source>Clear bits (octal)</source>
+        <translation>Bits entfernen (oktal)</translation>
+    </message>
+    <message>
         <source>Owner</source>
         <translation>Eigentümer</translation>
     </message>
     <message>
         <source>Group</source>
         <translation>Gruppe</translation>
+    </message>
+    <message>
+        <source>Link or inaccessible path</source>
+        <translation>Link oder nicht zugänglicher Pfad</translation>
+    </message>
+    <message>
+        <source>Permission denied</source>
+        <translation>Zugriff verweigert</translation>
+    </message>
+    <message>
+        <source>Batch rules…</source>
+        <translation>Stapelregeln…</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>Unterordner einschließen</translation>
+    </message>
+    <message>
+        <source>Enter non-overlapping octal masks.</source>
+        <translation>Gib Oktalmasken ohne Überschneidungen ein.</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Aktuell</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Geplant</translation>
+    </message>
+    <message>
+        <source>Review %1 unfinished items again?</source>
+        <translation>%1 offene Einträge erneut prüfen?</translation>
     </message>
     <message>
         <source>Matches: %1</source>
