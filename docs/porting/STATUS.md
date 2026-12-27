@@ -2535,3 +2535,27 @@ tests/deployhistory.py exercises filters, retention, simulated interruption,
 clean and dirty Git states across restarts. tests/deployrollback.py checks a
 real interrupted rollback and its link after restart. Also run the remaining
 deployment scripts and native non-sync tests.
+
+### FSC-254 · Deploy to multiple servers
+
+Open one matching saved SFTP tab per destination. Unlock each production tab
+independently. With the transfer queue idle choose Commands → Deploy to
+multiple servers. Select profiles, review the expanded file lists and confirm.
+The same working root and filtered file inventory are required. Overlapping
+destinations on the same configured host and port are rejected. Do not use
+server aliases for the same destination. Combined snapshot limit 128 MiB.
+This path uploads new and changed files only, without hooks or deletions.
+
+Sequential by default. Opt-in parallel mode admits a bounded group using
+the global and per-server transfer limits. The first temporary upload for
+a destination may overlap the next destination using a separate pinned SSH
+session. Verification and publication stay on the owning session. A server
+may refuse an extra login. Stop admitting destinations on failure and allow
+already started work to finish. Review each result before closing. Successful
+rows are deselected. Preview pending rows again to retry. Use Deployment
+history for each target's separate restore preview when a backup exists.
+
+tests/deploymulti.py covers three isolated SFTP servers, overlap, protection,
+admission limits, a denied write at the second destination, a skipped third
+server and a two-server retry with a barrier proving concurrent uploads.
+Run the other six deployment scripts and the native non-sync suite as well.

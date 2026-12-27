@@ -1,3 +1,61 @@
+  uiCmd["deploy-multi-test"]=[&](const QStringList &) {
+    using syncTest::require;
+    namespace m=deployment::multi;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    QList<m::Connection> connections;
+    QList<m::Destination> all;
+    transfer::Limits limits;
+    limits.global=2;
+    for (int i=0;i<3;++i) {
+      engine::ConnectOptions o;
+      o.host="127.0.0.1";o.user="test";o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+      auto name=QString("Web%1").arg(i);
+      require(saveSite(name,o) && siteMetadata(name,o),"site");
+      o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
+      require(connectWith(o),"session");
+      auto site=u8(o.siteId);
+      deployment::Profile p{{},"Website",root+"/project",site,deployment::fingerprint(o),"/target",{},"",i,1};
+      require(deployment::store(p),"profile");
+      connections.append({site,p.endpoint,transfer::serverKey(Endpoint{o.host,o.user,o.port}),visibleSession()});
+      all<<m::Destination{p,connections.last()};
+    }
+    require(!m::prepare(all),"production denied");
+    production::grant(all.last().profile.site,all.last().connection.session,10);
+    auto copy=all;
+    copy[1]=copy[0];
+    require(!m::prepare(copy),"duplicate");
+    limits.servers.insert(transfer::Limits::key(copy.first().connection.server),1);
+    require(m::wave(copy,0,limits,true)==1 && m::wave(all,0,limits,true)==2 &&
+            m::wave(all,0,limits,false)==1,"limits");
+    require(m::prepare(all),"prepare");
+    {
+      m::Dialog view(&window,connections,limits);
+      view.show();
+      for (int i=0;i<3;++i) view.tree->topLevelItem(i)->setCheckState(0,Qt::Checked);
+      for (auto *button:view.findChildren<QPushButton*>()) if (button->text()==FscText::tr("Preview")) button->click();
+      require(view.tree->topLevelItem(0)->childCount()>0,"target overview");
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if (!dir.isEmpty()) for (int width:{960,580}) {
+        view.resize(width,540);
+        view.grab().save(dir+"/multi"+QString::number(width)+".png");
+      }
+      view.close();
+    }
+    auto first=root+"/0/right/target/index";
+    require(!m::run(all,limits,false) && all[0].success && !all[1].success &&
+      all[2].status==FscText::tr("Skipped"),"stop after failure");
+    auto modified=QFileInfo(first).metadataChangeTime();
+    require(QFile::remove(root+"/1/.write-fail"),"retry");
+    QList<m::Destination> retry{all[1],all[2]};
+    require(m::prepare(retry),"fresh retry");
+    bool ok=m::run(retry,limits,true);
+    for (auto &d:retry) qInfo()<<d.status;
+    require(ok && modified==QFileInfo(first).metadataChangeTime(),"parallel retry");
+    require(m::prepare(all) && all[0].changes.empty() && all[1].changes.empty() && all[2].changes.empty(),"inventory");
+    require(engine::activeSessionId()==visibleSession(),"session restored");
+    qInfo()<<"PASS multi deployment, limits, duplicate, production, stop, retry and inventory";
+  };
   uiCmd["deploy-history-test"]=[&](const QStringList &args) {
     using syncTest::require;
     namespace h=deployment::history;

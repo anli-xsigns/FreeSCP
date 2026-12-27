@@ -1,5 +1,6 @@
 #pragma once
 #include "portable.h"
+#include <future>
 #include "checksums.h"
 #include "uicommon.h"
 #include <QDir>
@@ -40,7 +41,7 @@ inline QString preserve(QWidget *parent,QString source,const QByteArray *bytes=n
 
 inline bool upload(QString local,QString target,const QByteArray &expected,std::string &error,
                    std::function<bool()> stop=[] {return false;},
-                   std::function<bool(QString)> staged={}) {
+                   std::function<bool(QString)> staged={},std::function<void()> concurrent={}) {
   if (!writeGuard::allow(true,target.toStdString(),&error)) return false;
   const auto dir=QFileInfo(target).path();
   if (!engine::editorSftp()) {
@@ -59,7 +60,16 @@ inline bool upload(QString local,QString target,const QByteArray &expected,std::
   catch (...) { error="Cannot verify permissions"; return false; }
   if (binary.rightsOctal.empty()) { error="Cannot verify permissions"; return false; }
   if (stop()) return false;
-  if (!engine::uploadToRemote(local.toStdString(),dir.toStdString(),&error,false,&binary)) {
+  auto transfer=[&] {
+    if (!concurrent) return engine::uploadToRemote(local.toStdString(),dir.toStdString(),&error,false,&binary);
+    const auto session=engine::activeSessionId();
+    auto job=engine::deploymentStage(session,local.toStdString(),dir.toStdString(),binary);
+    if (!job) return false;
+    auto work=std::async(std::launch::async,std::move(job));
+    concurrent();
+    return work.get() && engine::activeSessionId()==session;
+  };
+  if (!transfer()) {
     std::string ignored;
     const auto partial=transfer::inspectPath(path,true,ignored);
     if (ignored.empty() && partial.exists && !partial.folder && !partial.link)

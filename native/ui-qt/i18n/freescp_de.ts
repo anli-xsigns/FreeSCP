@@ -6924,8 +6924,32 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Alle Aktionen</translation>
     </message>
     <message>
+        <source>Parallel uploads within transfer limits</source>
+        <translation>Parallel hochladen innerhalb der Übertragungsgrenzen</translation>
+    </message>
+    <message>
+        <source>Open the matching SFTP tabs first. Select one project root. No deletions or commands.</source>
+        <translation>Zuerst passende SFTP-Tabs öffnen. Einen Projektordner wählen. Keine Löschungen oder Befehle.</translation>
+    </message>
+    <message>
+        <source>Check access, conflicts, overlapping targets, source filters and size limits.</source>
+        <translation>Zugriff, Konflikte, überlappende Ziele, Quellfilter und Größenlimits prüfen.</translation>
+    </message>
+    <message>
+        <source>Binary uploads. Local backups are unencrypted and kept for 30 days after completion.</source>
+        <translation>Binärübertragung. Lokale Sicherungen bleiben nach Abschluss 30 Tage unverschlüsselt gespeichert.</translation>
+    </message>
+    <message>
+        <source>Deploy to multiple servers</source>
+        <translation>Auf mehreren Servern bereitstellen</translation>
+    </message>
+    <message>
         <source>Target</source>
         <translation>Ziel</translation>
+    </message>
+    <message>
+        <source>Deploy to %1 selected targets?</source>
+        <translation>Auf %1 ausgewählten Zielen bereitstellen?</translation>
     </message>
     <message>
         <source>Undo of</source>

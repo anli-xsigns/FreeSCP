@@ -2087,6 +2087,37 @@ SpaceProbe spaceProbe(int sessionId, const std::string & path)
   return {};
 }
 
+// Capture the verified endpoint on the session thread. The worker can
+// only upload a unique sibling. Publication stays on the owning session.
+DeploymentStage deploymentStage(int session,const std::string &source,const std::string &dir,const TransferSettings &settings)
+{
+  ENGINE_LOCK;
+  if (credentialsLocked || session<=0 || activeSessionId()!=session || !editorSftp() ||
+      !sessionWriteAllowed() || settings.targetName.rfind(".freescp-",0)!=0 ||
+      settings.targetName.find('/')!=std::string::npos ||
+      !writeGuard::allow(true,dir+"/"+settings.targetName)) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() || params.o.protocol!=Protocol::Sftp) return {};
+  return [session,params,source,dir,settings] {
+    auto allowed=[&] {
+      return !credentialsLocked && (!writeGuard::production || writeGuard::production(params.o.siteId,session,false));
+    };
+    try {
+      if (!allowed()) return false;
+      auto c=openPrivateTerminal(params,true,60);
+      if (!allowed()) return false;
+      c->sink=[&](const TransferProgress &){return !allowed();};
+      std::unique_ptr<TStrings> files(new TStringList());
+      files->Add(FromU8(source));
+      TCopyParamType cp;
+      FillCopyParam(cp,&settings);
+      g_lastTransferError.clear();
+      return c->term->CopyToRemote(files.get(),UnixIncludeTrailingBackslash(FromU8(dir)),&cp,cpNoConfirmation,nullptr)
+          && g_lastTransferError.empty();
+    } catch (...) {return false;}
+  };
+}
+
 int openParallelConnection(std::string * error)
 {
   if (!g_lastParams.valid) { if (error) *error = "no primary connection"; return 0; }

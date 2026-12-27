@@ -202,7 +202,7 @@ inline bool parents(const Plan &plan,const File &file) {
 #include "deployhistory.h"
 namespace deployment {
 inline QString execute(const Plan &plan,const QList<File> &selected,QStringList &completed,
-                       const hooks::Steps &steps={},QWidget *parent=nullptr) {
+                       const hooks::Steps &steps={},QWidget *parent=nullptr,std::function<void()> concurrent={},bool whole=false) {
   history::Record log(plan.profile,history::changes(selected));
   if (log.db.status()!=QSettings::NoError) return FscText::tr("Cannot write deployment history.");
   for (const auto &step:steps) log.update(step.after?"after":"before",FscText::tr("Pending"));
@@ -212,8 +212,8 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
     if (!fresh.error.isEmpty() || fresh.settings!=plan.settings) return false;
     QHash<QString,const File*> byName;
     for (const auto &file:std::as_const(fresh.files)) byName.insert(file.path,&file);
-    if (!steps.empty() && fresh.files.size()!=plan.files.size()) return false;
-    for (const auto &item:(steps.empty()?selected:plan.files)) {
+    if ((whole || !steps.empty()) && fresh.files.size()!=plan.files.size()) return false;
+    for (const auto &item:(steps.empty() && !whole?selected:plan.files)) {
       const auto *current=byName.value(item.path);
       if (!current || !current->same(item)) return false;
     }
@@ -253,7 +253,9 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
         return FscText::tr("Cannot write temporary file.");
       local.close();
       auto expected=item.remote.exists?editguard::digest(item.target):QByteArray("missing");
-      ok=editguard::upload(local.fileName(),target,expected,error,[&]{return !plan.allowed();});
+      ok=editguard::upload(local.fileName(),target,expected,error,[&]{return !plan.allowed();},
+        [&](QString path){return editguard::version(path,true)==editguard::digest(item.source);},
+        std::exchange(concurrent,{}));
     }
     if (!ok || editguard::version(target,true)!=(item.kind==Kind::Remote?QByteArray("missing"):editguard::digest(item.source))) {
       log.outcome=completed.empty()?history::Unknown:history::Partial;
