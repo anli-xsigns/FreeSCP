@@ -14,6 +14,36 @@
     if (args.first() == "set") {
       using Stats=transfer::Statistics;
       Stats stats;
+      {
+        using Model=transfer::QueueEstimate;
+        Model eta;
+        constexpr qint64 mib=1048576;
+        QList<Model::Task> pair{{1,"host",100*mib,Model::Running,2},{2,"host",100*mib,Model::Running,2}};
+        require(eta.calculate(pair,2).seconds<0,"warm-up");
+        for (int i=0;i<=5;++i) for (int id:{1,2}) eta.sample(id,i*2*mib,i*1000);
+        require(eta.calculate(pair,2).seconds==50,"parallel time");
+        pair[1].state=Model::Ready;
+        require(eta.calculate(pair,1).seconds==100,"global serialization");
+        pair[1].cap=1;
+        require(eta.calculate(pair,2).seconds==100,"server serialization");
+        pair[1].state=Model::Paused;
+        auto paused=eta.calculate(pair,2);
+        require(paused.seconds==50 && paused.paused==1,"paused excluded");
+        pair[0].maxBytes=mib;
+        require(eta.calculate(pair,2).seconds==100,"live cap");
+        pair[0].maxBytes=0;
+        eta.sample(1,30*mib,6000);
+        require(eta.calculate(pair,2).seconds==50,"single spike");
+        for (int i=1;i<=3;++i) eta.sample(1,(30+i*4)*mib,(6+i)*1000);
+        require(eta.calculate(pair,2).seconds==25,"sustained change");
+        eta.reset(1);
+        pair[1].state=Model::Approval;
+        pair.append(Model::Task{3,"host",-1,Model::Scheduled,2});
+        auto excluded=eta.calculate(pair,2);
+        require(excluded.seconds<0 && excluded.unknown==1 && excluded.scheduled==1 &&
+                excluded.approval==1 && eta.calculate({},2).seconds<0,"resume, unknown, scheduled, empty");
+        qInfo()<<"PASS queue ETA: 50 parallel, 100 serial, pause, caps, spikes, sustained rates and unknown";
+      }
       constexpr qint64 unit=1048576;
       for (int i:{2,3}) {
         stats.start(i,i,true,false,0);
@@ -309,6 +339,7 @@
       tabBar->setCurrentIndex(serverB - 1);
       configure(2, 0);
       require(!gLimits.perServer(server), "remove server limit");
+      require(summary->text().isEmpty() && omitted->isHidden(),"hide estimate after last job");
       const auto allTraffic=traffic.view(0,tickSecond()+1);
       require(allTraffic.total[0].completed==5*1048576 && allTraffic.total[0].bytes==5*1048576,
               "observed payload matches servers");

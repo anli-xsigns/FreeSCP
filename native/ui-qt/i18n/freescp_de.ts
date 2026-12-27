@@ -2509,6 +2509,10 @@ Sitzung: %3</translation>
         <translation>Wähle einzelne Dateien für die Inhaltsprüfung aus.</translation>
     </message>
     <message>
+        <source>Outside estimate: %1 paused · %2 awaiting approval · %3 scheduled · %4 without size or rate</source>
+        <translation>Nicht eingerechnet: %1 pausiert · %2 warten auf Bestätigung · %3 geplant · %4 ohne Größe oder Rate</translation>
+    </message>
+    <message>
         <source>Serial connection</source>
         <translation>Serielle Verbindung</translation>
     </message>
