@@ -3023,3 +3023,16 @@ standard streams, without document paths. Preview before applying, then save
 separately. Limit 64 MiB output, timeout 1–120 seconds. tests/formatter.py
 checks selection, CRLF, spaces and shell characters, undo, invalid output,
 failure, cancellation, timeout, concurrent edits and working directory cleanup.
+
+### FSC-286 · Structured text
+
+Select JSON, XML or YAML by extension or language list. Format offers syntax
+checking with error navigation and a preview. Input limits are 1 Mi UTF-16
+units, 50000 line breaks and 64 levels. No external resolution. JSON retains
+number and string tokens. XML rejects DTDs and conservatively declines layout
+for mixed content, whitespace-only nodes, namespaces, declarations, CDATA or
+xml:space. YAML uses the bundled MIT libyaml 0.2.7 event parser. Re-indentation
+uses spaces and requires identical re-parsed scalar values, styles and structural
+events. Comments remain. Tags, anchors and aliases disable formatting.
+tests/structured.py covers Unicode, multiline values, errors, resource limits,
+external references, cancellation and undo. No schema validation.

@@ -242,6 +242,9 @@
 #include "editordrafts.h"
 #include "editorhistory.h"
 #include "editorformatter.h"
+#ifdef FREESCP_SYNC_TEST
+#include "structured.h"
+#endif
 #include "workrecovery.h"
 #include "networkstate.h"
 #include "editorfont.h"

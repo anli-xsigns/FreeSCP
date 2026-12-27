@@ -1,3 +1,47 @@
+  uiCmd["structured-test"]=[&](const QStringList &){
+    using syncTest::require;
+    auto parse=[](QString mode,QString s){return structured::parse(mode,s,"  ",2);};
+    auto json=parse("JSON","{\"π\":[9007199254740993,false,\"a\\nb\",null]}");
+    require(json.output && json.output->contains("\n  \"π\": [\n    9007199254740993,"),"JSON tokens");
+    require(!parse("JSON","{\n  \"a\": }\n").error.isEmpty() && !parse("JSON","1,2").error.isEmpty(),"JSON errors");
+    auto xml=parse("XML","<root><name>  Ä &amp; 🐟  </name><empty/></root>");
+    require(xml.output && xml.output->contains("\n  <name>  Ä &amp; 🐟  </name>"),"XML values");
+    require(!parse("XML","<p> a <b/> b </p>").output && !parse("XML","<p xml:space=\"preserve\">  </p>").output,"XML preserve");
+    require(!parse("XML","<!DOCTYPE a SYSTEM 'file:///absent'><a/>").error.isEmpty() &&
+            !parse("XML","<a>\n</bad>").error.isEmpty(),"XML errors");
+    auto yaml=parse("YAML","title:\n    name: 'Ä' # note\n    bool: true\nbody: |\n  line one\n  line two\n");
+    require(yaml.output && *yaml.output=="title:\n  name: 'Ä' # note\n  bool: true\nbody: |\n  line one\n  line two\n","YAML preserved");
+    require(!parse("YAML","a: [1,\n 2").error.isEmpty() && !parse("YAML","a: &a foo\nb: *a").output,"YAML limits");
+    for(QString mode:{"JSON","XML","YAML"}){
+      QString deep=mode=="XML"?QString("<r>").repeated(90)+QString("</r>").repeated(90):QString(90,'[')+QString(90,']');
+      require(!parse(mode,deep).error.isEmpty() && !parse(mode,QString(1048577,'x')).error.isEmpty(),"resource limits");
+    }
+    QString reason;
+    std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"text.yml","a:\n    b: 42\n",&reason));
+    ed->show();
+    auto text=ed->findChild<QPlainTextEdit*>();
+    require(text->property("syntaxMode")=="YAML","auto language");
+    for(bool apply:{false,true}){
+      QTimer::singleShot(50,ed.get(),[&]{
+        auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(dialog && dialog->objectName()=="changeReview","preview");
+        if(apply) dialog->accept();else dialog->reject();
+      });
+      ed->findChild<QAction*>("structuredFormat")->trigger();
+      require(ed->text()==(apply?"a:\n        b: 42\n":"a:\n    b: 42\n"),"confirm only");
+    }
+    text->undo();require(ed->text()=="a:\n    b: 42\n","undo");
+    auto syntax=ed->findChild<QComboBox*>("syntax");syntax->setCurrentIndex(syntax->findData("XML"));
+    ed->setText("<a>\n</bad>");
+    QTimer::singleShot(30,ed.get(),[&]{
+      auto box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      require(box,"syntax warning");
+      for(auto b:box->buttons()) if(box->buttonRole(b)==QMessageBox::ActionRole){b->click();return;}
+    });
+    ed->findChild<QAction*>("checkSyntax")->trigger();
+    require(text->textCursor().blockNumber()==1 && ed->text()=="<a>\n</bad>","jump error");
+    qInfo()<<"PASS structured formats, preservation, XML external denial, limits, navigation and undo";
+  };
   uiCmd["formatter-test"]=[&](const QStringList &){
     using syncTest::require;
     QString refusal,error;

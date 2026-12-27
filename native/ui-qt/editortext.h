@@ -355,6 +355,8 @@ protected:
     }
   }
 public:
+  QString indentation() const {return spaces?QString(width,' '):QString("\t");}
+  int indentWidth() const {return width;}
   void saved() {baseline=comparisonText();differences();}
   EditorText() {
     gutter.setToolTip(FscText::tr("+ inserted, ~ changed, − deleted"));

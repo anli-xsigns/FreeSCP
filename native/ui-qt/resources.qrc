@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/">
     <file alias="winscp.png">winscp.png</file>
+    <file>vendor/libyaml/License</file>
     <file>handbook.json</file>
     <file>i18n/freescp_de.qm</file>
     <file>i18n/notifications_de.qm</file>

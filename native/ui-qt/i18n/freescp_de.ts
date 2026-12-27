@@ -4831,6 +4831,14 @@ Benötigter temporärer Speicherplatz: %3 Byte.</translation>
         <translation>Zoom zurücksetzen</translation>
     </message>
     <message>
+        <source>Check syntax</source>
+        <translation>Syntax prüfen</translation>
+    </message>
+    <message>
+        <source>Format structured text</source>
+        <translation>Strukturierten Text formatieren</translation>
+    </message>
+    <message>
         <source>External formatter</source>
         <translation>Externer Formatierer</translation>
     </message>
@@ -9938,6 +9946,40 @@ Auswahl:
     <message>
         <source>Pattern matching stopped. Simplify the pattern.</source>
         <translation>Mustersuche beendet. Muster vereinfachen.</translation>
+    </message>
+    <message>
+        <source>Document exceeds the size or nesting limit.</source>
+        <translation>Dokument überschreitet die Größen- oder Verschachtelungsgrenze.</translation>
+    </message>
+    <message>
+        <source>Expected one JSON value.</source>
+        <translation>Ein JSON-Wert wurde erwartet.</translation>
+    </message>
+    <message>
+        <source>Document type and entity references are disabled.</source>
+        <translation>Dokumenttyp und Entitätsverweise sind deaktiviert.</translation>
+    </message>
+    <message>
+        <source>Select JSON, XML or YAML in the language list.</source>
+        <translation>Bitte JSON, XML oder YAML in der Sprachliste wählen.</translation>
+    </message>
+    <message>
+        <source>Line %1, column %2
+%3</source>
+        <translation>Zeile %1, Spalte %2
+%3</translation>
+    </message>
+    <message>
+        <source>Go to error</source>
+        <translation>Zum Fehler</translation>
+    </message>
+    <message>
+        <source>Valid syntax. Safe formatting is unavailable for this structure.</source>
+        <translation>Gültige Syntax. Für diese Struktur ist keine sichere Formatierung verfügbar.</translation>
+    </message>
+    <message>
+        <source>No syntax errors.</source>
+        <translation>Keine Syntaxfehler.</translation>
     </message>
 </context>
 <context>

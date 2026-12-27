@@ -269,7 +269,13 @@ target_link_libraries(test_syncsession PRIVATE synccore)
 add_test(NAME syncsession COMMAND test_syncsession)
 set_tests_properties(localsync syncoptions syncsession syncplanner localplanner synchistory syncdialogmodel syncpreviewmodel syncbaseline syncrecovery
   PROPERTIES LABELS "sync;unit")
-target_link_libraries(winscp-qt PRIVATE uilogic)
+add_library(editor_yaml STATIC vendor/libyaml/api.c vendor/libyaml/reader.c
+  vendor/libyaml/scanner.c vendor/libyaml/parser.c)
+set_target_properties(editor_yaml PROPERTIES AUTOMOC OFF)
+target_include_directories(editor_yaml PRIVATE vendor/libyaml)
+target_compile_definitions(editor_yaml PRIVATE YAML_VERSION_MAJOR=0 YAML_VERSION_MINOR=2
+  YAML_VERSION_PATCH=7 YAML_VERSION_STRING="0.2.7")
+target_link_libraries(winscp-qt PRIVATE uilogic editor_yaml)
 
 # Compile the same UI with a test-only driver. The installed application never
 # contains the code that confirms deletions in the disposable test directories.
