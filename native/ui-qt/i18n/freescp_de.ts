@@ -5031,18 +5031,6 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Navigationsbefehle und Werkzeugleisteneinstellungen</translation>
     </message>
     <message>
-        <source>File…	Shift+F4</source>
-        <translation>Datei…	Shift+F4</translation>
-    </message>
-    <message>
-        <source>Directory…	F7</source>
-        <translation>Ordner…	F7</translation>
-    </message>
-    <message>
-        <source>Link…	Ctrl+Alt+F6</source>
-        <translation>Verknüpfung…	Ctrl+Alt+F6</translation>
-    </message>
-    <message>
         <source>Reset column order and widths</source>
         <translation>Spaltenreihenfolge und Breiten zurücksetzen</translation>
     </message>
@@ -5105,14 +5093,6 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Properties of the selected files (F9)</source>
         <translation>Eigenschaften der Auswahl (F9)</translation>
-    </message>
-    <message>
-        <source>Create a file, a directory or a link</source>
-        <translation>Datei, Ordner oder Verknüpfung erstellen</translation>
-    </message>
-    <message>
-        <source>New ▾</source>
-        <translation>Neu ▾</translation>
     </message>
     <message>
         <source>Select files by mask (Ctrl++)</source>

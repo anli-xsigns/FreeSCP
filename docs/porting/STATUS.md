@@ -3036,3 +3036,13 @@ uses spaces and requires identical re-parsed scalar values, styles and structura
 events. Comments remain. Tags, anchors and aliases disable formatting.
 tests/structured.py covers Unicode, multiline values, errors, resource limits,
 external references, cancellation and undo. No schema validation.
+
+### FSC-288 · Direct file panel creation actions
+
+Each operations bar exposes file, folder and link in order and wraps the
+action groups at narrow widths. Link availability reflects symbolic or hard
+link capability. Menus, shortcut registrations and navigation settings are
+unchanged. tests/createbuttons.py checks both sides on local and SFTP paths,
+cancellation, FTP capabilities, English and German accessible names, light
+and dark themes, 16/24/32 px and two widths. display.py, appearance.py,
+german.py and keys.py cover customization, shortcuts and visual regressions.
