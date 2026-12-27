@@ -176,6 +176,7 @@
 #include "gittransfer.h"
 #include "deployment.h"
 #include "offlinequeue.h"
+#include "offlinelist.h"
 #include "deploypreview.h"
 #include "deploymulti.h"
 #include "networkshares.h"
@@ -4225,6 +4226,19 @@ int main(int argc, char ** argv)
     window.statusBar()->showMessage(FscText::tr("Opened terminal: ") + sshCmd);
   };
 
+  auto cacheListing=[&](int owner,const QString &path,const std::vector<engine::DirEntry> &entries){
+    if (!owner || !offlineList::enabled() || !secrets::unlocked()) return;
+    deployment::Site site;
+    for (const auto &tab:tabSessions) if (tab.sessionId==owner) {
+      site.id=tab.siteId;site.endpoint=transfer::endpointId(tab.endpoint);break;
+    }
+    if (site.endpoint.isEmpty() && engine::activeSessionId()==owner) {
+      site.id=u8(connOpts.siteId);site.endpoint=deployment::fingerprint(connOpts);
+    }
+    if (!site.id.isEmpty() && !offlineList::capture(site,path,entries))
+      window.statusBar()->showMessage(FscText::tr("Listing not cached. Check storage and profile."),4000);
+  };
+  left->onListing=right->onListing=cacheListing;
   right->onDirectoryChange=[&](const QString &path) {
     recentTargets::add(recentScope(right),path,false);
     if (terminals && terminals->current() && right->isRemote() && !right->spaceSession)
@@ -7307,6 +7321,12 @@ int main(int argc, char ** argv)
     mMark->addAction(FscText::tr("&Clear Selection"), [&]{ active->clearSelection(); });
 
     auto * mFiles = mb->addMenu(FscText::tr("&Files"));
+    mFiles->addAction(FscText::tr("Offline folders"),[&]{
+      if (!secrets::unlocked()) {
+        appMessage(&window,FscText::tr("Offline folders"),FscText::tr("Unlock protected storage to cache listings."));return;
+      }
+      offlineList::Browser d(&window);d.submit=queueOffline;d.exec();
+    });
     mFiles->addAction(FscText::tr("Queue offline transfer"),[&]{
       offline::Dialog d(&window);
       if (d.exec()==QDialog::Accepted && !queueOffline(d.job))
@@ -8227,6 +8247,7 @@ int main(int argc, char ** argv)
       qEnvironmentVariableIsEmpty("WINSCP_DIALOG_SHOTS") && qEnvironmentVariableIsEmpty("WINSCP_WELCOME_SHOT") &&
       qEnvironmentVariableIsEmpty("WINSCP_AUTOCONNECT") && qEnvironmentVariableIsEmpty("WINSCP_AUTOCONNECT_SITE");
   QString queueDirectory;
+  if (normalSession) offlineList::prune();
   if (normalSession) queueDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 #ifdef FREESCP_SYNC_TEST
   queueDirectory = qEnvironmentVariable("SYNC_ROOT") + "/state";

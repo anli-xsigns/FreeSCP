@@ -193,6 +193,7 @@ public:
     return sessionList ? sessionList(path, error) : engine::listRemoteDir(s8(path), error);
   }
   std::function<void(const QString &)> onDirectoryChange;
+  std::function<void(int,const QString &,const std::vector<engine::DirEntry> &)> onListing;
   std::function<void()> onActivated;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
@@ -929,6 +930,7 @@ public:
       std::vector<size_t>().swap(visibleOrder);
     }
     FAll = std::move(entries);
+    if (FRemote && listError.empty() && onListing) onListing(spaceOwner,FPath,FAll);
     refreshGit();
     followListing();
     applyFilters();
