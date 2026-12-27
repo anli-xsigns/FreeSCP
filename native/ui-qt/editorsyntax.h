@@ -24,7 +24,7 @@ public:
       if (extensions.split(' ').contains(ext)) list->setCurrentIndex(list->count()-1);
     };
     add("PHP","php phtml"); add("HTML","html htm"); add("CSS","css");
-    add("JavaScript","js mjs cjs"); add("JSON","json"); add("XML","xml svg"); add("Shell","sh bash zsh");
+    add("JavaScript","js mjs cjs"); add("JSON","json"); add("YAML","yaml yml"); add("XML","xml svg"); add("Shell","sh bash zsh");
     toolbar->addWidget(list);
     auto select=[this,list] {
       mode=list->currentData().toString();
@@ -35,6 +35,7 @@ public:
       if (mode=="HTML" || mode=="XML") pattern="<!--|"+strings+R"rx(|</?[\w:-]+|[\w:-]+(?=\s*=))rx";
       else if (mode=="Shell") pattern=R"rx(#.*|)rx"+strings+R"rx(|\b(?:if|then|else|fi|for|do|done|case|esac|while|in|echo|export|function)\b|\$\w+)rx";
       else if (mode=="CSS") pattern=R"rx(/\*|)rx"+strings+R"rx(|\b[\w-]+(?=\s*:)|#[\da-fA-F]+|\b\d+)rx";
+      else if (mode=="YAML") pattern=strings+R"rx(|#.*|\b(?:true|false|null)\b|[\w-]+(?=:))rx";
       else if (mode=="JSON") pattern=strings+R"rx(|\b(?:true|false|null|\d+)\b)rx";
       else pattern=QStringLiteral(R"rx(/\*|//.*|)rx")+(mode=="PHP" ? "#.*|" : "\\x60|")+strings+"|"+code;
       tokens=QRegularExpression(pattern);

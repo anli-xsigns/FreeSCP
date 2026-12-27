@@ -11,6 +11,7 @@
 #include "editorsyntax.h"
 #include "editortext.h"
 #include "editorformatter.h"
+#include "structured.h"
 
 #include <QAction>
 #include <QScrollBar>
@@ -140,6 +141,8 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   shortcuts::attach("resetZoom",reset);
   addActions({larger,smaller,reset});
   editorText->configure(menu);
+  menu->addAction(FscText::tr("Check syntax"),[editorText]{structured::check(editorText,false);})->setObjectName("checkSyntax");
+  menu->addAction(FscText::tr("Format structured text"),[editorText]{structured::check(editorText,true);})->setObjectName("structuredFormat");
   menu->addAction(FscText::tr("External formatter"),[this,title]{
     formatter::show(FEdit,QFileInfo(title.section("  —  ",0,0)).fileName());
   })->setObjectName("externalFormatter");
