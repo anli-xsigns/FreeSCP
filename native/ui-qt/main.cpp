@@ -3393,6 +3393,11 @@ int main(int argc, char ** argv)
           }, nullptr, dest);
       };
   };
+  for (auto *pane:{left,right}) pane->onLocalDrag = [pane](const QStringList &names,std::function<void()> ended) {
+    QSet<QString> folders;
+    for (const auto &entry:pane->entries()) if (entry.isDir) folders.insert(u8(entry.name));
+    return finder::drag(pane,names,folders,{},std::move(ended),pane->path());
+  };
   right->onPromiseDrag = [&](const QStringList & names, std::function<void()> ended) {
     QSet<QString> folders;
     for (const auto & entry : right->entries()) if (entry.isDir) folders.insert(u8(entry.name));
@@ -9099,6 +9104,7 @@ int main(int argc, char ** argv)
 #include "tests/openrulesdriver.h"
 #ifdef Q_OS_MACOS
 #include "tests/finderdriver.h"
+#include "tests/dragdriver.h"
 #include "tests/macmenudriver.h"
 #include "tests/dockmenudriver.h"
 #include "tests/servicedriver.h"

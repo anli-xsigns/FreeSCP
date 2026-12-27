@@ -189,22 +189,33 @@
         require(pos.x()>=0,"visible segment");
         QMimeData mime;
         mime.setData("application/x-winscp-files","1");
-        QDragEnterEvent enter(pos,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+        const auto actions=Qt::CopyAction|Qt::MoveAction;
+        QDragEnterEvent enter(QPoint(-1,-1),actions,&mime,Qt::LeftButton,Qt::NoModifier);
         QApplication::sendEvent(bar,&enter);
+        require(enter.isAccepted() && enter.dropAction()==Qt::IgnoreAction,"track entry outside segment");
+        QDragMoveEvent restricted(pos,Qt::CopyAction,&mime,Qt::LeftButton,Qt::ShiftModifier);
+        QApplication::sendEvent(bar,&restricted);
+        require(!restricted.isAccepted(),"no move with a copy-only source");
         if (src==dst) {
           require(!caption->dropFolder(src->path(),moving,false),"reject same directory");
           require(!caption->dropFolder(QDir(src->path()).filePath(names.first()),moving,false),"reject self");
         }
-        QDragMoveEvent arrow(pos+QPoint(0,-20),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+        QDragMoveEvent arrow(pos+QPoint(0,-20),actions,&mime,Qt::LeftButton,Qt::NoModifier);
         QApplication::sendEvent(bar,&arrow);
         require(!arrow.isAccepted(),"outside segment");
+        for (bool shift:{false,true,false}) {
+          QDragMoveEvent change(pos,actions,&mime,Qt::LeftButton,shift?Qt::ShiftModifier:Qt::NoModifier);
+          QApplication::sendEvent(bar,&change);
+          require(change.isAccepted() && change.dropAction()==(shift?Qt::MoveAction:Qt::CopyAction),"live modifier");
+        }
+        const auto expected=moving?Qt::MoveAction:Qt::CopyAction;
         const auto action=moving?Qt::ShiftModifier:Qt::NoModifier;
-        QDragMoveEvent motion(pos,Qt::CopyAction,&mime,Qt::LeftButton,action);
+        QDragMoveEvent motion(pos,actions,&mime,Qt::LeftButton,action);
         QApplication::sendEvent(bar,&motion);
-        require(motion.isAccepted(),"breadcrumb hover");
-        QDropEvent drop(QPointF(pos),Qt::CopyAction,&mime,Qt::LeftButton,action);
+        require(motion.isAccepted() && motion.dropAction()==expected,"breadcrumb hover");
+        QDropEvent drop(QPointF(pos),actions,&mime,Qt::LeftButton,action);
         QApplication::sendEvent(bar,&drop);
-        require(drop.isAccepted(),"breadcrumb drop");
+        require(drop.isAccepted() && drop.dropAction()==expected,"breadcrumb drop");
       };
       const auto end=point+QPoint(40,0);
       QMouseEvent motion(QEvent::MouseMove,QPointF(end),QPointF(port->mapToGlobal(end)),

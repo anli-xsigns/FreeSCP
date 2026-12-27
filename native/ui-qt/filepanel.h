@@ -210,7 +210,7 @@ public:
   // A panel toolbar button: "transfer", "edit", "delete", "props", "newfile", "newdir", "newlink",
   // "selectmask", "unselectmask", "find", "filter", "opendir". The panel is active when it fires.
   std::function<void(const QString &)> onCommand;
-  std::function<bool(const QStringList &, std::function<void()>)> onPromiseDrag;
+  std::function<bool(const QStringList &, std::function<void()>)> onPromiseDrag, onLocalDrag;
 #ifdef FREESCP_SYNC_TEST
   std::function<void()> testDrag;
 #endif
@@ -1491,9 +1491,15 @@ protected:
             return true;
           }
 #endif
-          if (FRemote && onPromiseDrag) {
-            auto end = [this] { s_dragSource = nullptr; FDragItems.clear(); if (onDragging) onDragging(false); };
-            if (!onPromiseDrag(FDragItems, end)) end();
+          auto &nativeDrag=FRemote ? onPromiseDrag : onLocalDrag;
+          if (nativeDrag) {
+            auto end = [self=QPointer<FilePanel>(this)] {
+              s_dragSource = nullptr;
+              if (!self) return;
+              self->FDragItems.clear();
+              if (self->onDragging) self->onDragging(false);
+            };
+            if (!nativeDrag(FDragItems, end)) end();
             return true;
           }
           auto * mime = new QMimeData; mime->setData(kFmt, "1");   // inter-panel marker
@@ -1515,7 +1521,7 @@ protected:
           }
           if (!urls.isEmpty()) mime->setUrls(urls);
           auto * drag = new QDrag(this); drag->setMimeData(mime);
-          drag->exec(Qt::CopyAction);
+          drag->exec(Qt::CopyAction | Qt::MoveAction,Qt::CopyAction);
           s_dragSource = nullptr;
           if (onDragging) onDragging(false);
           FDragItems.clear();
@@ -1526,15 +1532,15 @@ protected:
       else if (ev->type() == QEvent::DragEnter || ev->type() == QEvent::DragMove)
       {
         auto * de = static_cast<QDragMoveEvent *>(ev);
-        bool internal = s_dragSource && s_dragSource->window() == window() && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt));
+        bool internal = s_dragSource && s_dragSource->window() == window() && s_dragSource != this && (s_dragSource->onPromiseDrag || s_dragSource->onLocalDrag || de->mimeData()->hasFormat(kFmt));
         bool external = !sessionList && !s_dragSource && de->mimeData()->hasUrls();
         if (internal || external) { de->setDropAction(Qt::CopyAction); de->accept(); return true; }
       }
       else if (ev->type() == QEvent::Drop)
       {
         auto * de = static_cast<QDropEvent *>(ev);
-        if (s_dragSource && s_dragSource->window() == window() && s_dragSource != this && (s_dragSource->onPromiseDrag || de->mimeData()->hasFormat(kFmt)))
-        { FilePanel * src = s_dragSource; if (onDropFiles) onDropFiles(src, src->FDragItems); de->acceptProposedAction(); return true; }
+        if (s_dragSource && s_dragSource->window() == window() && s_dragSource != this && (s_dragSource->onPromiseDrag || s_dragSource->onLocalDrag || de->mimeData()->hasFormat(kFmt)))
+        { FilePanel * src = s_dragSource; if (onDropFiles) onDropFiles(src, src->FDragItems); de->setDropAction(Qt::CopyAction); de->accept(); return true; }
         if (!sessionList && !s_dragSource && de->mimeData()->hasUrls())   // external (Finder) -> import the local files into this panel
         {
           QStringList paths;
