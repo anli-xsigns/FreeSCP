@@ -53,6 +53,7 @@
 #include <QUuid>
 #include <QTreeView>
 #include <QTabBar>
+#include "tabhandoff.h"
 #include <QSplitter>
 #include <QFileSystemWatcher>
 #include <QProcess>
@@ -4002,12 +4003,14 @@ int main(int argc, char ** argv)
     if (layout.isEmpty()) { appMessage(&window, FscText::tr("Workspace"), FscText::tr("Invalid workspace.")); return; }
     restoreLayout(layout);
   };
+  std::function<void(QMenu*,QTabBar*,int)> windowTargets;
   tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
   QObject::connect(tabBar, &QTabBar::customContextMenuRequested, &window, [&](QPoint pos) {
     const int index = tabBar->tabAt(pos);
     if (index < 0) return;
     auto * menu = new QMenu(tabBar);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    if (windowTargets) windowTargets(menu,tabBar,index);
     tabColor::populate(menu->addMenu(FscText::tr("Tab Color")), tabSessions[index].color, false, [&, index](QString value) {
       tabSessions[index].color = value;
       tabBar->refreshIcon(index);
@@ -5608,6 +5611,7 @@ int main(int argc, char ** argv)
   };
   // Internal editor (F4): download a remote file to temp, edit it in the built-in text editor; Save
   // writes it back (and uploads it for a remote file). The file's encoding and line endings are kept.
+  std::function<FilePanel*(int)> movedEditorPanel;
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
   auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={}) {
     if (busy()) return;
@@ -5657,7 +5661,8 @@ int main(int argc, char ** argv)
       }
     }
     const int bound = remote && !recovery ? engine::activeSessionId() : 0;
-    auto sameSession = [bound,site=draft.site,endpoint=draft.endpoint,&window,&tabSessions,tabBar](const QString &what) -> bool {
+    auto sameSession = [&movedEditorPanel,bound,site=draft.site,endpoint=draft.endpoint,&window,&tabSessions,tabBar](const QString &what) -> bool {
+      if (bound && movedEditorPanel(bound) && engine::activeSessionId()==bound) return true;
       int index=tabBar->currentIndex();
       if (index>=0 && index<int(tabSessions.size())) {
         const auto &tab=tabSessions[index];
@@ -5675,8 +5680,12 @@ int main(int argc, char ** argv)
       session->data.text.clear();
     }
     ed->onLoaded=[baseline](const QByteArray &value){ *baseline=editguard::digest(value); };
-    ed->onSave = [=, &window, &left, &right](const QByteArray & out) -> bool {
+    ed->onSave = [=, &window, &left, &right, &movedEditorPanel](const QByteArray & out) -> bool {
       if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
+      QPointer<FilePanel> moved=bound?movedEditorPanel(bound):nullptr;
+      const int previous=moved?engine::activeSessionId():-1;
+      auto restore=qScopeGuard([previous]{if(previous>=0) engine::switchSession(engine::sessionIndex(previous));});
+      if (moved) engine::switchSession(engine::sessionIndex(bound));
       if (remote && !sameSession("Save")) return false;
       const auto target=remote ? QDir(remoteDir).filePath(f) : localPath;
       if (!writeGuard::allow(remote,target.toStdString())) {
@@ -5723,19 +5732,23 @@ int main(int argc, char ** argv)
         } else editguard::preserve(ed,target,&out);
         window.statusBar()->showMessage(FscText::tr("Upload failed: ") + f);
         appMessage(&window, FscText::tr("Save"), FscText::tr("The file was not uploaded:\n\n%1").arg(u8(err).trimmed()));
-        if (engine::sessionLost()) offerReconnect(u8(err));
+        if (!moved && engine::sessionLost()) offerReconnect(u8(err));
         return false;
       }
       *baseline=editguard::digest(out);
       backup.finish();
       window.statusBar()->showMessage(FscText::tr("Uploaded ") + f);
-      for (FilePanel * p : { left, right }) if (p->isRemote()) p->refresh();
+      if (moved) moved->refresh(); else if (right->isRemote()) right->refresh();
       return true;
     };
-    ed->onReload = [=, &right, &left](QByteArray & out, QString * error) -> bool {
+    ed->onReload = [=, &right, &left, &movedEditorPanel](QByteArray & out, QString * error) -> bool {
       if (remote)
       {
         if (gTransferRunning.load()) { if (error) *error = "A transfer is running; try again when it has finished."; return false; }
+        QPointer<FilePanel> moved=bound?movedEditorPanel(bound):nullptr;
+        const int previous=moved?engine::activeSessionId():-1;
+        auto restore=qScopeGuard([previous]{if(previous>=0) engine::switchSession(engine::sessionIndex(previous));});
+        if (moved) engine::switchSession(engine::sessionIndex(bound));
         if (!sameSession(FscText::tr("Reload"))) { if (error) *error = "This file belongs to another session. Switch to its tab first."; return false; }
         std::string err;
         // the session may be showing another directory by now: list the file's own directory first...
@@ -5743,7 +5756,7 @@ int main(int argc, char ** argv)
         const bool ok = err.empty() && engine::downloadFromRemote(engine::joinPath(s8(remoteDir), s8(f)), s8(QFileInfo(localPath).absolutePath()), &err, true);
         // ...and give the session back to the panel: every panel operation works on the directory
         // the session lists (a Delete in the panel must never act on the editor's directory)
-        for (FilePanel * p : { left, right }) if (p->isRemote()) p->refresh();
+        if (moved) moved->refresh(); else if (right->isRemote()) right->refresh();
         if (!ok) { if (error) *error = u8(err); return false; }
       }
       QFile in(localPath);
@@ -7196,6 +7209,7 @@ int main(int argc, char ** argv)
 
   auto showPreferences=[&]{preferencesAt({});};
   #include "additionalwindows.h"
+  #include "movetabs.h"
   auto *searchAction=new QAction(FscText::tr("Search connections, commands and settings"),&window);
   searchAction->setObjectName("quickSearchAction");
   QAction * actPrefs = nullptr;
