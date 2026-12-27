@@ -3877,6 +3877,14 @@ Sitzung: %3</translation>
         <translation>Webhook-Einstellungen</translation>
     </message>
     <message>
+        <source>Nextcloud</source>
+        <translation>Nextcloud</translation>
+    </message>
+    <message>
+        <source>Open a direct HTTPS WebDAV connection under /remote.php/dav/files/USER/ first.</source>
+        <translation>Zuerst direkte HTTPS-WebDAV-Verbindung unter /remote.php/dav/files/USER/ öffnen.</translation>
+    </message>
+    <message>
         <source>NFS mounts</source>
         <translation>NFS-Einhängepunkte</translation>
     </message>
@@ -9278,6 +9286,70 @@ Auswahl:
     <message>
         <source>Absolute local file path</source>
         <translation>Absoluter lokaler Dateipfad</translation>
+    </message>
+    <message>
+        <source>Nextcloud functions unavailable.</source>
+        <translation>Nextcloud-Funktionen nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Remove server favorite</source>
+        <translation>Serverfavorit entfernen</translation>
+    </message>
+    <message>
+        <source>Add server favorite</source>
+        <translation>Serverfavorit hinzufügen</translation>
+    </message>
+    <message>
+        <source>Change unconfirmed. Check rights and conflicts.</source>
+        <translation>Änderung unbestätigt. Rechte und Konflikte prüfen.</translation>
+    </message>
+    <message>
+        <source>Nextcloud trash unavailable.</source>
+        <translation>Nextcloud-Papierkorb nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Public links unavailable for this item.</source>
+        <translation>Öffentliche Links für diesen Eintrag nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Links grant read access. Nothing is sent automatically.</source>
+        <translation>Links gewähren Lesezugriff. Kein automatischer Versand.</translation>
+    </message>
+    <message>
+        <source>Public link</source>
+        <translation>Öffentlicher Link</translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation>Ablauf</translation>
+    </message>
+    <message>
+        <source>Nextcloud trash</source>
+        <translation>Nextcloud-Papierkorb</translation>
+    </message>
+    <message>
+        <source>Server name</source>
+        <translation>Servername</translation>
+    </message>
+    <message>
+        <source>Create read-only link</source>
+        <translation>Leselink erstellen</translation>
+    </message>
+    <message>
+        <source>Allow anyone with the link to read %1 until %2?</source>
+        <translation>Allen mit dem Link bis %2 Lesezugriff auf %1 geben?</translation>
+    </message>
+    <message>
+        <source>Revoke link</source>
+        <translation>Link widerrufen</translation>
+    </message>
+    <message>
+        <source>Revoke the selected public link for %1?</source>
+        <translation>Ausgewählten öffentlichen Link für %1 widerrufen?</translation>
+    </message>
+    <message>
+        <source>Restore %1 from Nextcloud trash?</source>
+        <translation>%1 aus dem Nextcloud-Papierkorb wiederherstellen?</translation>
     </message>
 </context>
 <context>
