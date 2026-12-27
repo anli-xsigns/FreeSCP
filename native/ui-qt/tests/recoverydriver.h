@@ -1,3 +1,58 @@
+  uiCmd["search-docs"]=[&](const QStringList &){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT"),tree=root+"/tree";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="fixture";o.port=qgetenv("TEST_PORTS").split(',')[0].toInt();
+    o.password="fixture";o.localDir=s8(tree);
+    require(connectWith(o),"login");
+    left->navigate(tree);left->selectNames({"open.txt"});left->onActivated();
+    editFile(true);
+    auto *ed=editorTabs->current();
+    require(ed,"source");
+    ed->setText("draft\nhit");
+    documentSearch::Review d(&window,editorTabs,tree,"/search",visibleSession(),"Alpha",{},transfer::endpointId(tabSessions[curTab].endpoint));
+    configureSearch(d);
+    d.show();
+    d.needle->setText("hit");d.replacement->setText("new");d.exclude->setText("*.tmp");
+    d.search();
+    require(d.docs.size()==1 && d.docs[0].source.editor==ed,"draft once");
+    d.jump(d.docs[0].source,d.docs[0].hits[0].offset);
+    require(ed->viewportState()["cursor"].toInt()==6,"jump");
+    d.scope->setCurrentIndex(1);d.search();
+    require(d.docs.size()==6 && d.results->topLevelItemCount()==8,"tree");
+    for (auto &doc:d.docs) if (doc.source.path.endsWith("/closed.txt")) {
+      require(doc.hits.size()==2 && doc.hits.front().item->text(3)=="new hit","preview");
+      doc.hits[1].item->setCheckState(0,Qt::Unchecked);
+    }
+    for(int width:{720,1040}) {
+      d.resize(width,520);QApplication::processEvents();
+      d.grab().save(qEnvironmentVariable("DASH_SHOT")+"/search"+QString::number(width)+".png");
+    }
+    QFile changed(tree+"/change.txt");
+    require(changed.open(QIODevice::WriteOnly) && changed.write("later")==5,"change");changed.close();
+    require(protectedPaths::save(false,tree+"/locked",true,false),"protection");
+    bool approve=false;
+    int decisions=0;
+    QTimer answer;
+    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
+      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box || !box->button(QMessageBox::Yes)) return;
+      ++decisions;
+      box->button(approve?QMessageBox::Yes:QMessageBox::Cancel)->click();
+    });
+    answer.start(10);d.commit();
+    require(decisions==1 && ed->text()=="draft\nhit","decline");
+    approve=true;d.commit();
+    require(ed->isModified() && ed->text()=="draft\nnew" && d.summary->text().contains("2 skipped"),"partial");
+    d.scope->setCurrentIndex(2);approve=false;d.search();
+    require(!QFile::exists(root+"/read-started") && d.docs.isEmpty(),"no remote before consent");
+    approve=true;d.search();
+    require(d.docs.size()==1 && QFile::exists(root+"/read-started"),"approved read");
+    d.commit();
+    require(d.summary->text().contains("1 changed"),"write");
+    answer.stop();d.hide();
+    qInfo()<<"PASS search preview, current buffer, partial writes, stale originals, consent";
+  };
   uiCmd["edit-tabs"]=[&](const QStringList &){
     using syncTest::require;
     auto root=qEnvironmentVariable("SYNC_ROOT");

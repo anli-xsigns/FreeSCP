@@ -2926,3 +2926,24 @@ Offscreen tests/windows.py exercised local and SFTP pages with 240 and 80
 lines, linked scrolling in both directions and at the boundary, independent
 undo and joining modified tabs in floating and docked layouts. Re-ran editor
 restart and conflict scenarios.
+
+### FSC-278 — Search across files
+
+Files → Search across files previews literal, case-sensitive matches in open
+documents or the selected local/remote tree. Double-click a match to go to
+the text. Folder mode prefers live buffers for the same profile and path.
+Exclusions match path components. Downloads need consent. The per-file limit
+defaults to 16 MiB. A run reads up to 64 MiB of closed files and lists up to
+5,000 candidates and 5,000 hits. Large trees can give partial results.
+
+Selected replacements in editors form one undo operation per file and stay
+unsaved. Closed files require extra approval. Their original bytes must round
+trip through the editor codec. Mixed line endings and lossy conversion are
+skipped. Local saves use QSaveFile. Remote writes require SFTP. Rechecks and
+write guards reduce races but do not lock out concurrent writers. Cancellation
+between files leaves completed writes intact. Rerun the search after changes.
+
+Offscreen tests/windows.py used open edits, a protected subfolder, changed
+original, binary and excluded files, Latin-1, UTF-8 BOM with CRLF and UTF-16.
+An audited SFTP server saw no reads before consent. Confirmed exact output
+and selective replacement. Re-ran tests/search.py and editor conflict tests.

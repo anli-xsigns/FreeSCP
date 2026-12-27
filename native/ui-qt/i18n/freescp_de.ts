@@ -2905,6 +2905,10 @@ Sitzung: %3</translation>
         <translation>Zuerst zum passenden Serverprofil wechseln.</translation>
     </message>
     <message>
+        <source>File changed. Search again.</source>
+        <translation>Datei geändert. Erneut suchen.</translation>
+    </message>
+    <message>
         <source>Draft locked or missing: %1</source>
         <translation>Entwurf gesperrt oder fehlt: %1</translation>
     </message>
@@ -5679,8 +5683,96 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Symbolische Verknüpfung</translation>
     </message>
     <message>
+        <source>Search</source>
+        <translation>Suchen</translation>
+    </message>
+    <message>
+        <source>Replace selected</source>
+        <translation>Auswahl ersetzen</translation>
+    </message>
+    <message>
+        <source>Search across files</source>
+        <translation>Dateiübergreifend suchen</translation>
+    </message>
+    <message>
+        <source>Open documents</source>
+        <translation>Offene Dokumente</translation>
+    </message>
+    <message>
+        <source>Local folder</source>
+        <translation>Lokaler Ordner</translation>
+    </message>
+    <message>
+        <source>Remote folder</source>
+        <translation>Entfernter Ordner</translation>
+    </message>
+    <message>
+        <source>Search in</source>
+        <translation>Suchen in</translation>
+    </message>
+    <message>
         <source>Folder</source>
         <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Exclude names (wildcards separated by commas)</source>
+        <translation>Namen ausschließen (Platzhalter mit Kommas trennen)</translation>
+    </message>
+    <message>
+        <source>Path / line</source>
+        <translation>Pfad / Zeile</translation>
+    </message>
+    <message>
+        <source>Check the search text, folder and connection.</source>
+        <translation>Suchtext, Ordner und Verbindung prüfen.</translation>
+    </message>
+    <message>
+        <source>Download matching files up to %1 MiB each (64 MiB total)?</source>
+        <translation>Passende Dateien bis jeweils %1 MiB herunterladen (insgesamt 64 MiB)?</translation>
+    </message>
+    <message>
+        <source>Size limit</source>
+        <translation>Größenlimit</translation>
+    </message>
+    <message>
+        <source>Unreadable</source>
+        <translation>Nicht lesbar</translation>
+    </message>
+    <message>
+        <source>Binary or unsupported</source>
+        <translation>Binärdatei oder nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Open document</source>
+        <translation>Offenes Dokument</translation>
+    </message>
+    <message>
+        <source>Closed file</source>
+        <translation>Geschlossene Datei</translation>
+    </message>
+    <message>
+        <source>%1 matches</source>
+        <translation>%1 Treffer</translation>
+    </message>
+    <message>
+        <source>Incomplete search</source>
+        <translation>Suche unvollständig</translation>
+    </message>
+    <message>
+        <source>Write the selected changes to closed files? Open documents stay unsaved.</source>
+        <translation>Ausgewählte Änderungen in geschlossene Dateien schreiben? Offene Dokumente bleiben ungespeichert.</translation>
+    </message>
+    <message>
+        <source>Modified in editor</source>
+        <translation>Im Editor geändert</translation>
+    </message>
+    <message>
+        <source>Written</source>
+        <translation>Geschrieben</translation>
+    </message>
+    <message>
+        <source>%1 changed · %2 skipped · %3 pending</source>
+        <translation>%1 geändert · %2 übersprungen · %3 ausstehend</translation>
     </message>
     <message>
         <source>File</source>

@@ -238,6 +238,7 @@
 #include "externaleditor.h"
 #include "editor.h"
 #include "editortabs.h"
+#include "documentsearch.h"
 #include "editordrafts.h"
 #include "workrecovery.h"
 #include "networkstate.h"
@@ -5827,6 +5828,39 @@ int main(int argc, char ** argv)
     editors.append(ed);
     editorTabs->append(ed,identity,path,origin);
   };
+  auto configureSearch=[&](documentSearch::Review &dialog) {
+    dialog.jump=[&,id=visibleSession()](const documentSearch::Source &source,int offset){
+      auto *ed=source.editor.data();
+      if (source.open) {
+        if (!ed || !editorTabs->contains(ed)) return;
+      } else {
+        auto *pane=source.remote?right:left;
+        if (busy() || (source.remote && (!id || id!=visibleSession() || engine::activeSessionId()!=id)) ||
+            !pane->navigate(QFileInfo(source.path).path())) return;
+        pane->onActivated();pane->selectNames({QFileInfo(source.path).fileName()});
+        if (pane->selected(false)!=QStringList{QFileInfo(source.path).fileName()}) return;
+        editFile(true);ed=editorTabs->current();
+        if (!ed || ed->property("documentPath").toString()!=source.path) return;
+      }
+      if (ed->text()!=source.text) {
+        appMessage(&window,FscText::tr("Search across files"),FscText::tr("File changed. Search again."));return;
+      }
+      editorTabs->activate(ed);
+      auto *input=ed->findChild<QPlainTextEdit*>();
+      auto cursor=input->textCursor();cursor.setPosition(offset);
+      input->setTextCursor(cursor);input->centerCursor();
+    };
+  };
+  auto searchDocuments=[&]{
+    if (busy() || engine::insideEngine()) return;
+    int id=right->isRemote()?visibleSession():0;
+    documentSearch::Review dialog(&window,editorTabs,left->path(),right->path(),id,
+        id?tabBar->tabText(curTab):QString(),id?tabSessions.at(curTab).siteId:QString(),
+        id?transfer::endpointId(tabSessions.at(curTab).endpoint):QString());
+    configureSearch(dialog);
+    dialog.exec();
+    dispatch();
+  };
   auto recoverDrafts=[&]{
     drafts::recover(&window,[&](drafts::Record r){editFile(true,r);});
   };
@@ -7410,6 +7444,7 @@ int main(int argc, char ** argv)
 
     auto * mFiles = mb->addMenu(FscText::tr("&Files"));
     editorTabs->commands(mFiles,&window);
+    mFiles->addAction(FscText::tr("Search across files"),searchDocuments);
     mFiles->addAction(FscText::tr("Offline folders"),[&]{
       if (!secrets::unlocked()) {
         appMessage(&window,FscText::tr("Offline folders"),FscText::tr("Unlock protected storage to cache listings."));return;
