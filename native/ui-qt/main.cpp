@@ -1107,18 +1107,33 @@ int main(int argc, char ** argv)
   macMenu::Status menuBarStatus;
   bool menuFailed=false;
 #endif
+  using Estimate=transfer::QueueEstimate;
+  Estimate estimation;
+  Estimate::Result remainingTime;
+  QSet<quint64> confirming;
+  auto *omitted=new QLabel;
+  omitted->setObjectName("etaExclusions");
+  omitted->hide();
+  omitted->setWordWrap(true);
+  queueLay->insertWidget(1,omitted);
   auto showTotals = [&] {
 #ifdef Q_OS_MACOS
     menuBarStatus.update(totals,queuePaused,menuFailed);
     refreshDock();
 #endif
+    if (totals.empty()) {
+      remainingTime={};
+      summary->clear();
+      omitted->hide();
+      return;
+    }
     QString remaining = u8(engine::formatSize(totals.remaining));
     if (totals.percent()>=0) remaining+=QString(" (%1%)").arg(totals.percent());
     if (totals.unknown) remaining += QString(" + %1 unknown").arg(totals.unknown);
-    const auto seconds = totals.secondsLeft();
+    const auto seconds = remainingTime.seconds;
     summary->setText(FscText::tr("Remaining: %1   Speed: %2   Time left: %3")
         .arg(remaining, totals.rate ? fmtSpeed(totals.rate) : "0 B/s",
-             seconds < 0 ? QString("unknown") : seconds == 0 ? QString("0:00") : fmtEta(seconds)));
+             seconds<=0 ? FscText::tr("Unknown") : fmtEta(seconds)));
   };
   showTotals();
   auto queueAdd = [&](const transfer::Job & job, qint64 size, bool folder) -> int {
@@ -1664,6 +1679,7 @@ int main(int argc, char ** argv)
     }
   };
   auto finishJob = [&](quint64 id, QString status) {
+    estimation.reset(id);
     const auto &measured=records.value(id);
     traffic.finish(id,status=="done"?measured.size:-1,transfer::transient(status),tickSecond());
     if (auto backup=backups.take(id); backup && status=="done") {
@@ -2040,6 +2056,41 @@ int main(int argc, char ** argv)
     const int cap=gLimits.perServer(key);
     return cap?qMin(cap,gLimits.global):gLimits.global;
   };
+  auto updateEstimate=[&] {
+    if (totals.empty()) return;
+    QList<Estimate::Task> tasks;
+    const auto now=trafficClock.elapsed();
+    auto include=[&](quint64 id,bool active) {
+      const auto it=records.constFind(id);
+      if (it==records.cend()) return;
+      const auto &job=it.value();
+      auto state=active?Estimate::Running:Estimate::Ready;
+      if (confirming.contains(id) || (!active && job.restored)) state=Estimate::Approval;
+      else if (queuePaused || job.pause->pending() || parked.contains(id)) state=Estimate::Paused;
+      else if (job.retryAt>0) state=Estimate::Scheduled;
+      if (state==Estimate::Running) estimation.sample(id,job.historyBytes->load(),now);
+      else estimation.reset(id);
+      if (active && !job.upload && !job.download)
+        totals.update(id,job.historyBytes->load(),qint64(estimation.rate(id)));
+      const auto left=totals.bytesLeft(id);
+      int cap=adaptive.effective(job.server,manualSlots(job.server));
+      if (serialFtp.contains(job.session) || (!job.upload && !job.download) || job.settings.verifyContent ||
+          job.move || job.relay.move || job.editor) cap=1;
+      const qint64 maximum=active?qint64(job.rate->load()):qint64(job.settings.speedLimitKB)*1024;
+      tasks.append({id,job.server,left,state,cap,maximum});
+    };
+    for (auto id:running) include(id,true);
+    for (auto id:pendingTransfers) if (!running.contains(id)) include(id,false);
+    remainingTime=estimation.calculate(tasks,gLimits.global);
+    const auto &r=remainingTime;
+    omitted->setText(FscText::tr("Outside estimate: %1 paused · %2 awaiting approval · %3 scheduled · %4 without size or rate")
+                     .arg(r.paused).arg(r.approval).arg(r.scheduled).arg(r.unknown));
+    omitted->setVisible(r.paused+r.approval+r.scheduled+r.unknown>0);
+    showTotals();
+  };
+  auto *estimateTimer=new QTimer(&window);
+  QObject::connect(estimateTimer,&QTimer::timeout,&window,updateEstimate);
+  estimateTimer->start(1000);
   auto *slotSummary=new QLabel;
   slotSummary->setTextFormat(Qt::PlainText);
   slotSummary->setWordWrap(true);
@@ -2313,7 +2364,9 @@ int main(int argc, char ** argv)
           continue;
         }
         bool prompted = false;
+        confirming.insert(id);
         const auto decision = checkOverwrite(job, prompted,!background && occupied.isEmpty());
+        confirming.remove(id);
         if (!decision.isEmpty() || job.cancelled->load() || !records.contains(id) || job.pause->pending()) {
           if (handle) availableHandles.insert(job.session, handle);
           if (!decision.isEmpty() && records.contains(id) && !job.cancelled->load()) completeAttempt(id, decision);
@@ -2368,6 +2421,8 @@ int main(int argc, char ** argv)
       for (const auto & job : jobs) {
         pendingTransfers.removeOne(job.id);
         running.insert(job.id);
+        estimation.reset(job.id);
+        estimation.sample(job.id,job.historyBytes->load(),trafficClock.elapsed());
         if (job.upload || job.download)
           traffic.start(job.id,job.session,job.upload,job.retries>0 || job.manualRetry,tickSecond());
         records[job.id].interrupted = true;
@@ -2719,6 +2774,7 @@ int main(int argc, char ** argv)
       reportResult(id, "cancelled");
       records.remove(id);
       jobRows.remove(id);
+      estimation.reset(id);
       totals.remove(id);
       queueModel->removeRow(row);
     }

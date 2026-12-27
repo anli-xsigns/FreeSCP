@@ -2159,3 +2159,17 @@ file sizes at completion. A server relay counts the two directions on
 their respective sessions. Local copies are excluded. Samples are in
 memory only. The limits driver exercises a simulated clock and compares
 real queue totals to five one-MiB files across three SFTP sessions.
+
+### FSC-230 — Queue time remaining
+
+The queue samples absolute byte counters once per second. It waits for
+three intervals and uses the median of the latest five. A gap over three
+seconds, a pause or a new attempt restarts measurement. Active byte caps
+also constrain the estimate. Waiting jobs use the observed per-stream
+rate for their server, with slots reserved under global and server limits.
+The calculation is approximate when the connection mix changes.
+
+The queue lists exclusions for pauses, approvals, delayed retries and
+unmeasured jobs. Without measurable work the time is unknown. An empty
+queue clears the estimate. The limits driver checks serial and parallel
+100 MiB jobs, sustained changes, isolated spikes, pauses and exclusions.
