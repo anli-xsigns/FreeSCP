@@ -34,8 +34,17 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
+  static std::optional<QString> decodeText(const QByteArray &bytes);
+  bool roundTrips(const QByteArray &original);
+  QVariantMap viewportState() const;
+  void applyViewport(const QVariantMap &state);
+  bool closeForSession();
+  bool closingForSession=false;
+  std::function<void()> draftChanged,draftFinished,acceptedClose;
+  std::function<bool()> draftFailed;
+  void recoverText(const QString &value,editorlogic::FileKind kind);
   void reloadConfirmed() { FReloadConfirmed=true; }
-  std::function<void(const QByteArray &)> onLoaded;
+  std::function<void(const QByteArray &)> onLoaded,onSaved;
   bool reload(std::optional<editorlogic::Encoding> encoding = {});
   bool isModified() const;
   QString text() const;                       // with "\n" line ends
@@ -63,7 +72,10 @@ private:
   QWidget * FFindBar = nullptr;
   QLineEdit * FFindEdit = nullptr, * FReplaceEdit = nullptr;
   QWidget * FReplaceRow = nullptr;
-  QCheckBox * FCase = nullptr;
+  QCheckBox * FCase = nullptr,*FPattern=nullptr;
+  int emptyPosition=-1;
+  QString matchError;
+  int replaceMatches(const QString &,const QString &,bool,bool);
   QLabel * FPos = nullptr, * FEnc = nullptr;
   editorlogic::FileKind FKind;
   bool FFormatChanged = false, FReloadConfirmed = false;

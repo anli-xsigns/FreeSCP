@@ -5,7 +5,7 @@ QString nativeWindowTitle(quintptr view);
 #endif
 namespace tabTest {
 template<class Submit>
-void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStandardItemModel * model, QPushButton * clear, Submit submit, const std::function<void()> & removeFiles)
+void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStandardItemModel * model, QPushButton * clear, Submit submit, const std::function<void()> & removeFiles,const std::function<void(bool)> &network)
 {
   using syncTest::require;
   const auto root = qEnvironmentVariable("SYNC_ROOT");
@@ -239,6 +239,18 @@ void jobs(bool ssh, QTabBar * tabs, FilePanel * left, FilePanel * right, QStanda
         left->onDropFiles(right, {name});
       } else if (name == "retry-move.bin") submit({source}, right->path(), false, true, true);
       else right->onDropExternal(right, {source});
+      if (qEnvironmentVariableIsSet("TEST_NETWORK") && (name=="retry-up.bin" || down)) {
+        until([&]{return status(0).startsWith("Retry ");});
+        auto before=tabs->currentIndex();
+        auto directory=right->path();
+        network(true);
+        delay(600);
+        require(status(0)==FscText::tr("Waiting for network") && waits.empty(),"outage holds retry");
+        network(false);
+        delay(350);
+        require(waits.empty() && before==tabs->currentIndex() && directory==right->path(),"debounce and selection");
+        qInfo()<<"PASS network hold and three wake events"<<name;
+      }
       if (name == "retry-changed.bin" || name == "retry-cancel.bin" || name == "retry-remove.bin") {
         until([&] { return status(0).startsWith("Retry "); });
         selectRows({0});
@@ -727,19 +739,20 @@ inline void run(const QString & mode, QTabBar * tabs, FilePanel * left, FilePane
         menu->close();
         for (auto * action : menu->actions())
           if (action->isVisible() && action->text().startsWith("Open all sites")) return action;
-        qFatal("missing folder action");
+        return nullptr;
       };
       auto * empty = command(tree->findItems("Empty", Qt::MatchExactly).first());
-      require(!empty->isEnabled() && empty->text().contains("(0)"), "empty branch");
+      require(!empty, "empty branch omits unavailable command");
       auto * group = tree->findItems("Slow", Qt::MatchRecursive | Qt::MatchExactly).first()->parent();
       auto * outside = tree->findItems("Outside", Qt::MatchRecursive | Qt::MatchExactly).first();
       tree->setCurrentItem(outside, 0, QItemSelectionModel::ClearAndSelect);
       group->setExpanded(false);
-      require(command(group)->text().contains("(4)"), "only selected branch");
+      auto *all=command(group);
+      require(all && all->text().contains("(4)"), "only selected branch");
       dialog->findChild<QLineEdit *>("siteSearch")->setText("Slow");
       group->setExpanded(false);
       auto * action = command(group);
-      require(action->isEnabled() && action->text().contains("(4)") && action->text().contains("hidden"), "filtered count");
+      require(action && action->isEnabled() && action->text().contains("(4)") && action->text().contains("hidden"), "filtered count");
       action->trigger();
       return;
     }

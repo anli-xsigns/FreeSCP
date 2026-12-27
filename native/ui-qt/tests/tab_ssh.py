@@ -92,9 +92,10 @@ async def run(root):
                    WINSCP_UITEST="tab-test|ssh", WINSCP_QUERY_ANSWER="Connect Once",
                    WINSCP_PROMPT_ANSWERS="test-Fast", SSH_AUTH_SOCK="",
                    TEST_PORTS=",".join(str(s.get_port()) for s in servers))
+        if "--network" in sys.argv: env["TEST_NETWORK"]="1"
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env, stderr=asyncio.subprocess.PIPE)
         try:
-            _, output = await asyncio.wait_for(app.communicate(), 155)
+            _, output = await asyncio.wait_for(app.communicate(), 300 if "--network" in sys.argv else 155)
         finally:
             if app.returncode is None:
                 app.kill()

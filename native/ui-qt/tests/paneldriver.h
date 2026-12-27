@@ -61,6 +61,75 @@
     require(!safeKey("a/../b") && !Profile{"bad.invalid","one",""}.valid(),"endpoint");
     qInfo()<<"PASS scoped profile, expiry, paging, folders, binary, empty, interruption, retry, race, denial and deletion";
   };
+  uiCmd["nextcloud-test"]=[&](const QStringList &){
+    using syncTest::require;
+    portable::root=qEnvironmentVariable("SYNC_ROOT")+"/private";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="alpha";o.port=qEnvironmentVariableIntValue("NC_PORT");
+    o.password=qgetenv("NC_SECRET").toStdString();o.protocol=engine::Protocol::WebDav;
+    auto name=qEnvironmentVariable("NC_PATH");
+    bool unlocked=true;
+    nextcloud::Dialog d;
+    auto &s=d.service;
+    require(s.init(o,"/remote.php/dav/files/alpha/"+name,[&]{return unlocked;}),"init");
+    d.reload();
+    require(s.supported && s.trash && d.file.owner=="alpha","discover");
+    require(s.favorite(true) && s.inspect(s.path).favorite=="1","favorite");
+    nextcloud::Service other;
+    o.user="beta";
+    require(other.init(o,"/remote.php/dav/files/beta/"+name,[]{return true;}) &&
+      other.discover() && other.inspect(other.path).favorite=="0","separate");
+    require(s.favorite(false) && s.inspect(s.path).favorite=="0","unfavorite");
+    d.reload();
+    require(d.create->isEnabled(),"share enabled");
+    auto expires=QDate::currentDate().addDays(3);
+    require(s.create(d.file,qEnvironmentVariable("NC_PWD"),expires),"create");
+    d.reload();
+    require(d.urls->topLevelItemCount()==1,"list");
+    auto *url=d.urls->topLevelItem(0);
+    require(url->text(1)==expires.toString(Qt::ISODate) && (url->text(2)=="1" || url->text(2)=="17"),"rights expiry");
+    nextcloud::Service publicDav;
+    publicDav.server=s.server;
+    auto token=QUrl(url->text(0)).fileName().toUtf8();
+    publicDav.authorization="Basic "+(token+":invalid").toBase64();
+    require(publicDav.send("GET","/public.php/webdav").status!=200,"password required");
+    publicDav.authorization="Basic "+(token+":"+qgetenv("NC_PWD")).toBase64();
+    require(publicDav.send("GET","/public.php/webdav").body=="original","public read");
+    require(publicDav.send("PUT","/public.php/webdav","forbidden").status!=204 &&
+            s.send("GET",s.files()+s.path).body=="original","public write denied");
+    require(s.revoke(d.file,url->data(0,Qt::UserRole).toLongLong()),"revoke");
+    d.reload();
+    require(d.urls->topLevelItemCount()==0 && publicDav.send("GET","/public.php/webdav").status!=200,"revoked");
+    auto path=s.files()+s.path;
+    require(s.send("DELETE",path,{},d.file.etag.toUtf8()).status==204,"one native deletion");
+    d.reload();
+    QList<nextcloud::Deleted> rows;
+    for (auto row:d.deleted) if (row.original==s.path) rows.append(row);
+    require(rows.size()==1,"single native entry");
+    auto row=rows.first();
+    unlocked=false;
+    require(!s.restore(row),"production");
+    unlocked=true;
+    QSettings().setValue(protectedPaths::key(true),QVariantMap{{path,true}});
+    require(!s.restore(row),"path lock");
+    QSettings().remove(protectedPaths::key(true));
+    require(s.send("PUT",path,"conflict").status==201 && !s.restore(row) &&
+            s.send("GET",path).body=="conflict","collision");
+    require(s.send("MOVE",path,{},{},path+".other").status==201,"clear conflict");
+    d.show();
+    for (int width:{540,850}) {
+      d.resize(width,560);QCoreApplication::processEvents();
+      d.grab().save(qEnvironmentVariable("DASH_SHOT")+"/nc"+QString::number(width)+".png");
+    }
+    d.hide();
+    require(s.restore(row) && s.send("GET",path).body=="original","restore");
+    require(!s.restore(row),"no replay");
+    o.port=qEnvironmentVariableIntValue("PLAIN_PORT");
+    nextcloud::Service plain;
+    require(plain.init(o,"/remote.php/dav/files/beta/"+name,[]{return true;}) &&
+      !plain.discover() && !plain.restore(row) && !plain.favorite(true),"no fallback");
+    qInfo()<<"PASS two accounts, favorite, password link, expiry, revoke, native trash, conflict, locks, restore and plain DAV";
+  };
   uiCmd["deploy-multi-test"]=[&](const QStringList &) {
     using syncTest::require;
     namespace m=deployment::multi;

@@ -30,7 +30,9 @@ inline bool read(QString path, bool remote, qint64 size, const Stop &stop, const
       return stop(p.transferred) || (size>=0 && (p.total>size || p.transferred>size));
     });
     auto cleanup = qScopeGuard([]{engine::setProgressSink({});});
-    if (!engine::downloadFromRemote(path.toStdString(),temp->path().toStdString(),&error,false,&binary)) return false;
+    // Use the actual private directory for write checks (macOS /var is a link).
+    const auto target=QFileInfo(temp->path()).canonicalFilePath();
+    if (target.isEmpty() || !engine::downloadFromRemote(path.toStdString(),target.toStdString(),&error,false,&binary)) return false;
     path = temp->filePath(name);
   }
   QFileInfo meta(path);

@@ -24,7 +24,7 @@ public:
   }
   using Run=std::function<void()>;
   using Open=std::function<void(QString)>;
-  void setup(QMainWindow &window,QIcon icon,Run login,Open site,Open layout,Run queue,
+  void setup(QMainWindow &window,QIcon icon,Run login,Run newWindow,Open site,Open layout,Run queue,
              QAction *pause,QAction *resume,Run settings,Run quit) {
     item.setIcon(icon);
     item.setToolTip("FreeSCP");
@@ -78,6 +78,9 @@ public:
       target.addAction(FscText::tr("Transfer queue"),present(queue));
     };
     destinations(menu);
+    auto create=dock.addAction(FscText::tr("New Window"),present(newWindow));
+    create->setObjectName("dockNewWindow");
+    window.addAction(create);
     destinations(dock);
     dock.setAsDockMenu();
     menu.addAction(pause);

@@ -17,6 +17,7 @@ struct KeepUpToDateContext
   QString profileKey, endpoint;
   // Take / give back the engine for one synchronization (the main window's "a transfer is running"
   // gate). acquire() returns false if the engine is busy.
+  std::function<bool()> networkWaiting;
   std::function<bool()> acquire;
   std::function<void()> release;
   std::function<void(const QString &)> log;   // session log line

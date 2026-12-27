@@ -63,6 +63,14 @@ for img in libqjpeg.so libqgif.so libqico.so libqsvg.so; do
   [ -f "$QTPLUGINS/imageformats/$img" ] && cp "$QTPLUGINS/imageformats/$img" "$APPDIR/usr/plugins/imageformats/"
 done
 
+# Reachability and transport notifications where Qt ships a system backend.
+if [ -d "$QTPLUGINS/networkinformation" ]; then
+  mkdir -p "$APPDIR/usr/plugins/networkinformation"
+  for backend in "$QTPLUGINS"/networkinformation/*.so; do
+    if [ -f "$backend" ]; then cp "$backend" "$APPDIR/usr/plugins/networkinformation/"; fi
+  done
+fi
+
 # TLS backend for Qt Network (the optional "newer version?" check is an HTTPS request). Without it
 # the check simply finds nothing - it never fails loudly - but then nobody is told about updates.
 if [ -d "$QTPLUGINS/tls" ]; then

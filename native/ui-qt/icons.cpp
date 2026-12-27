@@ -136,7 +136,7 @@ const QHash<QString, Draw> & table()
     { "newdir",  [](P & p) { folder(p, 1, 2.2, 12.5, 10); plusBadge(p, 12, 11.6); } },
     { "newfile", [](P & p) { page(p, 2, 1.2, 9.5, 12.6); plusBadge(p, 12, 11.6); } },
     { "link",    [](P & p) {
-        p.setPen(pen(kBlueDark, 1.8)); p.setBrush(Qt::NoBrush);
+        p.setPen(pen(QColor("#347dcc"), 1.8)); p.setBrush(Qt::NoBrush);
         p.save(); p.translate(8, 8); p.rotate(-45);
         p.drawRoundedRect(QRectF(-7, -2.4, 7.4, 4.8), 2.4, 2.4); p.drawRoundedRect(QRectF(-0.4, -2.4, 7.4, 4.8), 2.4, 2.4);
         p.restore(); } },

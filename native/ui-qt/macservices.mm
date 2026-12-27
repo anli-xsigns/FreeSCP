@@ -49,6 +49,27 @@ void macServices::install(QObject *owner,Receive receive) {
 
 #import <ServiceManagement/ServiceManagement.h>
 namespace macServices {
+bool sidebarCommand(const QString &source,QString key,bool commandOnly,bool repeat) {
+  return source=="at.sidebar.Sidebar" && commandOnly && !repeat && key.toLower()=="n";
+}
+void watchSidebar(QObject *owner,std::function<void()> request) {
+  // A local monitor sees only key events already delivered to this process.
+  id monitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event){
+    auto flags=event.modifierFlags & (NSEventModifierFlagCommand|NSEventModifierFlagControl|
+                                    NSEventModifierFlagOption|NSEventModifierFlagShift);
+    if(flags!=NSEventModifierFlagCommand || !event.CGEvent ||
+       ![event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"n"]) return event;
+    pid_t pid=CGEventGetIntegerValueField(event.CGEvent,kCGEventSourceUnixProcessID);
+    if(pid<=0) return event;
+    auto app=[NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    if(!app.bundleIdentifier || !sidebarCommand(QString::fromNSString(app.bundleIdentifier),
+         QString::fromNSString(event.charactersIgnoringModifiers),true,event.isARepeat)) return event;
+    request();
+    return nil;
+  }];
+  QObject::connect(owner,&QObject::destroyed,[monitor]{if(monitor) [NSEvent removeMonitor:monitor];});
+}
+
 LoginStatus loginStatus() {
   if (@available(macOS 13.0,*)) {
     NSBundle *app=NSBundle.mainBundle;

@@ -2635,6 +2635,456 @@ SFTP connection tests, sessions, reconnect and the integrated terminal
 support up to six explicitly pinned OpenSSH hops. See PROXIES.md for
 requirements, unsupported combinations and isolated test procedures.
 
+### FSC-264 — Nextcloud
+
+With a direct, system-trusted HTTPS WebDAV session under
+`/remote.php/dav/files/USER/`, select a file and open Tabs → Nextcloud.
+Uses the session's Basic credentials (prefer an app password). No proxy,
+tunnel or certificate overrides. The modal dialog probes
+[capabilities](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/OCS/ocs-api-overview.html) on demand. Requests run sequentially
+with up to 15 seconds per call and a 4 MiB response limit.
+Ordinary WebDAV sessions and local favorites are unchanged.
+
+[Server favorites](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/WebDAV/basic.html) are separate from local ones.
+For owned files, confirm creation of an expiring public read link.
+[Sharing](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/OCS/ocs-share-api.html) is subject to server policy.
+Double-click to select the URL. No automatic copying or sending. The rights
+column shows the server bitmask (1 or 17 observed for read links).
+Confirm revocation individually. Refresh before retrying an uncertain change.
+
+[Nextcloud trash](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/WebDAV/trashbin.html) lists native top-level entries.
+The dialog never deletes files or empties the trash. Existing WebDAV deletions
+remain subject to the server's retention policy. FreeSCP server trash moves
+are independent. Restore requires a missing target, matching trash entry and
+permitted path. The virtual restore endpoint always exists. The name check
+and MOVE are separate requests. Avoid concurrent changes. Verify the original
+file ID after restoration.
+
+Run native/ui-qt/tests/nextcloud.py with test_sync_ui and sibling
+freescp-bridge-cli. Set NC_PORT and NC_SECRET only for a disposable loopback
+Nextcloud with alpha and beta users sharing that temporary password.
+The fixture writes, shares, revokes, deletes and restores its own random test files.
+
+### FSC-265 — Encrypted internal editor drafts
+
+Files → Save encrypted editor drafts is opt-in. The first pending text or
+format change starts a 25 second timer. Subsequent typing does not postpone
+it. As with any GUI timer, a suspended process or blocked event loop can
+delay delivery. Only changed documents are captured. An independent random
+key per user/profile is kept in Keychain or Secret Service. Portable mode
+disables these backends. A missing or locked store or failed write gives a
+warning and no plaintext draft. The last complete record survives a failed
+atomic replacement. Each AES-256-GCM record uses a fresh random nonce and
+binds the profile and record ID. JSON payloads including format and original
+digest must fit within the 256 MiB envelope limit.
+
+At normal startup or via Files → Recover editor drafts, open a snapshot
+without reading or updating the original. The first explicit save compares
+the original digest and requires the matching remote profile and endpoint.
+Ordinary editor staging for an explicit remote save still uses a temporary
+working file. A failed upload with drafts enabled retains encrypted recovery
+instead of making a separate plaintext recovery copy. Saving, confirmed
+reload or discarding clears the record. Disabling the timer leaves existing
+records for explicit recovery or discard.
+
+Run native/ui-qt/tests/drafts.py and editguard.py with test_sync_ui and the
+SFTP test environment. Includes injected key and timer, process kill,
+missing store, ciphertext modification, conflicts and failed upload.
+DRAFT_VOLUME can point to a private empty test directory on a disposable
+filesystem of at most 32 MiB to verify actual write failure and preservation.
+The test key does not exercise an interactive login keychain.
+
+### FSC-266 — Resume internal editors
+
+Files → Reopen internal editors on startup is off by default. Regular exit
+captures the last open internal windows, their geometry, selection point,
+scroll offsets and last active editor. For unchanged files this stores paths,
+profile names and IDs, endpoint fingerprints and original digests in local
+settings in plaintext. A kept draft instead references the encrypted record
+by ID. Keep encrypted draft requires protected storage and also works when
+the periodic timer is disabled. Cancel keeps FreeSCP running. Editors closed
+earlier during the same quit attempt stay closed. Draft recovery remains
+available independently.
+
+Normal startup uses an existing matching connection or the saved site's
+normal login flow. An unavailable profile or file and a changed version
+are reported per entry. Clean files open at the current version. Kept drafts
+remain modified with the original conflict baseline and are not opened twice.
+No external editor is started. tests/editorresume.py
+uses two offscreen processes and loopback SFTP. Run with test_sync_ui and
+the same test environment as tests/drafts.py.
+
+### FSC-267 — Selective recovery after unexpected exit
+
+A local per-instance marker and atomic tab checkpoint are independent of
+crash reporting. Normal exit removes them. While running, local paths,
+saved profile IDs, titles, colors and remote paths are stored unencrypted
+in a private file. The timer samples every three seconds when unlocked and
+outside engine operations. Unsaved remote profiles cannot be restored.
+The timestamp shows the last changed tab snapshot or marker time.
+
+On unexpected exit the next startup previews tabs, encrypted drafts and
+pending jobs separately. Nothing is selected by default. Drafts not chosen
+remain available from Files. Dropping unselected queue records requires
+confirmation. Selected jobs lose their scheduled start and remain paused
+for manual review under normal restart source and destination checks.
+There is only one queue file, shared under lock with the background service.
+An interrupted review reopens the preview without starting work.
+Damage to one store does not invalidate the others.
+
+Run tests/workrecovery.py and tests/recovery.py against test_sync_ui with
+the SFTP fixture dependencies. They cover interrupted navigation and draft
+editing, a killed atomic write, an interrupted preview, partial SFTP upload,
+empty start, damaged tab data, completed job exclusion and byte comparison.
+
+### FSC-268 — Network transitions and wake
+
+Qt Network Information reports reachability, captive portal and transport
+changes where the platform provides a backend. Linux packages include the
+available networkinformation plugins. A wall-clock gap above ten seconds or
+a backward jump also triggers a settling interval. This detects long event
+loop stalls as well as sleep. It does not change system power settings.
+Unknown reachability alone does not block a connection. The normal socket
+error and retry path remains in use without backend notifications.
+
+During an outage new remote queue dispatch, scheduled GUI ticks and watcher
+polls wait. Existing sockets may finish. Local editing remains available.
+Changes revoke temporary production write permissions. When stable for 1.8 s,
+the same queue resumes eligible jobs subject to retry limits and pauses.
+The idle recovery path for a recently affected foreground session uses the
+verified original connection identity and rejects interactive prompts.
+Locked credentials and manual pauses remain gates. The scheduler and
+watchers retain their existing instances. A detected permanent disconnect
+can still stop a watch. The separate scheduled service retains its own
+durable slot and queue claim checks.
+
+Run tests/tab_ssh.py with test_sync_ui and --network, then tests/inactive.py,
+tests/networkwake.py and tests/existing.py with that binary. Uses actual
+loopback SSH drops, simulated reachability and clock jumps. No physical
+sleep, Wi-Fi changes or host login prompts are required.
+
+### FSC-269 — Queue a file without connecting
+
+Files → Queue offline transfer accepts a saved connection, one binary file
+and an existing destination folder. Supply absolute paths. Uploads record a
+local SHA-256 digest. The dialog reads metadata only from saved profiles.
+Queue entries contain paths and a profile/endpoint reference, no password.
+The earliest start uses local time. Ambiguous clock changes are rejected.
+The queue is persisted locally and can be paused or removed as usual.
+
+Connect the matching profile normally. By default resume the selected job
+explicitly (resume the queue first if paused). Automatic start must be chosen
+in the dialog and uses the existing bound timer while FreeSCP is open.
+It never logs in or uses the background service. Unknown download sources
+and changed uploads require approval. Existing target, partial, source,
+profile and write checks still apply. A matching profile name alone does
+not bind a replacement. A hash scan can take time for large local files.
+As with ordinary transfers, avoid concurrent writers during execution.
+
+Run tests/offline.py, tests/recovery.py and tests/timedqueue.py against
+test_sync_ui with the SFTP fixture. Covers two servers, no preparation
+login, restart, unchanged timestamps after edits, manual versus automatic
+start, removal, a simulated outage and byte-for-byte verification.
+
+### FSC-270 — Offline folders
+
+Files → Offline folders optionally records successful directory listings for
+saved connections. Disabled by default. Uses the draft key in protected system
+storage (unavailable in portable mode). Hashed filenames, sizes and write times
+remain visible. Pruning on startup and access limits stored listings to seven
+days and 8 MiB per settings scope, up to 50,000 rows per listing. Turning off
+capture hides the cache. Clear a profile to remove its entries immediately.
+The browser only queues manual downloads under FSC-269 rules.
+
+Offscreen tests/offlinelist.py used an injected key and two audited SFTP roots
+with identical paths. No data opens, recursive listing or offline requests.
+Checked profile isolation, lock, filter, sort, navigation, queueing, failed
+and successful refresh, quota, expiry and individual clearing. Re-ran
+tests/offline.py and the non-sync CTest suite.
+
+### FSC-271 — Additional main windows
+
+Tabs → New Window (Ctrl+Shift+N, Cmd+Shift+N on macOS) opens a two-pane
+browser in the same process. Each page owns its panels, navigation, selection
+and tree visibility. The additional windows currently offer local and remote
+tabs, browsing, refresh, copying and the shared queue. Advanced commands,
+destination-name review and production unlock remain in the first window.
+Closing that window while others exist hides it and keeps its tabs alive.
+Queue shows it again. Closing the last window uses the existing application
+close policy. Explicit Quit checks all jobs and editors.
+
+No second scheduler, settings owner or worker pool. Session IDs survive changes
+in engine indices. The originating page supplies both the endpoint and the
+source metadata. A non-detachable job uses the engine exclusively. The first
+window retains the shared queue view and timer controls.
+
+Offscreen tests/windows.py uses two isolated SFTP servers with the same login,
+paths and tab labels. A read barrier measured two concurrent reads with a
+global cap of two, then one at a cap of one. Checked exact bytes and open counts,
+selection and view isolation, switching sides during confirmation, dialog
+ownership, cancelling quit, closing the first window and reindexing a live
+session. Reviewed 980 and 1320 px captures. This does not test a native window
+manager or Sidebar.
+
+### FSC-272 — Move tabs between windows
+
+Drag out of a tab strip onto an insertion point on another strip, or use
+the tab menu to pick a window and position. A new window starts with just
+the moved page. Moving the last page leaves a local tab in its place.
+The first window keeps pinned tabs together. Reconnect lost sessions first.
+Wait for exclusive transfers to finish before moving. Detached workers can
+continue throughout. Ordinary navigation or refresh resumes the free-space
+probe, which would otherwise open an extra private connection.
+
+The process accepts only its own active drag object. Stable tab IDs are
+resolved at drop time. No keys, paths or session data go in the MIME payload.
+Open remote editors continue using the original session while that tab is
+selected in its receiving window.
+
+Offscreen tests/windows.py exercised both menus and synthetic Qt drag events,
+a closed destination, a held SFTP read, editor reload before and after return,
+selection, scroll anchor, pin, title, symbol, color, history and both paths.
+Login counts stayed unchanged across the moves, including after the delayed
+probe interval. The transfer worker had its own login before the drag.
+
+### FSC-273 — Window layouts
+
+A workspace row may include frame number, normal geometry, split, tree and
+side state, Explorer mode for the first window, and last active window.
+Rows contain plaintext paths and profile references. Draft data, credentials
+and connection settings are excluded. Arrays without frames keep the old
+single-window append behavior. Saving prompts before omitting temporary
+logins in additional windows. Their profiles must be saved first to include
+them.
+
+Loading a multi-window layout over open tabs asks before replacing all tabs,
+including pinned ones. Finish pending jobs and close editors first. Missing
+profiles are reported individually. Restore can be partial when a site is
+unavailable. Startup and crash recovery share the same reader, with recovery
+taking precedence. Geometry is constrained to the available screen.
+
+Qt offscreen tests/windows.py exercised restart and a second settings scope,
+two paths under one SFTP profile, repeated save and replacement, cancellation,
+editor and queue protection, missing profiles and legacy records. Also ran
+tests/workrecovery.py, FTP tabs.py and non-sync CTests.
+
+### FSC-274 — Display changes
+
+Main windows and editor sessions keep logical rectangles alongside Qt's
+saved geometry. Workspace placement uses the available display containing
+the center, then the largest overlap, then the primary display. Screen and
+DPI changes recheck visible windows after 150 ms. Fallback positioning does
+not write named layouts. New dialogs on another screen follow their owner.
+
+tests/screens.py ran against virtual offscreen displays in isolated macOS
+and Linux guests at 1440×900 (1×), 1920×1080 (1.5×) and 2560×1600 (2×).
+Negative origins and unplug/replug were simulated. Checked an editor,
+selection, saved layout and dialog buttons. tests/windows.py also changed
+the available area during a held SFTP read. No physical monitor was unplugged.
+
+### FSC-275 — Internal editor tabs
+
+One editor window hosts independent documents. Local identity uses the clean
+path, remote identity uses the profile and endpoint (or live session ID for
+unsaved connections) plus path. Selecting an existing document reuses its
+page. The title and tooltip show the full target. Saving or reloading a
+remote page selects its original connection when needed. Disconnected pages
+retain their draft and cannot write through another profile.
+
+Tab order and active page follow the existing opt-in editor session policy.
+Each modified page gets its own close decision. Cancel leaves the remaining
+pages open. Earlier explicit saves or discards stay in effect.
+
+Qt offscreen tests/windows.py opened four equal names in two folders and on
+two isolated SFTP servers. Verified selection, undo, close veto, reordered
+pages, exact local CRLF bytes and separate remote writes. Reviewed 680 and
+1180 px views. Re-ran editorresume.py, editguard.py (including rejected
+upload), screens.py and workrecovery.py.
+
+### FSC-276 — Dock the editor
+
+Files → Editor in the first window and Tabs → Editor in additional windows
+move the open editor group to that window, release it or toggle visibility.
+Drag the bottom dock divider to resize. Closing the dock hides the pages.
+Closing an additional host releases the editor group. Quitting still checks
+all open documents, including hidden ones. Workspace frames save the host
+and requested height. Reopening files still follows the editor session policy.
+
+Offscreen tests/windows.py checked moving four local and SFTP pages between
+hosts, text Delete, Undo, Find and Save, visibility, host close, independent
+list selection and restoration of the dock after a process restart. Reviewed
+780 and 1100 px views. Re-ran editor restart, edit conflicts and crash recovery.
+
+### FSC-277 — Side-by-side editor
+
+Use the pane menu at the end of the tab bar to move the selected document,
+link scrolling or join the panes. The same editor widget moves with its undo
+history. Linked scrolling aligns logical lines up to each document boundary.
+The file comparison tool remains separate.
+
+Offscreen tests/windows.py exercised local and SFTP pages with 240 and 80
+lines, linked scrolling in both directions and at the boundary, independent
+undo and joining modified tabs in floating and docked layouts. Re-ran editor
+restart and conflict scenarios.
+
+### FSC-278 — Search across files
+
+Files → Search across files previews literal, case-sensitive matches in open
+documents or the selected local/remote tree. Double-click a match to go to
+the text. Folder mode prefers live buffers for the same profile and path.
+Exclusions match path components. Downloads need consent. The per-file limit
+defaults to 16 MiB. A run reads up to 64 MiB of closed files and lists up to
+5,000 candidates and 5,000 hits. Large trees can give partial results.
+
+Selected replacements in editors form one undo operation per file and stay
+unsaved. Closed files require extra approval. Their original bytes must round
+trip through the editor codec. Mixed line endings and lossy conversion are
+skipped. Local saves use QSaveFile. Remote writes require SFTP. Rechecks and
+write guards reduce races but do not lock out concurrent writers. Cancellation
+between files leaves completed writes intact. Rerun the search after changes.
+
+Offscreen tests/windows.py used open edits, a protected subfolder, changed
+original, binary and excluded files, Latin-1, UTF-8 BOM with CRLF and UTF-16.
+An audited SFTP server saw no reads before consent. Confirmed exact output
+and selective replacement. Re-ran tests/search.py and editor conflict tests.
+
+### FSC-279 — Regular expressions
+
+The editor .* toggle and Search across files share Unicode multiline
+matching. Use numbered groups ($0 for the whole match, $1 etc.) and $$ for
+a literal dollar. Plain mode treats both fields literally. Replacement uses
+the original match list and one undo step per open document. Pattern errors
+give a one-based offset. Zero-length matches advance via Qt's iterator.
+Cancelled workers can finish their current regex call using private copies.
+They never apply results. Limits are 100,000 editor matches, 5,000 review
+rows and 32 Mi UTF-16 replacement units per document.
+
+Offscreen tests/windows.py checked both views, Unicode, case, multiline
+captures, backwards order, invalid groups and patterns, literal dollars,
+zero-width insertion, undo and cancelling an active two-million-character search.
+
+### FSC-280 · Local editor assistance
+
+Format controls indentation and word completion independently. Return carries
+leading whitespace, with brace indentation in PHP and JavaScript. Type two
+characters or press Ctrl+Space for language keywords and identifiers from a
+bounded local scan (131072 characters, up to 256 entries). Use arrows and
+Return or click to accept, Escape to dismiss. No directory or network lookup.
+tests/codeassist.py exercises both languages, plain text, undo, hiding a tab,
+read-only editing, spaces and tabs with the offscreen platform.
+
+### FSC-281 · Code folding
+
+PHP and JavaScript show disclosure triangles for balanced multiline brace
+pairs. Use the gutter or Format (Ctrl+Alt+B and Ctrl+Alt+brackets). The
+scanner skips quotes, backticks and comments. It is lexical and does not
+parse regular expression literals or heredocs. Editing clears folds.
+tests/codeassist.py checks nesting, incomplete blocks, mouse toggling,
+navigation, dirty state and complete save bytes even while collapsed.
+
+### FSC-282 · Saved text comparison
+
+The editor gutter uses +, ~ and − against the last load or confirmed save.
+Alt+F7 and Alt+Shift+F7 jump between blocks and reveal hidden lines. Format
+offers an original lines preview. Format-only changes appear in the status bar.
+tests/codeassist.py covers preview, navigation, undo/redo, failed and successful
+save callbacks. tests/editguard.py covers actual local/SFTP conflicts.
+
+### FSC-283 · Encrypted editor version history
+
+Enable under Format → Local version history. A separate profile key protects
+loaded bytes and successful saves in authenticated envelopes. The editor
+retains the loaded bytes for opt-in during editing. Failed saves and draft
+recovery do not create versions. Unavailable secure storage skips recording
+and reports a warning. Defaults are 30 days, 20 versions per target and 128
+MiB per profile. Retention is enforced when recording or applying settings.
+Disabling stops recording. Delete or clear separately. Diagnostics and normal
+exports do not collect the private version store.
+
+Offscreen tests/editorversions.py checks two endpoints, isolated profiles,
+failed and duplicate writes, wrong key, lock, expiry, count, space and deletion.
+
+### FSC-284 · Compare and restore versions
+
+Select a version and compare against another version (read-only) or current
+editor text. Check individual differing blocks or apply all as one undoable
+edit. This restores text in the current encoding and EOL mode. Nothing is
+sent until Save. tests/editorversions.py verifies cancellation, partial and
+full restore, undo and corrupt storage. tests/editguard.py exercises local and
+SFTP conflicts after preview. Comparison also preserves non-breaking spaces.
+
+### FSC-285 · External formatter rules
+
+Format → External formatter stores a program and literal argument lines per
+mask. Only the two explicit format buttons run a program. Use trusted tools
+only. QProcess runs directly with normal user privileges in a disposable
+working directory, without an implicit shell. Input and output are UTF-8
+standard streams, without document paths. Preview before applying, then save
+separately. Limit 64 MiB output, timeout 1–120 seconds. tests/formatter.py
+checks selection, CRLF, spaces and shell characters, undo, invalid output,
+failure, cancellation, timeout, concurrent edits and working directory cleanup.
+
+### FSC-286 · Structured text
+
+Select JSON, XML or YAML by extension or language list. Format offers syntax
+checking with error navigation and a preview. Input limits are 1 Mi UTF-16
+units, 50000 line breaks and 64 levels. No external resolution. JSON retains
+number and string tokens. XML rejects DTDs and conservatively declines layout
+for mixed content, whitespace-only nodes, namespaces, declarations, CDATA or
+xml:space. YAML uses the bundled MIT libyaml 0.2.7 event parser. Re-indentation
+uses spaces and requires identical re-parsed scalar values, styles and structural
+events. Comments remain. Tags, anchors and aliases disable formatting.
+tests/structured.py covers Unicode, multiline values, errors, resource limits,
+external references, cancellation and undo. No schema validation.
+
+### FSC-288 · Direct file panel creation actions
+
+Each operations bar exposes file, folder and link in order and wraps the
+action groups at narrow widths. Link availability reflects symbolic or hard
+link capability. Menus, shortcut registrations and navigation settings are
+unchanged. tests/createbuttons.py checks both sides on local and SFTP paths,
+cancellation, FTP capabilities, English and German accessible names, light
+and dark themes, 16/24/32 px and two widths. display.py, appearance.py,
+german.py and keys.py cover customization, shortcuts and visual regressions.
+
+### FSC-291 · Additional windows on macOS
+
+The Dock menu offers New Window. An application-local AppKit monitor routes
+Command-N attributed to at.sidebar.Sidebar to the existing window factory.
+Physical keyboard input retains the configured session shortcut. A first
+request within 1.5 seconds of startup reuses the startup window. Modal and
+credential locks prevent creating additional windows.
+
+tests/sidebar.py exercises the source predicate and dispatch separately,
+window count, lock, independent active tab titles, minimize, restore and close.
+The isolated Cocoa run also checks NSWindow titles. These tests do not establish
+how an installed Sidebar version delivers an action to a pinned build.
+
+The signed 6.8.3 build crashed during QMacAccessibilityElement deallocation
+after closing a window on the host. Qt 6.9.3 retains the macOS 12 deployment
+target and passes the same Sidebar 2.3.2 open, select, minimize, restore and
+close sequence. The VM archive pairs the official universal qtbase and qtsvg
+packages with the existing static OpenSSL build. Check its digest against
+the reviewed controller before installing it.
+
+Sidebar binds settings to a bundle path. Enable “New window in context menu
+via shortcut” under Customize → Application specific settings on that entry.
+Use Open when FreeSCP is closed. In tests the shortcut on a closed app did
+not launch a process. Keep the application path stable across updates.
+
+### FSC-199 — Package qualification
+
+The [package checks](../../native/scripts/qualification/README.md) passed
+for the #203 test merge (5128b627f3a1) using #202 (fff6f1c0ccab) as the
+predecessor fixture. Apple accepted the Xsigns Developer ID candidate.
+Stapler and Gatekeeper verified the repacked macOS ZIP on the host
+(SHA-256 6e3f5ea7346cb179d3fdf236ce33b154b84e154b01faa14a12d86ae3a3b67bf6).
+The offline macOS guest exercised arm64 and Rosetta version checks.
+Linux AppImages ran in fresh ARM64 and emulated x86_64 containers.
+Installation, profile retention, help, SFTP, damaged update rejection,
+rollback and removal passed. Requalify each distribution candidate.
+These fixture results grant no release approval.
+
 ### FSC-259 — Azure Blob Storage
 
 Tabs → Azure Blob Storage opens an independent container browser and serial

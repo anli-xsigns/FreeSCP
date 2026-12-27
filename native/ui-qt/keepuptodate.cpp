@@ -290,7 +290,7 @@ private:
   {
     if (!FWatching || FBusy || FStopping || FPaused || engine::credentialsLocked) return;
     if (QApplication::activeModalWidget() && QApplication::activeModalWidget()!=this) return;
-    if (engine::insideEngine()) return;
+    if (engine::insideEngine() || (FCtx.networkWaiting && FCtx.networkWaiting())) return;
     FWaiting=engine::activeSessionId()!=FSession;
     if (FWaiting || !engine::remoteConnected()) {
       if (!FWaiting || engine::sessionIndex(FSession)<0) { ++FErrors; line(FscText::tr("Watch session disconnected")); stop(); }
