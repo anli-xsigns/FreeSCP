@@ -1,4 +1,12 @@
 #!/bin/sh
+# An initramfs cannot pivot_root. Run Docker on a regular disposable root.
+if [ -x /usr/sbin/dockerd ] && [ "$#" = 0 ]; then
+  set -e
+  mkdir -p /newroot
+  mount -t tmpfs -o size=950m tmpfs /newroot
+  for dir in /*; do [ "$dir" = /newroot ] || cp -a "$dir" /newroot/; done
+  exec /bin/busybox switch_root /newroot /init switched
+fi
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sys /sys

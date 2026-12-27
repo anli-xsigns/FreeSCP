@@ -3393,6 +3393,10 @@ Sitzung: %3</translation>
         <translation>Systemdienste</translation>
     </message>
     <message>
+        <source>Docker containers</source>
+        <translation>Docker-Container</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -5799,8 +5803,38 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Ausgewählte Einträge (%1) endgültig löschen?</translation>
     </message>
     <message>
+        <source>Outcome unknown. Refresh to check the state before any further action.</source>
+        <translation>Ergebnis unklar. Aktualisieren Sie den Zustand vor einer weiteren Aktion.</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Neu starten</translation>
+    </message>
+    <message>
+        <source>Current state: %1
+Action: %2</source>
+        <translation>Aktueller Zustand: %1
+Aktion: %2</translation>
+    </message>
+    <message>
+        <source>Action blocked. Check the session and write access.</source>
+        <translation>Aktion gesperrt. Prüfen Sie die Sitzung und die Schreibfreigabe.</translation>
+    </message>
+    <message>
         <source>Stopped</source>
         <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>Action verified.</source>
+        <translation>Aktion bestätigt.</translation>
+    </message>
+    <message>
+        <source>The target changed. No action was taken.</source>
+        <translation>Das Ziel hat sich geändert. Es wurde keine Aktion ausgeführt.</translation>
+    </message>
+    <message>
+        <source>Action failed. Check permissions and state.</source>
+        <translation>Aktion fehlgeschlagen. Prüfen Sie Rechte und Zustand.</translation>
     </message>
     <message>
         <source>Program</source>
@@ -5861,6 +5895,38 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Services: %1</source>
         <translation>Dienste: %1</translation>
+    </message>
+    <message>
+        <source>Show stopped containers</source>
+        <translation>Gestoppte Container anzeigen</translation>
+    </message>
+    <message>
+        <source>Container ID</source>
+        <translation>Container-ID</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <source>Uptime / status</source>
+        <translation>Laufzeit / Status</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>Ports</translation>
+    </message>
+    <message>
+        <source>Filter by name, ID or image</source>
+        <translation>Nach Name, ID oder Image filtern</translation>
+    </message>
+    <message>
+        <source>Cannot list containers. Check Docker, socket permissions and SSH access on the server.</source>
+        <translation>Containerliste nicht verfügbar. Docker, Socket-Berechtigungen und SSH-Zugriff auf dem Server prüfen.</translation>
+    </message>
+    <message>
+        <source>Containers: %1</source>
+        <translation>Container: %1</translation>
     </message>
     <message>
         <source>Review again</source>

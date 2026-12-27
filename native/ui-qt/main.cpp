@@ -5063,6 +5063,12 @@ int main(int argc, char ** argv)
     services->show();
     services->raise();
   };
+  QPointer<serverResources::Containers> containers;
+  auto openContainers=[&] {
+    if (!containers) containers=new serverResources::Containers(&window,dashboardTarget);
+    containers->show();
+    containers->raise();
+  };
   QPointer<serverResources::Processes> processes;
   auto openProcesses=[&] {
     if (!processes) processes=new serverResources::Processes(&window,dashboardTarget);
@@ -7171,6 +7177,7 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
     mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);
     mTabs->addAction(appIcon("info"),FscText::tr("System services"),openServices);
+    mTabs->addAction(appIcon("info"),FscText::tr("Docker containers"),openContainers);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);
