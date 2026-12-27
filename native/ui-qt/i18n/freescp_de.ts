@@ -2845,6 +2845,10 @@ Sitzung: %3</translation>
         <translation>S3-Vorgang unvollständig. Prüfen Sie den Verlauf, bevor Sie offene Schritte wiederholen.</translation>
     </message>
     <message>
+        <source>Switch to the matching server profile first.</source>
+        <translation>Zuerst zum passenden Serverprofil wechseln.</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
@@ -3367,6 +3371,10 @@ Sitzung: %3</translation>
     <message>
         <source>&amp;Clear Selection</source>
         <translation>Auswahl &amp;aufheben</translation>
+    </message>
+    <message>
+        <source>Save encrypted editor drafts</source>
+        <translation>Editorentwürfe verschlüsselt sichern</translation>
     </message>
     <message>
         <source>Recent files and folders</source>
@@ -5199,8 +5207,36 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Wählen Sie einen vorhandenen absoluten Ordnerpfad ohne symbolische Verknüpfungen.</translation>
     </message>
     <message>
+        <source>Draft not secured. Check protected storage and free space.</source>
+        <translation>Entwurf nicht gesichert. Geschützten Speicher und freien Platz prüfen.</translation>
+    </message>
+    <message>
+        <source>Encrypted draft saved</source>
+        <translation>Verschlüsselter Entwurf gesichert</translation>
+    </message>
+    <message>
+        <source>Drafts</source>
+        <translation>Entwürfe</translation>
+    </message>
+    <message>
+        <source>Unlock protected storage to read drafts.</source>
+        <translation>Geschützten Speicher zum Lesen der Entwürfe entsperren.</translation>
+    </message>
+    <message>
+        <source>Recover editor drafts</source>
+        <translation>Editorentwürfe wiederherstellen</translation>
+    </message>
+    <message>
         <source>Saved</source>
         <translation>Gespeichert</translation>
+    </message>
+    <message>
+        <source>Opening a draft does not write to the original. Locked or unreadable: %1</source>
+        <translation>Öffnen ändert das Original nicht. Gesperrt oder unlesbar: %1</translation>
+    </message>
+    <message>
+        <source>Discard the selected draft permanently?</source>
+        <translation>Ausgewählten Entwurf endgültig verwerfen?</translation>
     </message>
     <message>
         <source>Cannot save settings.</source>

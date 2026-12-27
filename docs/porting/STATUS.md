@@ -2664,3 +2664,32 @@ Run native/ui-qt/tests/nextcloud.py with test_sync_ui and sibling
 freescp-bridge-cli. Set NC_PORT and NC_SECRET only for a disposable loopback
 Nextcloud with alpha and beta users sharing that temporary password.
 The fixture writes, shares, revokes, deletes and restores its own random test files.
+
+### FSC-265 — Encrypted internal editor drafts
+
+Files → Save encrypted editor drafts is opt-in. The first pending text or
+format change starts a 25 second timer. Subsequent typing does not postpone
+it. As with any GUI timer, a suspended process or blocked event loop can
+delay delivery. Only changed documents are captured. An independent random
+key per user/profile is kept in Keychain or Secret Service. Portable mode
+disables these backends. A missing or locked store or failed write gives a
+warning and no plaintext draft. The last complete record survives a failed
+atomic replacement. Each AES-256-GCM record uses a fresh random nonce and
+binds the profile and record ID. JSON payloads including format and original
+digest must fit within the 256 MiB envelope limit.
+
+At normal startup or via Files → Recover editor drafts, open a snapshot
+without reading or updating the original. The first explicit save compares
+the original digest and requires the matching remote profile and endpoint.
+Ordinary editor staging for an explicit remote save still uses a temporary
+working file. A failed upload with drafts enabled retains encrypted recovery
+instead of making a separate plaintext recovery copy. Saving, confirmed
+reload or discarding clears the record. Disabling the timer leaves existing
+records for explicit recovery or discard.
+
+Run native/ui-qt/tests/drafts.py and editguard.py with test_sync_ui and the
+SFTP test environment. Includes injected key and timer, process kill,
+missing store, ciphertext modification, conflicts and failed upload.
+DRAFT_VOLUME can point to a private empty test directory on a disposable
+filesystem of at most 32 MiB to verify actual write failure and preservation.
+The test key does not exercise an interactive login keychain.

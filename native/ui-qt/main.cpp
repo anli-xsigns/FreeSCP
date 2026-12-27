@@ -233,6 +233,7 @@
 #include "launcherenv.h"
 #include "externaleditor.h"
 #include "editor.h"
+#include "editordrafts.h"
 #include "editorfont.h"
 #ifdef FREESCP_SYNC_TEST
 #include "folderstyle.h"
@@ -5444,17 +5445,17 @@ int main(int argc, char ** argv)
   // Internal editor (F4): download a remote file to temp, edit it in the built-in text editor; Save
   // writes it back (and uploads it for a remote file). The file's encoding and line endings are kept.
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
-  auto editFile = [&](bool forceInternal) {
+  auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={}) {
     if (busy()) return;
-    QStringList sel = active->selectedFiles();
+    QStringList sel = recovery?QStringList{QFileInfo(recovery->path).fileName()}:active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
     auto remember=openedFile(f);
     // Preferences > Editors: the first editor whose mask matches (none: the internal one)
     if (const exteditor::Editor * e = exteditor::forFile(gEditors, s8(f)); !forceInternal && e != nullptr && e->kind != exteditor::Internal)
     { editOutside(f, *e); return; }
-    bool remote = active->isRemote();
-    QString remoteDir = active->path();
+    bool remote = recovery?recovery->remote:active->isRemote();
+    QString remoteDir = recovery?QFileInfo(recovery->path).path():active->path();
     QString localPath;
     if (remote)
     {
@@ -5462,27 +5463,52 @@ int main(int argc, char ** argv)
       static int editSeq = 0;
       QString tmp = privateTempDir(QString("edit/%1").arg(++editSeq));
       std::string err;
-      if (!engine::downloadFromRemote(engine::joinPath(s8(remoteDir), s8(f)), s8(tmp), &err, true))
+      if (!recovery && !engine::downloadFromRemote(engine::joinPath(s8(remoteDir), s8(f)), s8(tmp), &err, true))
       { appMessage(&window, FscText::tr("Edit"), FscText::tr("Could not download: ") + u8(err)); return; }
       localPath = tmp + "/" + f;
     }
-    else localPath = active->path() + "/" + f;
+    else localPath = QDir(remoteDir).filePath(f);
 
     QFile file(localPath);
-    if (!file.open(QIODevice::ReadOnly)) { appMessage(&window, FscText::tr("Edit"), FscText::tr("Cannot open the file:\n") + file.errorString()); return; }
-    if (file.size() > 64 * 1024 * 1024) { appMessage(&window, FscText::tr("Edit"), FscText::tr("The file is too large for the internal editor (over 64 MB). Open it with F3 instead.")); return; }
-    const QByteArray bytes = file.readAll(); file.close();
+    if (!recovery && !file.open(QIODevice::ReadOnly)) { appMessage(&window, FscText::tr("Edit"), FscText::tr("Cannot open the file:\n") + file.errorString()); return; }
+    if (!recovery && file.size() > 64 * 1024 * 1024) { appMessage(&window, FscText::tr("Edit"), FscText::tr("The file is too large for the internal editor (over 64 MB). Open it with F3 instead.")); return; }
+    const QByteArray bytes = recovery?QByteArray():file.readAll(); file.close();
 
     QString refusal;
-    auto * ed = EditorWindow::create(&window, f + (remote ? "  \xE2\x80\x94  " + remoteDir + " (remote)" : "  \xE2\x80\x94  " + active->path()), bytes, &refusal);
+    auto * ed = EditorWindow::create(&window, f + (remote ? "  \xE2\x80\x94  " + remoteDir + " (remote)" : "  \xE2\x80\x94  " + remoteDir), bytes, &refusal);
     if (ed == nullptr) { appMessage(&window, FscText::tr("Edit"), f + "\n\n" + refusal); return; }
-    const int sessionId = remote ? engine::activeSessionId() : 0;      // the tab the file came from
-    auto sameSession = [sessionId, &window](const QString & what) -> bool {
-      if (engine::activeSessionId() == sessionId) return true;
-      appMessage(&window, what, "This file belongs to another session. Switch to its tab first:\nthe same path may exist on the server of the tab that is open now.");
+    drafts::Record draft;
+    if (recovery) draft=*recovery;
+    else {
+      draft.remote=remote;
+      draft.path=remote ? QDir(remoteDir).filePath(f) : localPath;
+      draft.profile=FscText::tr("Local");
+      if (remote) {
+        auto &tab=tabSessions.at(tabBar->currentIndex());
+        draft.site=tab.siteId;
+        draft.endpoint=transfer::endpointId(tab.endpoint);
+        draft.profile=workspace::profileName(draft.site);
+        if (draft.profile.isEmpty()) draft.profile=QString::fromStdString(connOpts.host);
+      }
+    }
+    const int bound = remote && !recovery ? engine::activeSessionId() : 0;
+    auto sameSession = [bound,site=draft.site,endpoint=draft.endpoint,&window,&tabSessions,tabBar](const QString &what) -> bool {
+      int index=tabBar->currentIndex();
+      if (index>=0 && index<int(tabSessions.size())) {
+        const auto &tab=tabSessions[index];
+        if (tab.sessionId && tab.sessionId==engine::activeSessionId() && (!bound || tab.sessionId==bound) &&
+            tab.siteId==site && transfer::endpointId(tab.endpoint)==endpoint) return true;
+      }
+      appMessage(&window,what,FscText::tr("Switch to the matching server profile first."));
       return false;
     };
-    auto baseline=std::make_shared<QByteArray>(editguard::digest(bytes));
+    auto baseline=std::make_shared<QByteArray>(recovery?draft.baseline:editguard::digest(bytes));
+    auto *session=new drafts::Session(ed,draft,baseline);
+    if (recovery) {
+      if (!session->acquire()) {ed->deleteLater();return;}
+      ed->recoverText(draft.text,draft.kind);
+      session->data.text.clear();
+    }
     ed->onLoaded=[baseline](const QByteArray &value){ *baseline=editguard::digest(value); };
     ed->onSave = [=, &window, &left, &right](const QByteArray & out) -> bool {
       if (gTransferRunning.load()) { appMessage(&window, FscText::tr("Save"), FscText::tr("A transfer is running. Save again when it has finished.")); return false; }
@@ -5492,6 +5518,7 @@ int main(int argc, char ** argv)
         appMessage(&window,FscText::tr("Save"),FscText::tr("Write blocked by directory protection"));
         return false;
       }
+      const int sessionId=remote?engine::activeSessionId():0;
       QByteArray expected;
       const auto action=editguard::decide(ed,target,sessionId,*baseline,expected);
       if (action==editguard::Action::Copy) editguard::preserve(ed,target,&out);
@@ -5525,7 +5552,10 @@ int main(int argc, char ** argv)
       QApplication::restoreOverrideCursor();
       if (!ok)
       {
-        editguard::preserve(ed,target,&out);
+        if (drafts::enabled() || session->data.when.isValid()) {
+          QFile::remove(localPath);
+          if (ed->draftFailed) ed->draftFailed();
+        } else editguard::preserve(ed,target,&out);
         window.statusBar()->showMessage(FscText::tr("Upload failed: ") + f);
         appMessage(&window, FscText::tr("Save"), FscText::tr("The file was not uploaded:\n\n%1").arg(u8(err).trimmed()));
         if (engine::sessionLost()) offerReconnect(u8(err));
@@ -5541,7 +5571,7 @@ int main(int argc, char ** argv)
       if (remote)
       {
         if (gTransferRunning.load()) { if (error) *error = "A transfer is running; try again when it has finished."; return false; }
-        if (engine::activeSessionId() != sessionId) { if (error) *error = "This file belongs to another session. Switch to its tab first."; return false; }
+        if (!sameSession(FscText::tr("Reload"))) { if (error) *error = "This file belongs to another session. Switch to its tab first."; return false; }
         std::string err;
         // the session may be showing another directory by now: list the file's own directory first...
         engine::listRemoteDir(s8(remoteDir), &err);
@@ -5556,9 +5586,12 @@ int main(int argc, char ** argv)
       out = in.readAll();
       return true;
     };
-    remember();
+    if (!recovery) remember();
     editors.append(ed);
     ed->show();
+  };
+  auto recoverDrafts=[&]{
+    drafts::recover(&window,[&](drafts::Record r){editFile(true,r);});
   };
   auto doEdit = [&] { editFile(false); };
   auto openWith = [&](QMenu * menu) {
@@ -7048,6 +7081,19 @@ int main(int argc, char ** argv)
     mMark->addAction(FscText::tr("&Clear Selection"), [&]{ active->clearSelection(); });
 
     auto * mFiles = mb->addMenu(FscText::tr("&Files"));
+    auto *secure=mFiles->addAction(FscText::tr("Save encrypted editor drafts"));
+    secure->setCheckable(true);
+    secure->setChecked(drafts::enabled());
+    QObject::connect(secure,&QAction::toggled,&window,[&](bool on){
+      QSettings().setValue("editor/secureDrafts",on);
+      if (on) {
+        drafts::Key key;
+        if (!key.unlock(true)) appMessage(&window,FscText::tr("Drafts"),
+          FscText::tr("Draft not secured. Check protected storage and free space."));
+        for (auto ed:editors) if (ed && ed->isModified() && ed->draftChanged) ed->draftChanged();
+      }
+    });
+    mFiles->addAction(FscText::tr("Recover editor drafts"),recoverDrafts);
     auto *recent=mFiles->addMenu(FscText::tr("Recent files and folders"));
     recent->setObjectName("recentTargets");
     QObject::connect(recent,&QMenu::aboutToShow,recent,[&,recent]{
@@ -8000,6 +8046,8 @@ int main(int argc, char ** argv)
   explorer->setChecked(QSettings().value("win/explorer",false).toBool());
   if (!engine::credentialsLocked) secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
 
+  if (normalSession && !uiScripted() && !drafts::files().isEmpty())
+    QTimer::singleShot(0,&window,recoverDrafts);
   // Dev affordances (scripted runs).
   auto optionsFromEnv = [&](engine::ConnectOptions & o) {
     QStringList p = qEnvironmentVariable("WINSCP_AUTOCONNECT").split(':');

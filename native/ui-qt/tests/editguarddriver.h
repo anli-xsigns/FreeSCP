@@ -1,3 +1,113 @@
+  uiCmd["draft-test"]=[&](const QStringList &args){
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=qEnvironmentVariable("DRAFT_VOLUME",root+"/profile");
+    QSettings().setValue("editor/secureDrafts",true);
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.user="test";o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"SFTP");
+    auto draft=[](EditorWindow *ed){
+      for (auto child:ed->children()) if (auto session=dynamic_cast<drafts::Session*>(child)) return session;
+      return static_cast<drafts::Session*>(nullptr);
+    };
+    auto original=[](QString path){
+      QFile f(path);if (!f.open(QFile::ReadOnly)) return QByteArray();return f.readAll();
+    };
+    const auto value=QString::fromUtf8("PRIVATE-DRAFT ä\nnext");
+    const auto expected=QByteArray("\xef\xbb\xbf")+"PRIVATE-DRAFT ä\r\nnext";
+    if (args.first()=="seed") {
+      for (auto pane:{left,right}) {
+        pane->navigate(pane==right?"/":root+"/local");
+        pane->onActivated();pane->selectNames({"note.txt"});editFile(true);
+        auto *ed=lastEditor();
+        require(ed && draft(ed),"session");
+        auto *session=draft(ed);
+        ed->setText("first");
+        auto delay=session->remaining();
+        require(delay>0 && delay<=30000,"first deadline");
+        QThread::msleep(30);
+        ed->setText(value);
+        require(session->remaining()<delay,"continuous typing does not reset deadline");
+        session->advance();
+        auto path=session->data.file();
+        auto saved=original(path);
+        require(saved.startsWith("ED1") && !saved.contains("PRIVATE-DRAFT"),"encrypted");
+        if (qEnvironmentVariableIsSet("DRAFT_VOLUME")) {
+          auto storage=QStorageInfo(drafts::dir());
+          require(storage.bytesTotal()>0 && storage.bytesTotal()<=32*1024*1024,"small test volume");
+          auto large=session->data;large.text=QString(34*1024*1024,'x');
+          require(!large.write() && original(path)==saved,"real volume full");
+          qInfo()<<"PASS filesystem capacity"<<storage.bytesTotal()<<"atomic preservation";
+        }
+        ed->setText("later");
+        qputenv("DRAFT_TEST_FULL","1");session->advance();qunsetenv("DRAFT_TEST_FULL");
+        require(original(path)==saved && ed->statusBar()->currentMessage().contains("not secured"),"full disk");
+        auto key=qgetenv("DRAFT_TEST_KEY");qputenv("DRAFT_TEST_KEY","");session->advance();
+        require(original(path)==saved,"protected storage unavailable");
+        qputenv("DRAFT_TEST_KEY",key);
+      }
+      require(drafts::files().size()==2,"two complete drafts");
+      QFile flag(root+"/ready");require(flag.open(QFile::WriteOnly),"flag");flag.close();
+      for (;;) QThread::msleep(100);
+    }
+    require(drafts::files().size()==2,"crash");
+    drafts::Key key;
+    require(key.unlock(false),"key");
+    auto file=drafts::files().first();
+    auto bytes=original(drafts::dir()+"/"+file);
+    auto id=QFileInfo(file).baseName();
+    bytes[18]=char(bytes[18]^1);
+    require(drafts::crypt(false,key,id,bytes).isEmpty(),"modified envelope");
+    portable::root=root+"/other";
+    require(drafts::files().isEmpty(),"profile isolation");
+    portable::root=qEnvironmentVariable("DRAFT_VOLUME",root+"/profile");
+    QTimer timer;
+    QObject::connect(&timer,&QTimer::timeout,&window,[&]{
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      auto *tree=d->findChild<QTreeWidget*>();
+      if (!tree) return;
+      require(tree->topLevelItemCount()==2,"recovery list");
+      for (int width:{520,880}) {
+        d->resize(width,350);d->layout()->activate();
+        d->grab().save(qEnvironmentVariable("DASH_SHOT")+"/draft"+QString::number(width)+".png");
+      }
+      d->reject();
+    });
+    timer.start(10);recoverDrafts();timer.stop();
+    for (auto name:drafts::files()) {
+      drafts::Record r;r.id=QFileInfo(name).baseName();
+      require(r.read(key) && r.text==value && r.when.isValid() && !r.profile.isEmpty(),"complete snapshot");
+      auto target=r.remote?root+"/right/note.txt":root+"/local/note.txt";
+      auto before=original(target);
+      editFile(true,r);
+      auto *ed=lastEditor();
+      require(ed && ed->isModified() && ed->text()==value && original(target)==before &&
+              ed->kind().encoding==editorlogic::Encoding::Utf8Bom && ed->kind().eol==editorlogic::Eol::CrLf,"recovered");
+      if (r.remote) {
+        QFile flag(root+"/.write-fail");require(flag.open(QFile::WriteOnly),"marker");flag.close();
+        require(!ed->save() && ed->isModified() && QFile::exists(r.file()) && original(target)==before,"upload failure");
+        flag.remove();
+      } else {
+        QFile peer(target);
+        require(peer.open(QFile::WriteOnly) && peer.write("peer")==4,"peer");peer.close();
+        bool conflict=false;
+        QTimer cancel;
+        QObject::connect(&cancel,&QTimer::timeout,&window,[&]{
+          auto box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          if (box && box->objectName()=="editConflict") {conflict=true;box->reject();}
+        });
+        cancel.start(10);
+        require(!ed->save() && conflict && original(target)=="peer" && QFile::exists(r.file()),"conflict");
+        cancel.stop();
+        require(peer.open(QFile::WriteOnly) && peer.write(before)==before.size(),"undo peer");peer.close();
+      }
+      require(ed->save() && !QFile::exists(r.file()) && original(target)==expected,"save and remove");
+      ed->close();
+    }
+    qInfo()<<"PASS encrypted local and SFTP drafts, deadline, restart, disk failure, lock, conflict, retry and format";
+  };
   uiCmd["editguard-test"] = [&](const QStringList &) {
     using syncTest::require;
     engine::ConnectOptions o;

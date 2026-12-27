@@ -34,6 +34,9 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
+  std::function<void()> draftChanged,draftFinished;
+  std::function<bool()> draftFailed;
+  void recoverText(const QString &value,editorlogic::FileKind kind);
   void reloadConfirmed() { FReloadConfirmed=true; }
   std::function<void(const QByteArray &)> onLoaded;
   bool reload(std::optional<editorlogic::Encoding> encoding = {});
