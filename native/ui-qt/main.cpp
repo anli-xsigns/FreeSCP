@@ -173,6 +173,7 @@
 #include "usercron.h"
 #include "mounts.h"
 #include "gittransfer.h"
+#include "deployment.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -5063,6 +5064,28 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  auto deploymentProfiles=[&] {
+    if (busy() || engine::credentialsLocked) return;
+    deployment::Editor dialog(&window,left->path(),transferSite(),right->isRemote()?right->path():"/");
+    if (dialog.exec()!=QDialog::Accepted) return;
+    const auto p=dialog.chosen;
+    const auto ref=p.resolve();
+    auto ready=[&] {
+      const auto i=tabBar->currentIndex();
+      return i>=0 && i<int(tabSessions.size()) && tabSessions[i].siteId==p.site && !tabSessions[i].lost &&
+        engine::remoteConnected() && transfer::endpointId(tabSessions[i].endpoint)==p.endpoint;
+    };
+    if (!p.valid() || ref.id.isEmpty() || busy() || engine::credentialsLocked) return;
+    if (!ready()) {
+      engine::ConnectOptions options;
+      if (!loadSite(ref.name,options) || u8(options.siteId)!=ref.id || deployment::fingerprint(options)!=p.endpoint) return;
+      options.remoteDir.clear();
+      options.localDir.clear();
+      if (!connectWith(options)) return;
+    }
+    if (ready() && p.valid() && right->isRemote() && right->navigate(p.path)) left->navigate(p.root);
+  };
+
   auto uploadGit=[&] {
     const auto session=dashboardTarget();
     const auto folder=right->path();
@@ -7165,6 +7188,7 @@ int main(int argc, char ** argv)
     auto * mCommands = mb->addMenu(FscText::tr("&Commands"));
     mCommands->addAction(searchAction);
     mCommands->addAction(FscText::tr("Upload Git changes"),uploadGit);
+    mCommands->addAction(FscText::tr("Deployment profiles"),deploymentProfiles);
     mCommands->addSeparator();
     bothPanels << mCommands->addAction(appIcon("compare"), FscText::tr("&Compare Directories\tShift+F2"), doCompareDirs);
     mCommands->addAction(FscText::tr("Project workflows"),[&] {

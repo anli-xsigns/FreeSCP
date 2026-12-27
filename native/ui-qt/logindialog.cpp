@@ -918,6 +918,12 @@ bool loadUnattendedSite(const QString &name, engine::ConnectOptions &o)
          plain("tunnelPass",o.tunnelPassword) && db.status()==QSettings::NoError;
 }
 
+bool siteMetadata(const QString &name, engine::ConnectOptions &o)
+{
+  o={};
+  return readSite(name,o,false,false);
+}
+
 bool loadSite(const QString & name, engine::ConnectOptions & o)
 {
   return readSite(name, o, true);

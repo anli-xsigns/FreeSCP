@@ -2411,3 +2411,18 @@ snapshot. No atomic transaction with concurrent editors or remote writers.
 
 tests/gittransfer.py exercises test_sync_ui over isolated SFTP and compares
 the exact inventory and bytes after cancellation, changed input and dispatch.
+
+### FSC-248 — Deployment profiles
+
+Commands → Deployment profiles stores a project directory, environment,
+saved site UUID and endpoint fingerprint, absolute destination, optional
+preset ID and exclusions. The fingerprint covers host, user, port, protocol
+and TLS settings. Missing, duplicate or changed references cannot be opened
+by display name. Saving a production environment requires confirmation before
+marking its saved connection. The mark stays even if the deployment profile
+is renamed, reclassified, copied or removed. Open folders only establishes the
+connection and navigates, without initiating any transfer.
+
+tests/deployment.py runs test_sync_ui three times using isolated SFTP roots.
+It verifies independent same-name profiles, project data retention, production
+protection and missing or changed references for projects with and without Git.

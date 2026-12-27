@@ -120,8 +120,52 @@
         <translation>Upload-Vorschau</translation>
     </message>
     <message>
+        <source>Development</source>
+        <translation>Entwicklung</translation>
+    </message>
+    <message>
+        <source>Staging</source>
+        <translation>Staging</translation>
+    </message>
+    <message>
+        <source>Connection missing or changed</source>
+        <translation>Verbindung fehlt oder wurde geändert</translation>
+    </message>
+    <message>
+        <source>Open folders</source>
+        <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Deployment profiles</source>
+        <translation>Deployment-Profile</translation>
+    </message>
+    <message>
+        <source>Select connection</source>
+        <translation>Verbindung auswählen</translation>
+    </message>
+    <message>
+        <source>Project root</source>
+        <translation>Projektwurzel</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>Target path</source>
+        <translation>Zielpfad</translation>
+    </message>
+    <message>
+        <source>Enable production protection for this saved connection? It stays enabled if the profile changes or is removed.</source>
+        <translation>Produktionsschutz für diese gespeicherte Verbindung aktivieren? Er bleibt auch nach dem Ändern oder Entfernen des Profils aktiv.</translation>
+    </message>
+    <message>
+        <source>Cannot save this profile.</source>
+        <translation>Dieses Profil lässt sich nicht speichern.</translation>
+    </message>
+    <message>
+        <source>Remove this profile only? Files and connections will be kept.</source>
+        <translation>Nur dieses Profil entfernen? Dateien und Verbindungen bleiben erhalten.</translation>
     </message>
     <message>
         <source>Remote directory</source>

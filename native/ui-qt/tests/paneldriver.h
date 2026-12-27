@@ -1,3 +1,89 @@
+  uiCmd["deployment-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    QStringList sites;
+    QSettings settings;
+    if (args.first()=="seed") {
+      for (int i=0;i<3;++i) {
+        engine::ConnectOptions o;
+        o.host="127.0.0.1";
+        o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+        o.user="test";
+        require(saveSite(QString("Saved%1").arg(i),o),"saved");
+      }
+      const auto presetId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+      require(saveTransferPresets({{presetId,TransferPreset{"Example",{}}}}),"template");
+      for (int i=0;i<3;++i) {
+        const auto s=deployment::sites().at(i);
+        deployment::Profile p{{},"Same",root+(i==0?"/repo":"/plain"),s.id,s.endpoint,
+              "/target"+QString::number(i),presetId,"*.secret",i};
+        require(deployment::store(p),"save");
+        require(production::marked(p.site)==(i==2),"production applied");
+        if (i==2) {
+          p.id.clear();
+          p.environment=0;
+          p.name="Another";
+          require(deployment::store(p) && p.protectedTarget(),"copy cannot bypass");
+        }
+      }
+    } else {
+      auto list=deployment::read();
+      const bool final=args.first()=="final";
+      require(list.size()==(final?3:4),"saved after restart");
+      for (const auto &saved:list) {
+        auto p=saved;
+        if (p.name=="Another") {
+          require(p.protectedTarget() && !p.matches(p.site,p.endpoint,123),"duplicate protected");
+          require(deployment::store(p,true),"remove only duplicate");
+          continue;
+        }
+        const int i=p.environment;
+        if (final) {
+          require(p.name==(i==1?"Edited":"Same"),"separate edits");
+          if (i==1) {
+            auto key="sites/"+p.resolve().name;
+            settings.setValue(key+"/port",1);
+            require(!p.valid(),"changed endpoint");
+            settings.setValue(key+"/port",qgetenv("TEST_PORTS").split(',')[i].toInt());
+            settings.setValue(key+"/siteId",QUuid::createUuid().toString(QUuid::WithoutBraces));
+            require(!p.valid(),"same name replacement");
+          }
+          continue;
+        }
+        require(p.name=="Same" && p.valid() && p.exclude=="*.secret" && !p.preset.isEmpty(),"profile identity");
+        require(p.summary().contains("test@127.0.0.1:") && p.summary().contains(p.path),"visible target");
+        const auto ref=p.resolve();
+        engine::ConnectOptions o;
+        require(siteMetadata(ref.name,o) && o.password.empty(),"metadata only");
+        o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
+        require(connectWith(o) && right->navigate(p.path),"separate roots");
+        require(!p.matches(p.site,"wrong",visibleSession()),"endpoint mismatch");
+        if (i==2) {
+          require(!engine::sessionWriteAllowed() && !p.matches(p.site,p.endpoint,visibleSession()),"locked");
+          production::grant(p.site,visibleSession(),10);
+        }
+        require(p.matches(p.site,p.endpoint,visibleSession()),"correct target");
+        if (i==1) {
+          p.name="Edited";
+          require(deployment::store(p),"edit");
+        }
+      }
+      if (!final) {
+        deployment::Editor editor(&window,root+"/plain",transferSite(),right->path());
+        editor.show();
+        auto *saved=editor.findChildren<QComboBox*>().first();
+        saved->setCurrentIndex(1);
+        const auto shots=qEnvironmentVariable("DASH_SHOT");
+        if (!shots.isEmpty()) {
+          editor.grab().save(shots+"/deployment.png");
+          editor.resize(480,410);
+          editor.grab().save(shots+"/deployment-small.png");
+        }
+        editor.close();
+      }
+    }
+    qInfo()<<"PASS deployment profiles"<<args.first();
+  };
   uiCmd["git-upload-test"]=[&](const QStringList &) {
     using syncTest::require;
     engine::ConnectOptions o;
