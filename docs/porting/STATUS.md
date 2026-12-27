@@ -3134,3 +3134,8 @@ Run native/ui-qt/tests/onedrive.py with test_sync_ui. Loopback tests cover
 personal and business fixtures, cross-account rejection, redirects, expiry,
 cancellation, interrupted downloads, binary one- and two-part uploads,
 conflicts and mutations. Real accounts and interactive consent remain untested.
+
+For FSC-259 and FSC-261 the project owner accepted loopback simulations
+as the functional evidence. No live Azure tenant, Microsoft account,
+browser consent screen, or production permission policy was tested.
+Validate provider configuration separately before operational use.
