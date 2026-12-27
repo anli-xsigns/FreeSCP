@@ -3381,6 +3381,18 @@ Sitzung: %3</translation>
         <translation>Server-Dashboard</translation>
     </message>
     <message>
+        <source>Compare servers</source>
+        <translation>Server vergleichen</translation>
+    </message>
+    <message>
+        <source>Server processes</source>
+        <translation>Serverprozesse</translation>
+    </message>
+    <message>
+        <source>System services</source>
+        <translation>Systemdienste</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -5789,6 +5801,66 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Stopped</source>
         <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programm</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Zustand</translation>
+    </message>
+    <message>
+        <source>Filter by user</source>
+        <translation>Nach Benutzer filtern</translation>
+    </message>
+    <message>
+        <source>Filter by program</source>
+        <translation>Nach Programm filtern</translation>
+    </message>
+    <message>
+        <source>No process data. Check SSH shell access, permissions and Linux ps support.</source>
+        <translation>Keine Prozessdaten. Prüfen Sie SSH-Shell-Zugriff, Berechtigungen und Linux-ps-Unterstützung.</translation>
+    </message>
+    <message>
+        <source>Only visible processes. CPU is the lifetime average. Live refresh every 5 seconds.</source>
+        <translation>Nur sichtbare Prozesse. CPU als Durchschnitt seit Prozessstart. Live-Aktualisierung alle 5 Sekunden.</translation>
+    </message>
+    <message>
+        <source>Partial list. Check permissions and output limits.</source>
+        <translation>Unvollständige Liste. Prüfen Sie Berechtigungen und Ausgabelimits.</translation>
+    </message>
+    <message>
+        <source>Service</source>
+        <translation>Dienst</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Beschreibung</translation>
+    </message>
+    <message>
+        <source>Autostart</source>
+        <translation>Autostart</translation>
+    </message>
+    <message>
+        <source>Filter by service name</source>
+        <translation>Nach Dienstname filtern</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>Inactive</source>
+        <translation>Inaktiv</translation>
+    </message>
+    <message>
+        <source>No services available. Check systemd, permissions and SSH shell access.</source>
+        <translation>Keine Dienste verfügbar. Prüfen Sie systemd, Berechtigungen und den SSH-Shell-Zugriff.</translation>
+    </message>
+    <message>
+        <source>Services: %1</source>
+        <translation>Dienste: %1</translation>
     </message>
     <message>
         <source>Review again</source>
@@ -8464,6 +8536,34 @@ Auswahl:
     <message>
         <source>Copy version %1 to a new current version? The bucket defaults apply to the new ACL.</source>
         <translation>Version %1 als neue aktuelle Version kopieren? Für die neue ACL gelten die Vorgaben des Buckets.</translation>
+    </message>
+    <message>
+        <source>Refresh checked</source>
+        <translation>Markierte aktualisieren</translation>
+    </message>
+    <message>
+        <source>Refresh row</source>
+        <translation>Zeile aktualisieren</translation>
+    </message>
+    <message>
+        <source>Filter by session or target</source>
+        <translation>Nach Sitzung oder Ziel filtern</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Sitzung</translation>
+    </message>
+    <message>
+        <source>Free space</source>
+        <translation>Freier Speicher</translation>
+    </message>
+    <message>
+        <source>Refreshing…</source>
+        <translation>Aktualisierung…</translation>
+    </message>
+    <message>
+        <source>Read failed</source>
+        <translation>Lesen fehlgeschlagen</translation>
     </message>
 </context>
 </TS>

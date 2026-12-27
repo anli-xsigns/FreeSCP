@@ -1,0 +1,14 @@
+#!/bin/sh
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t tmpfs tmpfs /run
+mkdir -p /run/sshd
+modprobe virtio_pci
+modprobe virtio_net
+ip link set lo up
+for n in /sys/class/net/e*;do name=$(basename "$n"); ip link set "$name" up;ip addr add 10.0.2.15/24 dev "$name";done
+ip route add default via 10.0.2.2
+ip -br addr
+ip route
+exec /lib/systemd/systemd --unit=fixture.target --log-target=console

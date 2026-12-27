@@ -2212,3 +2212,47 @@ gate. Also run tests/terminal.py and tests/proxyroutes.py.
 Open Server dashboard in the session tab menu. The window follows the selected tab. A memory-only cache holds the latest resource snapshot and load sample for up to 64 immutable session IDs. Opening does not start SSH work. Refresh uses the existing read-only resource probe. Start live uses the existing load sampler. CPU usage needs two samples. Resource and load times are separate. Values older than two minutes (or dated in the future) are flagged. The overview shows the first filesystem. Click a row to expand details, including the full list of mounts. Closing stops sampling and ignores pending results. A started probe may finish in the background.
 
 tests/resources.py with test_sync_ui runs against isolated shell and restricted SFTP fixtures. The driver covers reuse, explicit refresh, missing values, live metrics, disclosure, late replies, close and simulated session changes and disconnects. Optional DASH_SHOT captures the offscreen dashboard with synthetic values at 430 and 640 pixels.
+
+### FSC-236 — Compare servers
+
+The tab menu lists open remote sessions by immutable session number and endpoint.
+Check the rows to refresh together or refresh the focused row. Filtering hides
+rows without clearing checks. Activate a row to open its dashboard. Each
+requested SSH probe independently samples CPU over a second, RAM and the
+first reported filesystem. Failures retain dated prior readings. Offline and
+locked sessions are skipped. Closing discards pending work and cancels probes
+at the next checkpoint. A network call already in progress can finish.
+
+tests/serverviews.py runs two disposable SSH containers with distinct free-space
+fixtures and a restricted SFTP endpoint under the same display name. Offscreen
+checks cover independent results, sorting, filtering, navigation, locked access,
+a slow simulated reply and cancellation. tests/resources.py covers the dashboard.
+
+### FSC-237 — Server processes
+
+The tab menu opens a read-only Linux process table. A fixed ps request
+asks for PID, user, state, average CPU percentage over the process lifetime,
+RSS in KiB and comm. No arguments or environment. The list is limited to
+visible processes and 8192 output lines. Select Start live to refresh at
+five-second intervals. Switching tabs or closing stops the reader.
+tests/serverviews.py with the processes argument checks a fixed ps fixture
+on a private Linux SSH server, numeric order and filters, changing IDs,
+manual and live refresh, stale results and restricted SFTP access.
+
+### FSC-238 — Systemd service list
+
+Open System services from the tab menu. The read-only SSH command requests
+loaded service states and unit-file enablement separately. Unloaded files
+are labelled unloaded in the inactive filter. Some files have no loaded
+description. Switching sessions clears the table. Refresh reads the selected
+server without installing tools or requesting elevated access. The probe
+allows 15 seconds for a network response and captures up to 32768 lines.
+
+For the optional arm64 fixture, build tests/systemguest with Docker under
+the local tag freescp-system-guest:238. Run tests/serverviews.py with the
+test_sync_ui path and services. A disposable Debian guest runs under QEMU
+in a container without host mounts or privileged mode, with a restricted
+guest network, one loopback SSH port and generated per-run credentials.
+The client as test reads running, inactive, failed and disabled services.
+Only the fixture control stops its own worker to simulate an external change.
+Separate targets have no systemd or no shell.

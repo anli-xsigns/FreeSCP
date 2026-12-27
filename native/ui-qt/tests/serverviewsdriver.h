@@ -1,0 +1,159 @@
+  uiCmd["server-view-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    using namespace serverResources;
+    QList<int> ids;
+    for (int i=0;i<3;++i) {
+      engine::ConnectOptions o;
+      o.host="127.0.0.1";
+      o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
+      o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
+      o.user="test";
+      o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
+      require(connectWith(o),"comparison endpoint");
+      ids<<visibleSession();
+      tabBar->setTabText(tabBar->currentIndex(),"Same");
+    }
+    auto waitFor=[&](auto predicate,const char *message) {
+      QElapsedTimer t;
+      t.start();
+      while (!predicate() && t.elapsed()<25000) {QApplication::processEvents();QThread::msleep(8);}
+      require(predicate(),message);
+    };
+    auto selectSession=[&](int index) {
+      for (int i=0;i<int(tabSessions.size());++i)
+        if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
+      require(visibleSession()==ids[index],"selected session");
+    };
+    if (args.first()=="services") {
+      selectSession(0);
+      openServices();
+      auto &view=*services;
+      auto *table=view.table;
+      waitFor([&]{return view.refresh->isEnabled();},"service list");
+      qInfo()<<view.status->text();
+      for (const auto &unit:view.units) if (unit.name.startsWith("fixture"))
+        qInfo()<<unit.name<<unit.state<<unit.sub<<unit.autostart;
+      view.name->setText("fixture-");
+      auto visible=[&](QString name) {
+        auto found=table->findItems("fixture-"+name+".service",Qt::MatchExactly);
+        return found.size()==1 && !found.first()->isHidden();
+      };
+      view.state->setCurrentIndex(1);
+      require(visible("worker") && !visible("broken") && view.units["fixture-worker.service"].autostart=="disabled","active without autostart");
+      view.state->setCurrentIndex(2);
+      require(visible("idle") && !visible("worker"),"inactive");
+      view.state->setCurrentIndex(3);
+      require(visible("broken") && !visible("idle"),"failed");
+      view.state->setCurrentIndex(0);
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) view.grab().save(path+"/services.png");
+      const auto home=qEnvironmentVariable("SYNC_ROOT");
+      QFile signal(home+"/change");
+      require(signal.open(QIODevice::WriteOnly),"fixture change");
+      waitFor([&]{return QFileInfo::exists(home+"/changed");},"external change");
+      view.refresh->click();
+      waitFor([&]{return view.refresh->isEnabled();},"service refresh");
+      require(visible("worker") && view.units["fixture-worker.service"].state!="active","same server changed");
+      for (int index:{1,2}) {
+        selectSession(index);
+        view.sync();
+        require(!table->topLevelItemCount(),"clear on switch");
+        view.refresh->click();
+        waitFor([&]{return view.refresh->isEnabled();},"unavailable");
+        require(!table->topLevelItemCount() && view.status->text().contains("No services"),"unsupported");
+      }
+      view.close();
+      qInfo()<<"PASS service status and enablement, filters, refresh, no systemd and no shell";
+      return;
+    }
+    if (args.first()=="processes") {
+      selectSession(0);
+      openProcesses();
+      auto &view=*processes;
+      auto *table=view.table;
+      waitFor([&]{return view.refresh->isEnabled();},"process read");
+      require(table->topLevelItemCount()==2 && table->topLevelItem(0)->text(0)=="42","CPU order");
+      table->sortItems(5,Qt::DescendingOrder);
+      require(table->topLevelItem(0)->text(0)=="27","resident memory order");
+      view.user->setText("api");
+      require(!table->topLevelItem(0)->isHidden() && table->topLevelItem(1)->isHidden(),"user");
+      view.user->clear();
+      view.program->setText("HTTP");
+      require(table->topLevelItem(0)->isHidden() && !table->topLevelItem(1)->isHidden(),"program");
+      view.program->clear();
+      view.refresh->click();
+      waitFor([&]{return view.refresh->isEnabled();},"process refresh");
+      require(table->topLevelItem(0)->text(0)=="54" && table->topLevelItem(0)->text(2)=="queue worker","new PID");
+      view.live->click();
+      waitFor([&]{return view.refresh->isEnabled();},"live processes");
+      const auto shots=qEnvironmentVariable("DASH_SHOT");
+      if (!shots.isEmpty()) view.grab().save(shots+"/processes.png");
+      view.refresh->click();
+      selectSession(2);
+      view.sync();
+      require(!view.live->isChecked() && !table->topLevelItemCount(),"switch and invalidate");
+      view.refresh->click();
+      waitFor([&]{return view.refresh->isEnabled();},"SFTP restricted");
+      require(view.status->text().contains("No process data") && !table->topLevelItemCount(),"no shell");
+      selectSession(0);
+      view.sync();
+      view.live->click();
+      view.close();
+      require(!view.live->isChecked() && engine::remoteConnected(),"stop on close");
+      qInfo()<<"PASS read-only processes numeric order, scoped filters, PID changes, live, stale and SFTP-only";
+      return;
+    }
+    if (args.first()=="compare") {
+      openComparison();
+      auto &view=*comparison;
+      auto *table=view.tree;
+      require(table->topLevelItemCount()==3 && view.jobs.isEmpty(),"three idle rows");
+      auto row=[&](int index)->QTreeWidgetItem*{
+        for (int r=0;r<table->topLevelItemCount();++r)
+          if (table->topLevelItem(r)->data(0,Qt::UserRole).toInt()==ids[index]) return table->topLevelItem(r);
+        return nullptr;
+      };
+      for (int i=0;i<3;++i) row(i)->setCheckState(0,Qt::Checked);
+      view.sync();
+      view.selected->click();
+      waitFor([&]{return view.jobs.isEmpty();},"all responses");
+      for (int i=0;i<3;++i) qInfo()<<i<<row(i)->text(2)<<row(i)->text(3)<<row(i)->text(4)<<row(i)->text(5);
+      require(row(0)->data(5,Qt::UserRole+1).toDouble()==100 &&
+              row(1)->data(5,Qt::UserRole+1).toDouble()==1000 &&
+              row(2)->text(2)=="Read failed","isolated measurement and failure");
+      table->sortItems(5,Qt::DescendingOrder);
+      require(table->topLevelItem(0)==row(1),"numeric order");
+      view.filter->setText(row(1)->text(1));
+      require(row(0)->isHidden() && !row(1)->isHidden(),"target filter");
+      view.filter->clear();
+      table->setCurrentItem(row(1));
+      view.sync();
+      view.open->click();
+      require(visibleSession()==ids[1] && dashboard && dashboard->isVisible(),"correct dashboard");
+      dashboard->close();
+      const auto shots=qEnvironmentVariable("DASH_SHOT");
+      if (!shots.isEmpty()) view.grab().save(shots+"/comparison.png");
+      int calls=0;
+      view.factory=[&](int id,auto cancel)->engine::ResourceProbe {
+        ++calls;
+        return [id,slow=ids[0],cancel] {
+          if (id==slow) for (int i=0;i<250 && !cancel();++i) QThread::msleep(10);
+          return Lines{"FS 500 42 /"};
+        };
+      };
+      engine::credentialsLocked=true;
+      view.refresh(0);
+      require(!calls,"locked");
+      engine::credentialsLocked=false;
+      view.one->click();
+      waitFor([&]{return view.jobs.isEmpty();},"one response");
+      require(calls==1 && row(1)->data(5,Qt::UserRole+1).toInt()==42,"single refresh");
+      view.refresh(0);
+      waitFor([&]{return !view.jobs.contains(ids[2]);},"fast row");
+      require(view.jobs.contains(ids[0]),"other row still pending");
+      auto cancelled=view.jobs[ids[0]]->stop;
+      view.close();
+      require(*cancelled && engine::remoteConnected(),"cancel without disconnect");
+      qInfo()<<"PASS comparison identities, failure, filter, sort, open, lock, parallel and cancel";
+    }
+  };

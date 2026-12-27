@@ -1,0 +1,5 @@
+[Unit]
+DefaultDependencies=no
+Description=Test system bus socket
+[Socket]
+ListenStream=/run/dbus/system_bus_socket

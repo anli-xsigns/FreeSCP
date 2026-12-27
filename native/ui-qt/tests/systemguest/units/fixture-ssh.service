@@ -1,0 +1,8 @@
+[Unit]
+Description=Test ssh
+After=dbus.service
+DefaultDependencies=no
+[Service]
+ExecStart=/usr/sbin/sshd -D -e -o PermitRootLogin=yes -o UsePAM=no -o DisableForwarding=yes -o PasswordAuthentication=yes
+[Install]
+WantedBy=fixture.target
