@@ -2477,6 +2477,10 @@ Benutzer: %2
 Sitzung: %3</translation>
     </message>
     <message>
+        <source>Serial connection</source>
+        <translation>Serielle Verbindung</translation>
+    </message>
+    <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>
         <translation>Ziel nicht verfügbar oder ausgefiltert. Für entfernte Favoriten mit dem gespeicherten Profil verbinden.</translation>
     </message>
@@ -2527,6 +2531,10 @@ Sitzung: %3</translation>
     <message>
         <source>Maximum parallel transfers:</source>
         <translation>Maximale parallele Übertragungen:</translation>
+    </message>
+    <message>
+        <source>Adjust parallel transfers per server</source>
+        <translation>Parallele Übertragungen je Server anpassen</translation>
     </message>
     <message>
         <source>Total speed (KB/s):</source>
@@ -6584,6 +6592,26 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Delete all transfer history?</source>
         <translation>Gesamten Übertragungsverlauf löschen?</translation>
+    </message>
+    <message>
+        <source>Testing one more slot</source>
+        <translation>Ein weiterer Platz wird getestet</translation>
+    </message>
+    <message>
+        <source>Throughput increased</source>
+        <translation>Durchsatz gestiegen</translation>
+    </message>
+    <message>
+        <source>No sustained gain</source>
+        <translation>Kein dauerhafter Zuwachs</translation>
+    </message>
+    <message>
+        <source>Server overloaded</source>
+        <translation>Server überlastet</translation>
+    </message>
+    <message>
+        <source>Measuring throughput</source>
+        <translation>Durchsatz wird gemessen</translation>
     </message>
     <message>
         <source>Use global limit</source>

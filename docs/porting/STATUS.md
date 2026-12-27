@@ -2097,3 +2097,15 @@ It measures payload intervals on loopback FTP and explicit FTPS, compares
 bytes for same-name transfers, checks pause, resume, cancellation, limits,
 changed certificate and refused connections. `tests/ftprestart.py` covers
 the separate interrupted-file workflow.
+
+### FSC-226 — Adaptive queue concurrency
+
+The optional per-server control in Limits starts with one active job.
+After three two-second saturated intervals with work waiting, it tries one
+additional slot within manual limits. Three more samples must show a 15%
+aggregate throughput increase to keep it. A flat trial or two overload
+responses within 30 seconds lower the limit and impose a 30-second cooldown.
+This controls admissions only. Paused jobs and priorities still use the
+ordinary dispatcher. Disable to restore manual limits. The queue shows
+the server key, active ceiling and reason. The limits driver covers the
+clock model, two loopback servers, runtime reductions, pause and restart.

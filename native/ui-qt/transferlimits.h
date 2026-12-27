@@ -1,6 +1,8 @@
 #pragma once
 #include "enginebridge.h"
 #include <QSettings>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QLabel>
 #include <QCryptographicHash>
 #include <QSpinBox>
@@ -23,6 +25,78 @@ QString serverKey(const Endpoint & e)
   if (host.isEmpty()) return {};
   return QString("%1:%2:%3").arg(int(e.protocol)).arg(port).arg(host);
 }
+
+// Per-server controller. Samples are deltas measured on the monotonic clock.
+// A single trial slot is retained only after three saturated intervals.
+struct Adaptive {
+  enum Reason { Baseline, Trial, Gain, Flat, Busy };
+  struct State {
+    int limit=1, samples=0;
+    qint64 last=-1, cooldown=0, pressure=-1;
+    double baseline=0, sum=0;
+    Reason reason=Baseline;
+  };
+  bool enabled=QSettings().value("prefs/adaptiveSlots",false).toBool();
+  QHash<QString,State> states;
+  void enable(bool on) {
+    if (enabled!=on) states.clear();
+    enabled=on;
+    QSettings().setValue("prefs/adaptiveSlots",on);
+  }
+  int effective(const QString &key,int manual) const {
+    return enabled && !key.isEmpty()?qMin(manual,states.value(key).limit):manual;
+  }
+  void overload(const QString &key,const QString &error,qint64 now) {
+    if (!enabled || key.isEmpty()) return;
+    const auto msg=error.toLower();
+    if (!msg.contains("too many connections") && !msg.contains("too many requests") &&
+        !msg.contains("server busy") && !msg.contains("server overloaded") &&
+        !msg.contains("421 ") && !msg.contains("429 ") && !msg.contains("503 ")) return;
+    auto &s=states[key];
+    if (s.pressure<0 || now-s.pressure>30000) { s.pressure=now; return; }
+    s.pressure=-1;
+    s.limit=qMax(1,s.limit-1);
+    s.reason=Busy;
+    s.cooldown=now+30000;
+    s.sum=s.samples=0;
+    s.last=now;
+  }
+  void sample(const QString &key,int manual,int count,bool waiting,qint64 bytes,qint64 now) {
+    if (!enabled || key.isEmpty()) return;
+    auto &s=states[key];
+    const auto interval=now-s.last;
+    const bool start=s.last<0;
+    s.last=now;
+    if (s.limit> manual) { s.limit=manual; s.reason=Baseline; s.sum=s.samples=0; }
+    if (start || now<s.cooldown || interval<1000 || interval>5000 || count!=s.limit ||
+        bytes<=0 || (s.reason!=Trial && (!waiting || s.limit>=manual))) {
+      s.sum=s.samples=0;
+      return;
+    }
+    s.sum+=double(bytes)/interval;
+    if (++s.samples<3) return;
+    const auto rate=s.sum/s.samples;
+    s.sum=s.samples=0;
+    if (s.reason==Trial) {
+      if (rate>=s.baseline*1.15) s.reason=Gain;
+      else { --s.limit; s.reason=Flat; }
+      s.cooldown=now+(s.reason==Flat?30000:8000);
+    } else {
+      s.baseline=rate;
+      ++s.limit;
+      s.reason=Trial;
+    }
+  }
+  QString reason(const QString &key) const {
+    switch (states.value(key).reason) {
+      case Trial: return FscText::tr("Testing one more slot");
+      case Gain: return FscText::tr("Throughput increased");
+      case Flat: return FscText::tr("No sustained gain");
+      case Busy: return FscText::tr("Server overloaded");
+      default: return FscText::tr("Measuring throughput");
+    }
+  }
+};
 
 struct Limits {
   int global = 2;

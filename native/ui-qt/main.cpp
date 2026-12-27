@@ -2001,9 +2001,70 @@ int main(int argc, char ** argv)
   // Dispatch one wave at a time. Session switches remain locked until all
   // queued work drains. Only the GUI thread ever resolves ids to model rows.
   std::function<void()> dispatch;
+  transfer::Adaptive adaptive;
+  QElapsedTimer slotClock;
+  slotClock.start();
+  auto manualSlots=[&](const QString &key){
+    const int cap=gLimits.perServer(key);
+    return cap?qMin(cap,gLimits.global):gLimits.global;
+  };
+  auto *slotSummary=new QLabel;
+  slotSummary->setTextFormat(Qt::PlainText);
+  slotSummary->setWordWrap(true);
+  slotSummary->hide();
+  queueLay->insertWidget(1,slotSummary);
+  QHash<quint64,qint64> sampled;
+  auto sampleSlots=[&] {
+    if (!adaptive.enabled || (running.empty() && pendingTransfers.empty())) {
+      sampled.clear();
+      slotSummary->hide();
+      return;
+    }
+    QMap<QString,int> counts;
+    QSet<QString> waiting,serial;
+    QHash<QString,qint64> delta;
+    QHash<quint64,qint64> current;
+    for (auto id:pendingTransfers) {
+      const auto job=records.value(id);
+      if (job.server.isEmpty() || job.pause->pending() || job.retryAt) continue;
+      waiting.insert(job.server);
+      counts[job.server]+=0;
+      if (serialFtp.contains(job.session)) serial.insert(job.server);
+    }
+    for (auto id:running) {
+      if (parked.contains(id)) continue;
+      const auto job=records.value(id);
+      if (job.server.isEmpty()) continue;
+      const auto bytes=job.historyBytes->load();
+      delta[job.server]+=qMax<qint64>(0,bytes-sampled.value(id,bytes));
+      current[id]=bytes;
+      ++counts[job.server];
+      if (serialFtp.contains(job.session) || !poolOpen) serial.insert(job.server);
+    }
+    sampled.swap(current);
+    QStringList lines;
+    bool changed=false;
+    for (auto it=counts.cbegin();it!=counts.cend();++it) {
+      const auto &key=it.key();
+      const auto manual=serial.contains(key)?1:manualSlots(key);
+      const int old=adaptive.effective(key,manual);
+      adaptive.sample(key,manual,it.value(),!queuePaused && waiting.contains(key),delta.value(key),slotClock.elapsed());
+      const int limit=adaptive.effective(key,manual);
+      changed|=limit>old;
+      lines << key+" · "+QString::number(limit)+" · "+(serial.contains(key)?
+               FscText::tr("Serial connection"):adaptive.reason(key));
+    }
+    slotSummary->setText(lines.join("   "));
+    slotSummary->setVisible(!lines.isEmpty());
+    if (changed && !queuePaused) dispatch();
+  };
+  auto *slotTimer=new QTimer(&window);
+  QObject::connect(slotTimer,&QTimer::timeout,&window,sampleSlots);
+  slotTimer->start(2000);
   auto completeAttempt = [&](quint64 id, QString status) {
     if (!records.contains(id)) return;
     auto & job = records[id];
+    if (status.startsWith("failed")) adaptive.overload(job.server,status,slotClock.elapsed());
     if (suspending.remove(id) && (status == "cancelled" || status.startsWith("failed"))) {
       // A controlled interruption is still an open job. Use recovery's
       // source/partial checks even if the second disk write fails.
@@ -2119,7 +2180,7 @@ int main(int argc, char ** argv)
         if (!job.id || job.retryAt || job.cancelled->load()) continue;
         if ((!occupied.empty() && job.relay.move) ||
             std::any_of(occupied.cbegin(), occupied.cend(), [](const auto & other) { return other.relay.move; })) continue;
-        const int maxServer = gLimits.perServer(job.server);
+        const int maxServer = adaptive.effective(job.server,manualSlots(job.server));
         if (maxServer && counts.value(job.server) >= maxServer) continue;
         if (parked.contains(id)) {
           if (job.pause->individual) continue;
@@ -2177,6 +2238,7 @@ int main(int argc, char ** argv)
             std::string error;
             handle = engine::openParallelConnection(&error);
             if (!handle && job.pause->ftp) {
+              adaptive.overload(job.server,u8(error),slotClock.elapsed());
               serialFtp.insert(job.session);
               if (!occupied.isEmpty()) continue;
             }
@@ -5837,6 +5899,10 @@ int main(int argc, char ** argv)
     global->setRange(1, 9);
     global->setValue(gLimits.global);
     form->addRow(FscText::tr("Maximum parallel transfers:"), global);
+    auto *automatic=new QCheckBox(FscText::tr("Adjust parallel transfers per server"));
+    automatic->setObjectName("adaptiveSlots");
+    automatic->setChecked(adaptive.enabled);
+    form->addRow(automatic);
     const auto key = transfer::serverKey(server);
     const auto label = protocolName(server.protocol) + " " + u8(server.host) + ":" + key.section(':', 1, 1);
     auto * local = gLimits.addServerField(form, key, label);
@@ -5849,8 +5915,10 @@ int main(int argc, char ** argv)
     form->addRow(FscText::tr("Total speed (KB/s):"), total);
     form->addRow(site.isEmpty() ? FscText::tr("Current connection (KB/s):") :
                                  FscText::tr("Current profile (KB/s):"), profile);
-    return [&, global, local, key, total, profile, site, session] {
+    return [&, global, local, key, total, profile, site, session, automatic] {
       if (!gLimits.save(global->value(), key, local->value())) return false;
+      adaptive.enable(automatic->isChecked());
+      if (!adaptive.enabled) slotSummary->hide();
       bandwidth.save(total->value(), site, session, profile->value());
       redistribute();
       return true;

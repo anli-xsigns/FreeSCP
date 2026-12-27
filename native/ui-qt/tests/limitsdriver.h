@@ -12,6 +12,29 @@
     a.port = ports.first().toInt();
     const auto server = transfer::serverKey(a);
     if (args.first() == "set") {
+      transfer::Adaptive control;
+      require(!control.enabled && control.effective(server,3)==3,"opt in");
+      control.enable(true);
+      auto feed=[&](int tick,int jobs,int bytes,bool waiting=true) {
+        control.sample(server,3,jobs,waiting,bytes,tick*2000);
+      };
+      for (int i=0;i<=3;++i) feed(i,1,1000);
+      require(control.effective(server,3)==2 && control.effective(server,1)==1,"bounded trial");
+      for (int i=4;i<=6;++i) feed(i,2,i==5?900:1600);
+      require(control.states[server].reason==transfer::Adaptive::Gain,"sustained increase");
+      for (int i=7;i<=12;++i) feed(i,2,1700);
+      require(control.effective(server,3)==3,"stepwise");
+      for (int i=13;i<=15;++i) feed(i,3,1710,false);
+      require(control.effective(server,3)==2 && control.states[server].reason==transfer::Adaptive::Flat,"flat trial");
+      for (int i=16;i<=20;++i) feed(i,2,2000);
+      control.overload(server,"421 Too many connections",41000);
+      require(control.effective(server,3)==2,"single signal");
+      control.overload(server,"429 Too many requests",42000);
+      require(control.effective(server,3)==1 && control.effective("other",4)==1 &&
+              !control.states.contains("other"),"isolated pressure");
+      control.enable(false);
+      require(control.effective(server,3)==3,"restore");
+      qInfo()<<"PASS adaptive clock: trial, throughput, cooldown, pressure and manual restore";
       require(!gLimits.save(0, server, 1) && !gLimits.save(10, server, 1) &&
               !gLimits.save(2, server, -1) && !gLimits.save(2, server, 10), "limits range");
       require(gLimits.save(3, server, 1), "store limits");
@@ -177,7 +200,19 @@
         qInfo("PASS close last, resume, cancellation and session release");
         return;
       }
+      const auto second=records.value(pendingTransfers[2]).server;
+      adaptive.enable(true);
+      for (int i=0;i<=6;++i) adaptive.sample(second,3,i<=3?1:2,true,i<=3?1000:1600,i*2000);
+      require(adaptive.effective(second,3)==2,"second server gain");
       resumeAll->trigger();
+      sampleSlots();
+      require(slotSummary->text().contains(second) && slotSummary->text().contains("Throughput increased"),"queue reason");
+      adaptive.overload(second,"server busy",14000);
+      adaptive.overload(second,"503 unavailable",16000);
+      dispatch();
+      require(running.size()==3 && adaptive.effective(second,3)==1 && state(4)=="waiting","active jobs finish");
+      adaptive.enable(false);
+      require(manualSlots(server)==1 && manualSlots(second)==3,"manual settings untouched");
       require(state(0) == "active" && state(1) == "waiting" && state(2) == "active" &&
               state(3) == "active" && state(4) == "waiting", "global three and server one");
       until([&] { return QFileInfo(root + "/B/b2").size() > 65536 && QFileInfo(root + "/A/a1").size() > 65536; });
