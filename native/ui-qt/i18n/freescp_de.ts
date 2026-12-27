@@ -2006,6 +2006,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Übertragungsstatistik</translation>
     </message>
     <message>
+        <source>Waiting for network</source>
+        <translation>Warten auf Netzwerk</translation>
+    </message>
+    <message>
         <source>Remote-to-remote move is not supported yet.</source>
         <translation>Direktes Verschieben zwischen Servern wird hier noch nicht unterstützt.</translation>
     </message>
@@ -2803,6 +2807,14 @@ Sitzung: %3</translation>
     <message>
         <source>Verification incomplete or mismatched</source>
         <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
+    </message>
+    <message>
+        <source>Unlock to continue</source>
+        <translation>Zum Fortsetzen entsperren</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Wartend</translation>
     </message>
     <message>
         <source>Start at or after…</source>

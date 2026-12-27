@@ -5,7 +5,7 @@
     const auto root=qEnvironmentVariable("SYNC_ROOT");
     const auto from=root+"/source",to=root+"/mirror";
     require(QApplication::platformName()=="offscreen" && QFileInfo(root+"/.sync-test").isFile(),"private fixture");
-    if (args.first()=="start") {
+    if (args.first()=="start" || args.first()=="wake") {
       NamedPair pair{from,to,{"local","local"}};
       require(savePair(pair,"Soak"),"save soak pair");
       serverSync::Remote sides[2]{};
@@ -34,6 +34,33 @@
       qInfo("SLOT %s",qPrintable(next));
       return error;
     };
+    if (args.first()=="wake") {
+      scheduleTimer.stop();
+      auto tick=[&]{QMetaObject::invokeMethod(&scheduleTimer,"timeout",Qt::DirectConnection);};
+      addLocalTab();left->navigate(root);left->onActivated();left->selectNames({"note.txt"});
+      editFile(true);auto *ed=editors.last().data();
+      require(ed && ed->text()=="original","editor before sleep");
+      pauseAll->trigger();
+      submit({root+"/note.txt"},to,false,false,false);
+      require(queuePaused && !pendingTransfers.empty(),"manual pause");
+      auto index=tabBar->currentIndex();
+      networkState.update(true);
+      ed->setText("offline edits");
+      require(ed->isModified(),"offline editor");
+      tick();
+      require(QDir(to).entryList(QDir::Files).isEmpty(),"offline hold");
+      networkState.update(false);
+      for (int cycle=1;cycle<=4;++cycle) {networkState.sample(60000*cycle,false);tick();}
+      QEventLoop settle;QTimer::singleShot(2350,&settle,&QEventLoop::quit);settle.exec();
+      require(!networkState.waiting() && ed->text()=="offline edits" && tabBar->currentIndex()==index &&
+              left->path()==root && queuePaused && !pendingTransfers.empty(),"sleep state retained");
+      tick();tick();
+      require(QDir(to).entryList(QDir::Files).size()==1 && !QFileInfo::exists(to+"/note.txt"),"single slot");
+      scheduler.run=original;
+      ed->onSave=[](const QByteArray &){return true;};require(ed->save(),"fixture close");ed->close();
+      qInfo()<<"PASS offline edit, tab, path, manual pause, three sleep cycles and single schedule slot";
+      return;
+    }
     QEventLoop service;
     QTimer heartbeat;
     QObject::connect(&heartbeat,&QTimer::timeout,&service,[&]{

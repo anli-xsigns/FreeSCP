@@ -55,8 +55,13 @@ async def run(root, case):
         start=time.monotonic()
         if case in ("key","limit","retry"):
             a.close()
+        # Include any auxiliary/free-space sockets on the affected server.
+        # Connection acceptance order does not identify the tab on Linux.
+        for _,connection in connections[0][:baseline[0]]:
+            connection.abort()
+        # Python 3.12 waits for active connections as well as the listener.
+        if case in ("key","limit","retry"):
             await a.wait_closed()
-        connections[0][0][1].abort()
         await asyncio.sleep(.05)
         if case=="key":
             a=await listen(0,port,asyncssh.generate_private_key("ssh-ed25519"))
