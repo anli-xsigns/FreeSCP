@@ -5041,6 +5041,7 @@ int main(int argc, char ** argv)
     copyOrMoveWithin(panel, move, sel, targetDir, newName);
   };
 
+  std::function<void(QString)> dashboardDetails;
   QPointer<serverResources::Dashboard> dashboard;
   auto dashboardTarget=[&] {
     const auto index=tabBar->currentIndex();
@@ -5053,6 +5054,7 @@ int main(int argc, char ** argv)
   auto openDashboard=[&] {
     if (!dashboard) {
       dashboard=new serverResources::Dashboard(&window,dashboardTarget);
+      dashboard->details=dashboardDetails;
       QObject::connect(tabBar,&QTabBar::currentChanged,dashboard,[&]{if (dashboard) dashboard->sync();});
     }
     dashboard->show();
@@ -5088,6 +5090,13 @@ int main(int argc, char ** argv)
     if (!processes) processes=new serverResources::Processes(&window,dashboardTarget);
     processes->show();
     processes->raise();
+  };
+  dashboardDetails=[&](QString key) {
+    if (key=="services") openServices();
+    if (key=="processes") openProcesses();
+    if (key=="containers") openContainers();
+    if (key=="cron") openCron();
+    if (key=="mounts") openMounts();
   };
   auto serverSources=[&] {
     QList<serverResources::Source> sources;

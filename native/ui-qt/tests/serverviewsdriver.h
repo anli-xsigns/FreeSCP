@@ -25,6 +25,71 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="layout") {
+      Target selected{ids[0],"test-layout-a","a@one"};
+      const QString other="test-layout-b";
+      const QString marker=qEnvironmentVariable("SYNC_ROOT")+"/saved";
+      const bool restart=QFileInfo::exists(marker);
+      if (!restart) {
+        LayoutEditor a(&window,selected.site,panelIds());
+        a.list->setCurrentRow(2);
+        a.moveRow(-1);
+        a.moveRow(-1);
+        require(a.selection().first()=="processes" && a.saveView("Test view"),"name and reorder");
+        a.accept();
+        LayoutEditor b(&window,other,profileLayout(other));
+        b.views->setCurrentIndex(b.views->findText("Test view"));
+        b.views->activated(b.views->currentIndex());
+        require(a.selection()==b.selection(),"assign");
+        b.list->item(2)->setCheckState(Qt::Unchecked);
+        b.accept();
+        QFile flag(marker);
+        require(flag.open(QIODevice::WriteOnly),"restart marker");
+        QSettings().sync();
+        qInfo()<<"PASS saved two dashboard profiles";
+        return;
+      }
+      require(profileLayout(selected.site).size()==7 && profileLayout(other).size()==6 &&
+        !profileLayout(other).contains("load"),"independent layout after restart");
+      selectSession(0);
+      Dashboard dash(&window,[&]{return selected;});
+      dash.show();
+      auto panel=[&](QString key) {
+        return dynamic_cast<PanelSummary*>(dash.findChild<QWidget*>("summary-"+key));
+      };
+      require(panel("processes")->value->text()=="No measurement yet" && dash.live->start->isEnabled(),"idle");
+      panel("processes")->refresh->click();
+      panel("containers")->refresh->click();
+      waitFor([&]{return panel("processes")->refresh->isEnabled() && panel("containers")->refresh->isEnabled();},"read sections");
+      qInfo()<<panel("processes")->value->text()<<panel("containers")->value->text();
+      require(panel("processes")->value->text().startsWith("Entries:") && panel("containers")->value->text()=="Not available","independent capability");
+      auto *scroll=dash.findChild<QScrollArea*>();
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      for (int width:{780,410}) {
+        dash.resize(width,520);
+        QApplication::processEvents();
+        scroll->ensureWidgetVisible(panel("mounts"));
+        QApplication::processEvents();
+        require(scroll->verticalScrollBar()->value()>0,"scrollable");
+        if (!path.isEmpty()) dash.grab().save(path+"/profile"+QString::number(width)+".png");
+      }
+      selectSession(2);
+      selected={ids[2],other,"b@two"};
+      dash.sync();
+      QApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+      require(!dash.live->isVisible() && panel("processes")->value->text()=="No measurement yet","hidden and no extra reads");
+      panel("processes")->refresh->click();
+      waitFor([&]{return panel("processes")->refresh->isEnabled();},"restricted");
+      require(panel("processes")->value->text()=="Not available","restricted server");
+      LayoutEditor reset(&window,other,profileLayout(other));
+      reset.buttons->button(QDialogButtonBox::Reset)->click();
+      require(profileLayout(other)==profileLayout({}) && profileLayout("test-layout-a").size()==7,"local reset");
+      auto stored=QSettings().value("dashboard/views").toMap();
+      require(stored.size()==1 && stored.value("Test view").toStringList().size()==7,"layout only");
+      dash.close();
+      qInfo()<<"PASS dashboard restart, independent profile override, order, unavailable, scroll, idle and reset";
+      return;
+    }
     if (args.first()=="mounts") {
       const QString parent="/mnt/test data",nested=parent+"/nest";
       require(right->navigate(nested+"/child"),"fixture path");

@@ -3421,6 +3421,30 @@ Sitzung: %3</translation>
         <translation>Server-Dateisysteme</translation>
     </message>
     <message>
+        <source>Customize dashboard</source>
+        <translation>Dashboard anpassen</translation>
+    </message>
+    <message>
+        <source>Direct connection · Changes apply to this session.</source>
+        <translation>Direktverbindung · Änderungen gelten für diese Sitzung.</translation>
+    </message>
+    <message>
+        <source>Apply a saved view or customize this profile.</source>
+        <translation>Gespeicherte Ansicht anwenden oder dieses Profil anpassen.</translation>
+    </message>
+    <message>
+        <source>Current view</source>
+        <translation>Aktuelle Ansicht</translation>
+    </message>
+    <message>
+        <source>Save view as…</source>
+        <translation>Ansicht speichern unter…</translation>
+    </message>
+    <message>
+        <source>Choose at least one section and a unique name of up to 60 characters.</source>
+        <translation>Mindestens einen Bereich und einen eindeutigen Namen mit bis zu 60 Zeichen wählen.</translation>
+    </message>
+    <message>
         <source>Docker containers</source>
         <translation>Docker-Container</translation>
     </message>
@@ -8138,6 +8162,10 @@ Dateisysteme:
     <message>
         <source>No measurement yet</source>
         <translation>Noch keine Messung</translation>
+    </message>
+    <message>
+        <source>Entries: %1</source>
+        <translation>Einträge: %1</translation>
     </message>
     <message>
         <source>Out of date</source>

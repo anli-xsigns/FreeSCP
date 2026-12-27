@@ -2352,3 +2352,18 @@ or shared backing pools across hosts. Select Open to navigate the remote pane.
 The storagecompare phase of tests/serverviews.py checks fixed measurements
 on isolated sessions, duplicate devices, conflicts, failures, stale data,
 thresholds, sorting, filtering and actual target navigation.
+
+### FSC-245 — Dashboard layouts
+
+Customize dashboard selects and orders seven sections by drag, buttons or
+Alt+Up/Down. Named views copy an ordered set of section IDs into the selected
+saved profile. Later changes and Reset affect only that profile. Direct
+connections use an in-memory override. No server readings, commands, log
+content or credentials in the layout. Use non-sensitive view names.
+
+System and load retain the existing cached presentation. Additional panels
+read counts on demand and open their dedicated tools separately. The services
+count covers loaded units, the cron count excludes comments and assignments.
+No automatic live sampling on restore. The scroll area keeps all sections
+reachable at narrow widths. The layout phase of tests/serverviews.py uses
+two launches in a private home and independent shell and SFTP-only sessions.

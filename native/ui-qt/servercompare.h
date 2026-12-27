@@ -21,27 +21,6 @@ public:
     return QTreeWidgetItem::operator<(other);
   }
 };
-// The worker captures no widgets. Cancellation invalidates even a completed
-// but uncollected reply, and is checked before login, command and each line.
-struct Read {
-  std::shared_ptr<std::atomic_bool> stop=std::make_shared<std::atomic_bool>(false);
-  std::future<Lines> pending;
-  QDateTime requested=QDateTime::currentDateTime();
-  ~Read() {*stop=true;}
-  bool done() const {
-    return !pending.valid() || pending.wait_for(std::chrono::seconds(0))==std::future_status::ready;
-  }
-  Lines take() {
-    if (*stop || !pending.valid()) return {};
-    try {return pending.get();} catch (...) {return {};}
-  }
-  void start(engine::ResourceProbe probe) {
-    if (!probe) return;
-    auto work=std::make_shared<std::packaged_task<Lines()>>(std::move(probe));
-    pending=work->get_future();
-    QThreadPool::globalInstance()->start([work]{(*work)();});
-  }
-};
 class Comparison final:public QDialog {
   QTimer timer;
   QSet<int> failed;
