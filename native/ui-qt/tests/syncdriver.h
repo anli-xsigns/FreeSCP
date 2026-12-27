@@ -28,7 +28,9 @@ inline void isolateSettings()
   const auto root = qEnvironmentVariable("SYNC_ROOT");
   require(QFileInfo(root + "/.sync-test").isFile() && QDir(root).isAbsolute() &&
           (QApplication::platformName() == "offscreen" ||
-           (QApplication::platformName() == "cocoa" && (qgetenv("WINSCP_UITEST") == "finder-test" ||
+           (QApplication::platformName() == "cocoa" && (qgetenv("WINSCP_UITEST") == "preset-test|layout" ||
+            qgetenv("WINSCP_UITEST") == "finder-test" || qgetenv("WINSCP_UITEST") == "drag-test|move" || qgetenv("WINSCP_UITEST") == "drag-test|copy" ||
+            qgetenv("WINSCP_UITEST") == "drag-test|row|move" || qgetenv("WINSCP_UITEST") == "drag-test|row|copy" ||
             qgetenv("WINSCP_UITEST") == "quicklook-test" || qgetenv("WINSCP_UITEST") == "menu-test|init" || qgetenv("WINSCP_UITEST") == "menu-test|run" ||
             qgetenv("WINSCP_UITEST") == "tab-test|rename" || qgetenv("WINSCP_UITEST") == "tab-test|reopen" ||
             qgetenv("WINSCP_UITEST") == "menu-test|background" ||

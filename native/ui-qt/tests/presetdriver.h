@@ -3,6 +3,61 @@
     const auto root = qEnvironmentVariable("SYNC_ROOT");
     const auto target = root + "/out";
     const auto original = engine::transferSettings();
+    if (args.first()=="layout") {
+      auto id=[] {return QUuid::createUuid().toString(QUuid::WithoutBraces);};
+      const auto site=id(), first=id(), second=id(), extra=id();
+      auto slow=original,fast=original;
+      slow.speedLimitKB=47; slow.verifyContent=false;
+      fast.speedLimitKB=83; fast.verifyContent=true;
+      QString longName(150,'W');
+      require(saveTransferPresets({{first,{"Fotos und Dokumente",slow}},
+                                   {second,{"Backup",fast}},{extra,{longName,slow}}}),"fixtures");
+      auto inspect=[&](QDialog *d) {
+        auto *list=d->findChild<QComboBox*>("transferPreset");
+        require(list && list->width()>=d->width()-65 &&
+                list->width()>=list->fontMetrics().horizontalAdvance(list->currentText())+40,
+                "full width and readable selection");
+        qInfo()<<"preset"<<list->currentText()<<list->width()<<d->devicePixelRatioF();
+        return list;
+      };
+      QTimer::singleShot(0,&window,[&] {
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto *list=inspect(d);
+        require(list->currentIndex()==0,"global");
+        require(d->grab().save(root+"/global.png"),"global image");
+        list->setCurrentIndex(list->findData(extra));
+        require(list->toolTip().contains(longName) && list->accessibleDescription()==longName,"full name");
+        d->reject();
+      });
+      engine::TransferSettings chosen;
+      require(showCopyDialog(FscText::tr("Copy"),1,target,chosen).isEmpty(),"cancel");
+      const auto key="transferProfiles/"+site+"/selection";
+      for (QString selection:{QString("custom"),first}) {
+        QSettings().setValue(key,selection);
+        TransferChoice choice;
+        choice.site=site;
+        QDialog d(&window);
+        d.setMinimumWidth(410);
+        choice.addControls(&d,new QVBoxLayout(&d));
+        d.show();
+        auto *list=inspect(&d);
+        auto *summary=d.findChild<QLabel*>("effectiveSettings");
+        auto *verify=d.findChild<QCheckBox*>("verifyJob");
+        require(list->currentData()==selection,"profile selection");
+        for (auto name:{"editPreset","renamePreset","deletePreset"})
+          require(d.findChild<QPushButton*>(name)->isEnabled()==(selection==first),"management");
+        if (selection==first) require(summary->text().contains("47"),"initial summary");
+        list->setCurrentIndex(list->findData(second));
+        require(summary->text().contains("83") && verify->isChecked() && choice.settings.speedLimitKB==83,"switch");
+        verify->click();
+        require(!choice.settings.verifyContent && loadTransferPresets().value(second).settings.verifyContent,"once");
+        list->setCurrentIndex(list->findData(first));
+        require(summary->text().contains("47") && !verify->isChecked(),"switch back");
+        require(QSettings().value(key)==selection,"unchanged default");
+      }
+      qInfo()<<"PASS preset layout and effective settings";
+      return;
+    }
     auto prompt = [&](const QString & name) {
       QTimer::singleShot(0, &window, [name] {
         auto * entry = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());

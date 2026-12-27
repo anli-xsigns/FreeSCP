@@ -12,6 +12,7 @@
 #include <QMenu>
 #include <QDropEvent>
 #include <QToolTip>
+#include <QTextDocument>
 #include <QToolButton>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -23,6 +24,19 @@
 #include <functional>
 #include "panellogic.h"
 #include "uicommon.h"
+
+// Only internal targets use Shift. File operations remain owned by the transfer job.
+namespace folderDrag {
+inline Qt::DropAction action(const QDropEvent *event) {
+  const auto requested=event->modifiers().testFlag(Qt::ShiftModifier)?Qt::MoveAction:Qt::CopyAction;
+  return event->possibleActions().testFlag(requested)?requested:Qt::IgnoreAction;
+}
+inline void hint(QWidget *widget,QPoint pos,const QString &dest,Qt::DropAction action) {
+  const auto label=action==Qt::MoveAction?QStringLiteral("➜ ")+FscText::tr("Move"):
+                                          QStringLiteral("+ ")+FscText::tr("Copy");
+  QToolTip::showText(widget->mapToGlobal(pos),Qt::convertFromPlainText(label+" → "+dest),widget);
+}
+}
 
 // Keep each destination with its rectangle. Labels can repeat. Only the current label scrolls.
 class PathCaption : public QStackedWidget
@@ -299,18 +313,23 @@ protected:
       const auto pos=e->position().toPoint();
       const int i=hit(pos);
       const auto dest=parts.value(i).path;
-      const bool move=e->modifiers().testFlag(Qt::ShiftModifier);
+      const auto action=folderDrag::action(e);
       if (tracking && dragRevision==revision && !dest.isEmpty() && pos.x()<=parts[i].rect.right()-arrow &&
-          dropFolder && dropFolder(dest,move,commit)) {
-        dropIndex=i;
-        bar->update();
-        // The transfer engine owns deletion. Never ask the native drag source to unlink.
-        e->setDropAction(Qt::CopyAction);
+          action!=Qt::IgnoreAction && dropFolder && dropFolder(dest,action==Qt::MoveAction,commit)) {
+        if (dropIndex!=i) {
+          dropIndex=i;
+          bar->repaint();
+        }
+        e->setDropAction(action);
         e->accept();
-        if (!commit) QToolTip::showText(bar->mapToGlobal(pos),
-            (move?FscText::tr("Move"):FscText::tr("Copy"))+" → "+dest,bar);
+        if (!commit) folderDrag::hint(bar,pos,dest,action);
       } else {
-        e->ignore();
+        // Qt sends no moves if the drag enters on a separator and is rejected.
+        // Track the gesture without advertising a valid operation there.
+        if (ev->type()==QEvent::DragEnter && dropFolder) {
+          e->setDropAction(Qt::IgnoreAction);
+          e->accept();
+        } else e->ignore();
         dropIndex=-1;
         bar->update();
         QToolTip::hideText();

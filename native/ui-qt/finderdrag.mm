@@ -1,4 +1,6 @@
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
+#include <QDir>
 #include "finderdrag.h"
 #include <QWidget>
 
@@ -21,7 +23,8 @@
 @implementation FSCSource
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session
     sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
-  return NSDragOperationCopy;
+  return context==NSDraggingContextWithinApplication ?
+    NSDragOperationCopy | NSDragOperationMove : NSDragOperationCopy;
 }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point
     operation:(NSDragOperation)operation {
@@ -43,7 +46,7 @@
 @end
 
 bool finder::drag(QWidget * view, const QStringList & names, const QSet<QString> & folders,
-                  Receive receive, std::function<void()> ended)
+                  Receive receive, std::function<void()> ended, const QString &localDir)
 {
   NSView *native = (__bridge NSView *)(void *)view->window()->winId();
   NSEvent *event = NSApp.currentEvent;
@@ -55,15 +58,25 @@ bool finder::drag(QWidget * view, const QStringList & names, const QSet<QString>
   NSPoint point = [native convertPoint:event.locationInWindow fromView:nil];
   for (const auto & name : names) {
     const bool folder = folders.contains(name);
-    FSCProvider *provider = [[FSCProvider alloc] initWithFileType:folder ? @"public.folder" : @"public.data"
-                                                        delegate:source];
-    provider.owner = source;
-    provider.userInfo = name.toNSString();
-    NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:provider];
+    id<NSPasteboardWriting> writer;
+    if (localDir.isEmpty()) {
+      FSCProvider *provider = [[FSCProvider alloc] initWithFileType:folder ? @"public.folder" : @"public.data"
+                                                          delegate:source];
+      provider.owner = source;
+      provider.userInfo = name.toNSString();
+      writer = provider;
+    } else {
+      writer = [NSURL fileURLWithPath:QDir(localDir).filePath(name).toNSString() isDirectory:folder];
+    }
+    NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
     NSImage *icon = [NSImage imageNamed:folder ? NSImageNameFolder : NSImageNameMultipleDocuments];
     [item setDraggingFrame:NSMakeRect(point.x-16,point.y-16,32,32) contents:icon];
     [items addObject:item];
     point.x += 4;
   }
-  return [native beginDraggingSessionWithItems:items event:event source:source] != nil;
+  NSDraggingSession *session=[native beginDraggingSessionWithItems:items event:event source:source];
+  // URL writers, unlike file promises, do not retain our completion delegate.
+  static char owner;
+  if (session) objc_setAssociatedObject(session,&owner,source,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  return session != nil;
 }
