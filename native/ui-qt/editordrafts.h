@@ -132,14 +132,25 @@ class Session:public QObject {
   QTimer timer;
   std::unique_ptr<QLockFile> lock;
 public:
+  static Session *find(EditorWindow *ed) {
+    for (auto *child:ed->children()) if (auto *s=dynamic_cast<Session*>(child)) return s;
+    return nullptr;
+  }
+  QByteArray digest() const {return *baseline;}
+  inline static QPointer<EditorWindow> last;
+  bool eventFilter(QObject *,QEvent *event) override {
+    if (event->type()==QEvent::WindowActivate) last=editor;
+    return false;
+  }
   Record data;
   explicit Session(EditorWindow *ed,Record r,std::shared_ptr<QByteArray> base):
     QObject(ed),editor(ed),baseline(base),data(std::move(r)) {
+    ed->installEventFilter(this);
     timer.setInterval(25000);timer.setSingleShot(true);timer.setTimerType(Qt::PreciseTimer);
     connect(&timer,&QTimer::timeout,this,[this]{flush();});
     ed->draftChanged=[this]{schedule();};
     ed->draftFinished=[this]{clear();};
-    ed->draftFailed=[this]{return flush();};
+    ed->draftFailed=[this]{return flush(editor->closingForSession);};
     if (data.when.isValid()) acquire();
   }
   bool acquire() {
@@ -152,9 +163,9 @@ public:
   void warn() {
     editor->statusBar()->showMessage(FscText::tr("Draft not secured. Check protected storage and free space."));
   }
-  bool flush() {
+  bool flush(bool force=false) {
     timer.stop();
-    if (!editor->isModified() || !enabled()) return false;
+    if (!editor->isModified() || (!force && !enabled())) return false;
     data.text=editor->text();data.kind=editor->kind();data.baseline=*baseline;
     data.when=QDateTime::currentDateTimeUtc();
     bool ok=acquire() && data.write();
@@ -177,7 +188,7 @@ public:
 inline QStringList files() {
   return QDir(dir()).entryList({"*.draft"},QDir::Files|QDir::NoSymLinks,QDir::Time);
 }
-inline void recover(QWidget *parent,std::function<void(Record)> restore) {
+inline void recover(QWidget *parent,std::function<void(Record)> restore,QSet<QString> exclude={}) {
   if (files().isEmpty()) return;
   QString error;
   Key key;
@@ -199,6 +210,7 @@ inline void recover(QWidget *parent,std::function<void(Record)> restore) {
   for (auto file:files()) {
     Record r;
     r.id=QFileInfo(file).baseName();
+    if (exclude.contains(r.id)) continue;
     QLockFile lock(r.file()+".lock");
     if (!lock.tryLock() || !r.read(key)) {++skipped;continue;}
     auto *row=new QTreeWidgetItem(tree,{r.path,r.profile,r.when.toLocalTime().toString("yyyy-MM-dd HH:mm:ss")});

@@ -5447,6 +5447,7 @@ int main(int argc, char ** argv)
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
   auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={}) {
     if (busy()) return;
+    bool fromDraft=recovery && recovery->when.isValid();
     QStringList sel = recovery?QStringList{QFileInfo(recovery->path).fileName()}:active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
@@ -5463,16 +5464,16 @@ int main(int argc, char ** argv)
       static int editSeq = 0;
       QString tmp = privateTempDir(QString("edit/%1").arg(++editSeq));
       std::string err;
-      if (!recovery && !engine::downloadFromRemote(engine::joinPath(s8(remoteDir), s8(f)), s8(tmp), &err, true))
+      if (!fromDraft && !engine::downloadFromRemote(engine::joinPath(s8(remoteDir), s8(f)), s8(tmp), &err, true))
       { appMessage(&window, FscText::tr("Edit"), FscText::tr("Could not download: ") + u8(err)); return; }
       localPath = tmp + "/" + f;
     }
     else localPath = QDir(remoteDir).filePath(f);
 
     QFile file(localPath);
-    if (!recovery && !file.open(QIODevice::ReadOnly)) { appMessage(&window, FscText::tr("Edit"), FscText::tr("Cannot open the file:\n") + file.errorString()); return; }
-    if (!recovery && file.size() > 64 * 1024 * 1024) { appMessage(&window, FscText::tr("Edit"), FscText::tr("The file is too large for the internal editor (over 64 MB). Open it with F3 instead.")); return; }
-    const QByteArray bytes = recovery?QByteArray():file.readAll(); file.close();
+    if (!fromDraft && !file.open(QIODevice::ReadOnly)) { appMessage(&window, FscText::tr("Edit"), FscText::tr("Cannot open the file:\n") + file.errorString()); return; }
+    if (!fromDraft && file.size() > 64 * 1024 * 1024) { appMessage(&window, FscText::tr("Edit"), FscText::tr("The file is too large for the internal editor (over 64 MB). Open it with F3 instead.")); return; }
+    const QByteArray bytes = fromDraft?QByteArray():file.readAll(); file.close();
 
     QString refusal;
     auto * ed = EditorWindow::create(&window, f + (remote ? "  \xE2\x80\x94  " + remoteDir + " (remote)" : "  \xE2\x80\x94  " + remoteDir), bytes, &refusal);
@@ -5502,9 +5503,9 @@ int main(int argc, char ** argv)
       appMessage(&window,what,FscText::tr("Switch to the matching server profile first."));
       return false;
     };
-    auto baseline=std::make_shared<QByteArray>(recovery?draft.baseline:editguard::digest(bytes));
+    auto baseline=std::make_shared<QByteArray>(fromDraft?draft.baseline:editguard::digest(bytes));
     auto *session=new drafts::Session(ed,draft,baseline);
-    if (recovery) {
+    if (fromDraft) {
       if (!session->acquire()) {ed->deleteLater();return;}
       ed->recoverText(draft.text,draft.kind);
       session->data.text.clear();
@@ -5592,6 +5593,93 @@ int main(int argc, char ** argv)
   };
   auto recoverDrafts=[&]{
     drafts::recover(&window,[&](drafts::Record r){editFile(true,r);});
+  };
+  auto resumeEditors=[&](QStringList &issues,QSet<QString> &opened) {
+    if (!QSettings().value("editor/reopen",false).toBool()) return;
+    QPointer<EditorWindow> focus;
+    int previous=tabBar->currentIndex();
+    QSet<QString> attempted;
+    for (auto entry:QSettings().value("editor/windows").toList()) {
+      auto row=entry.toMap();
+      drafts::Record r;
+      auto id=row["draft"].toString();
+      r.remote=row["remote"].toBool();
+      r.path=row["path"].toString();
+      r.profile=row["profile"].toString();
+      r.site=row["site"].toString();
+      r.endpoint=row["endpoint"].toString();
+      auto digest=row["digest"].toByteArray();
+      if (!id.isEmpty()) {
+        if (opened.contains(id)) continue;
+        r.id=id;
+        drafts::Key key;
+        if (QUuid(id).isNull() || !key.unlock(false) || !r.read(key)) {
+          issues<<FscText::tr("Draft locked or missing: %1").arg(id);
+          continue;
+        }
+        digest=r.baseline;
+      }
+      if (!r.path.startsWith('/') || r.path!=QDir::cleanPath(r.path) || QFileInfo(r.path).fileName().isEmpty()) continue;
+      auto note=[&](QString message){issues<<r.profile+" · "+r.path+" — "+message;};
+      bool available=true;
+      if (r.remote) {
+        const auto profile=workspace::profileName(r.site);
+        auto select=[&]{
+          for (int i=0;i<int(tabSessions.size());++i) {
+            auto &tab=tabSessions[i];
+            if (tab.sessionId && tab.siteId==r.site && transfer::endpointId(tab.endpoint)==r.endpoint) {
+              auto target=tab.sessionId;
+              tabBar->setCurrentIndex(i);
+              return engine::activeSessionId()==target && engine::remoteConnected();
+            }
+          }
+          return false;
+        };
+        available=!engine::credentialsLocked && !profile.isEmpty() && select();
+        if (!available && !profile.isEmpty() && !engine::credentialsLocked && !attempted.contains(r.site)) {
+          attempted.insert(r.site);
+          engine::ConnectOptions options;
+          if (loadSite(profile,options) && deployment::fingerprint(options)==r.endpoint) {
+            options.forwardAgent=false;
+            available=connectWith(options) && select();
+          }
+        }
+        if (!available) note(FscText::tr("Profile missing, changed or locked."));
+      } else if (!QFileInfo(r.path).isFile() || QFileInfo(r.path).isSymLink()) {
+        available=false;note(FscText::tr("File unavailable"));
+      }
+      if (available && r.remote) {
+        std::string error;
+        engine::listRemoteDir(s8(QFileInfo(r.path).path()),&error);
+        if (!error.empty()) {available=false;note(FscText::tr("File unavailable"));}
+      }
+      if (!available && id.isEmpty()) continue;
+      if (available && !id.isEmpty() && editguard::version(r.path,r.remote)!=digest)
+        note(FscText::tr("Original changed or unavailable. Draft retained."));
+      auto count=editors.size();
+      editFile(true,r);
+      if (count==editors.size() || !editors.last()) {note(FscText::tr("File unavailable"));continue;}
+      auto *ed=editors.last().data();
+      if (id.isEmpty() && drafts::Session::find(ed)->digest()!=digest)
+        note(FscText::tr("Original changed. Showing current contents."));
+      if (!id.isEmpty()) opened.insert(id);
+      ed->applyViewport(row);
+      if (row["active"].toBool()) focus=ed;
+    }
+    if (previous>=0 && previous<tabBar->count()) tabBar->setCurrentIndex(previous);
+    if (focus) {focus->raise();focus->activateWindow();}
+  };
+  auto resumeDocuments=[&]{
+    if (uiScripted()) return;
+    QStringList issues;
+    QSet<QString> opened;
+    resumeEditors(issues,opened);
+    if (!issues.isEmpty()) {
+      QMessageBox box(QMessageBox::Information,FscText::tr("Recover editor drafts"),issues.join('\n'),QMessageBox::Ok,&window);
+      box.setTextFormat(Qt::PlainText);box.exec();
+    }
+    if (drafts::files().size()>opened.size())
+      drafts::recover(&window,[&](drafts::Record r){editFile(true,r);},opened);
   };
   auto doEdit = [&] { editFile(false); };
   auto openWith = [&](QMenu * menu) {
@@ -7081,6 +7169,13 @@ int main(int argc, char ** argv)
     mMark->addAction(FscText::tr("&Clear Selection"), [&]{ active->clearSelection(); });
 
     auto * mFiles = mb->addMenu(FscText::tr("&Files"));
+    auto *reopen=mFiles->addAction(FscText::tr("Reopen internal editors on startup"));
+    reopen->setCheckable(true);
+    reopen->setChecked(QSettings().value("editor/reopen",false).toBool());
+    QObject::connect(reopen,&QAction::toggled,&window,[](bool on){
+      QSettings().setValue("editor/reopen",on);
+      if (!on) QSettings().remove("editor/windows");
+    });
     auto *secure=mFiles->addAction(FscText::tr("Save encrypted editor drafts"));
     secure->setCheckable(true);
     secure->setChecked(drafts::enabled());
@@ -7845,8 +7940,30 @@ int main(int argc, char ** argv)
   auto * closeGuard = new CloseGuard; closeGuard->setParent(&window);
   auto closeEditors = [&] {
     const QList<QPointer<EditorWindow>> open = editors;
-    for (const QPointer<EditorWindow> & e : open)
-      if (e && !e->close()) { if (e) e->raise(); return false; }
+    bool reopen=QSettings().value("editor/reopen",false).toBool();
+    auto last=drafts::Session::last;
+    QVariantList rows;
+    for (const auto &e:open) {
+      if (!e || !e->isVisible()) continue;
+      auto session=drafts::Session::find(e);
+      if (!reopen || !session) {
+        if (!e->close()) {if (e) e->raise();return false;}
+        continue;
+      }
+      auto row=e->viewportState();
+      row["active"]=e==last;
+      auto r=session->data;
+      auto digest=session->digest();
+      if (!e->closeForSession()) {if (e) e->raise();return false;}
+      if (QFile::exists(r.file())) row["draft"]=r.id;
+      else {
+        row["path"]=r.path;row["remote"]=r.remote;row["profile"]=r.profile;
+        row["site"]=r.site;row["endpoint"]=r.endpoint;
+        row["digest"]=e?session->digest():digest;
+      }
+      rows.append(row);
+    }
+    if (reopen) QSettings().setValue("editor/windows",rows);
     return true;
   };
 #ifdef Q_OS_MACOS
@@ -8046,8 +8163,7 @@ int main(int argc, char ** argv)
   explorer->setChecked(QSettings().value("win/explorer",false).toBool());
   if (!engine::credentialsLocked) secrets::startup(&window);   // passwords saved as typed -> into the keychain (macOS)
 
-  if (normalSession && !uiScripted() && !drafts::files().isEmpty())
-    QTimer::singleShot(0,&window,recoverDrafts);
+
   // Dev affordances (scripted runs).
   auto optionsFromEnv = [&](engine::ConnectOptions & o) {
     QStringList p = qEnvironmentVariable("WINSCP_AUTOCONNECT").split(':');
@@ -8656,7 +8772,7 @@ int main(int argc, char ** argv)
       QSettings().setValue("ui/welcomeShown", true);
     }
     if (!qEnvironmentVariableIsEmpty("WINSCP_NO_AUTOLOGIN") || !qEnvironmentVariableIsEmpty("WINSCP_UITEST")) return;
-    if (engine::credentialsLocked) return;
+    if (engine::credentialsLocked) {if (normalSession) resumeDocuments();return;}
     if (normalSession && workspace::restoreEnabled()) {
       QSettings settings;
       const auto layout = workspace::decode(settings.value("lastSession/layout").toByteArray());
@@ -8670,8 +8786,13 @@ int main(int argc, char ** argv)
         progress.setAutoReset(false);
         progress.show();
         restoreLayout(layout, &progress);
-        if (tabBar->count() || progress.wasCanceled()) return;
+        if (progress.wasCanceled()) return;
+        if (tabBar->count()) {resumeDocuments();return;}
       }
+    }
+    if (normalSession) {
+      resumeDocuments();
+      if (!editors.isEmpty()) return;
     }
 #ifdef Q_OS_MACOS
     if (startMinimized) return;

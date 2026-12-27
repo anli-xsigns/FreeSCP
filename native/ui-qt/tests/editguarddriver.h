@@ -1,3 +1,79 @@
+  uiCmd["editor-resume-test"]=[&](const QStringList &args){
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/profile";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.port=qEnvironmentVariableIntValue("SYNC_PORT");o.user="test";
+    if (args.first()=="seed") require(saveSite("Example",o),"saved");
+    require(siteMetadata("Example",o),"site metadata");
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"SFTP");
+    auto openFile=[&](FilePanel *pane,QString name){
+      pane->navigate(pane==right?"/":root+"/local");
+      pane->onActivated();pane->selectNames({name});editFile(true);
+      return lastEditor();
+    };
+    QTimer answer;
+    QString action;
+    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
+      auto box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box || box->objectName()!="sessionClose") return;
+      if (action=="keep") {
+        for (auto button:box->buttons()) if (box->buttonRole(button)==QMessageBox::ActionRole) {button->click();return;}
+      } else box->button(action=="cancel"?QMessageBox::Cancel:action=="discard"?QMessageBox::Discard:QMessageBox::Save)->click();
+    });
+    answer.start(15);
+    if (args.first()=="seed") {
+      QSettings().setValue("editor/reopen",true);
+      auto local=openFile(left,"note.txt");
+      require(local && local->text().startsWith("local"),"local open");
+      local->setText("unsaved\n"+local->text());
+      action="cancel";require(!closeEditors() && local->isVisible(),"cancel");
+      auto save=openFile(left,"save.txt");
+      save->setText("saved");action="save";require(save->closeForSession(),"save");
+      auto discard=openFile(left,"discard.txt");
+      discard->setText("discarded");action="discard";require(discard->closeForSession(),"discard");
+      auto remote=openFile(right,"note.txt");
+      require(remote && remote->text().startsWith("remote"),"remote open");
+      auto gone=openFile(left,"gone.txt");require(gone && gone->isVisible(),"gone");
+      auto view=local->viewportState();view["cursor"]=700;view["top"]=66;
+      local->applyViewport(view);
+      require(local->viewportState()["top"].toInt()==66,"scroll setup");
+      drafts::Session::last=local;
+      action="keep";
+      require(closeEditors(),"keep");
+      auto rows=QSettings().value("editor/windows").toList();
+      require(rows.size()==3 && drafts::files().size()==1,"closed windows excluded");
+      auto missing=rows[1].toMap();
+      missing["site"]=QUuid::createUuid().toString();
+      rows.append(missing);
+      QSettings().setValue("editor/windows",rows);
+      QSettings().sync();
+      qInfo()<<"PASS close choices, three windows and one draft";
+      return;
+    }
+    QStringList issues;
+    QSet<QString> ids;
+    QSettings().setValue("editor/reopen",false);
+    resumeEditors(issues,ids);
+    require(!lastEditor() && drafts::files().size()==1,"off independent");
+    QSettings().setValue("editor/reopen",true);
+    resumeEditors(issues,ids);
+    require(issues.size()==3 && ids.size()==1 && editors.size()==2,"per-file issues");
+    auto local=editors[0].data(),remote=editors[1].data();
+    require(local->text().startsWith("unsaved") && local->isModified() &&
+            remote->text()=="remote change" && !remote->isModified(),"versions");
+    require(local->viewportState()["cursor"].toInt()==700 && local->viewportState()["top"].toInt()==66,"viewport");
+    require(drafts::Session::find(remote)->data.remote && !drafts::Session::find(local)->data.remote,"identity");
+    QCoreApplication::processEvents();
+    require(drafts::Session::last==local,"active editor");
+    for (int width:{550,880}) {
+      local->resize(width,430);QCoreApplication::processEvents();
+      local->grab().save(qEnvironmentVariable("DASH_SHOT")+"/resume"+QString::number(width)+".png");
+    }
+    action="discard";require(closeEditors() && drafts::files().isEmpty(),"discard restored");
+    qInfo()<<"PASS disabled, restart, duplicate names, draft, viewport, focus, changed file, missing file and profile";
+  };
   uiCmd["draft-test"]=[&](const QStringList &args){
     using syncTest::require;
     auto root=qEnvironmentVariable("SYNC_ROOT");

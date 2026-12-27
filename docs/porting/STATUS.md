@@ -2693,3 +2693,23 @@ missing store, ciphertext modification, conflicts and failed upload.
 DRAFT_VOLUME can point to a private empty test directory on a disposable
 filesystem of at most 32 MiB to verify actual write failure and preservation.
 The test key does not exercise an interactive login keychain.
+
+### FSC-266 — Resume internal editors
+
+Files → Reopen internal editors on startup is off by default. Regular exit
+captures the last open internal windows, their geometry, selection point,
+scroll offsets and last active editor. For unchanged files this stores paths,
+profile names and IDs, endpoint fingerprints and original digests in local
+settings in plaintext. A kept draft instead references the encrypted record
+by ID. Keep encrypted draft requires protected storage and also works when
+the periodic timer is disabled. Cancel keeps FreeSCP running. Editors closed
+earlier during the same quit attempt stay closed. Draft recovery remains
+available independently.
+
+Normal startup uses an existing matching connection or the saved site's
+normal login flow. An unavailable profile or file and a changed version
+are reported per entry. Clean files open at the current version. Kept drafts
+remain modified with the original conflict baseline and are not opened twice.
+No external editor is started. tests/editorresume.py
+uses two offscreen processes and loopback SFTP. Run with test_sync_ui and
+the same test environment as tests/drafts.py.

@@ -34,6 +34,10 @@ public:
   static EditorWindow * create(QWidget * parent, const QString & title, const QByteArray & bytes, QString * refusal);
 
   bool save();
+  QVariantMap viewportState() const;
+  void applyViewport(const QVariantMap &state);
+  bool closeForSession();
+  bool closingForSession=false;
   std::function<void()> draftChanged,draftFinished;
   std::function<bool()> draftFailed;
   void recoverText(const QString &value,editorlogic::FileKind kind);
