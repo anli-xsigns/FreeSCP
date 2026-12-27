@@ -12,6 +12,34 @@
     a.port = ports.first().toInt();
     const auto server = transfer::serverKey(a);
     if (args.first() == "set") {
+      using Stats=transfer::Statistics;
+      Stats stats;
+      constexpr qint64 unit=1048576;
+      for (int i:{2,3}) {
+        stats.start(i,i,true,false,0);
+        stats.update(i,i*unit,0);
+        stats.update(i,i*unit,0);
+      }
+      require(stats.view(0,1).samples.first()[0].bytes==5*unit &&
+              stats.view(2,1).total[0].bytes==2*unit,"absolute samples and sessions");
+      stats.pause(2,true,1);
+      stats.tick(2);
+      stats.finish(2,-1,true,3);
+      stats.finish(3,3*unit,false,3);
+      stats.start(2,2,true,true,5);
+      stats.update(2,2*unit,5);
+      stats.finish(2,2*unit,false,5);
+      stats.start(6,2,false,false,5);
+      stats.update(6,unit,5);
+      stats.finish(6,unit,false,5);
+      const auto view=stats.view(0,6);
+      require(view.total[0].bytes==7*unit && view.total[0].retry==2*unit &&
+              view.total[0].completed==5*unit && view.total[1].completed==unit &&
+              view.missing==1 && view.samples[2][0].flags==Stats::Paused &&
+              (view.samples[3][0].flags&Stats::Disconnected),"retry, pause, loss and gap");
+      stats.tick(126);
+      require(stats.sessions().isEmpty(),"bounded samples");
+      qInfo()<<"PASS 2+3 MiB/s, duplicates, retries, pause, loss, gaps and expiry";
       transfer::Adaptive control;
       require(!control.enabled && control.effective(server,3)==3,"opt in");
       control.enable(true);
@@ -281,6 +309,17 @@
       tabBar->setCurrentIndex(serverB - 1);
       configure(2, 0);
       require(!gLimits.perServer(server), "remove server limit");
+      const auto allTraffic=traffic.view(0,tickSecond()+1);
+      require(allTraffic.total[0].completed==5*1048576 && allTraffic.total[0].bytes==5*1048576,
+              "observed payload matches servers");
+      statsButton->click();
+      auto *filter=window.findChild<QComboBox*>("statsSession");
+      auto *legend=window.findChild<QLabel*>("statsLegend");
+      require(filter && legend && filter->count()==4,"three session filters");
+      filter->setCurrentIndex(1);
+      require(legend->text().contains("MiB/s") && legend->text().contains("dashed"),"accessible text");
+      filter->window()->close();
+      qInfo()<<"PASS live stats, 5 MiB and three session filters";
     }
     QSettings().sync();
     qInfo() << "PASS limits" << args.first();

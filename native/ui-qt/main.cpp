@@ -137,6 +137,7 @@
 #include "quicklook.h"
 #endif
 #include "queuetotals.h"
+#include "transferstats.h"
 #ifdef Q_OS_MACOS
 #include "macmenu.h"
 #include "macservices.h"
@@ -953,6 +954,17 @@ int main(int argc, char ** argv)
   transfer::History history;
   auto * btnHistory = new QPushButton(FscText::tr("History…"));
   queueBtns->addWidget(btnHistory);
+  transfer::Statistics traffic;
+  QElapsedTimer trafficClock;
+  trafficClock.start();
+  auto tickSecond=[&]{return trafficClock.elapsed()/1000;};
+  auto *trafficTimer=new QTimer(&window);
+  QObject::connect(trafficTimer,&QTimer::timeout,&window,[&]{traffic.tick(tickSecond());});
+  trafficTimer->start(1000);
+  auto *statsButton=new QPushButton(FscText::tr("Transfer statistics"));
+  statsButton->setObjectName("transferStatistics");
+  queueBtns->addWidget(statsButton);
+  QObject::connect(statsButton,&QPushButton::clicked,&window,[&]{transfer::showStats(&window,traffic,trafficClock);});
   QObject::connect(btnHistory, &QPushButton::clicked, &window, [&] { history.show(&window); });
   auto * btnClear = new QPushButton(FscText::tr("Clear finished"));
   queueBtns->addWidget(btnCancel); queueBtns->addWidget(btnClear); queueBtns->addStretch(1);
@@ -1652,6 +1664,8 @@ int main(int argc, char ** argv)
     }
   };
   auto finishJob = [&](quint64 id, QString status) {
+    const auto &measured=records.value(id);
+    traffic.finish(id,status=="done"?measured.size:-1,transfer::transient(status),tickSecond());
     if (auto backup=backups.take(id); backup && status=="done") {
       const auto &completed=records[id];
       const int prior=engine::activeSession();
@@ -2088,6 +2102,7 @@ int main(int argc, char ** argv)
       // source/partial checks even if the second disk write fails.
       running.remove(id);
       parked.remove(id);
+      traffic.finish(id,-1,false,tickSecond());
       job.restored = job.interrupted = true;
       job.cancelled = std::make_shared<std::atomic<bool>>(false);
       job.pause->set(true);
@@ -2105,6 +2120,7 @@ int main(int argc, char ** argv)
       else {
         running.remove(id);
         parked.remove(id);
+        traffic.finish(id,job.size,false,tickSecond());
         job.session = job.relay.to;
         job.site = job.relay.site;
         job.endpoint = job.relay.endpoint;
@@ -2166,6 +2182,7 @@ int main(int argc, char ** argv)
     }
     parked.remove(id);
     running.remove(id);
+    traffic.finish(id,-1,true,tickSecond());
     job.reason = status.mid(8);
     if (!job.firstFailure) job.firstFailure = now;
     job.retryAt = now + delay;
@@ -2231,6 +2248,7 @@ int main(int argc, char ** argv)
           ++counts[job.server];
           redistribute();
           job.pause->set(false);
+          traffic.pause(id,false,tickSecond());
           if (job.pause->ftp) queueNavigation = poolOpen;
           queueStatus(rowOf(id), "active");
           if (++activeCount >= limit) break;
@@ -2350,6 +2368,8 @@ int main(int argc, char ** argv)
       for (const auto & job : jobs) {
         pendingTransfers.removeOne(job.id);
         running.insert(job.id);
+        if (job.upload || job.download)
+          traffic.start(job.id,job.session,job.upload,job.retries>0 || job.manualRetry,tickSecond());
         records[job.id].interrupted = true;
         queueStatus(rowOf(job.id), "active");
       }
@@ -2363,6 +2383,7 @@ int main(int argc, char ** argv)
             pause->wait([&] {
               QMetaObject::invokeMethod(&window, [&, id, pause] {
                 if (!running.contains(id) || !pause->pending()) return;
+                traffic.pause(id,true,tickSecond());
                 totals.pause(id);
                 showTotals();
                 queueCell(rowOf(id), 4, QString());
@@ -2380,9 +2401,11 @@ int main(int argc, char ** argv)
             job.historyBytes->store(priorBytes + tp.operationBytes);
             const int percent = tp.total > 0 ? int(tp.transferred * 100 / tp.total) : 0;
             const auto bytes = tp.transferred;
+            const auto networkBytes=tp.operationBytes;
             const auto speed = tp.cps;
             const auto eta = speed > 0 ? (tp.total - tp.transferred) / speed : 0;
-            QMetaObject::invokeMethod(&window, [&, id, percent, bytes, speed, eta] {
+            QMetaObject::invokeMethod(&window, [&, id, percent, bytes, speed, eta, networkBytes] {
+              traffic.update(id,networkBytes,tickSecond());
               const int row = rowOf(id);
               if (row < 0 || queueModel->item(row, 6)->text() != "active") return;
               totals.update(id, bytes, speed);
@@ -2658,9 +2681,9 @@ int main(int argc, char ** argv)
         continue;
       }
       if (pause->pending() == requested) continue;
-      if (!requested) parked.remove(id);
+      if (!requested) { parked.remove(id); traffic.pause(id,false,tickSecond()); }
       pause->set(requested);
-      // The FTP backend parks its shared socket pump while paused.
+      // Each FTP worker parks its own socket pump while paused.
       if (running.contains(id) && pause->ftp) queueNavigation = poolOpen && !requested;
       queueStatus(rowOf(id), running.contains(id) ? (requested ? "pause requested" : "active")
                                                  : (requested ? "paused" : records[id].retryAt ? records[id].retryLabel() : QString("waiting")));

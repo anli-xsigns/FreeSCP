@@ -1754,6 +1754,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Verschieben</translation>
     </message>
     <message>
+        <source>Transfer statistics</source>
+        <translation>Übertragungsstatistik</translation>
+    </message>
+    <message>
         <source>Remote-to-remote move is not supported yet.</source>
         <translation>Direktes Verschieben zwischen Servern wird hier noch nicht unterstützt.</translation>
     </message>
@@ -8264,6 +8268,22 @@ Auswahl:
     <message>
         <source>Allow changes again in %1?</source>
         <translation>Änderungen in %1 wieder zulassen?</translation>
+    </message>
+    <message>
+        <source>Last %1 s · Missing samples: %2</source>
+        <translation>Letzte %1 s · Fehlende Messpunkte: %2</translation>
+    </message>
+    <message>
+        <source>Download (dashed)</source>
+        <translation>Download (gestrichelt)</translation>
+    </message>
+    <message>
+        <source>Upload (solid)</source>
+        <translation>Upload (durchgezogen)</translation>
+    </message>
+    <message>
+        <source>Now %1 MiB/s · Average %2 MiB/s · Traffic %3 MiB · Retries %4 MiB · Completed %5 MiB</source>
+        <translation>Aktuell %1 MiB/s · Durchschnitt %2 MiB/s · Verkehr %3 MiB · Wiederholungen %4 MiB · Abgeschlossen %5 MiB</translation>
     </message>
 </context>
 </TS>
