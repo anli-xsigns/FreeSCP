@@ -138,6 +138,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
       if (!FKind.mixedEol && FKind.eol==eol) return;
       FKind.eol=eol;
       FFormatChanged=true;
+      if (draftChanged) draftChanged();
       updateTitle();
       updateStatus();
     })->setObjectName("eol-"+name);
@@ -153,6 +154,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
       FKind.bomSize=encoding==Encoding::Utf8Bom ? 3 :
           (encoding==Encoding::Utf16LE || encoding==Encoding::Utf16BE ? 2 : 0);
       FFormatChanged=true;
+      if (draftChanged) draftChanged();
       updateTitle();
       updateStatus();
     })->setObjectName("convert-"+name);
@@ -197,6 +199,7 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   FPos = new QLabel; FEnc = new QLabel;
   statusBar()->addWidget(FPos, 1);
   statusBar()->addPermanentWidget(FEnc);
+  connect(FEdit, &QPlainTextEdit::textChanged,this,[this]{if (draftChanged) draftChanged();});
   connect(FEdit, &QPlainTextEdit::cursorPositionChanged, this, [this] { updateStatus(); });
   connect(FEdit->document(), &QTextDocument::modificationChanged, this, [this](bool) { updateTitle(); });
   resize(820, 600);
@@ -255,6 +258,15 @@ void EditorWindow::setText(const QString & text)
   c.beginEditBlock(); c.select(QTextCursor::Document); c.insertText(text); c.endEditBlock();
 }
 
+void EditorWindow::recoverText(const QString &value,editorlogic::FileKind kind)
+{
+  FEdit->setPlainText(value);
+  FKind=kind;
+  FFormatChanged=true;
+  FEdit->document()->setModified(true);
+  updateTitle(); updateStatus();
+}
+
 bool EditorWindow::isModified() const { return FFormatChanged || FEdit->document()->isModified(); }
 
 QByteArray EditorWindow::encoded(bool * cancelled)
@@ -307,6 +319,7 @@ bool EditorWindow::save()
     if (FReloadConfirmed) { reload(); FReloadConfirmed=false; }
     return false;
   }
+  if (draftFinished) draftFinished();
   FFormatChanged=false;
   FEdit->document()->setModified(false);
   updateTitle(); updateStatus();
@@ -323,6 +336,7 @@ bool EditorWindow::reload(std::optional<Encoding> encoding)
   const int line = FEdit->textCursor().blockNumber() + 1;
   QString refusal;
   if (!load(bytes, &refusal, encoding)) { appMessage(this, FscText::tr("Reload"), refusal); return false; }
+  if (draftFinished) draftFinished();
   if (onLoaded) onLoaded(bytes);
   goToLine(line);
   statusBar()->showMessage(FscText::tr("Reloaded"), 3000);
@@ -414,6 +428,7 @@ void EditorWindow::closeEvent(QCloseEvent * e)
     if (r == QMessageBox::Cancel) { e->ignore(); return; }
     if (r == QMessageBox::Save && !save()) { e->ignore(); return; }
   }
+  if (draftFinished) draftFinished();
   e->accept();
 }
 
