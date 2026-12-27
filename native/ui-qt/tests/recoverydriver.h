@@ -1,3 +1,48 @@
+  uiCmd["code-test"]=[&](const QStringList &){
+    using syncTest::require;
+    for(QString ext:{"js","php","txt"}) {
+      QString refusal;
+      std::unique_ptr<EditorWindow> ed(EditorWindow::create(&window,"fixture."+ext,"sample",&refusal));
+      require(bool(ed),"code editor");
+      ed->show();
+      auto *text=ed->findChild<QPlainTextEdit*>();
+      auto *list=text->findChild<QListWidget*>("completions");
+      auto send=[&](int key,QString value={}){
+        QKeyEvent press(QEvent::KeyPress,key,Qt::NoModifier,value);
+        QApplication::sendEvent(text,&press);
+      };
+      auto set=[&](QString value){text->setPlainText(value);text->moveCursor(QTextCursor::End);};
+      auto run=[&](QString name){auto a=ed->findChild<QAction*>(name);require(a,"editor action");a->trigger();};
+      bool code=ext!="txt";
+      set("\t{");send(Qt::Key_Return,"\r");
+      require(text->toPlainText()==(code?"\t{\n\t\t":"\t{\n\t"),"tab newline");
+      run("spaces");run("indent2");
+      set("  {}");text->moveCursor(QTextCursor::Left);send(Qt::Key_Return,"\r");
+      require(text->toPlainText()==(code?"  {\n    \n  }":"  {\n  }"),"space pair");
+      set("  if (ready) {\n    testAlpha testBeta\n    t");send(Qt::Key_E,"e");
+      require(list->isVisible() && list->count()==2,"local identifiers");
+      send(Qt::Key_Down);
+      auto dir=qEnvironmentVariable("DASH_SHOT");
+      if(ext=="js" && !dir.isEmpty()) for(int w:{550,900}){
+        ed->resize(w,410);QApplication::processEvents();
+        ed->grab().save(dir+"/code"+QString::number(w)+".png");
+      }
+      send(Qt::Key_Return,"\r");require(text->toPlainText().endsWith("testBeta"),"selected");
+      text->undo();require(text->toPlainText().endsWith("te"),"undo completion");
+      set(ext=="php"?"e":"a");send(ext=="php"?Qt::Key_C:Qt::Key_S,ext=="php"?"c":"s");
+      require(list->isVisible()==code,"language completion");
+      auto prior=text->toPlainText();send(Qt::Key_Escape);
+      require(!list->isVisible() && prior==text->toPlainText(),"dismiss");
+      set("sample sa");send(Qt::Key_M,"m");require(list->isVisible(),"suggest");
+      text->hide();text->show();require(!list->isVisible(),"switch clears");
+      run("completion");set("sample sa");send(Qt::Key_M,"m");require(!list->isVisible(),"off");
+      set("  x");send(Qt::Key_Return,"\r");require(text->toPlainText()=="  x\n  ","independent");
+      run("autoIndent");set("  x");send(Qt::Key_Return,"\r");send(Qt::Key_Tab,"\t");
+      require(text->toPlainText()=="  x\n  ","manual tab");
+      run("autoIndent");run("completion");text->setReadOnly(true);
+      send(Qt::Key_Return,"\r");send(Qt::Key_Tab,"\t");require(text->toPlainText()=="  x\n  ","readonly");
+    }
+  };
   uiCmd["search-docs"]=[&](const QStringList &){
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT"),tree=root+"/tree";

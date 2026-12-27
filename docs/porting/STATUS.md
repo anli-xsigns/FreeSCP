@@ -2962,3 +2962,13 @@ rows and 32 Mi UTF-16 replacement units per document.
 Offscreen tests/windows.py checked both views, Unicode, case, multiline
 captures, backwards order, invalid groups and patterns, literal dollars,
 zero-width insertion, undo and cancelling an active two-million-character search.
+
+### FSC-280 · Local editor assistance
+
+Format controls indentation and word completion independently. Return carries
+leading whitespace, with brace indentation in PHP and JavaScript. Type two
+characters or press Ctrl+Space for language keywords and identifiers from a
+bounded local scan (131072 characters, up to 256 entries). Use arrows and
+Return or click to accept, Escape to dismiss. No directory or network lookup.
+tests/codeassist.py exercises both languages, plain text, undo, hiding a tab,
+read-only editing, spaces and tabs with the offscreen platform.

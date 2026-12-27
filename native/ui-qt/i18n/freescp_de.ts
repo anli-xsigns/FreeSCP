@@ -4955,6 +4955,14 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Nur Text</translation>
     </message>
     <message>
+        <source>Automatic indentation</source>
+        <translation>Automatische Einrückung</translation>
+    </message>
+    <message>
+        <source>Local word completion</source>
+        <translation>Lokale Wortvervollständigung</translation>
+    </message>
+    <message>
         <source>Line numbers</source>
         <translation>Zeilennummern</translation>
     </message>
