@@ -8085,7 +8085,26 @@ int main(int argc, char ** argv)
     }
     confirmUpload(paths,selection.stage);
   });
-  menuBarStatus.setup(window,appIcon("queue"),doConnect,[&](const QString &id) {
+  auto createWindow=[&] {
+    if(engine::credentialsLocked || QApplication::activeModalWidget()) return;
+    newWindow();
+  };
+  // Sidebar opens the application before requesting its first window.
+  // The startup window already satisfies that first request.
+  QElapsedTimer sidebarStartup;
+  sidebarStartup.start();
+  bool sidebarCold=false;
+  auto sidebarWindow=[&] {
+    if(!sidebarCold && sidebarStartup.elapsed()<1500 && companions.isEmpty()){
+      sidebarCold=true;
+      if(window.isMinimized()) window.showNormal();
+      window.raise();window.activateWindow();
+      return;
+    }
+    createWindow();
+  };
+  macServices::watchSidebar(&window,sidebarWindow);
+  menuBarStatus.setup(window,appIcon("queue"),doConnect,createWindow,[&](const QString &id) {
     if (busy() || engine::credentialsLocked) return;
     const auto name=workspace::profileName(id);
     if (name.isEmpty()) return;
@@ -9193,7 +9212,7 @@ int main(int argc, char ** argv)
       if (!editors.isEmpty()) return;
     }
 #ifdef Q_OS_MACOS
-    if (startMinimized) return;
+    if (startMinimized || sidebarCold) return;
 #endif
     doConnect();
   };

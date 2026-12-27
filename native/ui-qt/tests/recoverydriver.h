@@ -1,3 +1,40 @@
+#ifdef Q_OS_MACOS
+  uiCmd["sidebar-test"]=[&](const QStringList &){
+    using syncTest::require;
+    require(macServices::sidebarCommand("at.sidebar.Sidebar","n",true,false) &&
+      !macServices::sidebarCommand("other","n",true,false) &&
+      !macServices::sidebarCommand("at.sidebar.Sidebar","n",false,false) &&
+      !macServices::sidebarCommand("at.sidebar.Sidebar","n",true,true),"origin and shortcut");
+    auto before=companions.size();
+    sidebarStartup.restart();
+    sidebarWindow();require(companions.size()==before,"cold");
+    sidebarWindow();require(companions.size()==before+1,"warm");
+    auto action=window.findChild<QAction*>("dockNewWindow");
+    for(auto a:window.actions()) if(a->objectName()=="dockNewWindow") action=a;
+    require(action,"Dock action");action->trigger();
+    require(companions.size()==before+2,"one more");
+    engine::credentialsLocked=true;
+    sidebarWindow();require(companions.size()==before+2,"locked");
+    engine::credentialsLocked=false;
+    auto windows=companions.values();
+    auto one=windows.first(),two=windows.last();
+    auto home=QDir::homePath();
+    auto title=two->windowTitle();
+    attachPage(one,{-1,"Sidebar fixture",{},{},{},{}},home,home);
+    auto check=[&](Companion *w,QString expected){
+      require(w->windowTitle()==expected,"independent title");
+      if(QGuiApplication::platformName()=="cocoa")
+        require(nativeWindowTitle(w->winId())==expected,"native independent title");
+    };
+    check(one,"Sidebar fixture — FreeSCP");check(two,title);
+    one->pages->setCurrentIndex(0);check(one,title);check(two,title);
+    one->showMinimized();require(one->isMinimized() && !two->isMinimized(),"minimize one");
+    one->showNormal();require(!one->isMinimized(),"restore");
+    require(one->close() && companions.size()==before+1 && two->isVisible(),"close one");
+    two->close();
+    qInfo()<<"PASS sidebar source, cold and warm routes, Dock menu and lock";
+  };
+#endif
   uiCmd["structured-test"]=[&](const QStringList &){
     using syncTest::require;
     auto parse=[](QString mode,QString s){return structured::parse(mode,s,"  ",2);};

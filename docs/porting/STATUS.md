@@ -3046,3 +3046,28 @@ unchanged. tests/createbuttons.py checks both sides on local and SFTP paths,
 cancellation, FTP capabilities, English and German accessible names, light
 and dark themes, 16/24/32 px and two widths. display.py, appearance.py,
 german.py and keys.py cover customization, shortcuts and visual regressions.
+
+### FSC-291 · Additional windows on macOS
+
+The Dock menu offers New Window. An application-local AppKit monitor routes
+Command-N attributed to at.sidebar.Sidebar to the existing window factory.
+Physical keyboard input retains the configured session shortcut. A first
+request within 1.5 seconds of startup reuses the startup window. Modal and
+credential locks prevent creating additional windows.
+
+tests/sidebar.py exercises the source predicate and dispatch separately,
+window count, lock, independent active tab titles, minimize, restore and close.
+The isolated Cocoa run also checks NSWindow titles. These tests do not establish
+how an installed Sidebar version delivers an action to a pinned build.
+
+The signed 6.8.3 build crashed during QMacAccessibilityElement deallocation
+after closing a window on the host. Qt 6.9.3 retains the macOS 12 deployment
+target and passes the same Sidebar 2.3.2 open, select, minimize, restore and
+close sequence. The VM archive pairs the official universal qtbase and qtsvg
+packages with the existing static OpenSSL build. Check its digest against
+the reviewed controller before installing it.
+
+Sidebar binds settings to a bundle path. Enable “New window in context menu
+via shortcut” under Customize → Application specific settings on that entry.
+Use Open when FreeSCP is closed. In tests the shortcut on a closed app did
+not launch a process. Keep the application path stable across updates.

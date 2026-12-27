@@ -28,7 +28,7 @@ Use a dedicated cache containing only the two universal dependency trees prepare
 directories, package manager caches, local app sources and other builds out of it.
 
 ```sh
-COPYFILE_DISABLE=1 tar czf deps.tar.gz -C "$DEPS" qt/6.8.3/macos openssl
+COPYFILE_DISABLE=1 tar czf deps.tar.gz -C "$DEPS" qt/6.9.3/macos openssl
 shasum -a 256 deps.tar.gz
 ```
 
