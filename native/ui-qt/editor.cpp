@@ -10,6 +10,7 @@
 #include "editorfont.h"
 #include "editorsyntax.h"
 #include "editortext.h"
+#include "editorformatter.h"
 
 #include <QAction>
 #include <QScrollBar>
@@ -139,6 +140,9 @@ EditorWindow::EditorWindow(QWidget * parent, const QString & title) : QMainWindo
   shortcuts::attach("resetZoom",reset);
   addActions({larger,smaller,reset});
   editorText->configure(menu);
+  menu->addAction(FscText::tr("External formatter"),[this,title]{
+    formatter::show(FEdit,QFileInfo(title.section("  —  ",0,0)).fileName());
+  })->setObjectName("externalFormatter");
   auto *lineEndings = menu->addMenu(FscText::tr("Line endings"));
   for (auto eol : {Eol::Lf,Eol::CrLf}) {
     const QString name=eol==Eol::Lf ? "LF" : "CRLF";

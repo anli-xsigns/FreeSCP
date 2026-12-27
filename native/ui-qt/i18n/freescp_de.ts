@@ -4831,6 +4831,10 @@ Benötigter temporärer Speicherplatz: %3 Byte.</translation>
         <translation>Zoom zurücksetzen</translation>
     </message>
     <message>
+        <source>External formatter</source>
+        <translation>Externer Formatierer</translation>
+    </message>
+    <message>
         <source>Line endings</source>
         <translation>Zeilenenden</translation>
     </message>
@@ -6493,8 +6497,56 @@ Aktion: %2</translation>
         <translation>Aktion fehlgeschlagen. Prüfen Sie Rechte und Zustand.</translation>
     </message>
     <message>
+        <source>Formatter failed or returned invalid UTF-8 text.</source>
+        <translation>Formatierung fehlgeschlagen oder ungültige UTF-8-Ausgabe.</translation>
+    </message>
+    <message>
+        <source>Formatting locally…</source>
+        <translation>Lokale Formatierung läuft…</translation>
+    </message>
+    <message>
+        <source>Formatter time or output limit exceeded.</source>
+        <translation>Zeit- oder Ausgabegrenze überschritten.</translation>
+    </message>
+    <message>
+        <source>Supports selected text</source>
+        <translation>Unterstützt markierten Text</translation>
+    </message>
+    <message>
         <source>Program</source>
         <translation>Programm</translation>
+    </message>
+    <message>
+        <source>File mask</source>
+        <translation>Dateimaske</translation>
+    </message>
+    <message>
+        <source>Arguments (one per line)</source>
+        <translation>Argumente (eines pro Zeile)</translation>
+    </message>
+    <message>
+        <source>Timeout (seconds)</source>
+        <translation>Zeitlimit (Sekunden)</translation>
+    </message>
+    <message>
+        <source>Run trusted programs only. The program receives your text on standard input and must return UTF-8 on standard output.</source>
+        <translation>Nur vertrauenswürdige Programme starten. Das Programm erhält den Text über die Standardeingabe und muss UTF-8 über die Standardausgabe zurückgeben.</translation>
+    </message>
+    <message>
+        <source>Save rule</source>
+        <translation>Regel speichern</translation>
+    </message>
+    <message>
+        <source>Remove rule</source>
+        <translation>Regel entfernen</translation>
+    </message>
+    <message>
+        <source>Format document</source>
+        <translation>Dokument formatieren</translation>
+    </message>
+    <message>
+        <source>Format selection</source>
+        <translation>Auswahl formatieren</translation>
     </message>
     <message>
         <source>State</source>

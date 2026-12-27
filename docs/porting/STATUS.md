@@ -3012,3 +3012,14 @@ edit. This restores text in the current encoding and EOL mode. Nothing is
 sent until Save. tests/editorversions.py verifies cancellation, partial and
 full restore, undo and corrupt storage. tests/editguard.py exercises local and
 SFTP conflicts after preview. Comparison also preserves non-breaking spaces.
+
+### FSC-285 · External formatter rules
+
+Format → External formatter stores a program and literal argument lines per
+mask. Only the two explicit format buttons run a program. Use trusted tools
+only. QProcess runs directly with normal user privileges in a disposable
+working directory, without an implicit shell. Input and output are UTF-8
+standard streams, without document paths. Preview before applying, then save
+separately. Limit 64 MiB output, timeout 1–120 seconds. tests/formatter.py
+checks selection, CRLF, spaces and shell characters, undo, invalid output,
+failure, cancellation, timeout, concurrent edits and working directory cleanup.
