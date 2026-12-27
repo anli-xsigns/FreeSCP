@@ -3869,6 +3869,10 @@ Sitzung: %3</translation>
         <translation>Webhook-Einstellungen</translation>
     </message>
     <message>
+        <source>NFS mounts</source>
+        <translation>NFS-Einhängepunkte</translation>
+    </message>
+    <message>
         <source>SMB shares</source>
         <translation>SMB-Freigaben</translation>
     </message>
@@ -9214,6 +9218,26 @@ Auswahl:
     <message>
         <source>Permanently delete this item?</source>
         <translation>Dieses Element endgültig löschen?</translation>
+    </message>
+    <message>
+        <source>View cancelled. Check any writes already started.</source>
+        <translation>Ansicht abgebrochen. Bereits gestartete Schreibvorgänge prüfen.</translation>
+    </message>
+    <message>
+        <source>Too many pending requests</source>
+        <translation>Zu viele ausstehende Anfragen</translation>
+    </message>
+    <message>
+        <source>NFS export missing or changed. Check the mount point.</source>
+        <translation>NFS-Export fehlt oder wurde geändert. Einhängepunkt prüfen.</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Wird geladen…</translation>
+    </message>
+    <message>
+        <source>Absolute local file path</source>
+        <translation>Absoluter lokaler Dateipfad</translation>
     </message>
 </context>
 <context>
