@@ -1,5 +1,6 @@
 #pragma once
 #include "servercompare.h"
+#include "logviewer.h"
 #include <QComboBox>
 #include <QCheckBox>
 #include <QMessageBox>
@@ -22,6 +23,7 @@ class Inspector:public QDialog {
     return FscText::tr("Outcome unknown. Refresh to check the state before any further action.");
   }
 protected:
+  bool owns(const Target &session) const {return session.id && session.id==owner.id && session.address==owner.address;}
   QVBoxLayout *layout=new QVBoxLayout(this);
   QHBoxLayout *filters=new QHBoxLayout;
   QHBoxLayout *actions=new QHBoxLayout;
@@ -344,6 +346,26 @@ public:
     name=search(FscText::tr("Filter by name, ID or image"));
     filters->addWidget(stopped);
     connect(stopped,&QCheckBox::toggled,this,[this]{filter();});
+    auto *logs=new QPushButton(FscText::tr("Container logs"));
+    logs->setObjectName("containerLogs");
+    logs->setAutoDefault(false);
+    actions->insertWidget(0,logs);
+    auto update=[this,logs]{
+      auto *row=table->currentItem();
+      logs->setEnabled(row && !row->isHidden() && refresh->isEnabled());
+    };
+    connect(table,&QTreeWidget::currentItemChanged,logs,update);
+    connect(name,&QLineEdit::textChanged,logs,update);
+    connect(stopped,&QCheckBox::toggled,logs,update);
+    update();
+    connect(logs,&QPushButton::clicked,this,[this,current] {
+      auto *row=table->currentItem();
+      const auto session=current();
+      if (!row || row->isHidden() || !refresh->isEnabled() || !owns(session)) return;
+      engine::ServerItem item{row->text(0).toStdString(),row->text(3).toStdString(),row->toolTip(1).toStdString()};
+      liveLog::Viewer viewer(this,session.id,session.address,item);
+      viewer.exec();
+    });
     buttonsFor(engine::changeContainer,[this] {
       auto *row=table->currentItem();
       if (!row || row->isHidden()) return engine::ServerItem{};

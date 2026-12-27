@@ -3147,6 +3147,43 @@ bool replaceRemoteLink(const std::string & path, const std::string & temporary,
   return false;
 }
 
+LogProbe containerLogProbe(int sessionId,ServerItem item)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || !Configuration || Configuration->Logging || getenv("WINSCP_SESSIONLOG") ||
+      !remoteConnected() || sessionId<=0 || sessionId!=activeSessionId() || item.identity.size()!=64 ||
+      item.identity.find_first_not_of("0123456789abcdef")!=std::string::npos) return {};
+  auto params=AS().params;
+  if (!params.valid || params.interactive || params.hostKey.IsEmpty() ||
+      (params.o.protocol!=Protocol::Sftp && params.o.protocol!=Protocol::Scp)) return {};
+  params.o.protocol=Protocol::Scp;
+  return [params,item,connection=std::shared_ptr<ParConn>()](std::int64_t) mutable -> LogChunk {
+    if (credentialsLocked) return {};
+    try {
+      if (!connection) connection=openPrivateTerminal(params,true,45);
+      auto *term=connection->term.get();
+      if (!term->Active || !term->IsCapable[fcAnyCommand]) return {};
+      const std::string docker="LC_ALL=C docker --host unix:///var/run/docker.sock container ";
+      // Only a validated full ID is interpolated. A bounded encoded frame keeps
+      // arbitrary bytes and partial UTF-8 out of the SSH line protocol.
+      const std::string query=docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.StartedAt}}' "+
+        item.identity+" 2>/dev/null && { "+docker+"logs --tail 200 "+item.identity+
+        " 2>&1 && printf '\\nFSC_OK' || printf '\\nFSC_NO'; } | tail -c 65544 | base64 | fold -w 76; :";
+      LogChunk result;
+      term->AnyCommand(FromU8(query),[&](const UnicodeString &line,TCaptureOutputType type) {
+        if (credentialsLocked || line.Length()>1024 || result.bytes.size()>88000) throw Exception(UnicodeString(L"Cancelled"));
+        if (type!=cotOutput) return;
+        if (result.identity.empty()) result.identity=ToU8(line);
+        else result.bytes+=ToU8(line);
+      });
+      auto prefix=item.identity+"|/"+item.name+"|";
+      if (result.identity.compare(0,prefix.size(),prefix)!=0 || result.bytes.empty()) return {};
+      result.total=result.bytes.size();
+      return result;
+    } catch (...) {return {};}
+  };
+}
+
 // Owned and destroyed by the single reader thread of a log viewer.
 LogProbe logProbe(int sessionId,const std::string &path)
 {

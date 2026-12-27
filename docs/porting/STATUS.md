@@ -2292,3 +2292,18 @@ Their test containers have no network and no published ports. The test covers
 matching names across servers, a replacement by rename, a missing reply, the
 production lock and a shell-less server. The SSH action timeout is 55 seconds
 to allow cold starts in emulation. No automatic replay on timeout.
+
+### FSC-241 — Container logs
+
+The selected container opens a memory-only rolling window on demand, limited
+to 200 lines and 64 KiB. It polls the pinned SSH connection every two seconds
+with one read outstanding at most. The remote shell needs tail, base64 and
+fold. No session logging. The ID is fixed and a changed name stops the view.
+Polling can miss bursts. Restart, interrupted reads, resume and lost overlap
+warn of possible gaps. Up to four additional reads are allowed for temporary
+log errors on the same live connection. Closing stops polling and discards
+pending output. An in-flight SSH read can finish within its timeout.
+
+tests/dockerlogs.py takes the test_sync_ui path and uses the FSC-240 guest.
+It checks split UTF-8, multiline order, filter, pause, search, a real restart,
+interrupted SSH via a local proxy and continued operation after closing.

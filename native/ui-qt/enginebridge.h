@@ -429,6 +429,7 @@ enum class ServerAction { Start, Stop, Restart };
 struct ServerItem {
   std::string name,state,identity;
 };
+LogProbe containerLogProbe(int sessionId,ServerItem item);
 ResourceProbe changeService(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
 ResourceProbe changeContainer(int sessionId,ServerItem item,ServerAction action,const std::function<bool()> &cancel);
 enum class ResourceView { System, Load, Comparison, Processes, Services, Containers };

@@ -2,12 +2,12 @@
     using syncTest::require;
     using namespace serverResources;
     QList<int> ids;
-    for (int i=0;i<3;++i) {
+    for (int i=0;i<(args.first()=="logs"?1:3);++i) {
       engine::ConnectOptions o;
       o.host="127.0.0.1";
       o.port=qgetenv("TEST_PORTS").split(',')[i].toInt();
       o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
-      o.user=((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
+      o.user=args.first()=="logs" || ((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
       if (o.user=="root" && i==0) o.siteId="test-admin";
       o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
       require(connectWith(o),"comparison endpoint");
@@ -17,7 +17,7 @@
     auto waitFor=[&](auto predicate,const char *message) {
       QElapsedTimer t;
       t.start();
-      while (!predicate() && t.elapsed()<(args.first()=="containers"?90000:40000)) {QApplication::processEvents();QThread::msleep(8);}
+      while (!predicate() && t.elapsed()<((args.first()=="containers" || args.first()=="logs")?105000:40000)) {QApplication::processEvents();QThread::msleep(8);}
       require(predicate(),message);
     };
     auto selectSession=[&](int index) {
@@ -25,6 +25,61 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="logs") {
+      openContainers();
+      auto &view=*containers;
+      waitFor([&]{return view.refresh->isEnabled();},"Docker log list");
+      auto rows=view.table->findItems("twin",Qt::MatchExactly);
+      require(rows.size()==1,"source");
+      auto id=rows.first()->toolTip(1);
+      view.table->setCurrentItem(rows.first());
+      auto signal=[](QString step) {
+        QFile file(qEnvironmentVariable("SYNC_ROOT")+"/"+step);
+        syncTest::require(file.open(QIODevice::WriteOnly),"control");
+      };
+      QTimer::singleShot(0,&view,[&] {
+        auto *v=dynamic_cast<liveLog::Viewer*>(QApplication::activeModalWidget());
+        require(v,"viewer");
+        auto content=[&]{return v->output->toPlainText();};
+        waitFor([&]{return content().contains("hello") || !v->pause->isEnabled();},"first log");
+        qInfo()<<v->status->text();
+        require(content().contains("hello"),"initial tail");
+        bool source=false;
+        for (auto label:v->findChildren<QLabel*>()) source|=label->text().contains(id) && label->text().contains("twin");
+        require(source,"visible identity");
+        v->pause->click();
+        signal("emit");
+        waitFor([&]{return QFileInfo::exists(qEnvironmentVariable("SYNC_ROOT")+"/emitted");},"fixture stream");
+        require(!content().contains("alpha"),"pause");
+        v->pause->click();
+        waitFor([&]{return content().contains("omega");},"log update");
+        require(content().contains(QString::fromUtf8("alpha\nGrüße 🌍\nomega")) && content().count("alpha")==1,"order and unicode");
+        v->filter->setText("alpha");
+        require(content()=="alpha","filter");
+        v->filter->clear();
+        v->search->setText("omega");
+        for (auto b:v->findChildren<QPushButton*>()) if (b->text()=="Next") b->click();
+        require(v->output->textCursor().selectedText()=="omega","find");
+        const auto path=qEnvironmentVariable("DASH_SHOT");
+        if (!path.isEmpty()) {
+          v->grab().save(path+"/logs.png");
+          v->resize(540,370);
+          v->grab().save(path+"/small.png");
+        }
+        signal("restart");
+        waitFor([&]{return content().count("hello")>=2 || !v->pause->isEnabled();},"restart");
+        qInfo()<<"restart"<<content().count("hello")<<v->status->text()<<v->pause->isEnabled();
+        require(content().count("hello")==2 && v->status->text().contains("missing"),"restart gap");
+        signal("drop");
+        waitFor([&]{return !v->pause->isEnabled();},"disconnection");
+        require(v->status->text().contains("missing"),"gap warning");
+        v->reject();
+      });
+      view.findChild<QPushButton*>("containerLogs")->click();
+      view.close();
+      qInfo()<<"PASS container logs, pause, multiline UTF-8, filter, find, restart, connection loss";
+      return;
+    }
     if (args.first()=="containers") {
       selectSession(0);
       openContainers();

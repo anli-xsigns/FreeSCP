@@ -1395,8 +1395,20 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Protokoll rotiert oder neu geschrieben</translation>
     </message>
     <message>
+        <source>Log window changed · Some lines may be missing</source>
+        <translation>Protokollausschnitt geändert · Zeilen können fehlen</translation>
+    </message>
+    <message>
+        <source>Disconnected · Some lines may be missing</source>
+        <translation>Verbindung getrennt · Zeilen können fehlen</translation>
+    </message>
+    <message>
         <source>Read denied or partial access unavailable.</source>
         <translation>Lesen verweigert oder Teilzugriff nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Container logs unavailable or interrupted. Some lines may be missing. Select the container again.</source>
+        <translation>Containerprotokolle nicht verfügbar oder unterbrochen. Zeilen können fehlen. Container erneut auswählen.</translation>
     </message>
     <message>
         <source>Pause</source>
@@ -1409,6 +1421,10 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Last 64 KiB · Up to 512 KiB in memory</source>
         <translation>Letzte 64 KiB · Bis zu 512 KiB im Speicher</translation>
+    </message>
+    <message>
+        <source>Last 200 lines · Up to 64 KiB in memory</source>
+        <translation>Letzte 200 Zeilen · Bis zu 64 KiB im Speicher</translation>
     </message>
     <message>
         <source>Filter loaded lines</source>
@@ -5919,6 +5935,10 @@ Aktion: %2</translation>
     <message>
         <source>Filter by name, ID or image</source>
         <translation>Nach Name, ID oder Image filtern</translation>
+    </message>
+    <message>
+        <source>Container logs</source>
+        <translation>Containerprotokolle</translation>
     </message>
     <message>
         <source>Cannot list containers. Check Docker, socket permissions and SSH access on the server.</source>
