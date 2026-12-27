@@ -37,14 +37,20 @@ public:
     settle.setSingleShot(true);
     connect(&settle,&QTimer::timeout,this,[this]{changed.start();notify();});
     if (!system) return;
+#if QT_VERSION >= QT_VERSION_CHECK(6,3,0)
     QNetworkInformation::loadDefaultBackend();
+#else
+    QNetworkInformation::load(QNetworkInformation::Feature::Reachability);
+#endif
     if (auto *info=QNetworkInformation::instance()) {
       auto event=[this,info]{
         update(info->reachability()==QNetworkInformation::Reachability::Disconnected ||
                info->isBehindCaptivePortal());
       };
       connect(info,&QNetworkInformation::reachabilityChanged,this,event);
+#if QT_VERSION >= QT_VERSION_CHECK(6,3,0)
       connect(info,&QNetworkInformation::transportMediumChanged,this,event);
+#endif
       connect(info,&QNetworkInformation::isBehindCaptivePortalChanged,this,event);
       if (info->reachability()==QNetworkInformation::Reachability::Disconnected ||
           info->isBehindCaptivePortal()) event();
