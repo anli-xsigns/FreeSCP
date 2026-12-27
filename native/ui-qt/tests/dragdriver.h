@@ -34,6 +34,10 @@
         for (auto *button:bar->findChildren<QToolButton*>())
           if (button->isVisible() && button->accessibleName()==parent)
             target=bar->mapToGlobal(button->geometry().topLeft()+QPoint(8,8));
+        if (args.contains("row")) {
+          require(left->entries().front().isParent,"parent entry");
+          target=port->mapToGlobal(QPoint(port->width()/2,view->rowHeight(0)/2));
+        }
         require(!target.isNull(),"parent segment");
         QFile coords(root+"/points");
         require(coords.open(QIODevice::WriteOnly),"points");

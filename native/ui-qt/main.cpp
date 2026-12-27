@@ -5161,12 +5161,28 @@ int main(int argc, char ** argv)
         runPrefix(src,names.first(),QDir(dest).filePath(names.first()),move);
         return;
       }
-      if (!move && names.size()==1 && src->entryNamed(names.first())->isDir) {
-        const auto result=duplicateTree(&window,QDir(src->path()).filePath(names.first()),dest,names.first(),true);
-        logAction(src,{},FscText::tr("Copy"),QDir(src->path()).filePath(names.first()),QDir(dest).filePath(names.first()),result.isEmpty());
-        if (!result.isEmpty()) appMessage(&window,FscText::tr("Duplicate"),result);
-        src->refresh();
-        return;
+      if (!move) {
+        // Copy-data handles files only. Use the same guarded tree copy as Duplicate
+        // for folders, including mixed selections, without changing the panel CWD.
+        QStringList files;
+        const bool direct=engine::remoteCapable(engine::Capability::RemoteCopy);
+        const auto from=src->path();
+        for (const auto &name:names) {
+          const auto *entry=src->entryNamed(name);
+          if (!entry || from!=src->path() || visibleSession()!=session) return;
+          if (!entry->isDir && direct) { files<<name; continue; }
+          const auto source=QDir(from).filePath(name);
+          const auto result=duplicateTree(&window,source,dest,name,true,!entry->isDir);
+          logAction(src,{},FscText::tr("Copy"),source,QDir(dest).filePath(name),result.isEmpty());
+          if (!result.isEmpty()) {
+            src->refresh();
+            appMessage(&window,FscText::tr("Duplicate"),result);
+            return;
+          }
+        }
+        if (files.isEmpty()) { src->refresh(); return; }
+        if (visibleSession()!=session || !valid()) return;
+        names=files;
       }
       if (!engine::remoteCapable(move?engine::Capability::RemoteMove:engine::Capability::RemoteCopy)) {
         appMessage(&window,FscText::tr("Error"),FscText::tr("Operation not supported by the server."));
@@ -9048,6 +9064,7 @@ int main(int argc, char ** argv)
 #ifdef FREESCP_SYNC_TEST
 #include "tests/recoverydriver.h"
 #include "tests/presetdriver.h"
+#include "tests/parentdropdriver.h"
 #include "tests/profiledriver.h"
 #include "tests/clipboarddriver.h"
 #include "tests/historydriver.h"

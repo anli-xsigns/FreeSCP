@@ -316,8 +316,10 @@ protected:
       const auto action=folderDrag::action(e);
       if (tracking && dragRevision==revision && !dest.isEmpty() && pos.x()<=parts[i].rect.right()-arrow &&
           action!=Qt::IgnoreAction && dropFolder && dropFolder(dest,action==Qt::MoveAction,commit)) {
-        dropIndex=i;
-        bar->update();
+        if (dropIndex!=i) {
+          dropIndex=i;
+          bar->repaint();
+        }
         e->setDropAction(action);
         e->accept();
         if (!commit) folderDrag::hint(bar,pos,dest,action);

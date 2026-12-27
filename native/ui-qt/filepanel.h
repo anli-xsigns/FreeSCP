@@ -33,6 +33,7 @@
 #include <QFileIconProvider>
 #include "systemtype.h"
 #include <QFileInfo>
+#include <sys/stat.h>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
@@ -448,13 +449,18 @@ public:
       const bool same=src==this || (!src->isRemote() && !isRemote());
       if (same && dest==src->path()) return false;
       for (const auto &name:src->FDragItems) {
-        if (!src->entryNamed(name)) return false;
+        const auto *entry=src->entryNamed(name);
+        if (!entry || entry->isParent || name==".." || name=="." || name.contains('/')) return false;
         if (same) {
           const auto path=QDir(src->path()).filePath(name);
-          if (dest==path || dest.startsWith(path+"/")) return false;
+          const auto target=QDir(dest).filePath(name);
+          if (dest==path || dest.startsWith(path+"/") || path.startsWith(target+"/")) return false;
           if (!FRemote) {
             const auto real=QFileInfo(path).canonicalFilePath();
             const auto parent=QFileInfo(dest).canonicalFilePath();
+            struct stat from{},to{};
+            if (::stat(QFile::encodeName(path),&from)==0 && ::stat(QFile::encodeName(target),&to)==0 &&
+                from.st_dev==to.st_dev && from.st_ino==to.st_ino) return false;
             if (real.isEmpty() || parent.isEmpty() || real==parent || parent.startsWith(real+"/") ||
                 QFileInfo(dest)==QFileInfo(src->path())) return false;
           }
@@ -520,6 +526,7 @@ public:
     FView->installEventFilter(this);
     FView->viewport()->installEventFilter(this);     // drag start + drop target
     FView->viewport()->setAcceptDrops(true);
+    connect(FView->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{clearParentDrop();});
 
     // --- status line: "0 B of 12.3 KiB in 0 of 7" on the left, hidden/filtered counts on the right ---
     auto * status = new QWidget;
@@ -948,6 +955,7 @@ public:
       std::vector<engine::DirEntry>().swap(FEntries);
       std::vector<size_t>().swap(visibleOrder);
     }
+    clearParentDrop();
     FAll = std::move(entries);
     if (FRemote && listError.empty() && onListing) onListing(spaceOwner,FPath,FAll);
     refreshGit();
@@ -1080,6 +1088,12 @@ public:
     QVariant data(const QModelIndex &idx,int role) const override {
       if (!idx.isValid() || idx.row()>=rows || idx.row()>=int(owner->FEntries.size()) ||
           idx.column()>=int(owner->FColumns.size())) return {};
+      if (idx.row()==owner->parentHover && role==Qt::BackgroundRole) {
+        // The source selection remains solid, even when directly adjacent.
+        auto tint=owner->FView->palette().highlight().color();
+        tint.setAlpha(68);
+        return QBrush(tint);
+      }
       const auto key=quint64(idx.row())*columnCount()+idx.column();
       auto *item=cells.object(key);
       if (!item) {
@@ -1454,6 +1468,22 @@ protected:
     if (obj == FView->viewport())
     {
       static const char * kFmt = "application/x-winscp-files";
+      if (ev->type()==QEvent::DragLeave) clearParentDrop();
+      if (s_dragSource && s_dragSource->window()==window() &&
+          (ev->type()==QEvent::DragEnter || ev->type()==QEvent::DragMove || ev->type()==QEvent::Drop)) {
+        auto *drop=static_cast<QDropEvent*>(ev);
+        const bool parent=parentDrop(drop);
+        // Keep receiving moves across the source list until the pointer reaches "..".
+        if (ev->type()==QEvent::DragEnter && (parent ? !drop->isAccepted() : s_dragSource==this)) {
+          drop->setDropAction(Qt::IgnoreAction);
+          drop->accept();
+          return true;
+        }
+        if (parent || s_dragSource==this) {
+          if (!parent) drop->ignore();
+          return true;
+        }
+      }
       if (ev->type() == QEvent::MouseButtonPress)
       {
         auto * me = static_cast<QMouseEvent *>(ev);
@@ -1476,6 +1506,8 @@ protected:
             (me->pos() - FDragStart).manhattanLength() >= QApplication::startDragDistance() &&
             FView->indexAt(FDragStart).isValid())
         {
+          const int row=FView->rowAt(FDragStart.y());
+          if (row<0 || row>=int(FEntries.size()) || FEntries[row].isParent) return false;
           if (FDragItems.isEmpty()) FDragItems = selectedItems();
           if (FDragItems.isEmpty()) return false;
           selectNames(FDragItems);
@@ -1553,6 +1585,44 @@ protected:
   }
 
 private:
+  void clearParentDrop() {
+    if (parentHover<0) return;
+    const int row=parentHover;
+    parentHover=-1;
+    FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
+    QToolTip::hideText();
+  }
+
+  bool parentDrop(QDropEvent *event) {
+    const bool commit=event->type()==QEvent::Drop;
+    const auto pos=event->position().toPoint();
+    const int row=FView->rowAt(pos.y());
+    if (row<0 || row>=int(FEntries.size()) || !FEntries[row].isParent) {
+      clearParentDrop();
+      return false;
+    }
+    const auto action=folderDrag::action(event);
+    const auto dest=u8(engine::parentDir(s8(FPath)));
+    if (FPath=="/" || dest.isEmpty() || dest==FPath || action==Qt::IgnoreAction ||
+        !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
+      clearParentDrop();
+      event->ignore();
+    } else {
+      event->setDropAction(action);
+      event->accept();
+      if (commit) clearParentDrop();
+      else {
+        if (parentHover!=row) {
+          parentHover=row;
+          // AppKit runs a nested tracking loop during a native drag.
+          FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
+        }
+        folderDrag::hint(FView->viewport(),pos,dest,action);
+      }
+    }
+    return true;
+  }
+
   void activateSelf() { if (onActivated) onActivated(); }
 
   void activate(int row)
@@ -1741,6 +1811,7 @@ private:
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;
   QToolButton * FNewLinkBtn = nullptr;
   QWidget * FOperations = nullptr;
+  int parentHover=-1;
   QTableView * FView;
   Listing * FModel;
   QLabel * FStatus, * FStatusRight, * FSpace;
