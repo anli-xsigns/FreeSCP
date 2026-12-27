@@ -7,7 +7,7 @@ import secrets
 import sys
 import tempfile
 
-async def run(root):
+async def run(root,routes=None):
     (root / ".sync-test").touch()
     (root / "files").mkdir()
     (root / "files" / "anchor").write_bytes(b"anchor")
@@ -82,6 +82,8 @@ async def run(root):
           QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),WINSCP_QUERY_ANSWER="Connect Once",
           WINSCP_UITEST="terminal-test",SYNC_PASSWORD=password,SYNC_PORT=str(target.get_port()),
           SECOND_PORT=str(second.get_port()),JUMP_PORT=str(jump.get_port()),NO_SHELL=str(restricted.get_port()))
+        if routes:
+            return await routes(env,target.get_port(),jump.get_port(),events)
         app=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
         async def drain():
             async for line in app.stdout:
@@ -108,5 +110,6 @@ async def run(root):
         assert {"jump","resize","interrupt"}<=set(events),events
         print("PASS isolated SSH sessions, PTY, jump and secret-free log",events)
 
-with tempfile.TemporaryDirectory() as tmp:
-    asyncio.run(run(Path(tmp).resolve()))
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        asyncio.run(run(Path(tmp).resolve()))

@@ -1675,10 +1675,6 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Produktion: Schreibzugriff gesperrt</translation>
     </message>
     <message>
-        <source>This proxy configuration is not supported by the integrated terminal.</source>
-        <translation>Das integrierte Terminal unterstützt diese Proxy-Konfiguration nicht.</translation>
-    </message>
-    <message>
         <source>Open Terminal needs an active SFTP/SCP session</source>
         <translation>Das Terminal benötigt eine aktive SFTP- oder SCP-Sitzung</translation>
     </message>
@@ -2539,6 +2535,10 @@ Sitzung: %3</translation>
     <message>
         <source>Could not save the start time.</source>
         <translation>Die Startzeit konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>The integrated terminal requires SOCKS4, SOCKS5 or HTTP CONNECT and /usr/bin/nc with Unix socket support. Check the proxy address and credentials.</source>
+        <translation>Das integrierte Terminal benötigt SOCKS4, SOCKS5 oder HTTP CONNECT und /usr/bin/nc mit Unterstützung für Unix-Sockets. Prüfen Sie die Proxy-Adresse und die Zugangsdaten.</translation>
     </message>
     <message>
         <source>S3 folder</source>

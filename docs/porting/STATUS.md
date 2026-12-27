@@ -2197,3 +2197,12 @@ Open Properties on one object, then **S3 object details**. HEAD, GetObjectTaggin
 Restore requires an enabled versioned bucket, permission to read its versioning state, a live object with an identifiable current version, and a readable earlier non-null version up to 5 GiB. Delete markers are display-only. Confirming makes a new copy under the current key. Bucket defaults apply to the new ACL. The client verifies a distinct new version and compares the old content attributes. Avoid concurrent writers. These requests are not atomic, and unsupported conditional headers or changed ETags may leave a result requiring inspection. Reopen to refresh after writes.
 
 Offscreen tests/s3object.py uses a private HTTP proxy with synthetic unversioned and versioned buckets. It checks empty and denied sections, cancellation, tag edits and deletion, refused writes, stale versions, paged history with a delete marker, and version-specific restore. Object GET and ACL changes are prohibited by the fixture. Also run tests/acl.py, tests/s3prefix.py and tests/s3.py.
+
+### FSC-234 — Integrated terminal proxy routes
+
+See PROXIES.md for prerequisites. tests/terminalproxy.py runs real OpenSSH
+PTYs, an isolated SSH jump server and loopback SOCKS4, SOCKS5 and HTTP CONNECT
+listeners. Checks include parallel tabs, exceptions, denied credentials,
+offline proxy, changed host key, cleanup, secret-free arguments, screen and
+logs, and continued SFTP operation. tests/panels.py checks the production
+gate. Also run tests/terminal.py and tests/proxyroutes.py.

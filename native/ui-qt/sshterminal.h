@@ -17,6 +17,7 @@
 #include <QSocketNotifier>
 #include <QStringDecoder>
 #include <QTemporaryDir>
+#include "terminalproxy.h"
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QTextBlock>
@@ -159,6 +160,7 @@ protected:
 
 class Session final: public QWidget {
   QTemporaryDir dir;
+  std::unique_ptr<Route> route;
   int fd=-1;
   pid_t child=-1;
   QSocketNotifier *reader=nullptr;
@@ -214,6 +216,7 @@ class Session final: public QWidget {
     }
   }
   void release() {
+    route.reset();
     poll.stop();
     prompt=false;
     updateControls();
@@ -309,7 +312,7 @@ public:
     status->setText(FscText::tr("Shell closed"));
     if (ended && pid>0) ended(true);
   }
-  bool start(const terminallogic::SshTarget &t,const QStringList &temps,bool agent,const QString &root={}) {
+  bool start(const terminallogic::SshTarget &t,const QStringList &temps,bool agent,const QString &root={},const engine::ConnectOptions *options=nullptr) {
     cleanup=temps;
     if (engine::credentialsLocked || !QFileInfo("/usr/bin/ssh").isExecutable() || !dir.isValid() || terminallogic::sshCommand(t).empty()) return false;
     auto host=[](const std::string &h,const std::string &u,int port,const std::string &key) {
@@ -328,6 +331,12 @@ public:
       const auto jump=host(t.tunnelHost,t.tunnelUser,t.tunnelPort,t.tunnelKey);
       if (jump.isEmpty()) return false;
       config+=" ProxyJump freescp-jump\nHost freescp-jump\n"+jump;
+    }
+    if (options && Route::needed(*options)) {
+      route=std::make_unique<Route>();
+      const auto line=route->start(*options);
+      if (line.isEmpty()) return false;
+      config+=line;
     }
     config+="Host *\n StrictHostKeyChecking ask\n ForwardAgent no\n ConnectTimeout 15\n ServerAliveInterval 15\n ServerAliveCountMax 2\n";
     if (!agent) config+=" IdentityAgent none\n";
