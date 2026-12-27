@@ -16,6 +16,7 @@
 #include "translations.h"
 #include "filemarks.h"
 #include "protectedpaths.h"
+#include <QPushButton>
 #include <QCryptographicHash>
 #include "shortcuts.h"
 #include "toolbars.h"
@@ -543,6 +544,10 @@ public:
 
     layout->addWidget(nav);
     layout->addWidget(ops);
+    productionButton=new QPushButton;
+    productionButton->setObjectName("productionAccess");
+    productionButton->hide();
+    layout->addWidget(productionButton);
     layout->addWidget(FCaption);
     protection=new QLabel(FscText::tr("Directory protected against changes"));
     protection->setObjectName("directoryProtection");
@@ -664,6 +669,7 @@ public:
   }
 
   QString path() const { return FPath; }
+  QPushButton *productionButton=nullptr;
   QString markScope() const { return viewScope; }
   void refreshNotes() {
     notes=fileMarks::notes(viewScope);

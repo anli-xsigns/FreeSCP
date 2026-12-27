@@ -632,6 +632,10 @@ Nicht gespeichert: %1</translation>
         <translation>Gespeicherte Verbindungen</translation>
     </message>
     <message>
+        <source>Production</source>
+        <translation>Produktion</translation>
+    </message>
+    <message>
         <source>Organization</source>
         <translation>Organisation</translation>
     </message>
@@ -818,6 +822,14 @@ Nicht gespeichert: %1</translation>
     <message>
         <source>all folder pairs of “%1”</source>
         <translation>alle Ordnerpaare von „%1“</translation>
+    </message>
+    <message>
+        <source>Remove production protection from %1?</source>
+        <translation>Produktionsschutz für %1 entfernen?</translation>
+    </message>
+    <message>
+        <source>Could not save the production setting.</source>
+        <translation>Die Produktionseinstellung konnte nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Import and export</source>
@@ -1637,6 +1649,10 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Lokaler Tab</translation>
     </message>
     <message>
+        <source>Production: write access locked</source>
+        <translation>Produktion: Schreibzugriff gesperrt</translation>
+    </message>
+    <message>
         <source>This proxy configuration is not supported by the integrated terminal.</source>
         <translation>Das integrierte Terminal unterstützt diese Proxy-Konfiguration nicht.</translation>
     </message>
@@ -2415,6 +2431,28 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Write blocked by directory protection</source>
         <translation>Schreibzugriff durch Verzeichnisschutz blockiert</translation>
+    </message>
+    <message>
+        <source>Production · Writes enabled · Lock now</source>
+        <translation>Produktion · Schreiben erlaubt · Jetzt sperren</translation>
+    </message>
+    <message>
+        <source>Production · Read only · Allow writes…</source>
+        <translation>Produktion · Schreibgeschützt · Schreiben erlauben…</translation>
+    </message>
+    <message>
+        <source>Existing shells and external programs are outside this protection.</source>
+        <translation>Laufende Shells und externe Programme sind von diesem Schutz ausgenommen.</translation>
+    </message>
+    <message>
+        <source>Allow writes for 10 minutes?
+Host: %1
+User: %2
+Session: %3</source>
+        <translation>Schreiben für 10 Minuten erlauben?
+Host: %1
+Benutzer: %2
+Sitzung: %3</translation>
     </message>
     <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>

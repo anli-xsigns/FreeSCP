@@ -21,7 +21,7 @@ async def run(root):
         (folder / ".folder").mkdir()
         (folder / ".link").symlink_to("plain")
     async with backend("sftp", a) as first, backend("sftp", b) as second:
-        for phase in ("guard","initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews", "scroll", "marks", "marksRestart"):
+        for phase in ("guard","initial", "restart", "reset", "quick", "paired", "selection", "views", "restoreViews", "scroll", "marks", "marksRestart", "production", "productionRestart"):
             if phase=="quick":
                 (src/"quick/Alpha dir").mkdir(parents=True)
                 for name in ("Alpha.txt","Alpha.bin","beta.txt",".alpha"):
@@ -84,6 +84,7 @@ async def run(root):
             if phase=="marks":
                 assert all((f.read_bytes(),f.stat().st_mtime_ns)==before for f,before in original.items())
                 print("PASS note edits preserve bytes and timestamps")
+        print("PASS production marker, grants, same title, duplicate, schedule, locks, expiry, reconnect and restart")
         assert not any(op in ("filter-list","upload") for server in (first,second) for op,_ in server.operations)
         print("PASS no remote listings or transfers while filtering")
         assert not any(op=="download" for server in (first,second) for op,_ in server.operations)

@@ -8,12 +8,84 @@
       options.user = "test";
       options.password = qgetenv("TEST_PASS").split(',').at(i).toStdString();
       options.protocol = engine::Protocol::Sftp;
+      if (args.first().startsWith("production")) {
+        const auto name=QString("Profile%1").arg(i);
+        const auto password=options.password;
+        options.password.clear();
+        if (args.first()=="production") require(saveSite(name,options),"save profile");
+        require(loadSite(name,options),"load profile");
+        options.password=password;
+        if (!i && args.first()=="production") require(production::set(u8(options.siteId),true),"persist marker");
+      }
       require(connectWith(options), "connect test endpoint");
       tabs << tabBar->currentIndex();
       tabBar->setTabText(tabs.last(), "Same");
     }
     tabBar->setCurrentIndex(tabs[0]);
     left->navigate(qEnvironmentVariable("SYNC_ROOT")+"/a/right");
+    if (args.first().startsWith("production")) {
+      updateProduction();
+      const auto site=productionSite();
+      const int id=visibleSession();
+      std::string error;
+      require(!site.isEmpty() && !right->productionButton->isHidden() &&
+              tabBar->findChild<QLabel*>("productionLabel") && !engine::sessionWriteAllowed() &&
+              !engine::remoteMakeDir("blocked",&error),"production starts locked");
+      if (args.first()=="productionRestart") {
+        QTimer::singleShot(0,&window,[&] {
+          auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          auto *tree=dialog?dialog->findChild<QTreeWidget*>():nullptr;
+          require(tree && tree->findItems("Profile0",Qt::MatchExactly|Qt::MatchRecursive).value(0) &&
+                  tree->findItems("Profile0",Qt::MatchExactly|Qt::MatchRecursive).first()->text(1).contains("Production"),
+                  "login tree after restart");
+          dialog->reject();
+        });
+        doConnect();
+        return;
+      }
+      auto confirm=[&](QMessageBox::StandardButton answer) {
+        QTimer::singleShot(0,&window,[&,answer]{
+          auto *ask=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(ask && ask->text().contains("Production") && ask->text().contains("127.0.0.1") &&
+                  ask->text().contains("test") && ask->text().contains("10 minutes") &&
+                  ask->text().contains("Session: "+QString::number(id)),"grant details");
+          ask->button(answer)->click();
+        });
+        right->productionButton->click();
+      };
+      confirm(QMessageBox::Cancel);
+      require(!engine::sessionWriteAllowed(),"cancel");
+      confirm(QMessageBox::Yes);
+      require(engine::sessionWriteAllowed() && !engine::canDetachTransfer() &&
+              !engine::parallelSupported() && engine::remoteMakeDir("allowed",&error),"grant");
+      require(protectedPaths::save(true,"/allowed",true,false) &&
+              !writeGuard::allow(true,"/allowed/file") && protectedPaths::save(true,"/allowed",true,true),"directory lock");
+      engine::setScheduledSync(true);
+      require(!engine::sessionWriteAllowed(),"scheduled sync");
+      engine::setScheduledSync(false);
+      tabBar->setCurrentIndex(tabs[1]);
+      require(productionSite().isEmpty() && engine::sessionWriteAllowed(),"same title other profile");
+      tabBar->setCurrentIndex(tabs[0]);
+      engine::ConnectOptions copy;
+      require(engine::connectedSession(engine::activeSession(),&copy) && connectWith(copy) &&
+              productionSite()==site && visibleSession()!=id && !engine::sessionWriteAllowed(),"duplicate");
+      tabBar->setCurrentIndex(tabs[0]);
+      require(engine::sessionWriteAllowed(),"original only");
+      right->productionButton->click();
+      require(!engine::sessionWriteAllowed(),"manual lock");
+      production::grant(site,id,1,production::now()-61000);
+      require(!engine::sessionWriteAllowed(),"expiration");
+      production::grant(site,id,1);
+      credentialLock.screenLocked();
+      require(!engine::sessionWriteAllowed(),"system lock");
+      production::grant(site,id,1);
+      require(engine::sessionWriteAllowed(),"before reconnect");
+      engine::debugDropConnection();
+      require(engine::sessionLost() && !production::permitted(site,id),"loss revokes grant");
+      require(engine::reconnect().ok && !engine::sessionWriteAllowed() &&
+              !production::permitted(site,id),"reconnect");
+      return;
+    }
     if (args.first()=="guard") {
       const QString root=qEnvironmentVariable("SYNC_ROOT");
       transfer::Job queued;

@@ -2026,3 +2026,21 @@ use the active session to inspect components, so detached transfers are
 disabled while such rules exist. These are application checks. They do not
 change server permissions, stop external programs, control arbitrary shell
 commands or prevent a concurrent writer from exchanging a checked path.
+
+### FSC-222 — Production profiles
+
+Select a saved site in Login and toggle **Production** in the actions menu.
+The tree, tab, remote panel and message boxes identify production sessions.
+Use the remote panel button to grant writes for ten minutes to the displayed
+host, user and session, or lock immediately. Directory rules still apply.
+Loss of connection, reconnect, close and screen lock revoke access. Scheduled
+sync cannot borrow a grant. Detached transfers and automatic trash cleanup
+are disabled on these profiles. Integrated terminal starts and arbitrary
+server commands require a grant. An existing shell, an external program or
+an operation already dispatched to the server cannot be recalled. The flag
+belongs to the saved site ID. Direct connections and independently created
+profiles for the same host do not share it.
+
+The offscreen panels suite uses two disposable SFTP roots, equal tab titles,
+a duplicated session, a simulated clock offset and screen lock callback,
+an actual reconnect and a second process with the saved profiles.
