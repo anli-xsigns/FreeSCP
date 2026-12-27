@@ -130,6 +130,80 @@
       !plain.discover() && !plain.restore(row) && !plain.favorite(true),"no fallback");
     qInfo()<<"PASS two accounts, favorite, password link, expiry, revoke, native trash, conflict, locks, restore and plain DAV";
   };
+  uiCmd["onedrive-test"]=[&](const QStringList &){
+    using syncTest::require;
+    namespace d=cloudDrive;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    portable::root=root+"/private";
+    d::Browser b;
+    auto wait=[&]{
+      QElapsedTimer timer;timer.start();
+      while (b.busy && timer.elapsed()<6000) QCoreApplication::processEvents(QEventLoop::AllEvents,20);
+      require(!b.busy,"drive timeout");
+    };
+    QUrl login;
+    b.open=[&](QUrl url){login=url;return true;};
+    b.app->setText("11111111-2222-3333-4444-555555555555");
+    auto reply=[&](QString code,bool valid=true){
+      QUrlQuery q(login);
+      require(q.queryItemValue("code_challenge_method")=="S256" &&
+              q.queryItemValue("code_challenge").size()==43,"PKCE");
+      QTcpSocket s;
+      s.connectToHost(QHostAddress::LocalHost,b.auth.listener.serverPort());
+      require(s.waitForConnected(1000),"callback");
+      auto state=valid?q.queryItemValue("state").toUtf8():QByteArray("invalid");
+      s.write("GET /?code="+code.toUtf8()+"&state="+state+" HTTP/1.1\r\nHost: localhost\r\n\r\n");
+      s.flush();
+      QElapsedTimer timer;timer.start();
+      while (!s.bytesAvailable() && timer.elapsed()<1000) QCoreApplication::processEvents();
+      require(s.readAll().contains(valid?"200 OK":"400 Bad"),"callback state");
+    };
+    b.signIn();reply("private",false);
+    require(!b.current.valid() && d::profiles().isEmpty(),"foreign login");
+    b.stop();require(!b.auth.listener.isListening(),"cancel");
+    b.signIn();reply("private");wait();
+    require(b.current.drive=="private" && b.entries.size()==2 && !b.next.isEmpty(),"personal");
+    b.remember->click();require(d::profiles().size()==1,"save");
+    b.list(true);wait();require(b.entries.size()==3 && b.next.isEmpty(),"pagination");
+    auto report=b.entries[0];
+    b.parents.append(b.entries[1]);b.list();wait();
+    require(b.entries.size()==1 && b.entries[0].name=="nested","navigate");
+    b.parents.clear();b.list();wait();
+    b.modify({},"test");wait();require(b.entries.size()==3,"mkdir");
+    b.confirm=[](QString){return true;};
+    b.modify(b.entries.last(),"renamed");wait();require(b.entries.last().name=="renamed","rename");
+    b.confirm=[](QString){return false;};
+    b.modify(b.entries.last(),{},true);require(!b.busy && b.entries.size()==3,"declined");
+    b.confirm=[](QString){return true;};
+    b.modify(b.entries.last(),{},true);wait();require(b.entries.size()==2,"delete");
+    b.download(report,root+"/local");wait();
+    require(!QFileInfo::exists(root+"/local"),"broken download");
+    b.download(report,root+"/local");wait();
+    QFile file(root+"/local");require(file.open(QFile::ReadOnly) && file.readAll()=="private","download");
+    for (auto name:{"tiny","multi"}) {
+      b.upload(root+"/"+name);wait();
+      require(b.history->topLevelItem(b.history->topLevelItemCount()-1)->text(2)=="Done","upload");
+    }
+    b.upload(root+"/tiny");wait();
+    require(b.status->text().contains("409"),"duplicate");
+    b.show();
+    for (int width:{550,820}) {
+      b.resize(width,600);QCoreApplication::processEvents();
+      b.grab().save(qEnvironmentVariable("DASH_SHOT")+"/drive"+QString::number(width)+".png");
+    }
+    b.hide();b.leave();
+    b.saved->setCurrentIndex(1);
+    b.signIn();reply("business");wait();require(!b.current.valid(),"mismatched login");
+    b.saved->setCurrentIndex(0);b.app->setText("11111111-2222-3333-4444-555555555555");
+    b.signIn();reply("business");wait();
+    require(b.current.drive=="business" && b.entries[0].name==report.name,"same name");
+    b.download(b.entries[0],root+"/corp");wait();
+    QFile corp(root+"/corp");require(corp.open(QFile::ReadOnly) && corp.readAll()=="business","drive bound");
+    b.modify({},"forbidden");wait();require(b.status->text().contains("403"),"rights");
+    b.modify({},"expired");wait();require(b.status->text().contains("expired"),"expiry");
+    b.leave();require(!b.current.valid() && b.entries.isEmpty(),"disconnect");
+    qInfo()<<"PASS state, cancel, profile binding, pagination, navigation, mutations, downloads, multipart, collision, denial and expiry";
+  };
   uiCmd["deploy-multi-test"]=[&](const QStringList &) {
     using syncTest::require;
     namespace m=deployment::multi;

@@ -185,6 +185,7 @@
 #include "nfsshares.h"
 #include "azureblob.h"
 #include "nextcloud.h"
+#include "onedrive.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -7759,6 +7760,11 @@ int main(int argc, char ** argv)
       dialog.reload();
       dialog.exec();
       if (session==visibleSession() && !busy()) right->refresh();
+    });
+    mTabs->addAction(FscText::tr("OneDrive"),[&] {
+      auto *browser=new cloudDrive::Browser(&window);
+      browser->setAttribute(Qt::WA_DeleteOnClose);
+      browser->show();
     });
     mTabs->addAction(FscText::tr("NFS mounts"),[&] {
       auto *browser=new shares::Nfs(&window);

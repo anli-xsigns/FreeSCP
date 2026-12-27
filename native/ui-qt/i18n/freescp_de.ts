@@ -2925,10 +2925,6 @@ Sitzung: %3</translation>
         <translation>Offline · Profil geändert</translation>
     </message>
     <message>
-        <source>Waiting</source>
-        <translation>Wartend</translation>
-    </message>
-    <message>
         <source>Start at or after…</source>
         <translation>Starten ab…</translation>
     </message>
@@ -4063,6 +4059,10 @@ Sitzung: %3</translation>
     <message>
         <source>Open a direct HTTPS WebDAV connection under /remote.php/dav/files/USER/ first.</source>
         <translation>Zuerst direkte HTTPS-WebDAV-Verbindung unter /remote.php/dav/files/USER/ öffnen.</translation>
+    </message>
+    <message>
+        <source>OneDrive</source>
+        <translation>OneDrive</translation>
     </message>
     <message>
         <source>NFS mounts</source>
@@ -7616,6 +7616,46 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
         <translation>Nach Namen filtern</translation>
     </message>
     <message>
+        <source>Choose another Microsoft account</source>
+        <translation>Anderes Microsoft-Konto wählen</translation>
+    </message>
+    <message>
+        <source>Session expired. Disconnect and sign in again.</source>
+        <translation>Sitzung abgelaufen. Trennen und neu anmelden.</translation>
+    </message>
+    <message>
+        <source>Incomplete (HTTP %1). Refresh and check the target.</source>
+        <translation>Unvollständig (HTTP %1). Aktualisieren und Ziel prüfen.</translation>
+    </message>
+    <message>
+        <source>%1 entries · %2 unsupported</source>
+        <translation>%1 Einträge · %2 nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Rename %1 to %2?</source>
+        <translation>%1 in %2 umbenennen?</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Neuer Ordner</translation>
+    </message>
+    <message>
+        <source>File exceeds 128 MiB.</source>
+        <translation>Datei ist größer als 128 MiB.</translation>
+    </message>
+    <message>
+        <source>Choose a new file name.</source>
+        <translation>Neuen Dateinamen wählen.</translation>
+    </message>
+    <message>
+        <source>Public client ID</source>
+        <translation>Öffentliche Client-ID</translation>
+    </message>
+    <message>
+        <source>Sign in via browser</source>
+        <translation>Im Browser anmelden</translation>
+    </message>
+    <message>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -7634,6 +7674,10 @@ Dateien und Einstellungen bleiben erhalten. Die nächste beidseitige Synchronisi
     <message>
         <source>Download queued</source>
         <translation>Download vorgemerkt</translation>
+    </message>
+    <message>
+        <source>Account</source>
+        <translation>Konto</translation>
     </message>
     <message>
         <source>Save current analysis</source>
