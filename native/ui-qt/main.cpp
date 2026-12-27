@@ -5057,6 +5057,12 @@ int main(int argc, char ** argv)
     dashboard->raise();
   };
 
+  QPointer<serverResources::Services> services;
+  auto openServices=[&] {
+    if (!services) services=new serverResources::Services(&window,dashboardTarget);
+    services->show();
+    services->raise();
+  };
   QPointer<serverResources::Processes> processes;
   auto openProcesses=[&] {
     if (!processes) processes=new serverResources::Processes(&window,dashboardTarget);
@@ -7164,6 +7170,7 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("info"),FscText::tr("Server dashboard"),openDashboard);
     mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
     mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);
+    mTabs->addAction(appIcon("info"),FscText::tr("System services"),openServices);
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);

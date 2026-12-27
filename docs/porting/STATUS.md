@@ -2238,3 +2238,21 @@ five-second intervals. Switching tabs or closing stops the reader.
 tests/serverviews.py with the processes argument checks a fixed ps fixture
 on a private Linux SSH server, numeric order and filters, changing IDs,
 manual and live refresh, stale results and restricted SFTP access.
+
+### FSC-238 — Systemd service list
+
+Open System services from the tab menu. The read-only SSH command requests
+loaded service states and unit-file enablement separately. Unloaded files
+are labelled unloaded in the inactive filter. Some files have no loaded
+description. Switching sessions clears the table. Refresh reads the selected
+server without installing tools or requesting elevated access. The probe
+allows 15 seconds for a network response and captures up to 32768 lines.
+
+For the optional arm64 fixture, build tests/systemguest with Docker under
+the local tag freescp-system-guest:238. Run tests/serverviews.py with the
+test_sync_ui path and services. A disposable Debian guest runs under QEMU
+in a container without host mounts or privileged mode, with a restricted
+guest network, one loopback SSH port and generated per-run credentials.
+The client as test reads running, inactive, failed and disabled services.
+Only the fixture control stops its own worker to simulate an external change.
+Separate targets have no systemd or no shell.

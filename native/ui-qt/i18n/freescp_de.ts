@@ -3389,6 +3389,10 @@ Sitzung: %3</translation>
         <translation>Serverprozesse</translation>
     </message>
     <message>
+        <source>System services</source>
+        <translation>Systemdienste</translation>
+    </message>
+    <message>
         <source>Server/Protocol &amp;Information	Ctrl+I</source>
         <translation>Server- und Protokoll&amp;informationen	Ctrl+I</translation>
     </message>
@@ -5825,6 +5829,38 @@ Stattdessen als UTF-8 speichern?</translation>
     <message>
         <source>Partial list. Check permissions and output limits.</source>
         <translation>Unvollständige Liste. Prüfen Sie Berechtigungen und Ausgabelimits.</translation>
+    </message>
+    <message>
+        <source>Service</source>
+        <translation>Dienst</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Beschreibung</translation>
+    </message>
+    <message>
+        <source>Autostart</source>
+        <translation>Autostart</translation>
+    </message>
+    <message>
+        <source>Filter by service name</source>
+        <translation>Nach Dienstname filtern</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>Inactive</source>
+        <translation>Inaktiv</translation>
+    </message>
+    <message>
+        <source>No services available. Check systemd, permissions and SSH shell access.</source>
+        <translation>Keine Dienste verfügbar. Prüfen Sie systemd, Berechtigungen und den SSH-Shell-Zugriff.</translation>
+    </message>
+    <message>
+        <source>Services: %1</source>
+        <translation>Dienste: %1</translation>
     </message>
     <message>
         <source>Review again</source>

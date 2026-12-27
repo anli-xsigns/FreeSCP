@@ -11,6 +11,12 @@ async def run(root,phase):
         for index,protocol in enumerate(("scp","scp","sftp")):
             folder=root/str(index)
             (folder/"right").mkdir(parents=True)
+            if index==0 and phase=="services":
+                from systemguest.boot import boot
+                from types import SimpleNamespace
+                port,token=stack.enter_context(boot())
+                servers.append(SimpleNamespace(port=port,password=token))
+                continue
             server=await stack.enter_async_context(backend(protocol,folder))
             if protocol=="scp":
                 server.before()
@@ -36,13 +42,25 @@ echo '  42   web S 80.1 200 httpd'
                  TEST_PORTS=",".join(str(s.port) for s in servers),DASH_SHOT=os.getenv("DASH_SHOT",""))
         proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
         try:
-            out,_=await asyncio.wait_for(proc.communicate(),60)
+            response=asyncio.create_task(proc.communicate())
+            if phase=="services":
+                for _ in range(500):
+                    if response.done(): break
+                    if (root/"change").exists():
+                        import asyncssh
+                        async with asyncssh.connect("127.0.0.1",port,username="root",password=token,
+                                known_hosts=None,agent_path=None,client_keys=[],login_timeout=10) as control:
+                            await control.run("systemctl stop fixture-worker.service",check=True,timeout=6)
+                        (root/"changed").touch()
+                        break
+                    await asyncio.sleep(.1)
+            out,_=await asyncio.wait_for(response,90)
         finally:
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
         assert not any(s.password.encode() in out for s in servers)
-        print(out.decode()[-850:])
+        print(out.decode()[-2400:])
         assert proc.returncode==0 and b"PASS" in out
 
 with tempfile.TemporaryDirectory() as tmp:

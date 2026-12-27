@@ -1758,7 +1758,7 @@ std::mutex g_poolMtx;
 bool canDetachTransfer() { return (!writeGuard::production || writeGuard::production(g_lastParams.o.siteId,0,true)) && writeGuard::allow(true,{}) && g_lastParams.valid && !g_lastParams.interactive; }
 bool parallelSupported() { return canDetachTransfer(); }
 
-static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe)
+static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, bool probe, int probeTimeout=4)
 {
     if (credentialsLocked) throw Exception(UnicodeString(L"Saved passwords locked"));
     auto c = std::make_unique<ParConn>();
@@ -1766,7 +1766,7 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     c->data.reset(new TSessionData(L""));
     engine::ConnectOptions po = params.o;
     po.forwardAgent=false; // parallel transfers, probes and background sessions
-    if (probe) po.timeout = 4;   // includes a password typed at the login prompt
+    if (probe) po.timeout = probeTimeout;   // includes a password typed at the login prompt
     ConfigureSessionData(c->data.get(), po, c->tempKeys);
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
@@ -1874,17 +1874,23 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
       auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::Services)
+        query="LC_ALL=C; export LC_ALL; { "
+          "systemctl --no-pager --no-ask-password --all --plain --full --no-legend "
+          "list-units --type=service && echo FSC_UNITS && "
+          "systemctl --no-pager --no-ask-password --no-legend --plain "
+          "list-unit-files --type=service && echo FSC_END; } 2>/dev/null; :";
       if (view==ResourceView::Processes)
         query="LC_ALL=C; export LC_ALL; ps -eo pid=,user:32=,state=,pcpu=,rss=,comm= 2>/dev/null && echo FSC_OK; :";
       if (view==ResourceView::Comparison) query=systemQuery+"; "+loadQuery+"; sleep 1; "+loadQuery;
       try {
         if (cancel() || credentialsLocked) return {};
-        auto connection=openPrivateTerminal(params,true);
+        auto connection=openPrivateTerminal(params,true,view==ResourceView::Services?15:4);
         if (!connection->term->IsCapable[fcAnyCommand] || cancel() || credentialsLocked) return {};
         std::vector<std::string> result;
         connection->term->AnyCommand(FromU8(query),[&](const UnicodeString &value,TCaptureOutputType type) {
           if (cancel() || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
-          if (type==cotOutput && result.size()<(view==ResourceView::Processes?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
+          if (type==cotOutput && result.size()<(view==ResourceView::Services?32768u:view==ResourceView::Processes?8192u:512u) && value.Length()<4096) result.push_back(ToU8(value));
         });
         return result;
       } catch (...) {return {};}

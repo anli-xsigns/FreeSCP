@@ -16,7 +16,7 @@
     auto waitFor=[&](auto predicate,const char *message) {
       QElapsedTimer t;
       t.start();
-      while (!predicate() && t.elapsed()<13000) {QApplication::processEvents();QThread::msleep(8);}
+      while (!predicate() && t.elapsed()<25000) {QApplication::processEvents();QThread::msleep(8);}
       require(predicate(),message);
     };
     auto selectSession=[&](int index) {
@@ -24,6 +24,48 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="services") {
+      selectSession(0);
+      openServices();
+      auto &view=*services;
+      auto *table=view.table;
+      waitFor([&]{return view.refresh->isEnabled();},"service list");
+      qInfo()<<view.status->text();
+      for (const auto &unit:view.units) if (unit.name.startsWith("fixture"))
+        qInfo()<<unit.name<<unit.state<<unit.sub<<unit.autostart;
+      view.name->setText("fixture-");
+      auto visible=[&](QString name) {
+        auto found=table->findItems("fixture-"+name+".service",Qt::MatchExactly);
+        return found.size()==1 && !found.first()->isHidden();
+      };
+      view.state->setCurrentIndex(1);
+      require(visible("worker") && !visible("broken") && view.units["fixture-worker.service"].autostart=="disabled","active without autostart");
+      view.state->setCurrentIndex(2);
+      require(visible("idle") && !visible("worker"),"inactive");
+      view.state->setCurrentIndex(3);
+      require(visible("broken") && !visible("idle"),"failed");
+      view.state->setCurrentIndex(0);
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) view.grab().save(path+"/services.png");
+      const auto home=qEnvironmentVariable("SYNC_ROOT");
+      QFile signal(home+"/change");
+      require(signal.open(QIODevice::WriteOnly),"fixture change");
+      waitFor([&]{return QFileInfo::exists(home+"/changed");},"external change");
+      view.refresh->click();
+      waitFor([&]{return view.refresh->isEnabled();},"service refresh");
+      require(visible("worker") && view.units["fixture-worker.service"].state!="active","same server changed");
+      for (int index:{1,2}) {
+        selectSession(index);
+        view.sync();
+        require(!table->topLevelItemCount(),"clear on switch");
+        view.refresh->click();
+        waitFor([&]{return view.refresh->isEnabled();},"unavailable");
+        require(!table->topLevelItemCount() && view.status->text().contains("No services"),"unsupported");
+      }
+      view.close();
+      qInfo()<<"PASS service status and enablement, filters, refresh, no systemd and no shell";
+      return;
+    }
     if (args.first()=="processes") {
       selectSession(0);
       openProcesses();

@@ -159,3 +159,75 @@ public:
   }
 };
 }
+
+namespace serverResources {
+struct Unit {
+  QString name,description,state,sub,autostart,entered;
+};
+inline QMap<QString,Unit> serviceList(const Lines &lines) {
+  QMap<QString,Unit> result;
+  bool files=false;
+  static const QRegularExpression service(R"(^(\S+\.service)\s+\S+\s+(\S+)\s+(\S+)(?:\s+(.*))?$)");
+  for (const auto &raw:lines) {
+    auto line=QString::fromStdString(raw).trimmed();
+    if (line=="FSC_END") break;
+    if (line=="FSC_UNITS") {files=true;continue;}
+    if (files) {
+      const auto parts=line.simplified().split(' ');
+      if (parts.size()<2 || !parts.first().endsWith(".service")) continue;
+      auto &row=result[parts.first()];
+      if (row.name.isEmpty()) {
+        row.name=parts.first();
+        row.state="unloaded";
+      }
+      row.autostart=parts.at(1);
+    } else {
+      const auto m=service.match(line);
+      if (m.hasMatch()) result.insert(m.captured(1),{m.captured(1),m.captured(4),m.captured(2),m.captured(3),{},{}});
+    }
+  }
+  return result;
+}
+class Services final:public Inspector {
+public:
+  QLineEdit *name;
+  QComboBox *state=new QComboBox;
+  QMap<QString,Unit> units;
+  Services(QWidget *parent,std::function<Target()> current)
+    :Inspector(parent,current,engine::ResourceView::Services,FscText::tr("System services"),
+        {FscText::tr("Service"),FscText::tr("Description"),FscText::tr("State"),FscText::tr("Autostart")}) {
+    name=search(FscText::tr("Filter by service name"));
+    state->setAccessibleName(FscText::tr("State"));
+    state->addItems({FscText::tr("All"),FscText::tr("Running"),FscText::tr("Inactive"),FscText::tr("Failed")});
+    filters->addWidget(state);
+    connect(state,&QComboBox::currentIndexChanged,this,[this]{filter();});
+    table->header()->setSectionResizeMode(0,QHeaderView::Interactive);
+    table->setColumnWidth(0,245);
+    table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
+    table->sortByColumn(0,Qt::AscendingOrder);
+  }
+  bool matches(QTreeWidgetItem *item) override {
+    const auto unit=units.value(item->text(0));
+    if (!unit.name.contains(name->text().trimmed(),Qt::CaseInsensitive)) return false;
+    switch (state->currentIndex()) {
+      case 1:return unit.state=="active" && unit.sub=="running";
+      case 2:return unit.state=="inactive" || unit.state=="unloaded";
+      case 3:return unit.state=="failed";
+      default:return true;
+    }
+  }
+  QString populate(const Lines &lines) override {
+    units=serviceList(lines);
+    const auto na=FscText::tr("Not available");
+    for (const auto &unit:units) {
+      auto *row=new QTreeWidgetItem(table,{unit.name,unit.description.isEmpty()?na:unit.description,
+        unit.state+(unit.sub.isEmpty() || unit.sub==unit.state?"":" · "+unit.sub),
+        unit.autostart.isEmpty()?na:unit.autostart});
+      for (int col:{0,1}) row->setToolTip(col,Qt::convertFromPlainText(row->text(col)));
+    }
+    if (units.isEmpty()) return FscText::tr("No services available. Check systemd, permissions and SSH shell access.");
+    return lines.back()=="FSC_END"?FscText::tr("Services: %1").arg(units.size()):
+      FscText::tr("Partial list. Check permissions and output limits.");
+  }
+};
+}
