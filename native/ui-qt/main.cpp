@@ -176,6 +176,7 @@
 #include "deployment.h"
 #include "deploypreview.h"
 #include "deploymulti.h"
+#include "networkshares.h"
 #include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
@@ -7292,6 +7293,11 @@ int main(int argc, char ** argv)
     workspaces->addAction(FscText::tr("Load Workspace…"), [&] { chooseWorkspace(false); })->setObjectName("loadWorkspace");
     workspaces->addAction(FscText::tr("Delete Workspace…"), [&] { chooseWorkspace(true); })->setObjectName("deleteWorkspace");
     mTabs->addAction(appIcon("disconnect"), FscText::tr("&Close Tab (Disconnect)\tCtrl+Shift+W"), doDisconnect);
+    mTabs->addAction(FscText::tr("SMB shares"),[&] {
+      auto *browser=new shares::Browser(&window);
+      browser->setAttribute(Qt::WA_DeleteOnClose);
+      browser->show();
+    });
     auto * mSites = mTabs->addMenu(appIcon("login"), FscText::tr("&Sites"));
     QObject::connect(mSites, &QMenu::aboutToShow, [&, mSites]{
       mSites->clear();

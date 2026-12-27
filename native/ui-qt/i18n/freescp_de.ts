@@ -3869,6 +3869,10 @@ Sitzung: %3</translation>
         <translation>Webhook-Einstellungen</translation>
     </message>
     <message>
+        <source>SMB shares</source>
+        <translation>SMB-Freigaben</translation>
+    </message>
+    <message>
         <source>Session logging</source>
         <translation>Sitzungsprotokollierung</translation>
     </message>
@@ -9174,6 +9178,42 @@ Auswahl:
     <message>
         <source>Old paths are never deleted. Select a working copy explicitly.</source>
         <translation>Frühere Pfade werden nie gelöscht. Arbeitskopien ausdrücklich auswählen.</translation>
+    </message>
+    <message>
+        <source>Operation failed. Check the connection and permissions. A partial copy may remain.</source>
+        <translation>Vorgang fehlgeschlagen. Verbindung und Rechte prüfen. Eine Teilkopie kann verbleiben.</translation>
+    </message>
+    <message>
+        <source>Matching share unavailable. Check the account, folder and system login.</source>
+        <translation>Passende Freigabe nicht verfügbar. Konto, Ordner und Systemanmeldung prüfen.</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Freigabe</translation>
+    </message>
+    <message>
+        <source>Subfolder</source>
+        <translation>Unterordner</translation>
+    </message>
+    <message>
+        <source>Check server, share, subfolder and user.</source>
+        <translation>Server, Freigabe, Unterordner und Benutzer prüfen.</translation>
+    </message>
+    <message>
+        <source>System login</source>
+        <translation>Systemanmeldung</translation>
+    </message>
+    <message>
+        <source>After system login, choose Open.</source>
+        <translation>Nach der Systemanmeldung „Öffnen“ wählen.</translation>
+    </message>
+    <message>
+        <source>System login unavailable</source>
+        <translation>Systemanmeldung nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Permanently delete this item?</source>
+        <translation>Dieses Element endgültig löschen?</translation>
     </message>
 </context>
 <context>
