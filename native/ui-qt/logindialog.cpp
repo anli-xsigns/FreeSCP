@@ -1893,7 +1893,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   bool folderDraft = false;
   std::function<bool(QTreeWidgetItem *)> leaveForm;
   QObject::connect(sites, &QTreeWidget::currentItemChanged, &dlg, [&](QTreeWidgetItem * cur, QTreeWidgetItem *previous) {
-    if (previous && !reloading && leaveForm && !leaveForm(previous)) {
+    // Saving may queue a tree rebuild while a subsequent modal question runs.
+    QPersistentModelIndex target=sites->currentIndex();
+    QPersistentModelIndex outgoing=sites->indexFromItem(previous);
+    const bool proceed=!previous || reloading || !leaveForm || leaveForm(previous);
+    if (cur && !target.isValid()) return;
+    if (!proceed && outgoing.isValid()) {
       QSignalBlocker block(sites);
       sites->setCurrentItem(previous, 0, QItemSelectionModel::ClearAndSelect);
       return;
@@ -2591,6 +2596,13 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     QMessageBox question(QMessageBox::Question,FscText::tr("Save session"),
                          FscText::tr("Save changes before switching?"),
                          QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,&dlg);
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6,6,0)
+    question.setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
+    question.button(QMessageBox::Cancel)->setText(FscText::tr("Cancel"));
+    question.button(QMessageBox::Save)->setText(FscText::tr("Save"));
+    question.button(QMessageBox::Discard)->setText(FscText::tr("Discard"));
+    question.setEscapeButton(QMessageBox::Cancel);
     auto *keep = movingDraft ? question.addButton(FscText::tr("Keep draft"),QMessageBox::ActionRole) : nullptr;
     question.setDefaultButton(QMessageBox::Cancel);
     question.exec();

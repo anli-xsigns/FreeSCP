@@ -1324,9 +1324,11 @@ static void properties(bool reopen)
   }
 }
 
+#include "site_switch.h"
+
 int main(int argc, char ** argv)
 {
-  qputenv("QT_QPA_PLATFORM", "offscreen");
+  if (!qEnvironmentVariableIsSet("TEST_SITE_VM")) qputenv("QT_QPA_PLATFORM", "offscreen");
   qunsetenv("WINSCP_LOGIN_SELECT_SITE");
   qunsetenv("WINSCP_LOGIN_SAVE_AS");
   QApplication app(argc, argv);
@@ -1356,6 +1358,14 @@ int main(int argc, char ** argv)
       for (QString service : {"FreeSCP", "FreeSCP proxy", "FreeSCP tunnel"})
         s.setValue("mock/" + name + "/" + service + " [DeleteTest]", true);
     }
+  }
+  if (qEnvironmentVariableIsSet("TEST_SWITCH")) {
+    AppCatalog catalog;
+    bool german=qEnvironmentVariable("FREESCP_LANGUAGE")=="de";
+    if (german) CHECK(FscText::install(catalog));
+    QTimer::singleShot(60,[=]{checkSwitch(german);});
+    showLoginDialog(nullptr);
+    return 0;
   }
   if (qEnvironmentVariableIsSet("TEST_PROPERTIES")) {
     AppCatalog catalog;
