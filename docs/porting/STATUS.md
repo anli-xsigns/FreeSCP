@@ -2628,3 +2628,9 @@ each with sub, the first containing file. Run as an unprivileged test user
 with /tmp/f/.fixture and /tmp/f/input. Run seed, then normal, compare output
 and run reject after unmounting and again after substituting beta at /mnt/a.
 A delayed worker simulates a stalled request while another view loads.
+
+### FSC-258 · Ordered SSH jump servers
+
+SFTP connection tests, sessions, reconnect and the integrated terminal
+support up to six explicitly pinned OpenSSH hops. See PROXIES.md for
+requirements, unsupported combinations and isolated test procedures.

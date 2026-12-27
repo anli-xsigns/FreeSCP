@@ -157,6 +157,7 @@
 #include "batchlogin.h"
 #include "terminallogic.h"
 #include "sshterminal.h"
+#include "jumpeditor.h"
 #include "transferdialog.h"
 #include "finddialog.h"
 #include "diffview.h"
@@ -3959,6 +3960,10 @@ int main(int argc, char ** argv)
       return;
     }
     if (engine::credentialsLocked) return;
+    if (!internal && !connOpts.jumps.empty()) {
+      appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("Use the integrated terminal for SSH jump servers."));
+      return;
+    }
     if (internal && !sshTerminal::Route::supported(connOpts)) {
       appMessage(&window,FscText::tr("SSH terminal"),FscText::tr("The integrated terminal requires SOCKS4, SOCKS5 or HTTP CONNECT and /usr/bin/nc with Unix socket support. Check the proxy address and credentials."));
       return;

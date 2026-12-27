@@ -3,6 +3,7 @@
 // enginebridge.cpp — the ONLY UI TU compiled with engine flags (-fshort-wchar -fms-extensions).
 // Calls the ported engine/rtlcompat and converts UnicodeString <-> UTF-8 std::string.
 //---------------------------------------------------------------------------
+#include "jumproute.h"
 #include "enginebridge.h"
 #include "writeguard.h"
 
@@ -167,6 +168,7 @@ struct ConnParams { engine::ConnectOptions o; bool valid = false; bool interacti
 // g_password/g_lastParams macros below, so the ~70 existing call sites are unchanged. When no session
 // is active, AS() returns a static empty Sess (null term) so remoteConnected() is simply false.
 struct Sess {
+  jumpRoute::Files chain;
   std::unique_ptr<TTerminal> term;
   std::unique_ptr<TSessionData> data;
   UnicodeString password;
@@ -571,7 +573,7 @@ bool directTarget(const engine::ConnectOptions &o)
   return false;
 }
 
-void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, std::vector<std::string> & temps)
+void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, std::vector<std::string> & temps,jumpRoute::Files &chain)
 {
   using engine::Protocol;
   d->Default();
@@ -660,6 +662,14 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
     {
       d->TunnelPassword = FromU8(o.tunnelPassword);
     }
+  }
+  if (!o.jumps.empty()) {
+    auto problem=chain.prepare(o);
+    if (!problem.empty()) throw Exception(FromU8(problem));
+    d->ProxyMethod=pmCmd;
+    d->ProxyLocalhost=true;
+    d->ProxyDNS=asOn;
+    d->ProxyLocalCommand=FromU8(chain.program());
   }
   if (o.proxyMethod!=0)
   {
@@ -1147,7 +1157,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     self->password = FromU8(o.password);
 
     self->data.reset(new TSessionData(L""));
-    ConfigureSessionData(self->data.get(), o, self->tempKeys);
+    ConfigureSessionData(self->data.get(), o, self->tempKeys,self->chain);
     if (g_reconnectPin != nullptr)   // reconnecting: the server verified when the session was opened
     {
       PinVerifiedKeys(self->data.get(), *g_reconnectPin);
@@ -1345,7 +1355,11 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     LogLine("  connect: unknown exception");
   }
   openingTerminal = nullptr;
-  if (!r.ok && pending.session) RemoveTempKeys(pending.session->tempKeys);
+  if (!r.ok && pending.session) {
+    RemoveTempKeys(pending.session->tempKeys);
+    auto error=pending.session->chain.failure(o);
+    if (!error.empty()) r.error=error;
+  }
   return r;
 }
 
@@ -1743,6 +1757,7 @@ TRemoteFile * FindInListing(const UnicodeString & name)
 namespace {
 struct ParConn
 {
+  jumpRoute::Files chain;
   std::shared_ptr<std::mutex> socket=std::make_shared<std::mutex>();
   std::unique_ptr<TSessionData> data;
   std::unique_ptr<TTerminal> term;
@@ -1767,7 +1782,7 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     engine::ConnectOptions po = params.o;
     po.forwardAgent=false; // parallel transfers, probes and background sessions
     if (probe) po.timeout = probeTimeout;   // includes a password typed at the login prompt
-    ConfigureSessionData(c->data.get(), po, c->tempKeys);
+    ConfigureSessionData(c->data.get(), po, c->tempKeys,c->chain);
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
     c->term.reset(new TTerminal(c->data.get(), Configuration));

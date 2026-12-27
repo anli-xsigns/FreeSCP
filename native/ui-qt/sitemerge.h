@@ -46,7 +46,7 @@ inline Plan prepare(QSettings &s,const QString &keep,const QString &drop,const Q
     for (const auto &k:keys) if (s.value(a+k)!=s.value(b+k)) return true;
     return false;
   };
-  if (differs({"tunnel","tunnelHost","tunnelPort","tunnelUser","tunnelKeyFile","proxyMethod","proxyHost","proxyPort","proxyUser"}))
+  if (differs({"sshJumpRoute","tunnel","tunnelHost","tunnelPort","tunnelUser","tunnelKeyFile","proxyMethod","proxyHost","proxyPort","proxyUser"}))
     p.differences<<FscText::tr("Tunnel or proxy");
   if (differs({"remoteDir","localDir"})) p.differences<<FscText::tr("Start directories");
   if (differs({"pass","proxyPass","tunnelPass","keyFile","kerberos","agentIdentity","useAgent","forwardAgent"}))

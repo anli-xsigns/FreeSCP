@@ -7,6 +7,7 @@
 // Proxy and SSH Tunnel.
 //---------------------------------------------------------------------------
 #include "production.h"
+#include "jumpeditor.h"
 #include "handbook.h"
 #include "portable.h"
 #include <QScreen>
@@ -527,6 +528,15 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
                              "dialog is resolved and reached from there. FTP data connections cannot be tunnelled."));
   tnHint->setWordWrap(true); tnHint->setStyleSheet("color: gray;");
   tnForm->addRow(tnHint);
+  auto jumps=o.jumps;
+  auto *chain=new QPushButton;
+  auto label=[&]{chain->setText(FscText::tr("SSH jump servers")+" ("+QString::number(jumps.size())+")");};
+  label();
+  tnForm->addRow(chain);
+  QObject::connect(chain,&QPushButton::clicked,&d,[&] {
+    jumpRoute::Editor editor(&d,jumps);
+    if (editor.exec()==QDialog::Accepted) {jumps=editor.entries;label();}
+  });
   auto syncTunnel = [=] {
     bool on = tnOn->isChecked();
     for (QWidget * w : { (QWidget *)tnHost, (QWidget *)tnPort, (QWidget *)tnUser, (QWidget *)tnPass, tnKeyRow }) w->setEnabled(on);
@@ -677,6 +687,11 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
+    if (!jumps.empty() && (tnOn->isChecked() || pxType->currentIndex()!=0 || o.protocol!=engine::Protocol::Sftp)) {
+      tabs->setCurrentIndex(2);
+      appMessage(&d,FscText::tr("SSH jump servers"),FscText::tr("Use SFTP without a proxy or single SSH tunnel."));
+      return;
+    }
     if (ticket->isChecked() && tnOn->isChecked()) {
       appMessage(&d,FscText::tr("Authentication"),ticketInfo->text());
       return;
@@ -724,6 +739,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   o.proxyPort = pxPort->value();
   o.proxyUser = s8(pxUser->text());
   o.proxyPassword = s8(pxPass->text());
+  o.jumps=jumps;
   o.tunnel = tnOn->isChecked();
   o.tunnelHost = s8(tnHost->text().trimmed());
   o.tunnelPort = tnPort->value();
@@ -759,6 +775,7 @@ QString protocolName(engine::Protocol p)
 QString routeSummary(const engine::ConnectOptions & o)
 {
   QStringList parts;
+  for (const auto &j:o.jumps) parts<<QString::fromStdString(j.user+"@"+j.host+":"+std::to_string(j.port));
   if (o.tunnel && !o.tunnelHost.empty())
     parts << FscText::tr("SSH tunnel via %1%2").arg(o.tunnelUser.empty() ? QString() : u8(o.tunnelUser) + "@", u8(o.tunnelHost));
   if (o.proxyMethod>0 && engine::proxyBypassed(o)) parts << FscText::tr("Direct connection");
@@ -879,6 +896,18 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   o.proxyPort = s.value("proxyPort", 0).toInt();
   o.proxyUser = s8(s.value("proxyUser").toString());
   if (withPasswords) o.proxyPassword = s8(secrets::fromStored(name, "proxyPass", proxyPassStored, top, &proxyPassOk));
+  o.jumps.clear();
+  if (s.contains("sshJumpRoute")) {
+    auto list=s.value("sshJumpRoute").toList();
+    if (list.empty() || list.size()>6) {s.endGroup();return false;}
+    for (const auto &v:list) {
+      auto a=v.toStringList();
+      if (a.size()!=6 || (a[5]!="agent" && a[5]!="file")) {s.endGroup();return false;}
+      engine::Jump j{s8(a[0]),s8(a[1]),s8(a[2]),s8(a[3]),a[4].toInt(),a[5]=="agent"};
+      if (!jumpRoute::valid(j)) {s.endGroup();return false;}
+      o.jumps.push_back(j);
+    }
+  }
   o.tunnel = s.value("tunnel", false).toBool();
   o.tunnelHost = s8(s.value("tunnelHost").toString());
   o.tunnelPort = s.value("tunnelPort", 22).toInt();
@@ -1012,6 +1041,10 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("proxyPort", o.proxyPort);
   s.setValue("proxyUser", u8(o.proxyUser));
   s.setValue("proxyPass", proxyPass);
+  QVariantList jumps;
+  for (const auto &j:o.jumps)
+    jumps.append(QStringList{u8(j.host),u8(j.user),u8(j.identity),u8(j.pin),QString::number(j.port),j.agent?"agent":"file"});
+  if (jumps.empty()) s.remove("sshJumpRoute");else s.setValue("sshJumpRoute",jumps);
   s.setValue("tunnel", o.tunnel);
   s.setValue("tunnelHost", u8(o.tunnelHost));
   s.setValue("tunnelPort", o.tunnelPort);
