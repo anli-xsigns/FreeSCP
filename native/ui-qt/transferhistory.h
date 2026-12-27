@@ -71,7 +71,7 @@ public:
     const QString result = status.startsWith("failed") ? "Failed" : status.startsWith("partial") ? "Partial" :
       status == "done" ? "Success" : status == "skipped" ? "Skipped" : "Cancelled";
     const QJsonArray row{job.started ? job.started : now, now,
-      (job.manualRetry ? "Retry · " : "") + job.operation, safe(connection), safe(job.source),
+      (job.manualRetry ? "Retry · " : "") + job.operation + (job.verification.isEmpty()?QString():" · "+job.verification), safe(connection), safe(job.source),
       safe(job.deliveryTarget.isEmpty() ? job.destination : job.deliveryTarget),
       job.historyBytes->load(), result, job.historyAttempts, reason(status)};
     db->setValue("completed/" + id, QJsonDocument(row).toJson(QJsonDocument::Compact));

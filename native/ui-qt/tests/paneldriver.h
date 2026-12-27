@@ -8,6 +8,7 @@
       options.user = "test";
       options.password = qgetenv("TEST_PASS").split(',').at(i).toStdString();
       options.protocol = engine::Protocol::Sftp;
+      options.serverCrLf=args.first()=="verify";
       if (args.first().startsWith("production")) {
         const auto name=QString("Profile%1").arg(i);
         const auto password=options.password;
@@ -84,6 +85,91 @@
       require(engine::sessionLost() && !production::permitted(site,id),"loss revokes grant");
       require(engine::reconnect().ok && !engine::sessionWriteAllowed() &&
               !production::permitted(site,id),"reconnect");
+      return;
+    }
+    if (args.first()=="verify") {
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      const auto source=root+"/input",out=root+"/output";
+      auto write=[&](const QString &path,const QByteArray &data) {
+        QFile f(path);
+        const auto time=QFileInfo(path).lastModified();
+        require(f.open(QIODevice::WriteOnly) && f.write(data)==data.size() && f.flush(),"write fixture");
+        if (time.isValid()) require(f.setFileTime(time,QFileDevice::FileModificationTime),"preserve timestamp");
+      };
+      int prompts=0;
+      bool accept=true;
+      QString tamper;
+      QTimer timer;
+      QObject::connect(&timer,&QTimer::timeout,&window,[&] {
+        auto *ask=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!ask) return;
+        require(ask->text().contains("completely"),"consent only");
+        if (!tamper.isEmpty()) {write(tamper,"abx"); tamper.clear();}
+        ++prompts;
+        ask->button(accept?QMessageBox::Yes:QMessageBox::Cancel)->click();
+      });
+      timer.start(10);
+      engine::TransferSettings settings;
+      settings.verifyContent=true;
+      settings.resume=2;
+      auto waitProof=[&](bool pass) {
+        QElapsedTimer time;
+        time.start();
+        while (gTransferRunning.load() && time.elapsed()<20000) {
+          QEventLoop loop;
+          QTimer::singleShot(20,&loop,&QEventLoop::quit);
+          loop.exec();
+        }
+        const auto job=records.value(nextJob);
+        qInfo()<<job.verification<<statusOf(nextJob);
+        require(!job.verification.isEmpty() && (statusOf(nextJob)=="done")==pass,"queue verification");
+      };
+      submit({source+"/local"},out,false,false,false,false,0,&settings);
+      waitProof(true);
+      require(prompts==0,"no remote read");
+      transfer::Job restored;
+      require(transfer::decode(transfer::encode(records.value(nextJob)),restored) &&
+              restored.settings.verifyContent,"queue restore retains verification");
+      write(out+"/local","abx");
+      queueView->selectRow(rowOf(nextJob));
+      refreshActions();
+      require(verifySelected->isEnabled(),"verify action");
+      verifySelected->trigger();
+      require(records.value(nextJob).verification.contains("incomplete") &&
+              !transfer::verifyCopy(&window,records.value(nextJob)),"same-size tamper retained");
+      write(out+"/local","abc");
+      verifySelected->trigger();
+      require(records.value(nextJob).verification.contains("verified"),"verification only retry");
+      submit({source+"/upload"},"/",false,true,false,false,0,&settings);
+      waitProof(true);
+      submit({"/download"},out,true,false,false,false,0,&settings);
+      waitProof(true);
+      accept=false;
+      submit({source+"/decline"},"/",false,true,true,false,0,&settings);
+      waitProof(false);
+      require(QFile::exists(source+"/decline"),"consent denied retains source");
+      accept=true;
+      tamper=root+"/a/right/altered";
+      submit({source+"/altered"},"/",false,true,true,false,0,&settings);
+      waitProof(false);
+      require(QFile::exists(source+"/altered"),"mismatch retains source");
+      settings.mode=1;
+      submit({source+"/text"},"/",false,true,false,false,0,&settings);
+      waitProof(true);
+      submit({"/converted"},out,true,false,false,false,0,&settings);
+      waitProof(true);
+      settings.mode=0;
+      transfer::ServerCopy relay;
+      relay.from=visibleSession();
+      relay.to=tabSessions[tabs[1]].sessionId;
+      relay.settings=settings;
+      relay.sftp=true;
+      submit({"/relay"},"/",true,false,false,false,0,&settings,{},nullptr,{},&relay);
+      waitProof(true);
+      write(root+"/b/right/relay","abx");
+      require(!transfer::verifyCopy(&window,records.value(nextJob)),"two server mismatch");
+      require(prompts>=9 && visibleSession()==engine::activeSessionId(),"consent and session restored");
+      qInfo()<<"PASS integrity, text conversion, tamper, cancelled move, verification only and relay";
       return;
     }
     if (args.first()=="bulk") {

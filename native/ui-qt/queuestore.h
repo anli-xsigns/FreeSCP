@@ -28,13 +28,14 @@ inline QJsonArray encode(const Job & j)
           QString::fromStdString(s.rightsOctal), s.fileNameCase, s.resume,
           qint64(s.resumeThresholdKB), s.speedLimitKB, QString::fromStdString(s.fileMask),
           s.newerOnly, s.excludeHidden};
-  if (!s.targetName.empty()) row.append(QString::fromStdString(s.targetName));
+  if (!s.targetName.empty() || s.verifyContent) row.append(QString::fromStdString(s.targetName));
+  if (s.verifyContent) row.append(true);
   return row;
 }
 
 inline bool decode(const QJsonArray & a, Job & j)
 {
-  if (a.size() != 27 && a.size() != 28) return false;
+  if (a.size() != 27 && a.size() != 28 && a.size()!=29) return false;
   j.source = a[0].toString();
   j.destination = a[1].toString();
   j.download = a[2].toBool();
@@ -70,7 +71,9 @@ inline bool decode(const QJsonArray & a, Job & j)
     if (s.fileNameCase == 1) name = name.toUpper();
     if (s.fileNameCase == 2) name = name.toLower();
   }
-  if (a.size() == 28) {
+  if (a.size()==29 && !a[28].toBool()) return false;
+  s.verifyContent=a.size()==29;
+  if (a.size() == 28 || (s.verifyContent && !a[27].toString().isEmpty())) {
     name = a[27].toString();
     if (!validTargetName(name)) return false;
     s.targetName = name.toStdString();

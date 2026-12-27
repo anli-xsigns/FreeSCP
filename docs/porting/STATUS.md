@@ -2109,3 +2109,22 @@ This controls admissions only. Paused jobs and priorities still use the
 ordinary dispatcher. Disable to restore manual limits. The queue shows
 the server key, active ceiling and reason. The limits driver covers the
 clock model, two loopback servers, runtime reductions, pause and restart.
+
+### FSC-227 — Optional content verification
+
+Transfer presets and individual copies can request SHA-256 verification
+for regular files. A preset requirement remains in force. Use individual
+files rather than a recursive folder job. The queue reserves the foreground
+session during checked jobs, prefers native server hashes and asks before
+each additional full remote read. Converted files require the expected
+output bytes, including LF and CRLF conversion according to the session.
+FTP text conversion cannot be predicted reliably and remains unverified.
+The check compares the two endpoints of a server relay directly.
+
+A mismatch, a cancelled check or an unavailable proof leaves a move source
+in place. Server moves retain their mandatory verification. The operation
+column and transfer history show the check result. Use **Verify again
+without copying** on a retained row to compare current contents without
+rewriting the target or removing the source. The original sessions must
+still exist. Tests use isolated SFTP fixtures, timestamp-preserving
+single-byte edits, consent refusal, text and binary transfers and a relay.

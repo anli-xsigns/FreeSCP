@@ -2477,8 +2477,28 @@ Benutzer: %2
 Sitzung: %3</translation>
     </message>
     <message>
+        <source>Select individual files to verify contents.</source>
+        <translation>Wähle einzelne Dateien für die Inhaltsprüfung aus.</translation>
+    </message>
+    <message>
         <source>Serial connection</source>
         <translation>Serielle Verbindung</translation>
+    </message>
+    <message>
+        <source>Verify file contents</source>
+        <translation>Dateiinhalte prüfen</translation>
+    </message>
+    <message>
+        <source>SHA-256 verified</source>
+        <translation>SHA-256 bestätigt</translation>
+    </message>
+    <message>
+        <source>Verification incomplete or mismatched</source>
+        <translation>Prüfung unvollständig oder Inhalt abweichend</translation>
+    </message>
+    <message>
+        <source>Verify again without copying</source>
+        <translation>Erneut prüfen ohne Kopieren</translation>
     </message>
     <message>
         <source>Target unavailable or filtered out. For remote favorites, connect using the saved profile.</source>

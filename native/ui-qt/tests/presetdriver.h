@@ -17,6 +17,7 @@
         syncTest::require(d && d->findChild<QLineEdit *>("fileMask"), "preset settings dialog");
         d->findChild<QLineEdit *>("fileMask")->setText(mask);
         d->findChild<QSpinBox *>("jobSpeed")->setValue(speed);
+        d->findChild<QCheckBox *>("verifyContent")->setChecked(true);
         d->findChild<QCheckBox *>("preserveTime")->setChecked(false);
         d->findChild<QComboBox *>("resume")->setCurrentIndex(2);
         d->findChild<QRadioButton *>("autoMode")->setChecked(true);
@@ -88,7 +89,7 @@
       submit({root + "/two.bin", root + "/two.txt"}, target, false, false, true, false, 0, &data);
       dialog("edit", "Text", "*.other", 37);
       dialog("delete", "Data", {}, 0);
-      require(loadTransferPresets().size() == 1 && records[pendingTransfers.first()].settings.fileMask == "*.txt" &&
+      require(loadTransferPresets().size() == 1 && records[pendingTransfers.first()].settings.verifyContent && records[pendingTransfers.first()].settings.fileMask == "*.txt" &&
               records[pendingTransfers.last()].settings.speedLimitKB == 74, "frozen queue");
       resumeAll->trigger();
       uiCmd.at("waitidle")({});

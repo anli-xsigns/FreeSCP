@@ -129,6 +129,7 @@
 #include "servertrash.h"
 #include "previewsource.h"
 #include "checksums.h"
+#include "transferverify.h"
 #include "editguard.h"
 #include "fileversions.h"
 #include "comparetools.h"
@@ -1702,6 +1703,8 @@ int main(int argc, char ** argv)
     queueCell(row, 5, {});
   };
   auto preflight = [&](const transfer::Job & job) {
+    if (job.folder && (job.settings.verifyContent || job.relay.settings.verifyContent))
+      return QString("failed: ")+FscText::tr("Select individual files to verify contents.");
     if (job.relay.to && job.download) {
       if (!job.staging || !job.staging->isValid()) return QString("failed: no private staging directory");
       const QStorageInfo disk(job.staging->path());
@@ -1856,7 +1859,7 @@ int main(int argc, char ** argv)
       const auto shown = partial ? transfer::inspectPath(job.destination + ".filepart", job.upload, error) : target;
       if (!error.empty()) return "failed: " + u8(error);
       const bool blocked = source.folder != shown.folder || source.link || shown.link;
-      const bool canAppend=exclusive && !partial && !blocked && !source.folder && !job.relay.to &&
+      const bool canAppend=!job.settings.verifyContent && exclusive && !partial && !blocked && !source.folder && !job.relay.to &&
         !job.move && !job.promised && !job.folder && job.settings.mode==0 && source.size==job.size &&
         source.size>=0 && shown.size>=0 && shown.size<=std::numeric_limits<qint64>::max()-source.size &&
         (!job.upload || engine::editorSftp());
@@ -2111,6 +2114,25 @@ int main(int argc, char ** argv)
         return;
       }
     }
+    if (status=="done" && job.settings.verifyContent && !job.editor) {
+      const auto frozen=job;
+      const auto label=FscText::tr("Verify file contents");
+      queueCell(rowOf(id),0,label);
+      const auto verified=transfer::verifyCopy(&window,frozen);
+      job.verification=verified?FscText::tr("SHA-256 verified"):FscText::tr("Verification incomplete or mismatched");
+      queueCell(rowOf(id),0,job.operation+" · "+job.verification);
+      if (!verified) status="partial: "+job.verification;
+      else if (job.move) {
+        const int previous=engine::activeSession();
+        const int owner=engine::sessionIndex(job.session);
+        if ((job.download || job.upload) && owner<0) status="partial: source retained";
+        else {
+          if (owner>=0) engine::switchSession(owner);
+          status=frozen.removeOriginal([&]{return frozen.cancelled->load();});
+          if (previous>=0) engine::switchSession(previous);
+        }
+      }
+    }
     if (job.relay.move && job.upload && status == "done") {
       queueCell(rowOf(id), 0, FscText::tr("3/3 Verify"));
       const auto frozen = job;
@@ -2178,8 +2200,12 @@ int main(int argc, char ** argv)
       for (const auto id : waiting) {
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.cancelled->load()) continue;
-        if ((!occupied.empty() && job.relay.move) ||
-            std::any_of(occupied.cbegin(), occupied.cend(), [](const auto & other) { return other.relay.move; })) continue;
+        // Content verification temporarily owns the foreground session(s).
+        auto exclusive=[](const transfer::Job &other){
+          return other.relay.move || other.settings.verifyContent || other.relay.settings.verifyContent;
+        };
+        if ((!occupied.empty() && exclusive(job)) ||
+            std::any_of(occupied.cbegin(),occupied.cend(),exclusive)) continue;
         const int maxServer = adaptive.effective(job.server,manualSlots(job.server));
         if (maxServer && counts.value(job.server) >= maxServer) continue;
         if (parked.contains(id)) {
@@ -2426,12 +2452,14 @@ int main(int argc, char ** argv)
   cancelSelected->setObjectName("queue.cancelSelected");
   auto * removeSelected = new QAction(FscText::tr("Remove"), queueView);
   removeSelected->setObjectName("queue.removeSelected");
+  auto *verifySelected=new QAction(FscText::tr("Verify again without copying"),queueView);
+  verifySelected->setObjectName("queue.verifySelected");
   auto * retrySelected = new QAction(FscText::tr("Retry"), queueView);
   retrySelected->setObjectName("queue.retrySelected");
   auto * retryFailed = new QAction(FscText::tr("Retry all failed"), queueView);
   retryFailed->setObjectName("queue.retryFailed");
   const QList<QList<QAction*>> selectionGroups{
-    {pauseSelected,resumeSelected,retrySelected}, {higher,lower,high,normal,low},
+    {pauseSelected,resumeSelected,retrySelected,verifySelected}, {higher,lower,high,normal,low},
     {cancelSelected,removeSelected}};
   auto * controls = new QHBoxLayout;
   for (auto * action : {pauseSelected, resumeSelected, cancelSelected, removeSelected, retrySelected, retryFailed, pauseAll, resumeAll}) {
@@ -2534,6 +2562,9 @@ int main(int argc, char ** argv)
     resumeAll->setEnabled(queuePaused);
     cancelSelected->setEnabled(cancel);
     removeSelected->setEnabled(remove);
+    const auto chosen=selectedIds();
+    verifySelected->setEnabled(!gTransferRunning.load() && chosen.size()==1 &&
+      !records.value(chosen.first()).verification.isEmpty() && !running.contains(chosen.first()));
     retrySelected->setEnabled(retry);
     retryFailed->setEnabled(failed);
     btnClear->setEnabled(completed);
@@ -2699,6 +2730,30 @@ int main(int argc, char ** argv)
     showTotals();
     if (!queuePaused) dispatch();
   };
+  QObject::connect(verifySelected,&QAction::triggered,&window,[&] {
+    const auto ids=selectedIds();
+    if (busy() || ids.size()!=1) return;
+    const auto id=ids.first();
+    auto copy=records.value(id);
+    if (copy.verification.isEmpty()) return;
+    gTransferRunning=true;
+    const auto release=qScopeGuard([&]{gTransferRunning=false; refreshActions();});
+    copy.cancelled=std::make_shared<std::atomic<bool>>(false);
+    const bool ok=transfer::verifyCopy(&window,copy);
+    copy.operation=FscText::tr("Verify file contents");
+    copy.verification=ok?FscText::tr("SHA-256 verified"):FscText::tr("Verification incomplete or mismatched");
+    copy.started=QDateTime::currentMSecsSinceEpoch();
+    copy.historyBytes=std::make_shared<std::atomic<qint64>>(0);
+    copy.historyAttempts=1;
+    const auto row=rowOf(id);
+    if (row<0) return;
+    history.finish(copy,queueModel->item(row,9)->text(),ok?"done":"failed: verification");
+    records[id].verification=copy.verification;
+    queueCell(row,0,records.value(id).operation+" · "+copy.verification);
+    if (!copy.move && !copy.relay.move)
+      queueStatus(row,ok?QString("done"):"partial: "+copy.verification);
+    window.statusBar()->showMessage(copy.verification);
+  });
   QObject::connect(retrySelected, &QAction::triggered, &window, [&] { retry(false); });
   QObject::connect(retryFailed, &QAction::triggered, &window, [&] { retry(true); });
   QObject::connect(queueView, &QTableView::customContextMenuRequested, &window, [=](QPoint point) {
@@ -3857,6 +3912,9 @@ int main(int argc, char ** argv)
     auto * edit = new QLineEdit(defTarget); edit->setReadOnly(fixed); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
     choice.addControls(&d, lay);
+    auto *verify=new QCheckBox(FscText::tr("Verify file contents"));
+    verify->setObjectName("verifyJob");
+    lay->addWidget(verify);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     bb->addButton(handbook::button(&d,"transfer"),QDialogButtonBox::HelpRole);
     bb->button(QDialogButtonBox::Ok)->setText(op);
@@ -3871,6 +3929,7 @@ int main(int argc, char ** argv)
       return {};
     }
     selected = choice.settings;
+    selected.verifyContent|=verify->isChecked();
     return edit->text();
   };
   // A directory as typed in a dialog -> the path the panel will show for it: relative to the panel's
@@ -5424,6 +5483,9 @@ int main(int argc, char ** argv)
     if (valid) path->setReadOnly(true);
     form->addRow(FscText::tr("Destination folder"), path);
     auto * summary = addText(FscText::tr("Upload settings"), {});
+    auto *verifyRelay=new QCheckBox(FscText::tr("Verify file contents"));
+    verifyRelay->setVisible(!moving);
+    form->addRow(verifyRelay);
     if (moving) addText(FscText::tr("Move"), FscText::tr("Binary transfer. Delete originals only after verifying both servers. For a pending move, recheck the existing copy without uploading again."));
     auto * message = addText({}, {});
     auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -5466,6 +5528,7 @@ int main(int argc, char ** argv)
       relay.sftp = target.endpoint.protocol == engine::Protocol::Sftp;
       relay.ftp = target.endpoint.protocol == engine::Protocol::Ftp;
       relay.settings = profileTransfers(target.siteId);
+      relay.settings.verifyContent|=verifyRelay->isChecked();
       if (moving) {
         if (directory.contains(QChar('\0')) || directory.contains("://") || sourceDirectory.contains("://") ||
             sourceDirectory.contains('\n') || sourceDirectory.contains('\r')) {
