@@ -902,7 +902,9 @@ public:
     if (!listError.empty())
     {
       // Restore the session CWD without changing the visible list or history.
-      if (FRemote && !FPath.isEmpty() && FPath != path) listRemote(FPath);
+      // On first navigation FPath still belongs to the previous tab.
+      if (FRemote && !FPath.isEmpty() && FPath != path && listedHistory.lock()==history && listedRemote)
+        listRemote(FPath);
       if (problem) *problem=u8(listError);
       else if (onListError) onListError(u8(listError));
       if (!FPath.isEmpty()) return false;

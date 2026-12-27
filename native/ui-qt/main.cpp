@@ -3727,13 +3727,14 @@ int main(int argc, char ** argv)
     connOpts = o;
     connHost = u8(o.host); connUser = u8(o.user); connPort = o.port;
     connSsh = (o.protocol == engine::Protocol::Sftp || o.protocol == engine::Protocol::Scp);
-    right->navigate(u8(r.currentDir));
+    // Open the remembered directory directly. Publishing home first puts it in
+    // the new tab's history and starts callbacks for the wrong directory.
     QString ignored;
     const auto remote=last.value(1),local=last.value(0);
-    if (remote.isEmpty() || (remote!=right->history->lastListed && !right->navigate(remote,&ignored))) {
-      if (!o.remoteDir.empty() && u8(o.remoteDir)!=right->history->lastListed)
-        right->navigate(u8(o.remoteDir),&ignored);
-    }
+    const auto configured=u8(o.remoteDir);
+    auto openRemote=[&](const QString &path){return !path.isEmpty() && right->navigate(path,&ignored);};
+    if (!openRemote(remote) && (configured==remote || !openRemote(configured)))
+      right->navigate(remoteHome);
     auto openLocal=[&](const QString &path){return !path.isEmpty() && left->navigate(path,&ignored);};
     if (!openLocal(local) && !openLocal(u8(o.localDir))) {
       if (!local.isEmpty() || !o.localDir.empty() || !openLocal(left->path()))
@@ -3745,7 +3746,7 @@ int main(int argc, char ** argv)
     window.setWindowTitle(FscText::tr("%1@%2 \xE2\x80\x94 FreeSCP").arg(u8(o.user), u8(o.host)));
 #endif
     QString route = routeSummary(o);
-    log("Connected" + (route.isEmpty() ? QString() : " (" + route + ")") + ". Remote directory: " + u8(r.currentDir));
+    log("Connected" + (route.isEmpty() ? QString() : " (" + route + ")") + ".");
     addSessionTab(QString("%1@%2").arg(u8(o.user), u8(o.host)), o);
     readSessionStatus(); refreshPanelRoles();
   };
