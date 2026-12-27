@@ -43,6 +43,12 @@ async def exercise(root):
     if os.getenv("PREVIEW_MODE")=="rollback":
         assert {str(f.relative_to(dst)):f.read_bytes() for f in dst.rglob("*") if f.is_file()}=={
             "same":b"same","excluded.skip":b"target","case":b"keep","changed":b"OLD","obsolete":b"gone"}
+        env["WINSCP_UITEST"]="deploy-history-test|actual"
+        app=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
+        output,_=await asyncio.wait_for(app.communicate(),30)
+        assert server.password.encode() not in output
+        print(output.decode()[-180:])
+        assert app.returncode==0 and b"PASS" in output
         print("PASS restored inventory")
         return
     assert {str(f.relative_to(dst)):f.read_bytes() for f in dst.rglob("*") if f.is_file()}=={

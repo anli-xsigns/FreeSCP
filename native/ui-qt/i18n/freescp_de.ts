@@ -164,8 +164,36 @@
         <translation>Immer</translation>
     </message>
     <message>
+        <source>Local changes</source>
+        <translation>Lokale Änderungen</translation>
+    </message>
+    <message>
         <source>Local backup</source>
         <translation>Lokale Sicherung</translation>
+    </message>
+    <message>
+        <source>Original run</source>
+        <translation>Ursprünglicher Lauf</translation>
+    </message>
+    <message>
+        <source>Deployment history</source>
+        <translation>Deployment-Verlauf</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Projekt</translation>
+    </message>
+    <message>
+        <source>All environments</source>
+        <translation>Alle Umgebungen</translation>
+    </message>
+    <message>
+        <source>Keep runs</source>
+        <translation>Läufe behalten</translation>
+    </message>
+    <message>
+        <source>Clear all deployment history? Backups are kept.</source>
+        <translation>Gesamten Deployment-Verlauf löschen? Sicherungen bleiben erhalten.</translation>
     </message>
     <message>
         <source>Enable production protection for this saved connection? It stays enabled if the profile changes or is removed.</source>
@@ -1215,6 +1243,10 @@ Beim Löschen des Inhalts werden auch gespeicherte Passwörter und der Synchroni
     <message>
         <source>Cannot read the complete SFTP project. Check access and size limits.</source>
         <translation>SFTP-Projekt nicht vollständig lesbar. Zugriff und Größenlimits prüfen.</translation>
+    </message>
+    <message>
+        <source>Cannot write deployment history.</source>
+        <translation>Deployment-Verlauf kann nicht gespeichert werden.</translation>
     </message>
     <message>
         <source>Backup verification failed. Deployment stopped.</source>
@@ -3767,6 +3799,10 @@ Sitzung: %3</translation>
     <message>
         <source>Check anli-xsigns/FreeSCP daily. Automatic installation requires a signed package and a user-managed copy.</source>
         <translation>Täglich anli-xsigns/FreeSCP prüfen. Die automatische Installation erfordert ein signiertes Paket und eine selbst verwaltete Kopie.</translation>
+    </message>
+    <message>
+        <source>Check the backup and open the matching writable session.</source>
+        <translation>Sicherung prüfen und die passende Sitzung mit Schreibzugriff öffnen.</translation>
     </message>
     <message>
         <source>Notification rules</source>

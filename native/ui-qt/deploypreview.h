@@ -199,9 +199,13 @@ inline bool parents(const Plan &plan,const File &file) {
 }
 #include "deploybackup.h"
 #include "deploycommands.h"
+#include "deployhistory.h"
 namespace deployment {
 inline QString execute(const Plan &plan,const QList<File> &selected,QStringList &completed,
                        const hooks::Steps &steps={},QWidget *parent=nullptr) {
+  history::Record log(plan.profile,history::changes(selected));
+  if (log.db.status()!=QSettings::NoError) return FscText::tr("Cannot write deployment history.");
+  for (const auto &step:steps) log.update(step.after?"after":"before",FscText::tr("Pending"));
   if (!plan.error.isEmpty() || selected.empty() || !plan.allowed()) return stale();
   auto consistent=[&] {
     auto fresh=scan(plan.profile,plan.session);
@@ -220,8 +224,16 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
   backup::Run run;
   auto failed=FscText::tr("Backup verification failed. Deployment stopped.");
   if (!run.save(plan,selected)) return failed;
+  if (!run.id.isEmpty() && !log.update("backup",run.id)) return failed;
+  auto commandsFor=[&](bool after) {
+    if (std::none_of(steps.begin(),steps.end(),[&](const hooks::Step &s){return s.after==after;})) return true;
+    auto field=after?"after":"before";
+    if (!log.update(field,FscText::tr("Unknown"))) return false;
+    if (!hooks::run(steps,after,plan,parent)) {log.outcome=history::Unknown;return false;}
+    return log.update(field,FscText::tr("Completed"));
+  };
   if (!run.id.isEmpty() && !consistent()) return stale();
-  if (!hooks::run(steps,false,plan,parent))
+  if (!commandsFor(false))
     return FscText::tr("Pre-deployment command stopped or outcome unknown. No transfer started.");
   if (!steps.empty() && !consistent()) return stale();
   const auto prior=engine::remoteCurrentDir();
@@ -243,13 +255,17 @@ inline QString execute(const Plan &plan,const QList<File> &selected,QStringList 
       auto expected=item.remote.exists?editguard::digest(item.target):QByteArray("missing");
       ok=editguard::upload(local.fileName(),target,expected,error,[&]{return !plan.allowed();});
     }
-    if (!ok || editguard::version(target,true)!=(item.kind==Kind::Remote?QByteArray("missing"):editguard::digest(item.source)))
+    if (!ok || editguard::version(target,true)!=(item.kind==Kind::Remote?QByteArray("missing"):editguard::digest(item.source))) {
+      log.outcome=completed.empty()?history::Unknown:history::Partial;
       return FscText::tr("Deployment stopped. Check the target before continuing.")+"\n"+item.path;
+    }
     completed<<item.path;
+    log.verified();
     if (!run.record(completed.size(),completed.size()==selected.size(),target,item.kind==Kind::Remote)) return failed;
   }
-  if (!hooks::run(steps,true,plan,parent))
+  if (!commandsFor(true))
     return FscText::tr("Files verified. Post-deployment command stopped or outcome unknown. Check before retrying.");
+  log.outcome=history::Complete;
   if (!run.id.isEmpty()) backup::expire(plan.profile);
   return {};
 }
@@ -402,14 +418,18 @@ public:
         box.setDefaultButton(QMessageBox::Cancel);
         return box.exec()==QMessageBox::Ok;
       };
-      if (!confirm(summary->text())) return;
+      auto cancelled=[&] {
+        history::Record log(plan.profile,history::changes(selected));
+        log.outcome=history::Cancelled;
+      };
+      if (!confirm(summary->text())) return cancelled();
       if (!removed.empty() && (!confirm(FscText::tr("Permanently delete the selected target files?")+"\n"+names.mid(0,12).join("\n")) ||
-          !deletionReview::approve(this,removed,windowTitle(),[this]{return plan.allowed();}))) return;
+          !deletionReview::approve(this,removed,windowTitle(),[this]{return plan.allowed();}))) return cancelled();
       auto steps=picker->take();
       if (!steps.empty()) {
         QString text;
         if (!hooks::prepare(steps,plan,selected,text)) {result->setText(FscText::tr("Cannot prepare commands."));return;}
-        if (!commands::confirm(this,text,true)) return;
+        if (!commands::confirm(this,text,true)) return cancelled();
       }
       applied=true;
       apply->setEnabled(false);
