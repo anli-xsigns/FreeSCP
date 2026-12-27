@@ -16,7 +16,7 @@ inline bool safe(QString name) {
 }
 inline bool matches(const Result &a,const Result &b,bool original=true) {
   return !a.missing && !b.missing && !a.etag.empty() && a.etag==b.etag && a.size==b.size &&
-         a.type==b.type && a.metadata==b.metadata && (!original || a.modified==b.modified);
+         a.type==b.type && a.metadata==b.metadata && (!original || (a.modified==b.modified && a.version==b.version));
 }
 struct Entry {
   QString from,to;

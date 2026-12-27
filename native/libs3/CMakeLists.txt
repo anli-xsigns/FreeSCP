@@ -10,6 +10,12 @@ set(LIBS3_DIR ${CMAKE_SOURCE_DIR}/../libs/libs3)
 set(LIBS_DIR ${CMAKE_SOURCE_DIR}/../libs)
 find_package(OpenSSL REQUIRED)
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/request-native.cpp
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/adapt_request.py
+    ${LIBS3_DIR}/src/request.c ${CMAKE_CURRENT_BINARY_DIR}/request-native.cpp
+  DEPENDS adapt_request.py ${LIBS3_DIR}/src/request.c VERBATIM)
+
 set(LIBS3_SRC
   ${LIBS3_DIR}/src/bucket.c
   ${LIBS3_DIR}/src/bucket_metadata.c
@@ -17,7 +23,7 @@ set(LIBS3_SRC
   ${LIBS3_DIR}/src/general.c
   ${LIBS3_DIR}/src/multipart.c
   ${LIBS3_DIR}/src/object.c
-  ${LIBS3_DIR}/src/request.c
+  ${CMAKE_CURRENT_BINARY_DIR}/request-native.cpp
   ${LIBS3_DIR}/src/request_context.c
   ${LIBS3_DIR}/src/response_headers_handler.c
   ${LIBS3_DIR}/src/service.c
@@ -28,7 +34,7 @@ set_source_files_properties(${LIBS3_SRC} PROPERTIES LANGUAGE CXX)
 
 add_library(libs3 STATIC ${LIBS3_SRC})
 target_compile_definitions(libs3 PRIVATE WINSCP strnicmp=strncasecmp)
-target_include_directories(libs3 PUBLIC
+target_include_directories(libs3 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} PUBLIC
   ${LIBS3_DIR}/inc
   ${LIBS_DIR}/neon/src
   ${CMAKE_SOURCE_DIR}/neon          # neon_config_unix.h

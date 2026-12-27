@@ -5339,6 +5339,10 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>S3-Objekt-ACL</translation>
     </message>
     <message>
+        <source>S3 object details</source>
+        <translation>S3-Objektdetails</translation>
+    </message>
+    <message>
         <source>Location:</source>
         <translation>Speicherort:</translation>
     </message>
@@ -8352,6 +8356,70 @@ Auswahl:
     <message>
         <source>Verify</source>
         <translation>Prüfen</translation>
+    </message>
+    <message>
+        <source>Unavailable. Check access permissions.</source>
+        <translation>Nicht verfügbar. Prüfen Sie die Zugriffsrechte.</translation>
+    </message>
+    <message>
+        <source>Size: %1 bytes</source>
+        <translation>Größe: %1 Byte</translation>
+    </message>
+    <message>
+        <source>Content type: %1</source>
+        <translation>Inhaltstyp: %1</translation>
+    </message>
+    <message>
+        <source>Storage class: %1</source>
+        <translation>Speicherklasse: %1</translation>
+    </message>
+    <message>
+        <source>Version ID: %1</source>
+        <translation>Versions-ID: %1</translation>
+    </message>
+    <message>
+        <source>Metadata</source>
+        <translation>Metadaten</translation>
+    </message>
+    <message>
+        <source>Object tags</source>
+        <translation>Objekt-Tags</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Schlüssel</translation>
+    </message>
+    <message>
+        <source>Change not verified. Reopen details to check permissions and the current version.</source>
+        <translation>Änderung nicht bestätigt. Öffnen Sie die Details erneut und prüfen Sie Berechtigungen und aktuelle Version.</translation>
+    </message>
+    <message>
+        <source>Save tags</source>
+        <translation>Tags speichern</translation>
+    </message>
+    <message>
+        <source>Provide a unique nonempty key for each tag.</source>
+        <translation>Geben Sie für jedes Tag einen eindeutigen, nicht leeren Schlüssel an.</translation>
+    </message>
+    <message>
+        <source>Versions</source>
+        <translation>Versionen</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>Geändert</translation>
+    </message>
+    <message>
+        <source>Delete marker</source>
+        <translation>Löschmarkierung</translation>
+    </message>
+    <message>
+        <source>Copy version %1 to a new current version? The bucket defaults apply to the new ACL.</source>
+        <translation>Version %1 als neue aktuelle Version kopieren? Für die neue ACL gelten die Vorgaben des Buckets.</translation>
     </message>
 </context>
 </TS>
