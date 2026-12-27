@@ -9,6 +9,7 @@ struct Source {
   int id;
   QString label,address;
   bool online;
+  QString storageKey;
 };
 class NumericRow:public QTreeWidgetItem {
 public:

@@ -429,6 +429,75 @@
       qInfo()<<"PASS read-only processes numeric order, scoped filters, PID changes, live, stale and SFTP-only";
       return;
     }
+    if (args.first()=="storagecompare") {
+      openStorageComparison();
+      auto &view=*storageComparison;
+      require(view.servers->count()==3,"storage targets");
+      for (auto source:serverSources()) {
+        if (source.id==ids[0]) storage::configure(source.storageKey,"/home/test/right/x",storage::Metric::Free,1048576,true);
+        if (source.id==ids[1]) storage::configure(source.storageKey,"/home/test/right",storage::Metric::Blocks,1,true);
+      }
+      bool conflict=false;
+      view.factory=[&](int id,auto)->engine::ResourceProbe {
+        return [id,ids,conflict] {
+          if (id==ids[2]) return Lines{};
+          QJsonArray entries;
+          int avail=id==ids[0]?1048576:3145728;
+          for (auto path:{"/home/test/right","/home/test"}) {
+            entries.append(QJsonObject{{"target",path},{"fstype","ext4"},{"maj:min","8:1"},
+                           {"size",4194304},{"used",4194304-avail},{"avail",avail}});
+            if (conflict) avail+=100;
+          }
+          auto json=QJsonDocument(QJsonObject{{"filesystems",entries}}).toJson(QJsonDocument::Compact).toStdString();
+          return Lines{json,"FSC_MOUNTS",json,"FSC_END"};
+        };
+      };
+      auto refresh=[&] {
+        view.refresh->click();
+        waitFor([&]{return view.jobs.empty();},"measurements");
+      };
+      for (int i=0;i<2;++i) view.servers->item(i)->setCheckState(Qt::Checked);
+      refresh();
+      auto *table=view.table;
+      auto row=[&](int server) -> QTreeWidgetItem* {
+        for (int i=0;i<table->topLevelItemCount();++i) {
+          auto *r=table->topLevelItem(i);
+          if (r->data(0,Qt::UserRole).toInt()==ids[server] && (server==2 || r->text(1)=="/home/test/right")) return r;
+        }
+        require(false,"storage row");return nullptr;
+      };
+      require(table->topLevelItemCount()==4 && view.totals->text().contains(Mount::space(1048576)) &&
+              view.totals->text().contains(Mount::space(3145728)),"dedup");
+      require(row(0)->text(3)=="75.0%" && row(0)->text(5)=="Low space" && row(1)->text(5)=="No threshold","comparable");
+      table->sortItems(4,Qt::DescendingOrder);
+      require(table->topLevelItem(0)->data(0,Qt::UserRole).toInt()==ids[1],"numeric free");
+      view.warnings->click();
+      require(!row(0)->isHidden() && row(1)->isHidden(),"warning filter");
+      view.warnings->click();
+      view.maxFree->setValue(2);
+      require(!row(0)->isHidden() && row(1)->isHidden(),"free filter");
+      view.maxFree->setValue(0);
+      table->setCurrentItem(row(1));
+      view.open->click();
+      require(visibleSession()==ids[1] && right->path()=="/home/test/right","open target");
+      auto path=qEnvironmentVariable("DASH_SHOT");
+      if (!path.isEmpty()) {
+        view.grab().save(path+"/storage.png");
+        view.resize(610,420);
+        view.grab().save(path+"/small.png");
+      }
+      view.measured[ids[0]]=QDateTime::currentDateTime().addSecs(-121);
+      view.sync();
+      require(row(0)->text(5)=="Out of date" && row(0)->text(4)=="Unknown","stale");
+      conflict=true;
+      view.servers->item(2)->setCheckState(Qt::Checked);
+      refresh();
+      require(row(2)->text(5)=="Read failed" && row(2)->text(4)=="Unknown" &&
+              view.totals->text().count("Incomplete or ambiguous")==3,"failed and ambiguous");
+      view.close();
+      qInfo()<<"PASS storage selection, dedup, sorting, filters, threshold, open, stale, failed and conflict";
+      return;
+    }
     if (args.first()=="compare") {
       openComparison();
       auto &view=*comparison;

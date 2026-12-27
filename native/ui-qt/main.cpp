@@ -172,6 +172,7 @@
 #include "serverinspector.h"
 #include "usercron.h"
 #include "mounts.h"
+#include "storagecomparison.h"
 #include "serverarchive.h"
 #include "logviewer.h"
 #include "batchrename.h"
@@ -5088,20 +5089,37 @@ int main(int argc, char ** argv)
     processes->show();
     processes->raise();
   };
+  auto serverSources=[&] {
+    QList<serverResources::Source> sources;
+    for (int i=0;i<int(tabSessions.size());++i) {
+      const auto &tab=tabSessions[i];
+      if (!tab.sessionId) continue;
+      const auto &e=tab.endpoint;
+      sources.append({tab.sessionId,tabBar->tabText(i),u8(e.user)+"@"+u8(e.host)+":"+QString::number(e.port),
+                      tab.session>=0 && !tab.lost,tab.siteId+"@"+transfer::endpointId(e)});
+    }
+    return sources;
+  };
+  QPointer<serverResources::StorageComparison> storageComparison;
+  auto openStorageComparison=[&] {
+    if (!storageComparison) storageComparison=new serverResources::StorageComparison(&window,serverSources,[&](int id,QString path){
+      if (engine::credentialsLocked || busy()) return false;
+      for (int i=0;i<int(tabSessions.size());++i) {
+        const auto &tab=tabSessions[i];
+        if (tab.sessionId!=id || tab.lost || tab.session<0) continue;
+        tabBar->setCurrentIndex(i);
+        QString error;
+        return visibleSession()==id && right->isRemote() && right->navigate(path,&error);
+      }
+      return false;
+    });
+    storageComparison->show();
+    storageComparison->raise();
+  };
   QPointer<serverResources::Comparison> comparison;
   auto openComparison=[&] {
     if (!comparison) {
-      comparison=new serverResources::Comparison(&window,[&] {
-        QList<serverResources::Source> sources;
-        for (int i=0;i<int(tabSessions.size());++i) {
-          const auto &tab=tabSessions[i];
-          if (!tab.sessionId) continue;
-          const auto &e=tab.endpoint;
-          sources.append({tab.sessionId,tabBar->tabText(i),u8(e.user)+"@"+u8(e.host)+":"+QString::number(e.port),
-                          tab.session>=0 && !tab.lost});
-        }
-        return sources;
-      },[&](int id){
+      comparison=new serverResources::Comparison(&window,serverSources,[&](int id){
         if (engine::credentialsLocked || busy()) return;
         for (int i=0;i<int(tabSessions.size());++i)
           if (tabSessions[i].sessionId==id && !tabSessions[i].lost && tabSessions[i].session>=0) {
@@ -7188,6 +7206,7 @@ int main(int argc, char ** argv)
     mTabs->addSeparator();
     mTabs->addAction(appIcon("info"),FscText::tr("Server dashboard"),openDashboard);
     mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
+    mTabs->addAction(appIcon("info"),FscText::tr("Compare storage"),openStorageComparison);
     mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);
     mTabs->addAction(appIcon("info"),FscText::tr("System services"),openServices);
     mTabs->addAction(appIcon("info"),FscText::tr("My crontab"),openCron);
