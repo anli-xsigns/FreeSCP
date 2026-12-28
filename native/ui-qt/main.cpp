@@ -1283,9 +1283,7 @@ int main(int argc, char ** argv)
   bool draining = false;
 
   // Cancel only the active workers. Independent pending work keeps its place.
-  auto currentCancel = std::make_shared<std::shared_ptr<std::atomic<bool>>>();
-  QObject::connect(btnCancel, &QPushButton::clicked, [&, currentCancel]{
-    if (*currentCancel) (*currentCancel)->store(true);
+  QObject::connect(btnCancel, &QPushButton::clicked, [&]{
     for (auto id : running) {
       records[id].cancelled->store(true);
       records[id].pause->set(false);
@@ -4613,15 +4611,33 @@ int main(int argc, char ** argv)
     std::future<storage::Scan> task;
   };
   QList<std::shared_ptr<AnalysisJob>> analyses;
-  auto analyzeStorage = [&](FilePanel *pane,QString root,bool automatic=false,bool details=false) {
+  enum class ScanMode { Refresh, Analyze, Sizes, Automatic, Details };
+  auto analyzeStorage = [&](FilePanel *pane,QString root,ScanMode mode=ScanMode::Refresh,QStringList folders={}) {
     if (busy()) return;
     const bool remote=pane->isRemote();
     const auto owner=pane->history;
     auto &current=owner->analysis;
-    const bool partial=!details && !current.summaries && storage::under(current.root,root) && root!=current.root;
+    const bool sizes=mode==ScanMode::Sizes;
+    const bool reuse=sizes || mode==ScanMode::Analyze;
+    const bool details=sizes || mode==ScanMode::Details;
+    const bool automatic=mode==ScanMode::Automatic;
+    const bool partial=!details && !current.selection && !current.summaries && storage::under(current.root,root) && root!=current.root;
     const bool blocks=remote && !details && !partial && connOpts.protocol==engine::Protocol::Scp &&
                       engine::remoteCapable(engine::Capability::AnyCommand);
+    const auto unit=blocks?FscText::tr("Disk usage"):FscText::tr("File size");
     const auto title=FscText::tr("Analyze storage usage");
+    if (reuse && !owner->measurement) {
+      auto ready=[&](const QString &path){return current.reusable(path,blocks);};
+      if (sizes ? std::all_of(folders.cbegin(),folders.cend(),ready) : ready(root)) {
+        if (!sizes) {
+          if (pane->path()!=root) pane->navigate(root);
+          pane->displayUsage(true);
+        }
+        pane->updateUsage();
+        window.statusBar()->showMessage(FscText::tr("Reused measurements")+" · "+unit+" · "+root,6000);
+        return;
+      }
+    }
     const auto target=(remote ? pane->label() : FscText::tr("Local"))+" · "+root;
     auto confirm = [&](bool logical) {
       const auto prompt=logical ? FscText::tr("List all subfolders recursively? This may take a long time. Only logical file sizes will be counted.") :
@@ -4631,7 +4647,7 @@ int main(int argc, char ** argv)
     };
     const auto ref=storageTarget(pane);
     const auto session=remote?visibleSession():0;
-    if (!automatic && !confirm(!blocks)) return;
+    if (!sizes && !automatic && !confirm(!blocks)) return;
     if (owner!=pane->history || (remote && session!=visibleSession())) return;
     const auto probe=remote?engine::storageProbe(session):engine::StorageProbe{};
     if (remote && !probe) {
@@ -4642,12 +4658,15 @@ int main(int argc, char ** argv)
     auto job=std::make_shared<AnalysisJob>();
     const auto progress=job->progress;
     owner->measurement=progress;
+    const auto cache=reuse && !current.running && !current.blocks && !blocks ? current : storage::Scan{};
     const auto previous=current.blocks==blocks ? current.entries : QMap<QString,storage::Node>{};
     if (!partial) {
       current={};
       current.root=root;
       current.blocks=current.summaries=blocks;
       current.retainPrevious(previous);
+      current.selection=sizes;
+      if (sizes && cache.root==root) current.entries=cache.entries;
     }
     current.running=true;
     current.measured=QDateTime::currentDateTime();
@@ -4655,7 +4674,8 @@ int main(int argc, char ** argv)
     current.entries[root].complete=false;
     const auto revision=current.revision;
     if (!automatic && pane->path()!=root) pane->navigate(root);
-    pane->displayUsage(true);
+    if (sizes) pane->updateUsage();
+    else pane->displayUsage(true);
     auto *strip=new QWidget(central);
     auto *row=new QHBoxLayout(strip);
     row->setContentsMargins(6,2,6,2);
@@ -4670,7 +4690,9 @@ int main(int argc, char ** argv)
     cancel->setObjectName("cancelStorage");
     row->addWidget(cancel);
     centralLay->insertWidget(1,strip);
-    const auto unit=blocks?FscText::tr("Disk usage"):FscText::tr("File size");
+    QElapsedTimer elapsed;
+    elapsed.start();
+    count->setObjectName("storageProgress");
     label->setText(unit+" · "+target);
     QObject::connect(cancel,&QPushButton::clicked,strip,[progress,cancel] {
       cancel->setEnabled(false);
@@ -4678,13 +4700,14 @@ int main(int argc, char ** argv)
     });
     analyses.append(job);
     job->task=std::async(std::launch::async,[=] {
-      try { return storage::backgroundMeasure(root,remote,blocks,probe,*progress); }
+      try { return storage::backgroundMeasure(root,remote,blocks,probe,*progress,folders,&cache); }
       catch (...) { storage::Scan failed; failed.root=root; failed.blocks=blocks;
         failed.entries[root].complete=false; return failed; }
     });
     auto *timer=new QTimer(strip);
     QObject::connect(timer,&QTimer::timeout,strip,[&,job,progress,strip,timer,pane,owner,count,
-                    root,revision,blocks,partial,ref,previous,title,unit,automatic,remote,session] {
+                    root,revision,blocks,partial,ref,previous,title,unit,automatic,remote,session,
+                    elapsed,label,target,sizes,folders] {
       auto &current=owner->analysis;
       const bool ours=owner->measurement==progress;
       const bool changed=current.revision!=revision;
@@ -4696,7 +4719,18 @@ int main(int argc, char ** argv)
         current.entries.insert(batch);
         if (visible) pane->updateUsage();
       }
-      count->setText(FscText::tr("Folders: %1").arg(progress->count.load()));
+      const auto path=progress->path();
+      const auto location=target+(path.isEmpty() || path==root ? QString() : " → "+path);
+      label->setToolTip(Qt::convertFromPlainText(location));
+      label->setText(unit+" · "+label->fontMetrics().elidedText(location,Qt::ElideMiddle,
+                     qMax(40,label->width()-label->fontMetrics().horizontalAdvance(unit)-16)));
+      const auto sec=elapsed.elapsed()/1000;
+      auto stats=QString("%1:%2:%3").arg(sec/3600,2,10,QChar('0')).arg(sec/60%60,2,10,QChar('0')).arg(sec%60,2,10,QChar('0'));
+      stats+=" · "+FscText::tr("Folders: %1").arg(progress->count.load());
+      if (!blocks) stats+=" · "+FscText::tr("Files: %1").arg(progress->files.load());
+      const auto bytes=progress->bytes.load();
+      if (bytes>=0 && (!blocks || progress->count)) stats+=(blocks?" · ≥ ":" · ")+u8(engine::formatSize(bytes));
+      count->setText(stats);
       if (job->task.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
       timer->stop();
       strip->hide();
@@ -4713,6 +4747,26 @@ int main(int argc, char ** argv)
       }
       if (progress->stop) result.cancelled=true;
       if (result.cancelled) for (auto &n:result.entries) if (n.folder) { n.partialValue|=n.complete; n.complete=false; }
+      if (sizes) {
+        // Never present the selected subset as a complete measurement of its parent.
+        bool ok=!result.cancelled;
+        for (const auto &path:folders) {
+          const auto n=result.entries.value(path);
+          ok=ok && n.folder && n.complete && !n.stale;
+          if (result.entries.contains(path)) current.erase(path);
+        }
+        result.retainPrevious(previous);
+        current.entries.insert(result.entries);
+        current.entries[root].complete=false;
+        current.cancelled=result.cancelled;
+        current.listings=result.listings;
+        if (visible) {
+          pane->updateUsage();
+          window.statusBar()->showMessage((ok?FscText::tr("Measured"):FscText::tr("Incomplete"))+
+              " · "+unit+" · "+root+" · "+count->text(),8000);
+        }
+        return;
+      }
       const bool incomplete=result.cancelled || !result.entries.value(root).complete || result.entries.value(root).stale;
       result.origin=owner->origin;
       const bool unavailable=!result.entries.value(root).folder;
@@ -4747,12 +4801,12 @@ int main(int argc, char ** argv)
     });
     timer->start(70);
   };
-  analyzeLogical=[&](FilePanel *pane,QString root) { analyzeStorage(pane,root,false,true); };
+  analyzeLogical=[&](FilePanel *pane,QString root) { analyzeStorage(pane,root,ScanMode::Details); };
   auto storageReport = [&](FilePanel *pane,auto report) {
     if (busy()) return;
     const auto owner=pane->history;
     const auto &scan=owner->analysis;
-    if (scan.root.isEmpty()) { analyzeStorage(pane,pane->path()); return; }
+    if (scan.root.isEmpty() || scan.selection) { analyzeStorage(pane,pane->path(),ScanMode::Analyze); return; }
     if (scan.running) return;
     if (owner==pane->history && !scan.root.isEmpty()) report(&window,scan);
   };
@@ -4760,7 +4814,7 @@ int main(int argc, char ** argv)
     if (busy()) return;
     const auto owner=pane->history;
     const auto &scan=owner->analysis;
-    if (scan.root.isEmpty()) { analyzeStorage(pane,pane->path()); return; }
+    if (scan.root.isEmpty() || scan.selection) { analyzeStorage(pane,pane->path(),ScanMode::Analyze); return; }
     if (scan.running) return;
     if (owner!=pane->history || scan.root.isEmpty()) return;
     if (scan.summaries) { analyzeLogical(pane,scan.root); return; }
@@ -4950,7 +5004,7 @@ int main(int argc, char ** argv)
     }
     if (ok) fileUndo.exclude(FscText::tr("Permanent deletion cannot be reversed."));
     scan.aggregate();
-    for (const auto & path : recheck) analyzeStorage(active,path,true);
+    for (const auto & path : recheck) analyzeStorage(active,path,ScanMode::Automatic);
     engine::logLine("[ui] doDelete done: " + std::to_string(ok) + "/" + std::to_string(sel.size()) + (lastErr.empty() ? "" : (" lastErr=" + lastErr)));
     active->refresh();
     window.statusBar()->showMessage(FscText::tr("Deleted %1/%2 item(s)").arg(ok).arg(sel.size()));
@@ -6199,52 +6253,18 @@ int main(int argc, char ** argv)
     showFindDialog(&window, ctx, autoMask);
   };
 
-  //--- Calculate Directory Sizes ---------------------------------------------
-  // The selected directories (or every directory of the panel when none is selected); the totals
-  // appear in the Size column. Runs in the background; the queue's Cancel button stops it.
   auto doCalcSizes = [&] {
-    FilePanel * panel = active;
-    QStringList dirs;
-    for (const QString & n : panel->selectedItems()) { const engine::DirEntry * e = panel->entryNamed(n); if (e && e->isDir) dirs << n; }
-    if (dirs.isEmpty())
-      for (const engine::DirEntry & e : panel->entries()) if (e.isDir && !e.isParent) dirs << u8(e.name);
-    if (dirs.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No directories here")); return; }
-    if (busy()) return;
-    gTransferRunning = true;
-    btnCancel->setEnabled(true);
-    auto cancel = std::make_shared<std::atomic<bool>>(false);
-    *currentCancel = cancel;
-    const bool remote = panel->isRemote();
-    const QString path = panel->path();
-    window.statusBar()->showMessage(FscText::tr("Calculating directory sizes (%n)…", nullptr, int(dirs.size())));
-    std::thread([&, panel, dirs, remote, path, cancel] {
-      qint64 total = 0; int files = 0, done = 0; std::string lastErr;
-      for (const QString & name : dirs)
-      {
-        if (cancel->load()) break;
-        engine::SizeResult r; std::string err;
-        auto cancelled = [cancel]() { return cancel->load(); };
-        bool ok = remote ? engine::remoteCalculateSize(s8(name), r, cancelled, &err)
-                         : engine::localCalculateSize(engine::joinPath(s8(path), s8(name)), r, cancelled, &err);
-        if (cancel->load()) break;
-        if (!ok && !err.empty()) lastErr = err;
-        total += r.bytes; files += r.files; ++done;
-        const qint64 bytes = r.bytes; const int n = done, of = (int)dirs.size();
-        QMetaObject::invokeMethod(&window, [&, panel, path, name, bytes, n, of] {
-          panel->setDirSize(path, name, bytes);
-          window.statusBar()->showMessage(FscText::tr("Calculating sizes\xE2\x80\xA6 %1/%2").arg(n).arg(of));
-        }, Qt::QueuedConnection);
-      }
-      const bool wasCancelled = cancel->load();
-      QMetaObject::invokeMethod(&window, [&, total, files, done, wasCancelled, lastErr] { afterEngine(&window, [&, total, files, done, wasCancelled, lastErr] {
-        gTransferRunning = false;
-        btnCancel->setEnabled(false);
-        window.statusBar()->showMessage(FscText::tr("Directories: %n · Size: %1 · Files: %2%3", nullptr, done)
-          .arg(u8(engine::formatSize(total))).arg(files).arg(wasCancelled ? FscText::tr(" (cancelled)") : QString()));
-        dispatch();
-        if (!lastErr.empty()) appMessage(&window, FscText::tr("Calculate Directory Sizes"), FscText::tr("Some directories could not be read:\n") + u8(lastErr));
-      }); }, Qt::QueuedConnection);
-    }).detach();
+    auto *panel=active;
+    QStringList folders;
+    const auto append=[&](const engine::DirEntry &e) {
+      if (e.isDir && !e.isParent && !e.isLink)
+        folders.append(storage::child(panel->path(),u8(e.name)));
+    };
+    for (const auto &name:panel->selectedItems())
+      if (const auto *e=panel->entryNamed(name)) append(*e);
+    if (folders.isEmpty()) for (const auto &e:panel->entries()) append(e);
+    if (folders.isEmpty()) { window.statusBar()->showMessage(FscText::tr("No directories here")); return; }
+    analyzeStorage(panel,panel->path(),ScanMode::Sizes,folders);
   };
 
   //--- Compare Directories ------------------------------------------------------
@@ -6779,7 +6799,7 @@ int main(int argc, char ** argv)
       add("copy", shortcuts::contextLabel(FscText::tr("Copy Pat&h to Clipboard\tCtrl+Shift+C"),"main-copy-path"), doCopyPath, any);
       add("compare", shortcuts::contextLabel(FscText::tr("Compare F&iles\tCtrl+Shift+D"),"main-compare-files"), [&]{ doCompareFiles(); }, !explorer->isChecked() && single);
       add("find", shortcuts::contextLabel(FscText::tr("Calculate Directory Si&zes\tShift+Alt+Enter"),"main-calculate-sizes-keypad"), doCalcSizes);
-      add("find",FscText::tr("Analyze storage usage…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); });
+      add("find",FscText::tr("Analyze storage usage…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel),ScanMode::Analyze); });
       add("find",FscText::tr("Recalculate folder…"),[&,panel] { analyzeStorage(panel,selectedFolder(panel)); },
           storage::under(panel->history->analysis.root,selectedFolder(panel)));
       menu.addSeparator();
@@ -7696,7 +7716,7 @@ int main(int argc, char ** argv)
     mFiles->addAction(FscText::tr("Calculate checksum…"),[&]{ doChecksum(false); });
     bothPanels << mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
     bothPanels << mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
-    mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path()); });
+    mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path(),ScanMode::Analyze); });
     mFiles->addAction(FscText::tr("Storage thresholds…"),[&] {
       if (!busy()) storage::settings(&window,storageTarget(active),active->path());
     });
@@ -8907,7 +8927,12 @@ int main(int argc, char ** argv)
   uiCmd["find"] = [&](const QStringList & a) {          // find|left|*.txt
     (a.value(0) == "right" ? right : left)->onActivated(); doFind(a.value(1, "*"));
   };
-  uiCmd["dirsizes"] = [&](const QStringList & a) { (a.value(0) == "right" ? right : left)->onActivated(); doCalcSizes(); };
+  uiCmd["dirsizes"] = [&](const QStringList & a) {
+    auto *pane=a.value(0)=="right" ? right : left;
+    pane->onActivated();
+    doCalcSizes();
+    while (pane->history->measurement) uiCmd.at("wait")({"20"});
+  };
   uiCmd["comparedirs"] = [&](const QStringList & a) {   // comparedirs[|time|size]
     if (a.size() >= 1 && !a.value(0).isEmpty()) { gCompareByTime = a.contains("time"); gCompareBySize = a.contains("size"); }
     doCompareDirs();

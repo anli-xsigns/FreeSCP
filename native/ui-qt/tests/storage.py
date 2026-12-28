@@ -22,6 +22,13 @@ async def run(root, protocol):
     special.mkdir()
     (special / "three").write_bytes(b"x"*3)
     (special / "link").symlink_to("../data")
+    for sub,size in (("one/deep/deeper",30),("one",1),("two",7),("three",9)):
+        folder=tree/"sizes"/sub
+        folder.mkdir(parents=True,exist_ok=True)
+        (folder/"file").write_bytes(b"x"*size)
+    (tree/"sizes/plain").write_bytes(b"plain")
+    (tree/"stop/slow").mkdir(parents=True)
+    (tree/"stop/zzz").mkdir()
     import shutil
     shutil.copytree(tree, root / "local", symlinks=True)
     shutil.copytree(tree / "data", root / "move-fixture")
@@ -123,6 +130,18 @@ async def run(root, protocol):
                     else:
                         assert visits==baseline,(visits,baseline)
             print("PASS saved history without recursive requests, disabled and deleted")
+            server.operations.clear()
+            env.update(WINSCP_UITEST="storage-test|sizes")
+            app=await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+            try:
+                assert await asyncio.wait_for(app.wait(),45)==0
+            finally:
+                if app.returncode is None:
+                    app.kill()
+                    await app.wait()
+            visits=[path for op,path in server.operations if op=="list"]
+            assert b"/stop/zzz" not in visits and visits.count(b"/sizes/three")==1, visits
+            print("PASS server confirms reuse and no next folder after cancellation")
 
 
 for mode in sys.argv[2:] or ["sftp", "scp"]:
