@@ -730,25 +730,29 @@ public:
   QTableView * view() const { return FView; }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.
+  const storage::Node *folderMeasurement(const QString &name) const {
+    const auto &nodes=history->analysis.entries;
+    auto it=nodes.constFind(storage::child(FPath,name));
+    return it!=nodes.cend() && it->folder && (it->complete || it->partialValue || it->historical)
+        ? &it.value() : nullptr;
+  }
+  qint64 directoryBytes(const QString &name,bool display=false) const {
+    if (auto node=folderMeasurement(name)) {
+      if (display || (!history->analysis.blocks && !node->historical && node->complete && !node->stale))
+        return node->total;
+      return -1;
+    }
+    return -1;
+  }
   qint64 sizeOf(const QString & name) const {
     std::string n = s8(name);
-    for (const auto & e : FEntries) if (e.name == n) return e.isDir ? FDirSizes.value(name, 0) : (qint64)e.size;
+    for (const auto & e : FEntries) if (e.name == n) return e.isDir ? qMax(qint64(0),directoryBytes(name)) : (qint64)e.size;
     return 0;
   }
   const std::vector<engine::DirEntry> & unfilteredEntries() const { return FAll; }
   // The current listing (for Compare Directories).
   const std::vector<engine::DirEntry> & entries() const { return FEntries; }
-  // A calculated directory size ("Calculate Directory Sizes"): shown in the Size column until the
-  // panel moves to another directory. Ignored if the panel is no longer showing `forPath`.
-  void setDirSize(const QString & forPath, const QString & name, qint64 bytes) {
-    if (forPath != FPath || bytes < 0) return;
-    FDirSizes.insert(name, bytes);
-    visibleCounts.reset();
-    FModel->refreshColumn(1);
-    updateStatus();
-    if (onStatusChanged) onStatusChanged();
-  }
-  bool hasDirSize(const QString & name) const { return FDirSizes.contains(name); }
+  bool hasDirSize(const QString & name) const { return directoryBytes(name)>=0; }
   // Select contiguous ranges in one notification, even for a full directory.
   template<class Match>
   int selectRanges(Match match,QItemSelectionModel::SelectionFlags flags) {
@@ -937,11 +941,8 @@ public:
     if (listError.empty()) history->lastListed=FPath;
     FCaption->setPath(FPath);
     protection->setVisible(protectedPaths::covers(QSettings().value(protectedPaths::key(FRemote)).toMap(),FPath,false));
-    const bool sameListing=FPath==FListedPath && FListedSession==spaceOwner &&
-                           listedHistory.lock()==history && listedRemote==FRemote;
     listedHistory=history;
     listedRemote=FRemote;
-    if (!sameListing) FDirSizes.clear();   // calculated sizes belong to the directory they were made for
     FListedSession = spaceOwner;
     FListedPath = FPath;
     marks=fileMarks::read(viewScope);
@@ -1040,8 +1041,8 @@ public:
       int c = 0;
       switch (key)
       {
-        case ColSize: { qint64 sa = a.isDir ? FDirSizes.value(u8(a.name), 0) : (qint64)a.size,   // Size (calculated, for directories)
-                               sb = b.isDir ? FDirSizes.value(u8(b.name), 0) : (qint64)b.size;
+        case ColSize: { qint64 sa = a.isDir ? directoryBytes(u8(a.name),true) : (qint64)a.size,   // Size (calculated, for directories)
+                               sb = b.isDir ? directoryBytes(u8(b.name),true) : (qint64)b.size;
                         c = (sa < sb) ? -1 : (sa > sb) ? 1 : 0; break; }
         case ColChanged: c = (a.mtimeSecs < b.mtimeSecs) ? -1 : (a.mtimeSecs > b.mtimeSecs) ? 1 : 0; break;
         case ColRights: c = QString::compare(u8(a.rights), u8(b.rights)); break;
@@ -1176,11 +1177,23 @@ public:
         }
         if (e.isLink && !e.linkTarget.empty()) it->setToolTip((it->toolTip().isEmpty()?QString():it->toolTip()+" · ")+u8(e.name) + " \xE2\x86\x92 " + u8(e.linkTarget));
         break;
-      case ColSize:
-        it = new QStandardItem(e.isDir ? (FDirSizes.contains(u8(e.name)) ? u8(engine::formatSize(FDirSizes.value(u8(e.name)))) : QString())
-                                       : u8(engine::formatSize(e.size)));
+      case ColSize: {
+        const auto name=u8(e.name);
+        const auto bytes=e.isDir ? (e.isParent || e.isLink ? -1 : directoryBytes(name,true)) : qint64(e.size);
+        it=new QStandardItem(bytes>=0 ? u8(engine::formatSize(bytes)) : QString());
+        if (e.isDir && bytes>=0) if (auto node=folderMeasurement(name)) {
+          const bool disk=history->analysis.blocks;
+          const bool warning=node->stale || !node->complete;
+          auto info=(disk?FscText::tr("Disk usage"):FscText::tr("File size"))+" · "+node->measured.toString(Qt::ISODate);
+          if (node->historical) info=FscText::tr("Earlier session")+" · "+info;
+          if (warning) info=(node->stale?FscText::tr("Stale"):FscText::tr("Incomplete"))+" · "+info;
+          it->setToolTip(info);
+          if (warning || node->historical) it->setForeground(QColor(warning?"#d67818":"#358bea"));
+          it->setText((warning?"~ ":node->historical?"◷ ":"")+it->text()+(disk?" *":""));
+        }
         it->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
         break;
+      }
       case ColType: it = new QStandardItem(typeOf(e)); break;
       case ColChanged: it = new QStandardItem(e.isParent ? QString() : formatPanelTime(e.mtimeSecs, e.mtimeHasSeconds)); break;
       case ColRights: it = new QStandardItem(u8(e.rights)); break;
@@ -1255,6 +1268,9 @@ public:
     if (FModel->rowCount() > 0) FModel->replace(0);
     for (int i = 0; i < (int)FColumns.size(); ++i) {
       QString h = columnTitle(FColumns[i]); if (i == FSortCol) h += FSortAsc ? "  \xE2\x96\xB4" : "  \xE2\x96\xBE";
+      if (FColumns[i]==ColSize)
+        FModel->setHeaderData(i,Qt::Horizontal,history->analysis.blocks ?
+                              "* "+FscText::tr("Disk usage") : FscText::tr("File size"),Qt::ToolTipRole);
       if (FColumns[i]==ColUsage && storage::under(history->analysis.root,FPath)) {
         h += history->analysis.blocks ? FscText::tr(" · Disk usage") : FscText::tr(" · File size");
         FModel->setHeaderData(i,Qt::Horizontal,history->analysis.measured.toString(Qt::ISODate),Qt::ToolTipRole);
@@ -1267,6 +1283,12 @@ public:
   }
 
   void updateUsage() {
+    visibleCounts.reset();
+    FModel->refreshColumn(1);
+    FModel->setHeaderData(1,Qt::Horizontal,history->analysis.blocks ?
+                          "* "+FscText::tr("Disk usage") : FscText::tr("File size"),Qt::ToolTipRole);
+    updateStatus();
+    if (onStatusChanged) onStatusChanged();
     const auto column=std::find(FColumns.begin(),FColumns.end(),ColUsage);
     if (column!=FColumns.end()) FModel->refreshColumn(int(column-FColumns.begin()));
   }
@@ -1314,7 +1336,7 @@ public:
   {
     auto add=[this](Counts &c,const engine::DirEntry &e) {
       if (e.isParent) return;
-      const auto size=e.isDir?FDirSizes.value(u8(e.name),-1):qint64(e.size);
+      const auto size=e.isDir?directoryBytes(u8(e.name)):qint64(e.size);
       if (e.isDir) ++c.folders; else ++c.files;
       if (size>=0) c.bytes+=size;
       else if (e.isDir) ++c.unknown;
@@ -1956,7 +1978,6 @@ private:
   std::vector<Column> FColumns;
   std::vector<engine::DirEntry> FAll;       // the directory as listed
   std::vector<engine::DirEntry> FEntries;   // what the panel shows (after hidden files + filter), sorted
-  QHash<QString, qint64> FDirSizes;   // name -> calculated total size, for FListedPath
   QString FListedPath;
 };
 

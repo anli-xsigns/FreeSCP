@@ -34,14 +34,23 @@
       qInfo() << pane->path() << status->text();
       require(status->text().startsWith("Files 2/3 · Folders 1/1 · 7 B + 1 unknown"),"mixed selection");
       require(!pane->hasDirSize("empty"),"no scan");
-      pane->setDirSize(pane->path(),"empty",0);
+      auto measured=[&](QString name,qint64 bytes) {
+        auto &scan=pane->history->analysis;
+        scan.root=pane->path();
+        auto &n=scan.entries[storage::child(scan.root,name)];
+        n.folder=true;
+        n.total=bytes;
+        n.measured=QDateTime::currentDateTime();
+        pane->updateUsage();
+      };
+      measured("empty",0);
       require(status->text().endsWith("7 B of 107 B"),"empty known");
       gShowHidden = true;
       pane->setFilter("|zero/;slow/;late/;absent/;denied/");
       pane->selectNames({"alpha",".folder","empty"});
       require(status->text().contains("Folders 2/2 · 2 B + 1 unknown"),"partial sum");
-      pane->setDirSize(pane->path(),".folder",17);
-      pane->setDirSize(pane->path(),".folder",17);
+      measured(".folder",17);
+      measured(".folder",17);
       require(status->text().contains("19 B of") && !status->text().contains("unknown"),"idempotent sum");
       pane->setFilter("alpha");
       pane->selectNames({"alpha"});

@@ -107,6 +107,68 @@
       analyzeStorage(right,path);
       require(right->history->measurement && !gTransferRunning,"background start");
     };
+    auto sizeCell=[](FilePanel *pane,const QString &name) {
+      auto *model=pane->view()->model();
+      for (int i=0;i<model->rowCount();++i)
+        if (model->index(i,0).data().toString()==name) return model->index(i,1);
+      return QModelIndex();
+    };
+    if (args.first()=="sizes") {
+      for (auto *pane:{left,right}) {
+        const QString base=(pane==left?qEnvironmentVariable("SYNC_ROOT")+"/local":QString())+"/sizes";
+        require(pane->navigate(base),"sizes fixture");
+        pane->onActivated();
+        auto &scan=pane->history->analysis;
+        auto wait=[&]{pumpUntil([&]{return analyses.isEmpty();});};
+        pane->selectNames({"one","two"});
+        doCalcSizes();
+        require(pane->history->measurement && !gTransferRunning && !btnCancel->isEnabled(),"own job");
+        wait();
+        require(scan.selection && !storage::complete(scan) && pane->sizeOf("one")==31 && pane->sizeOf("two")==7 &&
+                !pane->hasDirSize("three") && scan.listings==4,"only selected subtrees");
+        require(sizeCell(pane,"one").data().toString()==u8(engine::formatSize(31)),"recursive size column");
+        doCalcSizes();
+        require(analyses.isEmpty(),"same selection reused");
+        pane->view()->clearSelection();
+        pane->selectNames({"plain"});
+        doCalcSizes();
+        wait();
+        require(scan.listings==1 && pane->sizeOf("three")==9,"all folders, cached siblings");
+        analyzeStorage(pane,base+"/one",ScanMode::Analyze);
+        require(analyses.isEmpty() && pane->path()==base+"/one" && pane->sizeOf("deep")==30,
+                "sizes to analysis and nested size");
+        pane->navigate(base);
+        require(pane->sizeOf("one")==31,"back to parent");
+        QTimer::singleShot(0,&window,[]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box,"full scan confirmation");
+          box->button(QMessageBox::Yes)->click();
+        });
+        analyzeStorage(pane,base,ScanMode::Analyze);
+        wait();
+        require(storage::complete(scan) && scan.entries.value(base).total==52 && scan.listings==1,"reuse beneath parent");
+        pane->selectNames({"one"});
+        doCalcSizes();
+        require(analyses.isEmpty(),"analysis to sizes");
+        scan.invalidate(base+"/one/deep");
+        doCalcSizes();
+        require(!analyses.isEmpty(),"stale is not reusable");
+        wait();
+        require(pane->sizeOf("one")==31,"repair");
+      }
+      require(right->navigate("/stop"),"cancel fixture");
+      right->selectNames({"slow","zzz"});
+      doCalcSizes();
+      pumpUntil([&]{
+        auto *stats=window.findChild<QLabel*>("storageProgress");
+        return stats && stats->isVisible() && stats->text().contains("00:") && stats->text().contains("Files:");
+      },3000);
+      window.findChild<QPushButton*>("cancelStorage")->click();
+      pumpUntil([&]{return analyses.isEmpty();});
+      require(right->history->analysis.cancelled && !right->hasDirSize("zzz") && !gTransferRunning,"independent stop");
+      qInfo()<<"PASS recursive sizes, selected and all, reuse both ways, incremental parent, stale repair, dedicated stop";
+      return;
+    }
     if (resume) {
       auto &scan=right->history->analysis;
       const auto target=storageTarget(right);
@@ -320,6 +382,8 @@
       qInfo()<<"du summary"<<summary.entries.size()<<summary.entries.value(summary.root).total;
       require(summary.summaries && storage::complete(summary) && summary.entries.contains("/home/test/data/nested") &&
               !summary.entries.contains("/home/test/data/middle"),"directory summaries");
+      require(sizeCell(right,"data").data(Qt::ToolTipRole).toString().contains(FscText::tr("Disk usage")) &&
+              !right->hasDirSize("data") && !summary.reusable("/home/test/data",false),"disk display separate from logical");
       qInfo() << "PASS SSH block tree, hardlink deduplication, quoted root and symlink";
       return;
     }
@@ -368,7 +432,7 @@
       };
       qInfo() << "measured" << root << scan.entries.value(root).total << scan.listings;
       ratio("nested",60); ratio("middle",30); ratio(".small",10); ratio("empty",0);
-      require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==0,"mixed order and transfer size");
+      require(usage("middle").row()<usage("empty").row() && pane->sizeOf("nested")==60,"mixed order and logical folder size");
       if (pane==left) {
         auto typed=scan;
         typed.entries[root+"/one.JPG"]=typed.entries.take(root+"/middle");

@@ -4,6 +4,14 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Reused measurements</source>
+        <translation>Vorhandene Messwerte verwendet</translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>Dateien: %1</translation>
+    </message>
+    <message>
         <source>Earlier session</source>
         <translation>Frühere Sitzung</translation>
     </message>
@@ -2549,38 +2557,6 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>No directories here</source>
         <translation>Keine Ordner vorhanden</translation>
-    </message>
-    <message numerus="yes">
-        <source>Calculating directory sizes (%n)…</source>
-        <translation>
-            <numerusform>Ordnergröße wird berechnet (%n)…</numerusform>
-            <numerusform>Ordnergrößen werden berechnet (%n)…</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Calculating sizes… %1/%2</source>
-        <translation>Größen werden berechnet… %1/%2</translation>
-    </message>
-    <message numerus="yes">
-        <source>Directories: %n · Size: %1 · Files: %2%3</source>
-        <translation>
-            <numerusform>Ordner: %n · Größe: %1 · Dateien: %2%3</numerusform>
-            <numerusform>Ordner: %n · Größe: %1 · Dateien: %2%3</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source> (cancelled)</source>
-        <translation> (abgebrochen)</translation>
-    </message>
-    <message>
-        <source>Calculate Directory Sizes</source>
-        <translation>Ordnergrößen berechnen</translation>
-    </message>
-    <message>
-        <source>Some directories could not be read:
-</source>
-        <translation>Einige Ordner konnten nicht gelesen werden:
-</translation>
     </message>
     <message>
         <source>Compare directories: no differences (by </source>
