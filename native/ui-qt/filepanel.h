@@ -1604,14 +1604,15 @@ private:
       dragRows=rowRevision;
     }
     // Consume a stale drop, even if a refresh has turned the row into empty space.
-    if (dragListing!=listingRequest || dragRows!=rowRevision ||
+    if (s_dragSource->dragStartVersion!=s_dragSource->listingRequest ||
+        dragListing!=listingRequest || dragRows!=rowRevision ||
         (commit && folderHover>=0 && folderHover!=row)) {
       clearFolderDrop();
       event->ignore();
       return true;
     }
     const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
-    if (!entry || (!entry->isParent && s_dragSource!=this)) {
+    if (!entry) {
       clearFolderDrop();
       return false;
     }

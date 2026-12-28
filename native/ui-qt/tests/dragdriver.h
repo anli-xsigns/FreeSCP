@@ -7,13 +7,16 @@
     window.setGeometry(10,60,1040,660);
     window.raise();
     window.activateWindow();
-    require(left->navigate(child),"fixture");
-    left->selectNames({"sample.txt"});
-    const bool folder=args.contains("folder");
-    const auto destination=folder ? child+"/Inbox" : parent;
-    auto *view=left->view();
+    const bool reverse=args.contains("reverse"),cross=reverse || args.contains("across");
+    auto *src=reverse ? right : left;
+    auto *dst=reverse ? left : cross ? right : left;
+    require(src->navigate(child) && (!cross || dst->navigate(root+"/Other")),"fixture");
+    src->selectNames({"sample.txt"});
+    const bool folder=cross || args.contains("folder");
+    const auto destination=folder ? dst->path()+"/Inbox" : parent;
+    auto *view=src->view();
     auto *port=view->viewport();
-    auto *bar=dynamic_cast<PathCaption*>(left->findChild<QStackedWidget*>())->currentWidget();
+    auto *bar=dynamic_cast<PathCaption*>(dst->findChild<QStackedWidget*>())->currentWidget();
     bool confirmed=false;
     QTimer timer;
     QObject::connect(&timer,&QTimer::timeout,&window,[&]{
@@ -37,13 +40,14 @@
           if (button->isVisible() && button->accessibleName()==parent)
             target=bar->mapToGlobal(button->geometry().topLeft()+QPoint(8,8));
         if (args.contains("row")) {
-          require(left->entries().front().isParent,"parent entry");
+          require(dst->entries().front().isParent,"parent entry");
           target=port->mapToGlobal(QPoint(port->width()/2,view->rowHeight(0)/2));
         }
         if (folder) {
-          for (int row=0;row<int(left->entries().size());++row)
-            if (left->entries()[row].name=="Inbox")
-              target=port->mapToGlobal(QPoint(port->width()/2,view->rowViewportPosition(row)+view->rowHeight(row)/2));
+          auto *list=dst->view();
+          for (int row=0;row<int(dst->entries().size());++row)
+            if (dst->entries()[row].name=="Inbox")
+              target=list->viewport()->mapToGlobal(QPoint(list->viewport()->width()/2,list->rowViewportPosition(row)+list->rowHeight(row)/2));
         }
         require(!target.isNull(),"parent segment");
         QFile coords(root+"/points");

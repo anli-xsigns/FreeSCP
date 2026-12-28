@@ -6,7 +6,7 @@
     o.user="test";
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=engine::Protocol::Sftp;
-    require(connectWith(o),"test connection");
+
     window.resize(1250,1000);
     QApplication::processEvents();
     const auto local=qEnvironmentVariable("SYNC_ROOT")+"/local";
@@ -26,7 +26,9 @@
       src->selectNames(names);
       view->scrollTo(view->currentIndex());
       target->scrollTo(target->model()->index(row,0));
-      const int y=target->rowViewportPosition(row)+5;
+      const bool blank=change=="blank";
+      const int y=blank?area->height()-3:target->rowViewportPosition(row)+5;
+      if (blank) require(target->rowAt(y)<0,"empty space");
       require(y>=0 && y<area->height(),"in viewport");
       qInfo()<<"drop"<<names<<folder<<move<<change;
       if (to!="/") require(!dst->entries().empty() && dst->entries().front().isParent,"parent row");
@@ -52,10 +54,11 @@
           if (reject) { require(!over.isAccepted(),"invalid target"); continue; }
           require(over.isAccepted() && over.dropAction()==expected,"full parent width");
         }
+        if (change=="refresh") dst->refresh();
         if (change=="sort") dst->changeSort(0,true);
         QDropEvent release(QPointF(area->width()-2,y),actions,&mime,Qt::LeftButton,flags);
         QApplication::sendEvent(area,&release);
-        if (reject || change=="sort") { require(!release.isAccepted(),"reject drop"); return; }
+        if (reject || change=="sort" || change=="refresh") { require(!release.isAccepted(),"reject drop"); return; }
         require(release.isAccepted() && release.dropAction()==expected,"parent action");
       };
       const auto end=start+QPoint(42,0);
@@ -72,22 +75,50 @@
         if (!d->findChild<QComboBox*>("transferPreset")) return;
         require(d->findChild<QLineEdit*>()->text()==dest && d->windowTitle()==(move?"Move":"Copy"),"target");
         confirmed=true;
+        if (change=="navigate") require(dst->navigate(QFileInfo(to).path()),"switch target");
         if (change=="remove") require(QDir().rmdir(dest),"removed during confirmation");
         if (cancel) d->reject(); else d->accept();
       });
       reply.start(10);
       QApplication::processEvents();
-      if (reject || change=="sort") { require(!confirmed && prior==nextJob,"no transfer"); return; }
-      require(confirmed && (!cancel || prior==nextJob),"confirmation");
+      if (reject || change=="sort" || change=="refresh") { require(!confirmed && prior==nextJob,"no transfer"); return; }
+      require((blank || confirmed) && (!cancel || prior==nextJob),"confirmation");
       uiCmd.at("waitidle")({});
+      if (change=="navigate") require(dst->navigate(to),"return");
       require(src->path()==from && dst->path()==to,"unchanged paths");
-      if (change=="remove") {
+      if (blank) {
+        require(!confirmed && nextJob>prior,"normal list transfer");
+        return;
+      }
+      if (change=="remove" || change=="navigate") {
         require(prior==nextJob && src->contains(names.first()),"no fallback after removal");
         return;
       }
-      if (src==dst && !cancel && !names.contains("conflict"))
+      if (!cancel && !names.contains("conflict"))
         for (const auto &name:names) require(src->contains(name)!=move,"source refresh");
     };
+    auto across=[&](QString first,QString second) {
+      require(left->navigate(first) && right->navigate(second),"opposing folders");
+      for (auto *src:{left,right}) {
+        auto *dst=src==left ? right : left;
+        dst->changeSort(0,false);
+        require(dst->setFilter("* | excluded"),"target filter");
+        drop(src,dst,{"cancel"},true,true,false,"Inbox");
+        drop(src,dst,{"cancel"},true,false,false,"Inbox","refresh");
+        drop(src,dst,{"cancel"},true,false,false,"Inbox","navigate");
+        drop(src,dst,{"cancel"},true,false,true,"conflict");
+        drop(src,dst,{"single"},false,false,false,"Inbox");
+        drop(src,dst,{"bundle","mixed"},false,false,false,"Inbox");
+        drop(src,dst,{"file","sent"},true,false,false,"Inbox");
+        drop(src,dst,{"conflict"},true,false,false,"Inbox");
+        dst->setFilter({});
+      }
+      drop(left,right,{"blank"},false,false,false,{},"blank");
+      qInfo()<<"PASS both directions"<<right->isRemote();
+    };
+    across(local+"/A",local+"/B");
+    require(connectWith(o),"test connection");
+    across(local+"/C","/D");
     require(left->navigate(local+"/child") && right->navigate("/child"),"test paths");
     for (auto *pane:{left,right}) {
       pane->changeSort(0,false);
