@@ -12,11 +12,14 @@ async def run(root):
     (root / ".sync-test").touch()
     for base in (root / "local", root / "right"):
         child = base / "child"
-        for name in ("folder", "moved"):
+        for name in ("folder", "moved", "bundle", "sent"):
             (child / name).mkdir(parents=True)
             (child / name / "nested").write_bytes(name.encode())
-        for name in ("copy", "move", "cancel", "conflict", "cross"):
+        for name in ("copy", "move", "cancel", "conflict", "cross", "single", "mixed", "file", "excluded"):
             (child / name).write_bytes(name.encode())
+        (child / "Gone").mkdir()
+        (child / "Inbox").mkdir()
+        (child / "Inbox/conflict").write_bytes(b"keep")
         (base / "conflict").write_bytes(b"keep")
     (root / "local/child/alias").write_bytes(b"same")
     os.link(root / "local/child/alias", root / "local/alias")
@@ -37,6 +40,12 @@ async def run(root):
         for name in ("copy", "folder/nested", "move", "moved/nested"):
             assert (base / name).read_bytes() == name.split("/")[0].encode(), name
             assert (child / name).exists() == (not name.startswith("move"))
+        inbox = child / "Inbox"
+        for name in ("single", "mixed", "bundle/nested", "sent/nested", "file"):
+            assert (inbox / name).read_bytes() == name.split("/")[0].encode(), name
+            assert (child / name).exists() == (name not in ("sent/nested", "file"))
+        assert not (child / "sent").exists() and not (inbox / "cancel").exists()
+        assert (inbox / "conflict").read_bytes() == b"keep"
         assert not (child / "moved").exists()
         assert (child / "cancel").exists() and not (base / "cancel").exists()
         assert (base / "conflict").read_bytes() == b"keep"

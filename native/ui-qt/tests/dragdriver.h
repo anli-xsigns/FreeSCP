@@ -9,6 +9,8 @@
     window.activateWindow();
     require(left->navigate(child),"fixture");
     left->selectNames({"sample.txt"});
+    const bool folder=args.contains("folder");
+    const auto destination=folder ? child+"/Inbox" : parent;
     auto *view=left->view();
     auto *port=view->viewport();
     auto *bar=dynamic_cast<PathCaption*>(left->findChild<QStackedWidget*>())->currentWidget();
@@ -17,7 +19,7 @@
     QObject::connect(&timer,&QTimer::timeout,&window,[&]{
       auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!d || !d->findChild<QComboBox*>("transferPreset")) return;
-      require(d->findChild<QLineEdit*>()->text()==parent,"resolved target");
+      require(d->findChild<QLineEdit*>()->text()==destination,"resolved target");
       require(d->windowTitle()==(args.contains("move")?"Move":"Copy"),"displayed action");
       confirmed=true;
       d->reject();
@@ -38,6 +40,11 @@
           require(left->entries().front().isParent,"parent entry");
           target=port->mapToGlobal(QPoint(port->width()/2,view->rowHeight(0)/2));
         }
+        if (folder) {
+          for (int row=0;row<int(left->entries().size());++row)
+            if (left->entries()[row].name=="Inbox")
+              target=port->mapToGlobal(QPoint(port->width()/2,view->rowViewportPosition(row)+view->rowHeight(row)/2));
+        }
         require(!target.isNull(),"parent segment");
         QFile coords(root+"/points");
         require(coords.open(QIODevice::WriteOnly),"points");
@@ -46,6 +53,6 @@
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    require(confirmed && QFileInfo::exists(child+"/sample.txt") && !QFileInfo::exists(parent+"/sample.txt"),"cancel");
+    require(confirmed && QFileInfo::exists(child+"/sample.txt") && !QFileInfo::exists(destination+"/sample.txt"),"cancel");
     qInfo()<<"PASS real drag and cancelled dialog"<<args;
   };

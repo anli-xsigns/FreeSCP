@@ -468,9 +468,9 @@ public:
       }
       if (commit) {
         QPointer<FilePanel> source(src);
-        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest] {
+        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest,rows=rowRevision,byRow=folderHover>=0] {
           auto current=[&]{ return source && source->isVisible() && isVisible() &&
-            !gTransferRunning.load() && from==source->listingRequest && to==listingRequest; };
+            !gTransferRunning.load() && from==source->listingRequest && to==listingRequest && (!byRow || rows==rowRevision); };
           return current() && accessibleFolder(dest) && current();
         };
         QTimer::singleShot(0,this,[this,source,names=src->FDragItems,dest,move,valid] {
@@ -526,7 +526,7 @@ public:
     FView->installEventFilter(this);
     FView->viewport()->installEventFilter(this);     // drag start + drop target
     FView->viewport()->setAcceptDrops(true);
-    connect(FView->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{clearParentDrop();});
+    connect(FView->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{clearFolderDrop();});
 
     // --- status line: "0 B of 12.3 KiB in 0 of 7" on the left, hidden/filtered counts on the right ---
     auto * status = new QWidget;
@@ -955,7 +955,7 @@ public:
       std::vector<engine::DirEntry>().swap(FEntries);
       std::vector<size_t>().swap(visibleOrder);
     }
-    clearParentDrop();
+    clearFolderDrop();
     FAll = std::move(entries);
     if (FRemote && listError.empty() && onListing) onListing(spaceOwner,FPath,FAll);
     refreshGit();
@@ -997,6 +997,8 @@ public:
   // chosen key (WinSCP groups folders), respecting ascending/descending.
   void sortEntries()
   {
+    clearFolderDrop();
+    ++rowRevision;
     const Column key = (FSortCol >= 0 && FSortCol < (int)FColumns.size()) ? FColumns[FSortCol] : ColName;
     // Convert each name once and sort small indices instead of moving
     // the full metadata record for every comparison.
@@ -1088,7 +1090,7 @@ public:
     QVariant data(const QModelIndex &idx,int role) const override {
       if (!idx.isValid() || idx.row()>=rows || idx.row()>=int(owner->FEntries.size()) ||
           idx.column()>=int(owner->FColumns.size())) return {};
-      if (idx.row()==owner->parentHover && role==Qt::BackgroundRole) {
+      if (idx.row()==owner->folderHover && role==Qt::BackgroundRole) {
         // The source selection remains solid, even when directly adjacent.
         auto tint=owner->FView->palette().highlight().color();
         tint.setAlpha(68);
@@ -1468,19 +1470,19 @@ protected:
     if (obj == FView->viewport())
     {
       static const char * kFmt = "application/x-winscp-files";
-      if (ev->type()==QEvent::DragLeave) clearParentDrop();
+      if (ev->type()==QEvent::DragLeave) clearFolderDrop();
       if (s_dragSource && s_dragSource->window()==window() &&
           (ev->type()==QEvent::DragEnter || ev->type()==QEvent::DragMove || ev->type()==QEvent::Drop)) {
         auto *drop=static_cast<QDropEvent*>(ev);
-        const bool parent=parentDrop(drop);
-        // Keep receiving moves across the source list until the pointer reaches "..".
-        if (ev->type()==QEvent::DragEnter && (parent ? !drop->isAccepted() : s_dragSource==this)) {
+        const bool handled=folderRowDrop(drop);
+        // Keep receiving moves across the source list until the pointer reaches a folder.
+        if (ev->type()==QEvent::DragEnter && (handled ? !drop->isAccepted() : s_dragSource==this)) {
           drop->setDropAction(Qt::IgnoreAction);
           drop->accept();
           return true;
         }
-        if (parent || s_dragSource==this) {
-          if (!parent) drop->ignore();
+        if (handled || s_dragSource==this) {
+          if (!handled) drop->ignore();
           return true;
         }
       }
@@ -1585,35 +1587,52 @@ protected:
   }
 
 private:
-  void clearParentDrop() {
-    if (parentHover<0) return;
-    const int row=parentHover;
-    parentHover=-1;
+  void clearFolderDrop() {
+    if (folderHover<0) return;
+    const int row=folderHover;
+    folderHover=-1;
     FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
     QToolTip::hideText();
   }
 
-  bool parentDrop(QDropEvent *event) {
+  bool folderRowDrop(QDropEvent *event) {
     const bool commit=event->type()==QEvent::Drop;
     const auto pos=event->position().toPoint();
     const int row=FView->rowAt(pos.y());
-    if (row<0 || row>=int(FEntries.size()) || !FEntries[row].isParent) {
-      clearParentDrop();
+    if (event->type()==QEvent::DragEnter) {
+      dragListing=listingRequest;
+      dragRows=rowRevision;
+    }
+    // Consume a stale drop, even if a refresh has turned the row into empty space.
+    if (dragListing!=listingRequest || dragRows!=rowRevision ||
+        (commit && folderHover>=0 && folderHover!=row)) {
+      clearFolderDrop();
+      event->ignore();
+      return true;
+    }
+    const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
+    if (!entry || (!entry->isParent && s_dragSource!=this)) {
+      clearFolderDrop();
       return false;
     }
     const auto action=folderDrag::action(event);
-    const auto dest=u8(engine::parentDir(s8(FPath)));
-    if (FPath=="/" || dest.isEmpty() || dest==FPath || action==Qt::IgnoreAction ||
-        !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
-      clearParentDrop();
+    const auto name=u8(entry->name);
+    const bool folder=entry->isDir && !entry->isLink && !name.isEmpty() &&
+                      name!="." && name!=".." && !name.contains('/');
+    const auto dest=entry->isParent ? u8(engine::parentDir(s8(FPath))) :
+                    folder ? QDir(FPath).filePath(name) : QString();
+    if (dest.isEmpty() || dest==FPath || action==Qt::IgnoreAction ||
+        (commit && folderHover!=row) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
+      clearFolderDrop();
       event->ignore();
     } else {
       event->setDropAction(action);
       event->accept();
-      if (commit) clearParentDrop();
+      if (commit) clearFolderDrop();
       else {
-        if (parentHover!=row) {
-          parentHover=row;
+        if (folderHover!=row) {
+          clearFolderDrop();
+          folderHover=row;
           // AppKit runs a nested tracking loop during a native drag.
           FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
         }
@@ -1811,7 +1830,8 @@ private:
   QToolButton * FBackBtn, * FFwdBtn, * FFilterBtn, * FTreeBtn, * FTransferBtn;
   QToolButton * FNewLinkBtn = nullptr;
   QWidget * FOperations = nullptr;
-  int parentHover=-1;
+  int folderHover=-1;
+  quint64 rowRevision=0,dragRows=0,dragListing=0;
   QTableView * FView;
   Listing * FModel;
   QLabel * FStatus, * FStatusRight, * FSpace;
