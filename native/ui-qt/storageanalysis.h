@@ -15,7 +15,7 @@ namespace storage {
 struct Node {
   qint64 size=0, own=0, total=0;
   bool folder=false, complete=true, stale=false, changed=false;
-  bool file=false, partialValue=false;
+  bool file=false, partialValue=false, historical=false;
   QDateTime modified;
   QString inode,identity;
   QDateTime measured;
@@ -26,6 +26,14 @@ inline bool under(const QString & root,const QString & path) {
   return !root.isEmpty() && (path==root || path.startsWith(root=="/" ? "/" : root+"/"));
 }
 struct Scan {
+  QString origin;
+  void retainPrevious(const QMap<QString,Node> &previous) {
+    for (auto it=previous.cbegin();it!=previous.cend();++it) {
+      if (!it->historical || !under(root,it.key())) continue;
+      auto here=entries.constFind(it.key());
+      if (here==entries.cend() || !here->complete) entries.insert(it.key(),it.value());
+    }
+  }
   QString root;
   bool blocks=false, cancelled=false, summaries=false, running=false;
   quint64 revision=0;
@@ -417,12 +425,14 @@ inline void reconcile(Scan &scan,bool remote) {
 class Bar final : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
-  static constexpr int Ratio=Qt::UserRole+82;
+  static constexpr int Ratio=Qt::UserRole+82, Tint=Ratio+1, WarningShare=Ratio+2;
   void paint(QPainter * painter,const QStyleOptionViewItem & opt,const QModelIndex & index) const override {
     QStyledItemDelegate::paint(painter,opt,index);
-    if (!index.data(Ratio).isValid()) return;
+    auto share=index.data(Ratio);
+    if (!share.isValid()) share=index.data(WarningShare);
+    if (!share.isValid()) return;
     const auto rect=opt.rect.adjusted(3,0,-3,-1);
-    painter->fillRect(rect.left(),rect.bottom()-2,qRound(rect.width()*index.data(Ratio).toDouble()),3,QColor("#32ad65"));
+    painter->fillRect(rect.left(),rect.bottom()-2,qRound(rect.width()*share.toDouble()),3,index.data(Tint).value<QColor>());
   }
 };
 }

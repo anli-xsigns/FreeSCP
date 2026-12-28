@@ -82,6 +82,12 @@
     o.user="test";
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
+    const bool resume=args.first().startsWith("restore");
+    if (resume) {
+      o.siteId="stable-profile";
+      o.remoteDir="/data";
+      QSettings().setValue("storage/history",args.first()!="restore-off");
+    }
     require(connectWith(o),"test connection");
     auto pumpUntil=[&](auto ready,int ms=20000) {
       QElapsedTimer limit;
@@ -101,6 +107,83 @@
       analyzeStorage(right,path);
       require(right->history->measurement && !gTransferRunning,"background start");
     };
+    if (resume) {
+      auto &scan=right->history->analysis;
+      const auto target=storageTarget(right);
+      const QString root="/data";
+      storage::History store;
+      const auto id=storage::seriesId(target,root,false);
+      if (args.first()=="restore-seed") {
+        require(scan.entries.isEmpty(),"clean profile");
+        acceptScan(root);
+        pumpUntil([&]{return analyses.isEmpty();});
+        require(storage::complete(scan) && store.read(id).size()==1,"saved actual measurement");
+        return;
+      }
+      if (args.first()=="restore-off" || args.first()=="restore-empty") {
+        require(scan.entries.isEmpty(),"disabled or deleted");
+        require(right->navigate("/data/nested") && right->navigate(root) && scan.entries.isEmpty(),"empty descent");
+        return;
+      }
+      require(scan.listings==0 && scan.entries.value("/data/nested").historical,"load after restart");
+      const auto prior=scan.entries;
+      const auto stamp=prior.value("/data/nested").measured;
+      require(stamp.isValid() && !scan.blocks && scan.entries.value(root).total==100,"restore total");
+      require(store.restore(target,"other",root,false).root.isEmpty() &&
+              store.restore(target+"x",target,root,false).root.isEmpty() &&
+              store.restore("local",target,root,false).root.isEmpty() &&
+              store.restore(target,target,root,true).root.isEmpty(),"identity and unit");
+      auto view=right->view();
+      auto model=view->model();
+      int col=model->columnCount()-1;
+      auto cell=[&](QString name) {
+        for (int row=0;row<model->rowCount();++row)
+          if (model->index(row,0).data()==name) return model->index(row,col);
+        return QModelIndex();
+      };
+      auto pixels=[&](QColor color) {
+        auto idx=cell("nested");
+        for (auto bg:{Qt::white,Qt::black}) {
+          QImage image(460,30,QImage::Format_ARGB32);
+          image.fill(bg);
+          QPainter painter(&image);
+          QStyleOptionViewItem opt;
+          opt.palette.setColor(QPalette::Base,bg);
+          opt.palette.setColor(QPalette::Text,bg==Qt::white?Qt::black:Qt::white);
+          opt.rect=image.rect();
+          view->itemDelegateForColumn(col)->paint(&painter,opt,idx);
+          painter.end();
+          require(image.pixelColor(10,27)==color && image.pixelColor(400,27)!=color,"light/dark bar");
+        }
+      };
+      require(!view->isColumnHidden(col) && cell("nested").data().toString().contains(stamp.toString("yyyy-MM-dd HH:mm")) &&
+              cell("nested").data(Qt::ToolTipRole).toString().contains(FscText::tr("File size")),"dated visible source");
+      pixels(QColor("#358bea"));
+      require(right->navigate("/data/nested") && cell("large").data().toString().contains(FscText::tr("Earlier session")) &&
+              right->navigate(root),"cached descent");
+      scan.entries.remove("/data/middle");
+      scan.entries["/data/nested"].historical=false;
+      scan.retainPrevious(prior);
+      right->updateUsage();
+      pixels(QColor("#32ad65"));
+      require(scan.entries.value("/data/middle").historical && scan.entries.value("/data/middle").measured==
+              prior.value("/data/middle").measured,"mixed provenance");
+      scan.invalidate("/data/nested");
+      right->updateUsage();
+      require(cell("nested").data().toString().contains(FscText::tr("Stale")) &&
+              cell("nested").data(storage::Bar::Tint).value<QColor>()==QColor("#ea8928"),"stale marker");
+      pixels(QColor("#ea8928"));
+      right->displayUsage(false);
+      require(view->isColumnHidden(col),"manual hide");
+      auto item=store.read(id).first().toObject();
+      auto rows=item["entries"].toArray();
+      rows.append(rows.first());
+      item["entries"]=rows;
+      require(store.write(id,{item}) && store.restore(target,target,root,false).root.isEmpty(),"duplicate rejected");
+      require(store.write(id,{}),"delete");
+      qInfo()<<"PASS restart, cached descent, endpoint, side, unit, mixed provenance, light/dark, stale, hide, corrupt, delete";
+      return;
+    }
     if (args.first()=="bench") {
       const QString base="/home/test/bench";
       auto probe=engine::storageProbe(visibleSession());

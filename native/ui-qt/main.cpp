@@ -3731,6 +3731,11 @@ int main(int argc, char ** argv)
     left->useHistory(std::make_shared<FilePanel::Navigation>());
     right->useHistory(std::make_shared<FilePanel::Navigation>());
     const auto last=explicitPair ? QStringList{} : siteFoldersForOpen(o);
+    if (!o.siteId.empty()) {
+      auto id=u8(o.siteId)+"@"+transfer::endpointId(Endpoint{o.host,o.user,o.port,o.protocol,o.tls,o.ftpExplicitTls});
+      left->history->origin=right->history->origin=id;
+      right->history->preferBlocks=o.protocol==engine::Protocol::Scp;
+    }
     right->setRemote(QString("%1@%2").arg(u8(o.user), u8(o.host)),
         endpointKey({o.host,o.user,o.port,o.protocol,o.tls,o.ftpExplicitTls},u8(o.siteId)));
     remoteHome = u8(r.currentDir);
@@ -4637,10 +4642,12 @@ int main(int argc, char ** argv)
     auto job=std::make_shared<AnalysisJob>();
     const auto progress=job->progress;
     owner->measurement=progress;
+    const auto previous=current.blocks==blocks ? current.entries : QMap<QString,storage::Node>{};
     if (!partial) {
       current={};
       current.root=root;
       current.blocks=current.summaries=blocks;
+      current.retainPrevious(previous);
     }
     current.running=true;
     current.measured=QDateTime::currentDateTime();
@@ -4677,7 +4684,7 @@ int main(int argc, char ** argv)
     });
     auto *timer=new QTimer(strip);
     QObject::connect(timer,&QTimer::timeout,strip,[&,job,progress,strip,timer,pane,owner,count,
-                    root,revision,blocks,partial,ref,title,unit,automatic,remote,session] {
+                    root,revision,blocks,partial,ref,previous,title,unit,automatic,remote,session] {
       auto &current=owner->analysis;
       const bool ours=owner->measurement==progress;
       const bool changed=current.revision!=revision;
@@ -4707,9 +4714,15 @@ int main(int argc, char ** argv)
       if (progress->stop) result.cancelled=true;
       if (result.cancelled) for (auto &n:result.entries) if (n.folder) { n.partialValue|=n.complete; n.complete=false; }
       const bool incomplete=result.cancelled || !result.entries.value(root).complete || result.entries.value(root).stale;
+      result.origin=owner->origin;
+      const bool unavailable=!result.entries.value(root).folder;
+      if (incomplete) {
+        result.retainPrevious(previous);
+        result.entries[root].complete=false;
+      }
       current.merge(result);
       if (visible) pane->updateUsage();
-      if (blocks && !result.cancelled && !result.entries.value(root).folder && visible && !automatic &&
+      if (blocks && !result.cancelled && unavailable && visible && !automatic &&
           (!remote || session==visibleSession())) {
         analyzeLogical(pane,root);
         return;

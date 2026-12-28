@@ -101,6 +101,28 @@ async def run(root, protocol):
             assert visits.count(b"/updates/untouched")==1
             assert (tree/"updates/a/change").read_bytes()==b"b"*50
             print("PASS upload and isolated rechecks")
+            # Previous deletion tests consumed the original files.
+            (tree/"data/nested").mkdir(exist_ok=True)
+            (tree/"data/nested/large").write_bytes(b"x"*60)
+            (tree/"data/middle").write_bytes(b"x"*40)
+            for mode in ("restore-seed", "restore-off", "restore", "restore-empty"):
+                server.operations.clear()
+                env.update(WINSCP_UITEST="storage-test|"+mode)
+                app=await asyncio.create_subprocess_exec(sys.argv[1], env=env)
+                try:
+                    assert await asyncio.wait_for(app.wait(),30)==0
+                finally:
+                    if app.returncode is None:
+                        app.kill()
+                        await app.wait()
+                if mode!="restore-seed":
+                    visits=[path for op,path in server.operations if op=="list"]
+                    assert all(path in (b"/",b"/data",b"/data/nested") for path in visits), visits
+                    if mode=="restore-off":
+                        baseline=visits
+                    else:
+                        assert visits==baseline,(visits,baseline)
+            print("PASS saved history without recursive requests, disabled and deleted")
 
 
 for mode in sys.argv[2:] or ["sftp", "scp"]:
