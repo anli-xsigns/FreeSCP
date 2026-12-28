@@ -419,6 +419,12 @@ CommandResult runCommand(int session,const std::string &directory,const std::vec
 
 // Disk space of the file system holding `path` (SFTP statvfs / space-available extensions, WebDAV quota).
 // Read-only, non-following block accounting on an existing SCP shell.
+using StorageList=std::function<std::vector<DirEntry>(const std::string &,std::string *)>;
+using StorageVisit=std::function<void(const StorageList &)>;
+using StorageLine=std::function<void(const std::string &)>;
+using StorageProbe=std::function<bool(const std::string &,bool,std::atomic<bool> &,const StorageLine &,const StorageVisit &)>;
+StorageProbe storageProbe(int sessionId);
+void interruptStorage(std::atomic<bool> &stop);
 bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line);
 struct SpaceInfo { std::int64_t total = 0, unused = 0, totalForUser = 0, unusedForUser = 0; };
 // Create on the UI thread, execute on a worker. No foreground terminal access from the worker.

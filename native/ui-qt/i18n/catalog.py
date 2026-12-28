@@ -39,6 +39,13 @@ def run(ts, update, check, report):
     release = [os.getenv("LRELEASE", "lrelease"), "-nounfinished", str(ts), "-qm"]
     out = ts.with_suffix(".qm")
     with tempfile.TemporaryDirectory() as tmp:
+        # lupdate cannot infer the FscText context of the cloud panels' trc wrapper.
+        if inputs == sources:
+            cloud = Path(tmp) / "cloud.cpp"
+            keys = {key for panel in (root / name for name in inputs)
+                    for key in re.findall(r'\btrc\((".*?")\)', panel.read_text())}
+            cloud.write_text("".join(f"FscText::tr({key});\n" for key in sorted(keys)))
+            command.insert(1, str(cloud))
         if update:
             subprocess.run(command + [str(ts)], cwd=root, check=True)
         expected = Path(tmp) / "reference.ts"

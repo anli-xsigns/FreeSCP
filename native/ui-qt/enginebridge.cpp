@@ -1823,6 +1823,103 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     return c;
 }
 
+extern "C" void winscp_set_worker_scope(const void *);
+extern "C" void winscp_interrupt_worker(const void *);
+
+void interruptStorage(std::atomic<bool> &stop)
+{
+  stop=true;
+  winscp_interrupt_worker(&stop);
+}
+
+// One pinned, non-interactive connection per scan. Only the caller's worker owns it.
+StorageProbe storageProbe(int sessionId)
+{
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
+  if (!lock || credentialsLocked || sessionId<=0) return {};
+  for (const auto &session:g_sess) {
+    if (session->id!=sessionId || !session->term || !session->term->Active) continue;
+    auto params=session->params;
+    if (!params.valid || params.interactive ||
+        ((params.o.protocol==Protocol::Sftp || params.o.protocol==Protocol::Scp) && params.hostKey.IsEmpty())) return {};
+    return [params](const std::string &root,bool blocks,std::atomic<bool> &stop,
+                    const StorageLine &line,const StorageVisit &visit) {
+      if (stop || credentialsLocked || root.empty() || root.front()!='/' ||
+          root.find('\0')!=std::string::npos || root.size()>8192) return false;
+      struct Scope {
+        explicit Scope(const void *key) { winscp_set_worker_scope(key); }
+        ~Scope() { winscp_set_worker_scope(nullptr); }
+      } scope(&stop);
+      try {
+        auto connection=openPrivateTerminal(params,true,8);
+        auto *term=connection->term.get();
+        if (stop || credentialsLocked) return false;
+        if (!blocks) {
+          visit([&](const std::string &path,std::string *error) {
+            std::vector<DirEntry> entries;
+            if (!stop && !credentialsLocked) try {
+              g_lastTransferError.clear();
+              std::unique_ptr<TRemoteFileList> files(term->CustomReadDirectoryListing(FromU8(path),false));
+              if (files && g_lastTransferError.empty()) {
+                for (int i=0;i<files->Count && !stop;++i) {
+                  auto *f=files->Files[i];
+                  DirEntry e;
+                  e.name=ToU8(f->FileName);
+                  if (e.name=="." || e.name=="..") continue;
+                  e.isDir=f->IsDirectory;
+                  e.isLink=f->IsSymLink;
+                  e.size=f->Size;
+                  e.mtimeHasSeconds=f->ModificationFmt==mfFull;
+                  if (f->ModificationFmt!=mfNone) e.mtimeSecs=SecondsOf(f->Modification);
+                  entries.push_back(std::move(e));
+                }
+                return entries;
+              }
+            } catch (...) {}
+            *error="Directory unavailable";
+            return std::vector<DirEntry>{};
+          });
+          return !stop;
+        }
+        if (params.o.protocol!=Protocol::Scp || !term->IsCapable[fcAnyCommand]) return false;
+        // Octal bytes plus a sentinel survive trailing newlines and never become shell syntax.
+        std::string bytes;
+        for (unsigned char ch:root) {
+          char oct[8];
+          snprintf(oct,sizeof(oct),"\\0%03o",unsigned(ch));
+          bytes+=oct;
+        }
+        // A heartbeat detects a closed SSH channel even while du is silent. Kill
+        // only the private process group. The end marker requires a successful wait.
+        const std::string script=R"SH(export LC_ALL=C; path=$(printf "%b_" "$1"); path=${path%_};
+          test -d "$path" && test ! -L "$path" && du --version 2>/dev/null | grep -q "GNU coreutils" || exit 1;
+          exec 3>&1;
+          ( trap "exit 1" HUP TERM PIPE;
+            setsid stdbuf -o0 du -B1 -0 -- "$path" 2>/dev/null & job=$!;
+            trap "kill -TERM -$job 2>/dev/null || kill -TERM $job 2>/dev/null || :; wait $job 2>/dev/null || :" EXIT;
+            while kill -0 "$job" 2>/dev/null; do printf "PING\\n" >&3 || exit 1; sleep 0.2; done;
+            wait "$job"; code=$?; trap - EXIT;
+            if test "$code" = 0; then printf "DONE\\0"; fi
+          ) | stdbuf -oL od -An -v -tx1)SH";
+        std::string command="sh -c '";
+        for (char ch:script) command+=ch=='\n'?' ':ch;
+        command+="' sh '"+bytes+"' 2>/dev/null; :";
+        g_lastTransferError.clear();
+        bool ok=true;
+        term->AnyCommand(FromU8(command),[&](const UnicodeString &value,TCaptureOutputType kind) {
+          if (stop || credentialsLocked) throw Exception(UnicodeString(L"Cancelled"));
+          if (kind==cotOutput) {
+            const auto data=ToU8(value);
+            if (data!="PING") line(data);
+          } else if (kind==cotError || (kind==cotExitCode && ToU8(value)!="0")) ok=false;
+        });
+        return ok && !stop && g_lastTransferError.empty();
+      } catch (...) { return false; }
+    };
+  }
+  return {};
+}
+
 ArchiveCommand archiveCommand(int sessionId)
 {
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);

@@ -46,6 +46,7 @@ typedef struct NetSocket {
     Plug *plug;
     int fd;
     pid_t helper;
+    const void *worker_scope;
     bool connected;
     bool listener;            /* listening socket (port forwarding): readable = a connection to accept */
     bool localhost_only;      /* listener: refuse peers that are not this machine */
@@ -72,8 +73,22 @@ void winscp_socket_mark_listener(SOCKET s);   /* readable = FD_ACCEPT for this s
 /* The list is shared by every connection of the process and those live on different threads (the
  * thread that services an SSH tunnel, parallel-transfer workers): guard it. */
 static pthread_mutex_t g_list_mtx = PTHREAD_MUTEX_INITIALIZER;
+/* Only sockets created on an explicitly scoped private worker can be
+ * interrupted. Hold the list lock through shutdown to avoid fd reuse. */
+static _Thread_local const void *worker_scope;
+void winscp_set_worker_scope(const void *scope) { worker_scope = scope; }
+void winscp_interrupt_worker(const void *scope)
+{
+    if (!scope) return;
+    pthread_mutex_lock(&g_list_mtx);
+    for (NetSocket *s = g_head; s; s = s->next)
+        if (s->worker_scope == scope && !s->listener && s->fd >= 0)
+            shutdown(s->fd, SHUT_RDWR);
+    pthread_mutex_unlock(&g_list_mtx);
+}
 static void ns_link(NetSocket *s)
 {
+    s->worker_scope = worker_scope;
     pthread_mutex_lock(&g_list_mtx);
     s->next = g_head; s->prev = NULL; if (g_head) g_head->prev = s; g_head = s;
     pthread_mutex_unlock(&g_list_mtx);

@@ -4,6 +4,18 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Earlier session</source>
+        <translation>Frühere Sitzung</translation>
+    </message>
+    <message>
+        <source>Folders: %1</source>
+        <translation>Ordner: %1</translation>
+    </message>
+    <message>
+        <source>Background connection unavailable.</source>
+        <translation>Hintergrundverbindung nicht verfügbar.</translation>
+    </message>
+    <message>
         <source>&amp;Files</source>
         <translation>&amp;Dateien</translation>
     </message>
@@ -2209,14 +2221,6 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Measure disk blocks recursively using the server shell?</source>
         <translation>Belegte Blöcke rekursiv über die Server-Shell messen?</translation>
-    </message>
-    <message>
-        <source>%1 entries</source>
-        <translation>Einträge: %1</translation>
-    </message>
-    <message>
-        <source>Block measurement unavailable. Analyze the whole tree again to change units.</source>
-        <translation>Blockmessung nicht verfügbar. Analysieren Sie zum Wechsel der Einheit den gesamten Baum erneut.</translation>
     </message>
     <message>
         <source>Could not update storage history.</source>

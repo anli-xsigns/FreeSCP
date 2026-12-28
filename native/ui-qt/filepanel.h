@@ -71,7 +71,7 @@
 #include <vector>
 
 #include "enginebridge.h"
-#include "storageanalysis.h"
+#include "storagehistory.h"
 #include "uicommon.h"
 #include "icons.h"
 #include "panellogic.h"
@@ -829,6 +829,9 @@ public:
 
   struct Navigation {
     storage::Scan analysis;
+    QString origin;
+    bool preferBlocks=false;
+    std::shared_ptr<storage::Progress> measurement;
     QStringList paths;
     QString quick,quickPath,lastListed;
     struct Selection {
@@ -948,6 +951,23 @@ public:
     if (customLayout!=wanted) {
       customLayout=wanted;
       loadView();
+    }
+    auto &scan=history->analysis;
+    if (listError.empty() && !history->origin.isEmpty() && !history->measurement &&
+        !storage::under(scan.root,path) && QSettings().value("storage/history",false).toBool()) {
+      const auto target=FRemote ? history->origin : QStringLiteral("local");
+      storage::History store;
+      auto saved=store.restore(target,history->origin,path,history->preferBlocks);
+      if (history->preferBlocks && saved.root.isEmpty()) saved=store.restore(target,history->origin,path,false);
+      if (!saved.root.isEmpty()) {
+        scan=std::move(saved);
+        const auto col=std::find(FColumns.begin(),FColumns.end(),ColUsage);
+        if (col!=FColumns.end() && QSettings().value(columnKey(ColUsage),true).toBool()) {
+          const int i=int(col-FColumns.begin());
+          FView->setColumnHidden(i,false);
+          if (FView->columnWidth(i)<390) FView->setColumnWidth(i,390);
+        }
+      }
     }
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
@@ -1180,18 +1200,40 @@ public:
         const auto base=scan.entries.constFind(FPath);
         const auto unit=scan.blocks ? FscText::tr("Disk usage") : FscText::tr("File size");
         it->setToolTip(unit+" · "+(node==scan.entries.cend()?scan.measured:node->measured).toString(Qt::ISODate));
-        if (node==scan.entries.cend() || !node->complete || node->stale) {
-          it->setText(node!=scan.entries.cend() && node->stale ? FscText::tr("Stale") : FscText::tr("Incomplete"));
+        if (scan.summaries && !e.isDir) break;
+        const bool known=node!=scan.entries.cend();
+        const bool old=known && node->historical;
+        const auto source=old ? FscText::tr("Earlier session")+" "+node->measured.toString("yyyy-MM-dd HH:mm")+" · " : QString();
+        const auto amount=known ? u8(engine::formatSize(node->total)) : QString();
+        if (old) it->setToolTip(source+it->toolTip());
+        const bool warning=known && (node->stale || !node->complete);
+        it->setData(QColor(warning?"#ea8928":old?"#358bea":"#32ad65"),storage::Bar::Tint);
+        if (warning && (node->partialValue || node->stale || old)) {
+          const auto state=node->stale?FscText::tr("Stale"):FscText::tr("Incomplete");
+          it->setText(state+" · "+source+amount);
+          if (base!=scan.entries.cend() && base->total>0 && base->total>=node->total)
+            it->setData(double(node->total)/base->total,storage::Bar::WarningShare);
+          it->setForeground(QColor("#d67818"));
           break;
         }
-        const auto amount=u8(engine::formatSize(node->total));
-        if (base==scan.entries.cend() || base->stale || !base->complete) {
-          it->setText(amount+" · "+FscText::tr("Incomplete"));
+        if (scan.running && (node==scan.entries.cend() || !node->complete)) {
+          it->setText(FscText::tr("Pending"));
+          break;
+        }
+        if (node==scan.entries.cend() || !node->complete || node->stale) {
+          it->setText(FscText::tr("Incomplete"));
+          it->setForeground(QColor("#d67818"));
+          break;
+        }
+        if (base==scan.entries.cend() || base->stale || !base->complete || base->historical!=old) {
+          it->setText(source+amount);
+          const auto scale=base!=scan.entries.cend() && base->total>0 ? base->total : scan.peak;
+          if (scale>=node->total && scale) it->setData(double(node->total)/scale,storage::Bar::Ratio);
           break;
         }
         const double ratio=base->total ? double(node->total)/base->total : 0;
         it->setData(ratio,storage::Bar::Ratio);
-        it->setText(amount+" · "+QString::number(100*ratio,'f',1)+" %");
+        it->setText(source+amount+" · "+QString::number(100*ratio,'f',1)+" %");
         break;
       }
     }
@@ -1224,6 +1266,10 @@ public:
     if (FModel->rowCount() > 0) FView->selectRow(0);
   }
 
+  void updateUsage() {
+    const auto column=std::find(FColumns.begin(),FColumns.end(),ColUsage);
+    if (column!=FColumns.end()) FModel->refreshColumn(int(column-FColumns.begin()));
+  }
   void displayUsage(bool show) {
     const auto selected=selectedItems();
     QSettings().setValue(columnKey(ColUsage),show);

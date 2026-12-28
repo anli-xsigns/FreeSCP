@@ -25,10 +25,10 @@ inline bool complete(const Scan &s) {
 inline QJsonObject snapshot(const QString &target,const Scan &s) {
   QJsonArray entries;
   for (auto it=s.entries.begin();it!=s.entries.end();++it) {
-    entries.append(QJsonObject{{"path",it.key()},{"total",it->total},{"folder",it->folder},
+    entries.append(QJsonObject{{"at",it->measured.toUTC().toString(Qt::ISODateWithMs)},{"path",it.key()},{"total",it->total},{"folder",it->folder},
       {"file",it->file},{"complete",it->complete && !it->stale},{"size",it->size},{"own",it->own}});
   }
-  return {{"target",target},{"root",s.root},{"blocks",s.blocks},{"complete",complete(s)},
+  return {{"origin",s.origin},{"summaries",s.summaries},{"target",target},{"root",s.root},{"blocks",s.blocks},{"complete",complete(s)},
           {"time",s.measured.toUTC().toString(Qt::ISODateWithMs)},{"entries",entries}};
 }
 
@@ -54,6 +54,54 @@ struct History {
     }
     if (ok) *ok=true;
     return doc.array();
+  }
+  // Only read ancestor series for this endpoint. Old local snapshots have
+  // no site identity and remain available solely in the explicit timeline.
+  Scan restore(const QString &target,const QString &origin,QString path,bool blocks) const {
+    Scan best;
+    if (origin.isEmpty() || target.isEmpty() || !QSettings().value("storage/history",false).toBool() ||
+        !path.startsWith('/') || QDir::cleanPath(path)!=path) return best;
+    for (auto root=path;;root=parent(root)) {
+      for (const auto &value:read(seriesId(target,root,blocks))) {
+        const auto item=value.toObject();
+        if (!item["blocks"].isBool() || !item["complete"].toBool() ||
+            item["origin"].toString(item.contains("origin") || target=="local" ? QString() : target)!=origin) continue;
+        Scan scan;
+        scan.origin=origin;
+        scan.root=root;
+        scan.blocks=blocks;
+        scan.summaries=item["summaries"].toBool();
+        scan.measured=QDateTime::fromString(item["time"].toString(),Qt::ISODateWithMs).toLocalTime();
+        if (!scan.measured.isValid() || scan.measured<=best.measured || (scan.summaries && !blocks)) continue;
+        bool valid=true;
+        for (const auto &row:item["entries"].toArray()) {
+          const auto data=row.toObject();
+          const auto key=data["path"].toString();
+          Node n;
+          n.historical=true;
+          n.folder=data["folder"].toBool();
+          n.file=data["file"].toBool();
+          n.total=data["total"].toInteger(-1);
+          n.own=data["own"].toInteger(-1);
+          n.size=data["size"].toInteger(-1);
+          n.measured=data.contains("at") ? QDateTime::fromString(data["at"].toString(),Qt::ISODateWithMs).toLocalTime() : scan.measured;
+          if (!under(root,key) || QDir::cleanPath(key)!=key || key.contains(QChar::Null) ||
+              scan.entries.contains(key) || !data["complete"].toBool() || !data["folder"].isBool() ||
+              !data["file"].isBool() || (n.folder && n.file) || (scan.summaries && !n.folder) ||
+              !n.measured.isValid() || n.total<0 || n.size<0 || n.own<0) { valid=false; break; }
+          scan.entries.insert(key,n);
+        }
+        if (!valid || !scan.entries.value(path).folder || !scan.entries.value(root).folder) continue;
+        for (auto it=scan.entries.cbegin();it!=scan.entries.cend();++it) {
+          if (it.key()==root) continue;
+          const auto up=scan.entries.value(parent(it.key()));
+          if (!up.folder || up.total<it->total) { valid=false; break; }
+        }
+        if (valid) best=std::move(scan);
+      }
+      if (root=="/") break;
+    }
+    return best;
   }
   bool write(const QString &id,const QJsonArray &list) const {
     if (id.size()!=64 || id.contains('/') || !QDir().mkpath(dir)) return false;
