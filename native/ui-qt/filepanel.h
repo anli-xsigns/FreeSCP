@@ -829,6 +829,7 @@ public:
 
   struct Navigation {
     storage::Scan analysis;
+    std::shared_ptr<storage::Progress> measurement;
     QStringList paths;
     QString quick,quickPath,lastListed;
     struct Selection {
@@ -1180,13 +1181,23 @@ public:
         const auto base=scan.entries.constFind(FPath);
         const auto unit=scan.blocks ? FscText::tr("Disk usage") : FscText::tr("File size");
         it->setToolTip(unit+" · "+(node==scan.entries.cend()?scan.measured:node->measured).toString(Qt::ISODate));
+        if (scan.summaries && !e.isDir) break;
+        if (scan.running && (node==scan.entries.cend() || !node->complete)) {
+          it->setText(FscText::tr("Pending"));
+          break;
+        }
         if (node==scan.entries.cend() || !node->complete || node->stale) {
-          it->setText(node!=scan.entries.cend() && node->stale ? FscText::tr("Stale") : FscText::tr("Incomplete"));
+          if (node!=scan.entries.cend() && node->partialValue && !node->stale)
+            it->setText(u8(engine::formatSize(node->total))+" · "+FscText::tr("Incomplete"));
+          else it->setText(node!=scan.entries.cend() && node->stale ? FscText::tr("Stale") : FscText::tr("Incomplete"));
           break;
         }
         const auto amount=u8(engine::formatSize(node->total));
         if (base==scan.entries.cend() || base->stale || !base->complete) {
-          it->setText(amount+" · "+FscText::tr("Incomplete"));
+          if (scan.running) {
+            it->setText(amount);
+            it->setData(scan.peak ? double(node->total)/scan.peak : 0.,storage::Bar::Ratio);
+          } else it->setText(amount+" · "+FscText::tr("Incomplete"));
           break;
         }
         const double ratio=base->total ? double(node->total)/base->total : 0;
@@ -1224,6 +1235,10 @@ public:
     if (FModel->rowCount() > 0) FView->selectRow(0);
   }
 
+  void updateUsage() {
+    const auto column=std::find(FColumns.begin(),FColumns.end(),ColUsage);
+    if (column!=FColumns.end()) FModel->refreshColumn(int(column-FColumns.begin()));
+  }
   void displayUsage(bool show) {
     const auto selected=selectedItems();
     QSettings().setValue(columnKey(ColUsage),show);

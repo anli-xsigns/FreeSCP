@@ -4,6 +4,14 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Folders: %1</source>
+        <translation>Ordner: %1</translation>
+    </message>
+    <message>
+        <source>Background connection unavailable.</source>
+        <translation>Hintergrundverbindung nicht verfügbar.</translation>
+    </message>
+    <message>
         <source>&amp;Files</source>
         <translation>&amp;Dateien</translation>
     </message>

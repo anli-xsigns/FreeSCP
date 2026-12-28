@@ -162,7 +162,10 @@ void __fastcall TStringList::PutObject(int Index, TObject * AObject) { FList[sta
 int __fastcall TStringList::AddObject(const UnicodeString & S, TObject * AObject)
 {
   FList.push_back({S, AObject});
-  if (Sorted) Sort();
+  // Unsorted command output is append-only. Looking up every line again
+  // was quadratic and returned the wrong index for repeated lines.
+  if (!Sorted) return static_cast<int>(FList.size()-1);
+  Sort();
   return IndexOf(S);
 }
 void __fastcall TStringList::Insert(int Index, const UnicodeString & S)

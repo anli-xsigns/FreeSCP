@@ -75,7 +75,7 @@
       qInfo()<<"PASS offline history after restart, identity, root, units, retention, deletion";
       return;
     }
-    const bool shell=args.first()=="scp";
+    const bool shell=args.first()=="scp" || args.first()=="bench" || args.first()=="silent";
     engine::ConnectOptions o;
     o.host="127.0.0.1";
     o.port=qEnvironmentVariableIntValue("SYNC_PORT");
@@ -83,6 +83,85 @@
     o.password=qgetenv("SYNC_PASSWORD").toStdString();
     o.protocol=shell ? engine::Protocol::Scp : engine::Protocol::Sftp;
     require(connectWith(o),"test connection");
+    auto pumpUntil=[&](auto ready,int ms=20000) {
+      QElapsedTimer limit;
+      limit.start();
+      while (!ready()) {
+        require(limit.elapsed()<ms,"storage timeout");
+        QApplication::processEvents(QEventLoop::AllEvents,20);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    };
+    auto acceptScan=[&](QString path) {
+      QTimer::singleShot(0,&window,[]{
+        auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        require(box,"scan confirmation");
+        box->button(QMessageBox::Yes)->click();
+      });
+      analyzeStorage(right,path);
+      require(right->history->measurement && !gTransferRunning,"background start");
+    };
+    if (args.first()=="bench") {
+      const QString base="/home/test/bench";
+      auto probe=engine::storageProbe(visibleSession());
+      require(bool(probe),"pinned worker");
+      QList<qint64> before,after;
+      for (int i=0;i<5;++i) {
+        storage::Progress old,now;
+        QElapsedTimer clock;
+        clock.start();
+        const auto detail=storage::measure(base,true,true,old);
+        const auto duration=clock.elapsed();
+        require(detail.entries.size()>10000 && storage::complete(detail),"benchmark fixture");
+        clock.restart();
+        auto worker=std::async(std::launch::async,[&]{return storage::directoryTotals(base,probe,now);});
+        pumpUntil([&]{return now.count.load()>0 || worker.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
+        const auto first=clock.elapsed();
+        auto result=worker.get();
+        qInfo()<<"comparison detail(ms, bytes, calls)"<<duration<<old.wire<<detail.listings
+               <<"du(first ms, total ms, bytes, calls, folders)"<<first<<clock.elapsed()<<now.wire<<result.listings<<result.entries.size();
+        require(storage::complete(result) && result.entries.size()>10 && now.wire<old.wire,"complete du");
+        for (auto it=result.entries.cbegin();it!=result.entries.cend();++it)
+          require(it->folder && it->total==detail.entries.value(it.key()).total,"exact blocks");
+        before<<duration;
+        after<<first;
+      }
+      std::sort(before.begin(),before.end());
+      std::sort(after.begin(),after.end());
+      require(after[2]<before[2],"faster median");
+      qInfo()<<"PASS median first usable ms"<<before[2]<<after[2];
+      return;
+    }
+    if (args.first()=="silent") {
+      const auto path=QString("/home/test/silent");
+      acceptScan(path);
+      auto owner=right->history;
+      pumpUntil([&]{return owner->analysis.entries.contains(path+"/early");});
+      require(owner->measurement && right->navigate("/home/test/data"),"navigate during scan");
+      const int tab=curTab;
+      addLocalTab();
+      require(curTab!=tab && owner->measurement,"tab switch");
+      tabBar->setCurrentIndex(tab);
+      require(right->history==owner,"same analysis");
+      submit({qEnvironmentVariable("SYNC_ROOT")+"/change"},"/home/test/data",false,true,false,false);
+      uiCmd.at("waitidle")({});
+      require(owner->measurement && right->contains("change"),"parallel upload");
+      window.findChild<QPushButton*>("cancelStorage")->click();
+      pumpUntil([&]{return analyses.isEmpty();},4000);
+      require(owner->analysis.cancelled && owner->analysis.entries.value(path+"/early").partialValue &&
+              right->navigate("/home/test"),"partial and connected");
+      acceptScan(path);
+      owner->measurement->cancel();
+      pumpUntil([&]{return analyses.isEmpty();},4000);
+      require(owner->analysis.cancelled,"early stop");
+      acceptScan(path);
+      pumpUntil([&]{return owner->analysis.entries.contains(path+"/early");});
+      closeTab(curTab);
+      pumpUntil([&]{return analyses.isEmpty();},4000);
+      require(right->history!=owner,"closed tab");
+      qInfo()<<"PASS progressive results, navigation, switch, concurrent upload, silent stop, restart, tab close";
+      return;
+    }
     if (args.first()=="update") {
       const QString root="/updates";
       const auto local=qEnvironmentVariable("SYNC_ROOT")+"/change";
@@ -152,6 +231,12 @@
       require(test.entries.value(test.root).total==prior,"hardlink remains");
       auto special=storage::measure("/home/test/- test ' $() &",true,true,state);
       require(special.entries.size()==3 && special.entries.value(special.root).complete,"literal shell path");
+      acceptScan("/home/test");
+      pumpUntil([&]{return analyses.isEmpty();});
+      const auto &summary=right->history->analysis;
+      qInfo()<<"du summary"<<summary.entries.size()<<summary.entries.value(summary.root).total;
+      require(summary.summaries && storage::complete(summary) && summary.entries.contains("/home/test/data/nested") &&
+              !summary.entries.contains("/home/test/data/middle"),"directory summaries");
       qInfo() << "PASS SSH block tree, hardlink deduplication, quoted root and symlink";
       return;
     }
@@ -170,6 +255,7 @@
           box->button(yes?QMessageBox::Yes:QMessageBox::Cancel)->click();
         });
         analyzeStorage(pane,path);
+        pumpUntil([&]{return analyses.isEmpty();});
       };
       start(root,false);
       require(scan.entries.isEmpty(),"cancel before scan");
@@ -398,14 +484,15 @@
         gConfirmDelete=false;
         doDelete();
         gConfirmDelete=confirm;
+        pumpUntil([&]{return analyses.isEmpty();});
         require(scan.entries.value("/deletion").total==0 && scan.entries.contains("/deletion/mixed") &&
                 scan.listings==4,"automatic partial deletion recheck");
         qInfo() << "PASS partial removal rechecks only affected branch";
         start("/partial");
         require(scan.entries.value("/partial").stale && !usage("denied").data(storage::Bar::Ratio).isValid(),"partial permission");
-        QTimer::singleShot(80,&window,[] {
-          auto * d=qobject_cast<QProgressDialog *>(QApplication::activeModalWidget());
-          if (d) d->cancel();
+        QTimer::singleShot(180,&window,[&] {
+          require(right->history->measurement!=nullptr,"cancel button active");
+          right->history->measurement->cancel();
         });
         start("/slow");
         require(scan.cancelled,"in-flight cancel");

@@ -1436,6 +1436,7 @@ int main(int argc, char ** argv)
       if (index >= 0 && index < tabBar->count())
       {
         tabSessions.at(index).lost = true;
+        if (auto scan=tabSessions.at(index).otherHistory->measurement) scan->cancel();
         tabSessions.at(index).retry = {};
         tabSessions.at(index).directoryChanged = false;
         tabBar->refreshIcon(index);
@@ -2683,6 +2684,7 @@ int main(int argc, char ** argv)
       const int tab = tabBar->currentIndex();
       if (tab >= 0) {
         tabSessions[tab].lost = true;
+        if (auto scan=tabSessions[tab].otherHistory->measurement) scan->cancel();
         tabBar->refreshIcon(tab);
         tabBar->setTabToolTip(tab, "Connection lost");
       }
@@ -3663,6 +3665,10 @@ int main(int argc, char ** argv)
       const auto oldRight = i == curTab && !pendingActivation ? right->path() : oldPaths.value(localTab ? 1 : 0);
       closedTabs.push_back({localTab, tab.siteId, tabBar->tabText(i), tab.color, oldLocal, oldRight, tab.endpoint});
       reopen->setEnabled(true);
+      for (auto history:{tab.localHistory,tab.otherHistory}) if (history && history->measurement) {
+        history->measurement->cancel();
+        history->measurement.reset();
+      }
       if (!localTab) rememberTab(i);
       if (terminals) terminals->detach(tabSessions[i].sessionId);
       tabBar->removeTab(i);
@@ -4596,14 +4602,20 @@ int main(int argc, char ** argv)
   for (auto *pane:{left,right}) pane->spaceMeasured=[&,pane](const QString &path,qint64 bytes) {
     storageWarning(storage::evaluate(storageTarget(pane),path,storage::Metric::Free,bytes,QDateTime::currentDateTime(),bytes>=0));
   };
-  auto analyzeStorage = [&](FilePanel * pane, QString root, bool automatic=false) {
+  std::function<void(FilePanel*,QString)> analyzeLogical;
+  struct AnalysisJob {
+    std::shared_ptr<storage::Progress> progress=std::make_shared<storage::Progress>();
+    std::future<storage::Scan> task;
+  };
+  QList<std::shared_ptr<AnalysisJob>> analyses;
+  auto analyzeStorage = [&](FilePanel *pane,QString root,bool automatic=false,bool details=false) {
     if (busy()) return;
     const bool remote=pane->isRemote();
     const auto owner=pane->history;
-    auto & current=owner->analysis;
-    const bool partial=storage::under(current.root,root) && root!=current.root;
-    bool blocks=remote && (partial || automatic ? current.blocks :
-        engine::remoteCapable(engine::Capability::AnyCommand));
+    auto &current=owner->analysis;
+    const bool partial=!details && !current.summaries && storage::under(current.root,root) && root!=current.root;
+    const bool blocks=remote && !details && !partial && connOpts.protocol==engine::Protocol::Scp &&
+                      engine::remoteCapable(engine::Capability::AnyCommand);
     const auto title=FscText::tr("Analyze storage usage");
     const auto target=(remote ? pane->label() : FscText::tr("Local"))+" · "+root;
     auto confirm = [&](bool logical) {
@@ -4612,78 +4624,133 @@ int main(int argc, char ** argv)
       return QMessageBox::question(&window,title,target+"\n"+prompt,QMessageBox::Yes|QMessageBox::Cancel,
                                    QMessageBox::Cancel)==QMessageBox::Yes;
     };
+    const auto ref=storageTarget(pane);
+    const auto session=remote?visibleSession():0;
     if (!automatic && !confirm(!blocks)) return;
-    auto run = [&] {
-      storage::Progress state;
-      QProgressDialog progress(target,FscText::tr("Stop"),0,0,&window);
-      progress.setWindowTitle(title);
-      progress.setWindowModality(Qt::ApplicationModal);
-      progress.setMinimumDuration(0);
-      progress.show();
-      gTransferRunning=true;
-      const auto release=qScopeGuard([&] { gTransferRunning=false; });
-      auto task=std::async(std::launch::async,[&] { return storage::measure(root,remote,blocks,state); });
-      while (task.wait_for(std::chrono::milliseconds(25))!=std::future_status::ready) {
-        QApplication::processEvents(QEventLoop::AllEvents,10);
-        if (progress.wasCanceled()) state.stop=true;
-        if (!state.stop) progress.setLabelText(target+"\n"+FscText::tr("%1 entries").arg(state.count.load()));
+    if (owner!=pane->history || (remote && session!=visibleSession())) return;
+    const auto probe=remote?engine::storageProbe(session):engine::StorageProbe{};
+    if (remote && !probe) {
+      window.statusBar()->showMessage(FscText::tr("Background connection unavailable."),6000);
+      return;
+    }
+    if (owner->measurement) owner->measurement->cancel();
+    auto job=std::make_shared<AnalysisJob>();
+    const auto progress=job->progress;
+    owner->measurement=progress;
+    if (!partial) {
+      current={};
+      current.root=root;
+      current.blocks=current.summaries=blocks;
+    }
+    current.running=true;
+    current.measured=QDateTime::currentDateTime();
+    current.entries[root].folder=true;
+    current.entries[root].complete=false;
+    const auto revision=current.revision;
+    if (!automatic && pane->path()!=root) pane->navigate(root);
+    pane->displayUsage(true);
+    auto *strip=new QWidget(central);
+    auto *row=new QHBoxLayout(strip);
+    row->setContentsMargins(6,2,6,2);
+    auto *label=new QLabel;
+    label->setTextFormat(Qt::PlainText);
+    label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    label->setToolTip(Qt::convertFromPlainText(target));
+    row->addWidget(label,1);
+    auto *count=new QLabel;
+    row->addWidget(count);
+    auto *cancel=new QPushButton(FscText::tr("Cancel"));
+    cancel->setObjectName("cancelStorage");
+    row->addWidget(cancel);
+    centralLay->insertWidget(1,strip);
+    const auto unit=blocks?FscText::tr("Disk usage"):FscText::tr("File size");
+    label->setText(unit+" · "+target);
+    QObject::connect(cancel,&QPushButton::clicked,strip,[progress,cancel] {
+      cancel->setEnabled(false);
+      progress->cancel();
+    });
+    analyses.append(job);
+    job->task=std::async(std::launch::async,[=] {
+      try { return storage::backgroundMeasure(root,remote,blocks,probe,*progress); }
+      catch (...) { storage::Scan failed; failed.root=root; failed.blocks=blocks;
+        failed.entries[root].complete=false; return failed; }
+    });
+    auto *timer=new QTimer(strip);
+    QObject::connect(timer,&QTimer::timeout,strip,[&,job,progress,strip,timer,pane,owner,count,
+                    root,revision,blocks,partial,ref,title,unit,automatic,remote,session] {
+      auto &current=owner->analysis;
+      const bool ours=owner->measurement==progress;
+      const bool changed=current.revision!=revision;
+      if ((!ours || changed || engine::credentialsLocked) && !progress->stop) progress->cancel();
+      const bool visible=owner==pane->history;
+      auto batch=progress->take();
+      if (ours && !changed && !batch.isEmpty()) {
+        for (const auto &n:batch) current.peak=qMax(current.peak,n.total);
+        current.entries.insert(batch);
+        if (visible) pane->updateUsage();
       }
-      progress.close();
-      auto result=task.get();
-      if (state.stop) { result.entries[root].complete=false; result.cancelled=true; }
-      return result;
-    };
-    auto result=run();
-    if (blocks && !result.entries.value(root).folder && !automatic && !result.cancelled) {
-      if (partial) {
+      count->setText(FscText::tr("Folders: %1").arg(progress->count.load()));
+      if (job->task.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+      timer->stop();
+      strip->hide();
+      strip->deleteLater();
+      analyses.removeOne(job);
+      auto result=job->task.get();
+      if (!ours) return;
+      owner->measurement.reset();
+      current.running=false;
+      if (changed) {
         current.invalidate(root);
-        window.statusBar()->showMessage(FscText::tr("Block measurement unavailable. Analyze the whole tree again to change units."));
-        pane->displayUsage(true);
+        if (visible) pane->updateUsage();
         return;
       }
-      if (!confirm(true)) return;
-      blocks=false;
-      result=run();
-    }
-    if (owner!=pane->history) return;
-    const bool incomplete=!result.entries.value(root).complete || result.entries.value(root).stale;
-    current.merge(result);
-    const auto ref=storageTarget(pane);
-    QSettings thresholds;
-    thresholds.beginGroup("storage/thresholds");
-    for (const auto &key:thresholds.allKeys()) {
-      const auto rule=thresholds.value(key).toMap();
-      if (!rule.value("enabled").toBool() || rule.value("target").toString()!=ref) continue;
-      const auto metric=storage::Metric(rule.value("metric").toInt());
-      const auto path=rule.value("path").toString();
-      if (metric==storage::Metric::Free || !storage::under(root,path)) continue;
-      const auto node=result.entries.value(path);
-      const bool comparable=blocks==(metric==storage::Metric::Blocks);
-      storageWarning(storage::evaluate(ref,path,metric,node.total,result.measured,
-        comparable && node.folder && !result.cancelled && node.complete && !node.stale));
-    }
-    if (!partial && !storage::History().save(storageTarget(pane),current))
-      appMessage(&window,title,FscText::tr("Could not update storage history."));
-    if (!automatic && !result.cancelled && pane->path()!=root) pane->navigate(root);
-    else if (!automatic && !result.cancelled) pane->refresh();
-    pane->displayUsage(true);
-    window.statusBar()->showMessage((incomplete ? FscText::tr("Incomplete") : FscText::tr("Measured"))+" · "+
-      (blocks ? FscText::tr("Disk usage") : FscText::tr("File size"))+" · "+current.measured.toString(Qt::ISODate));
-    if (!automatic) dispatch();
+      if (progress->stop) result.cancelled=true;
+      if (result.cancelled) for (auto &n:result.entries) if (n.folder) { n.partialValue|=n.complete; n.complete=false; }
+      const bool incomplete=result.cancelled || !result.entries.value(root).complete || result.entries.value(root).stale;
+      current.merge(result);
+      if (visible) pane->updateUsage();
+      if (blocks && !result.cancelled && !result.entries.value(root).folder && visible && !automatic &&
+          (!remote || session==visibleSession())) {
+        analyzeLogical(pane,root);
+        return;
+      }
+      QSettings thresholds;
+      thresholds.beginGroup("storage/thresholds");
+      for (const auto &key:thresholds.allKeys()) {
+        const auto rule=thresholds.value(key).toMap();
+        if (!rule.value("enabled").toBool() || rule.value("target").toString()!=ref) continue;
+        const auto metric=storage::Metric(rule.value("metric").toInt());
+        const auto path=rule.value("path").toString();
+        if (metric==storage::Metric::Free || !storage::under(root,path)) continue;
+        const auto node=result.entries.value(path);
+        const bool comparable=blocks==(metric==storage::Metric::Blocks);
+        storageWarning(storage::evaluate(ref,path,metric,node.total,result.measured,
+          comparable && node.folder && !result.cancelled && node.complete && !node.stale));
+      }
+      if (!partial && !incomplete && !storage::History().save(ref,current))
+        window.statusBar()->showMessage(FscText::tr("Could not update storage history."),6000);
+      else if (visible) window.statusBar()->showMessage((incomplete?FscText::tr("Incomplete"):FscText::tr("Measured"))+
+          " · "+unit+" · "+root+" · "+current.measured.toString(Qt::ISODate));
+    });
+    timer->start(70);
   };
+  analyzeLogical=[&](FilePanel *pane,QString root) { analyzeStorage(pane,root,false,true); };
   auto storageReport = [&](FilePanel *pane,auto report) {
     if (busy()) return;
     const auto owner=pane->history;
     const auto &scan=owner->analysis;
-    if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
+    if (scan.root.isEmpty()) { analyzeStorage(pane,pane->path()); return; }
+    if (scan.running) return;
     if (owner==pane->history && !scan.root.isEmpty()) report(&window,scan);
   };
   auto fileReport = [&](FilePanel *pane,auto report) {
     if (busy()) return;
     const auto owner=pane->history;
     const auto &scan=owner->analysis;
-    if (scan.root.isEmpty()) analyzeStorage(pane,pane->path());
+    if (scan.root.isEmpty()) { analyzeStorage(pane,pane->path()); return; }
+    if (scan.running) return;
     if (owner!=pane->history || scan.root.isEmpty()) return;
+    if (scan.summaries) { analyzeLogical(pane,scan.root); return; }
     const auto choice=report(&window,scan);
     if (owner!=pane->history || choice.path.isEmpty()) return;
     if (choice.refresh) { analyzeStorage(pane,choice.path); return; }
@@ -9294,6 +9361,9 @@ int main(int argc, char ** argv)
   // A background job (transfer, size calculation, search) still running holds references to the
   // window: leave without running destructors rather than let it touch freed objects.
   if (gTransferRunning.load()) { fflush(nullptr); std::_Exit(rc); }
+  for (auto job:analyses) job->progress->cancel();
+  for (auto job:analyses) if (job->task.valid() && job->task.wait_for(std::chrono::seconds(3))!=std::future_status::ready)
+    { fflush(nullptr); std::_Exit(rc); }
   if (!FilePanel::spaceWorkers().waitForDone(3000)) { fflush(nullptr); std::_Exit(rc); }
   if (!engine::shutdown(3000)) { fflush(nullptr); std::_Exit(rc); }
   if (!rc && safeUpdateExit && openJobs().isEmpty()) updates::applyOnExit();

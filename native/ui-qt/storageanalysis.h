@@ -15,7 +15,7 @@ namespace storage {
 struct Node {
   qint64 size=0, own=0, total=0;
   bool folder=false, complete=true, stale=false, changed=false;
-  bool file=false;
+  bool file=false, partialValue=false;
   QDateTime modified;
   QString inode,identity;
   QDateTime measured;
@@ -27,7 +27,9 @@ inline bool under(const QString & root,const QString & path) {
 }
 struct Scan {
   QString root;
-  bool blocks=false, cancelled=false;
+  bool blocks=false, cancelled=false, summaries=false, running=false;
+  quint64 revision=0;
+  qint64 peak=0;
   QDateTime measured;
   QMap<QString,Node> entries;
   int listings=0;
@@ -36,6 +38,8 @@ struct Scan {
   // removals erase the source. Uncertain values remain visibly stale.
   void change(const QString &path,bool removed,bool certain,qint64 bytes=-1) {
     if (!under(root,path)) return;
+    if (summaries) { invalidate(path); return; }
+    ++revision;
     if (removed && certain) {
       pending.remove(path);
       erase(path);
@@ -78,6 +82,7 @@ struct Scan {
     pending.insert(path);
   }
   void invalidate(QString path) {
+    ++revision;
     if (entries.contains(path)) entries[path].changed=true;
     else if (entries.contains(parent(path))) entries[parent(path)].changed=true;
     while (under(root,path)) {
@@ -87,12 +92,15 @@ struct Scan {
     }
   }
   void erase(const QString & path) {
+    ++revision;
+    if (summaries) invalidate(path);
     if (path==root) { entries.clear(); root.clear(); return; }
     entries.remove(path);
     auto it=entries.lowerBound(path+"/");
     while (it!=entries.end() && it.key().startsWith(path+"/")) it=entries.erase(it);
   }
   void aggregate() {
+    if (summaries) return;
     QSet<QString> counted;
     for (auto it=entries.begin();it!=entries.end();++it) {
       it->stale=it->changed;
@@ -113,7 +121,7 @@ struct Scan {
     }
   }
   void merge(const Scan & part) {
-    if (!under(root,part.root) || part.root==root || part.blocks!=blocks) { *this=part; return; }
+    if (summaries || part.summaries || !under(root,part.root) || part.root==root || part.blocks!=blocks) { *this=part; return; }
     erase(part.root);
     entries.insert(part.entries);
     listings+=part.listings;
@@ -121,10 +129,10 @@ struct Scan {
     aggregate();
   }
   void verify(const QString & path,const std::vector<engine::DirEntry> & listing) {
-    if (!entries.contains(path)) return;
+    if (running || !entries.contains(path)) return;
     QSet<QString> seen;
     for (const auto & e : listing) {
-      if (e.isParent) continue;
+      if (e.isParent || (summaries && (!e.isDir || e.isLink))) continue;
       const auto key=child(path,QString::fromStdString(e.name));
       seen.insert(key);
       const auto it=entries.constFind(key);
@@ -135,8 +143,26 @@ struct Scan {
   }
 };
 
-struct Progress { std::atomic<bool> stop{false}; std::atomic<int> count{0}; };
-inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
+struct Progress {
+  std::atomic<bool> stop{false};
+  std::atomic<int> count{0};
+  std::mutex mutex;
+  QMap<QString,Node> ready;
+  qint64 wire=0;
+  void cancel() { engine::interruptStorage(stop); }
+  void publish(const QString &path,const Node &node) {
+    std::lock_guard<std::mutex> lock(mutex);
+    ready.insert(path,node);
+    ++count;
+  }
+  QMap<QString,Node> take() {
+    std::lock_guard<std::mutex> lock(mutex);
+    QMap<QString,Node> batch;
+    batch.swap(ready);
+    return batch;
+  }
+};
+inline Scan measure(QString root,bool remote,bool blocks,Progress & progress,const engine::StorageList &reader={}) {
   Scan scan;
   scan.root=root;
   scan.blocks=blocks;
@@ -147,6 +173,7 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
     bool done=false,invalid=false;
     ++scan.listings;
     const bool ok=engine::storageBlocks(root.toStdString(),[&](const std::string & line) {
+      progress.wire+=line.size()+1;
       if (progress.stop || invalid) return;
       QByteArray raw=QByteArray::fromStdString(line).simplified().replace(" ","");
       if (raw.isEmpty()) return;
@@ -190,9 +217,23 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
     }
   } else {
     QStringList todo{root};
+    QSet<QString> finishing;
     nodes[root].folder=true;
     while (!todo.isEmpty() && !progress.stop) {
       const auto path=todo.takeLast();
+      if (finishing.remove(path)) {
+        auto &n=nodes[path];
+        n.measured=scan.measured;
+        progress.publish(path,n);
+        if (path!=root) {
+          auto &up=nodes[parent(path)];
+          if (!n.complete || n.total>std::numeric_limits<qint64>::max()-up.total) up.complete=false;
+          else up.total+=n.total;
+        }
+        continue;
+      }
+      finishing.insert(path);
+      todo.append(path);
       if (path.count('/')-root.count('/')>256) { nodes[path].complete=false; continue; }
       ++scan.listings;
       std::string error;
@@ -203,7 +244,7 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
           continue;
         }
       }
-      const auto list=remote ? engine::listRemoteDir(path.toStdString(),&error,true) : engine::listLocalDir(path.toStdString());
+      const auto list=reader ? reader(path.toStdString(),&error) : remote ? engine::listRemoteDir(path.toStdString(),&error,true) : engine::listLocalDir(path.toStdString());
       if (!error.empty()) { nodes[path].complete=false; continue; }
       for (const auto & e : list) {
         if (e.isParent || progress.stop) continue;
@@ -242,15 +283,82 @@ inline Scan measure(QString root,bool remote,bool blocks,Progress & progress) {
           }
           if (n.own<0) { n.own=0; n.complete=false; }
         }
-        ++progress.count;
+        if (!n.folder) {
+          auto &dir=nodes[path];
+          if (n.own<0 || n.own>std::numeric_limits<qint64>::max()-dir.total) dir.complete=false;
+          else dir.total+=n.own;
+        }
       }
     }
   }
   scan.cancelled=progress.stop;
-  if (scan.cancelled) for (auto & n : nodes) if (n.folder) n.complete=false;
+  if (scan.cancelled) for (auto & n : nodes) if (n.folder) { n.partialValue=n.complete && n.measured.isValid(); n.complete=false; }
   for (auto & node : nodes) node.measured=scan.measured;
   scan.aggregate();
   return scan;
+}
+
+// Records arrive in postorder. No filenames are sent by du, only directory totals.
+inline Scan directoryTotals(const QString &root,const engine::StorageProbe &probe,Progress &state) {
+  Scan result;
+  result.root=root;
+  result.measured=QDateTime::currentDateTime();
+  result.blocks=result.summaries=true;
+  result.listings=1;
+  QByteArray bytes;
+  bool done=false,bad=false;
+  const bool ok=probe(root.toStdString(),true,state.stop,[&](const std::string &line) {
+    if (state.stop || bad) return;
+    state.wire+=line.size()+1;
+    const auto hex=QByteArray::fromStdString(line).simplified().replace(" ","");
+    const auto chunk=QByteArray::fromHex(hex);
+    if (chunk.toHex()!=hex || bytes.size()>65536) { bad=true; return; }
+    bytes+=chunk;
+    int end;
+    while ((end=bytes.indexOf('\0'))>=0) {
+      const auto record=bytes.left(end);
+      bytes.remove(0,end+1);
+      if (done) { bad=true; return; }
+      if (record=="DONE") { done=true; continue; }
+      const auto tab=record.indexOf('\t');
+      bool valid=false;
+      const auto total=record.left(tab).toLongLong(&valid);
+      const auto raw=record.mid(tab+1);
+      const auto path=QString::fromUtf8(raw);
+      if (tab<1 || !valid || total<0 || path.toUtf8()!=raw || !under(root,path) ||
+          QDir::cleanPath(path)!=path || result.entries.contains(path)) { bad=true; return; }
+      Node n;
+      n.folder=true;
+      n.total=total;
+      n.measured=QDateTime::currentDateTime();
+      result.entries.insert(path,n);
+      state.publish(path,n);
+    }
+  },{});
+  result.cancelled=state.stop;
+  bool complete=ok && !bad && done && bytes.isEmpty() && result.entries.contains(root);
+  if (complete) for (auto i=result.entries.cbegin();i!=result.entries.cend();++i)
+    if (i.key()!=root && !result.entries.contains(parent(i.key()))) { complete=false; break; }
+  if (!complete) {
+    for (auto &node:result.entries) { node.partialValue=true; node.complete=false; }
+    result.entries[root].complete=false;
+  }
+  return result;
+}
+
+inline Scan backgroundMeasure(QString root,bool remote,bool blocks,const engine::StorageProbe &probe,Progress &state) {
+  if (blocks) return directoryTotals(root,probe,state);
+  if (!remote) return measure(root,false,false,state);
+  Scan result;
+  result.root=root;
+  result.measured=QDateTime::currentDateTime();
+  if (!probe(root.toStdString(),false,state.stop,{},[&](const engine::StorageList &list) {
+    result=measure(root,true,false,state,list);
+  })) {
+    result.cancelled=state.stop;
+    result.entries[root].complete=false;
+  }
+  return result;
 }
 
 // Reuse the directory metadata lookup across siblings; never walk the entire root.
