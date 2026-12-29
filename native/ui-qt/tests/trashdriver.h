@@ -118,13 +118,12 @@
           require(connectWith(o) && tabBar->currentIndex()!=original,"second session");
           fileUndo.enable(visibleSession(),true);
           const auto secondDir=right->path();
-          QTimer::singleShot(0,&window,[]{
-            auto *input=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
-            input->setTextValue("undo-extra");
-            input->accept();
-          });
-          right->onActivated();
           doMkdir();
+          auto *input=qobject_cast<QLineEdit*>(window.focusWidget());
+          require(input && input->objectName()=="listName","folder draft");
+          input->setText("undo-extra");
+          QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+          QApplication::sendEvent(input,&enter);
           require(right->path()==secondDir && right->entryNamed("undo-extra"),"second session directory");
           undo(0);
           tabBar->setCurrentIndex(original);

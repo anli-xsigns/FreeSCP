@@ -4417,25 +4417,30 @@ int main(int argc, char ** argv)
     }
     startTransfer(active, dst, files, true, &selected);
   };
-  auto doMkdir = [&] {
+  auto newEntry=[&](QString proposal,QString icon,std::function<QString(FilePanel*,QString)> create) {
     if (busy()) return;
-    bool okIn = false;
-    QString name = QInputDialog::getText(&window, "Create folder", "New folder name:", QLineEdit::Normal, "", &okIn);
-    if (!okIn || name.isEmpty()) return;
-    std::string err;
-    bool ok = active->isRemote() ? engine::remoteMakeDir(s8(name), &err)
-                                 : engine::localMakeDir(s8(active->path()), s8(name), &err);
-    logAction(active,{},FscText::tr("Create directory"),{},QDir(active->path()).filePath(name),ok);
-    active->refresh();
-    if (ok) { window.statusBar()->showMessage(FscText::tr("Created ") + name); return; }
-    // WinSCP surfaces a failed folder creation as an error dialog (e.g. permission denied),
-    // not a silent status-bar line.
-    QString detail = u8(err).trimmed();
-    window.statusBar()->showMessage(FscText::tr("Create folder failed"));
-    appMessage(&window, FscText::tr("Create folder"),
-               FscText::tr("Error creating folder \"%1\".\n\n%2")
-                   .arg(name, detail.isEmpty() ? FscText::tr("The operation failed.") : detail),
-               QMessageBox::Ok);
+    auto *pane=active;
+    pane->editName(-1,proposal,proposal.size(),[&,pane,dir=pane->path(),session=visibleSession(),create](QString name) -> QString {
+      if (busy() || active!=pane || dir!=pane->path() || session!=visibleSession())
+        return FscText::tr("The operation failed.");
+      for (const auto &entry:pane->unfilteredEntries())
+        if (u8(entry.name)==name) return FscText::tr("\"%1\" already exists.").arg(name);
+      return create(pane,name);
+    },appIcon(icon));
+  };
+  auto doMkdir = [&] {
+    newEntry(FscText::tr("New folder"),"newdir",[&](FilePanel *pane,QString name) -> QString {
+      std::string err;
+      const bool ok=pane->isRemote()?engine::remoteMakeDir(s8(name),&err)
+                                    :engine::localMakeDir(s8(pane->path()),s8(name),&err);
+      logAction(pane,{},FscText::tr("Create directory"),{},QDir(pane->path()).filePath(name),ok);
+      if (!ok) return FscText::tr("Error creating folder \"%1\".\n\n%2")
+        .arg(name,err.empty()?FscText::tr("The operation failed."):u8(err));
+      pane->refresh();
+      pane->selectNames({name});
+      window.statusBar()->showMessage(FscText::tr("Created ") + name);
+      return {};
+    });
   };
 
   // Select files by mask (Ctrl+Num+) / unselect (Ctrl+Num-), as WinSCP's Select dialog.
