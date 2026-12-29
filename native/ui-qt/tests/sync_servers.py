@@ -105,7 +105,17 @@ async def sftp_server(root):
     server = Backend(root)
     server.password = secrets.token_hex(16)
 
+    server.live_connections = 0
+    server.opened_connections = 0
+
     class Auth(asyncssh.SSHServer):
+        def connection_made(self, conn):
+            server.live_connections += 1
+            server.opened_connections += 1
+
+        def connection_lost(self, exc):
+            server.live_connections -= 1
+
         def password_auth_supported(self):
             return True
 

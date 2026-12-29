@@ -173,7 +173,7 @@ struct Sess {
   std::unique_ptr<TSessionData> data;
   UnicodeString password;
   ConnParams params;
-  std::string label;
+  std::string label,home;
   std::vector<std::string> tempKeys;   // converted private keys, removed once the session is open
   int autoAnswers = 0;                 // prompts answered without a user (headless), per connect
   bool lostReported = false;           // engine::idle() has reported this session lost
@@ -1329,7 +1329,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     if (!lock.owns_lock()) lock.lock();
     RemoveTempKeys(self->tempKeys);
     RememberVerifiedKeys(self->term.get(), self->params);
-    r.currentDir = ToU8(self->term->CurrentDirectory);
+    self->home=r.currentDir=ToU8(self->term->CurrentDirectory);
     r.ok = true;
     self->params.valid = true;      // for parallel connections
     LogLine("  connect: OK, cwd='" + r.currentDir + "'");
@@ -1380,6 +1380,68 @@ std::shared_ptr<PendingSession> openSession(const ConnectOptions & o, LoginCallb
     return nullptr;
   }
   return result.ok ? pending : nullptr;
+}
+
+struct FolderSource {
+  int borrowed=0;
+  std::shared_ptr<PendingSession> temporary;
+  ~FolderSource() {
+    if (!temporary || !temporary->session) return;
+    auto &term=temporary->session->term;
+    try { if (term && term->Active) term->Close(); } catch (...) {}
+    term.reset();
+  }
+};
+
+std::shared_ptr<FolderSource> openFolderSource(const ConnectOptions &o,LoginCallbacks &callbacks,ConnectResult &result)
+{
+  auto source=std::make_shared<FolderSource>();
+  // An edited endpoint or a routed connection must authenticate independently.
+  if (!o.siteId.empty() && !o.tunnel && !o.proxyMethod && o.jumps.empty()) {
+    ENGINE_LOCK;
+    for (const auto &s:g_sess) {
+      const auto &p=s->params.o;
+      if (s->id>0 && s->term && s->term->Active && s->params.valid && p.siteId==o.siteId &&
+          p.host==o.host && p.user==o.user && p.port==o.port && p.protocol==o.protocol &&
+          p.tls==o.tls && p.ftpExplicitTls==o.ftpExplicitTls && p.s3Region==o.s3Region &&
+          p.s3Virtual==o.s3Virtual && !p.tunnel && !p.proxyMethod && p.jumps.empty()) {
+        source->borrowed=s->id;
+        result.currentDir=s->home;
+        result.ok=true;
+        return source;
+      }
+    }
+  }
+  source->temporary=openSession(o,callbacks,result);
+  return source->temporary ? source : nullptr;
+}
+
+bool readFolders(const std::shared_ptr<FolderSource> &source,const std::string &path,std::vector<std::string> &folders)
+{
+  if (!source || credentialsLocked || path.empty() || path.front()!='/') return false;
+  std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::defer_lock);
+  TTerminal *term=nullptr;
+  if (source->borrowed) {
+    lock.lock();
+    for (const auto &s:g_sess) if (s->id==source->borrowed) term=s->term.get();
+  } else if (source->temporary && source->temporary->session) {
+    term=source->temporary->session->term.get();
+  }
+  if (!term || !term->Active) return false;
+  try {
+    g_lastTransferError.clear();
+    std::unique_ptr<TRemoteFileList> files(term->CustomReadDirectoryListing(FromU8(path),false));
+    if (!files || !g_lastTransferError.empty()) return false;
+    for (int i=0;i<files->Count;++i) {
+      auto *entry=files->Files[i];
+      if (!entry->IsDirectory || entry->IsSymLink) continue;
+      const auto name=ToU8(entry->FileName);
+      if (!name.empty() && name!="." && name!=".." && name.find('/')==std::string::npos &&
+          name.find_first_of("\r\n")==std::string::npos && name.find('\0')==std::string::npos)
+        folders.push_back(name);
+    }
+    return true;
+  } catch (...) { return false; }
 }
 
 std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &directory,
