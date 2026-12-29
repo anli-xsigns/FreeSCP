@@ -835,6 +835,8 @@ public:
     storage::Scan analysis;
     QString origin;
     bool preferBlocks=false;
+    QString fixedStorageRoot;
+    storage::History storageHistory;
     std::shared_ptr<storage::Progress> measurement;
     QStringList paths;
     QString quick,quickPath,lastListed;
@@ -955,21 +957,18 @@ public:
     }
     auto &scan=history->analysis;
     if (listError.empty() && !history->origin.isEmpty() && !history->measurement &&
-        !storage::under(scan.root,path) && QSettings().value("storage/history",false).toBool()) {
+        !storage::under(scan.root,path) && (scan.root.isEmpty() || history->fixedStorageRoot.isEmpty())) {
       const auto target=FRemote ? history->origin : QStringLiteral("local");
-      storage::History store;
-      auto saved=store.restore(target,history->origin,path,history->preferBlocks);
-      if (history->preferBlocks && saved.root.isEmpty()) saved=store.restore(target,history->origin,path,false);
-      if (!saved.root.isEmpty()) {
-        scan=std::move(saved);
-        const auto col=std::find(FColumns.begin(),FColumns.end(),ColUsage);
-        if (col!=FColumns.end() && QSettings().value(columnKey(ColUsage),true).toBool()) {
-          const int i=int(col-FColumns.begin());
-          FView->setColumnHidden(i,false);
-          if (FView->columnWidth(i)<390) FView->setColumnWidth(i,390);
-        }
-      }
+      const auto &store=history->storageHistory;
+      const bool fixed=!history->fixedStorageRoot.isEmpty();
+      const auto lookup=fixed?history->fixedStorageRoot:path;
+      auto saved=store.restore(target,history->origin,lookup,history->preferBlocks,fixed);
+      if (history->preferBlocks && saved.root.isEmpty() && store.enabledTarget.isEmpty())
+        saved=store.restore(target,history->origin,path,false);
+      if (!saved.root.isEmpty()) scan=std::move(saved);
     }
+    if (storage::under(scan.root,path) && (scan.entries.value(scan.root).historical ||
+        !history->storageHistory.enabledTarget.isEmpty())) revealUsage();
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
     if (FAll.size()>=10000 && entries.size()<FAll.size()/4) {
@@ -1282,6 +1281,14 @@ public:
     if (FModel->rowCount() > 0) FView->selectRow(0);
   }
 
+  // Keep explicit column preferences and the current selection on automatic scans.
+  void revealUsage() {
+    const auto col=std::find(FColumns.begin(),FColumns.end(),ColUsage);
+    if (col==FColumns.end() || !QSettings().value(columnKey(ColUsage),true).toBool()) return;
+    const int i=int(col-FColumns.begin());
+    FView->setColumnHidden(i,false);
+    if (FView->columnWidth(i)<390) FView->setColumnWidth(i,390);
+  }
   void updateUsage() {
     visibleCounts.reset();
     FModel->refreshColumn(1);

@@ -4,24 +4,40 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Automatic analysis saves history for this site independently of the global setting.</source>
+        <translation>Die automatische Analyse speichert den Verlauf für diese Verbindung unabhängig von der globalen Einstellung.</translation>
+    </message>
+    <message>
+        <source>Start analysis in:</source>
+        <translation>Analyse starten in:</translation>
+    </message>
+    <message>
+        <source>Remote folder shown on opening</source>
+        <translation>Beim Öffnen angezeigter Remote-Ordner</translation>
+    </message>
+    <message>
+        <source>On first use, FreeSCP scans the server folder and all subfolders. It saves paths, sizes and measurement times locally for this site, even when global history is off. Older results are refreshed in the background.</source>
+        <translation>Beim ersten Verbinden durchsucht FreeSCP den Serverordner und alle Unterordner. Pfade, Größen und Messzeiten werden für diese Verbindung auch bei ausgeschaltetem globalem Verlauf lokal gespeichert. Ältere Ergebnisse werden im Hintergrund aktualisiert.</translation>
+    </message>
+    <message>
+        <source>Enter an absolute server path starting with / or leave the field empty.</source>
+        <translation>Geben Sie einen absoluten Serverpfad mit / am Anfang ein oder lassen Sie das Feld leer.</translation>
+    </message>
+    <message>
+        <source>Could not complete storage analysis</source>
+        <translation>Speicheranalyse konnte nicht abgeschlossen werden</translation>
+    </message>
+    <message>
         <source>Remote storage analysis</source>
         <translation>Speicheranalyse auf dem Server</translation>
     </message>
     <message>
         <source>Refresh when connecting</source>
-        <translation>Beim Verbinden aktualisieren</translation>
+        <translation>Beim Verbinden automatisch analysieren</translation>
     </message>
     <message>
         <source>Older than (hours):</source>
         <translation>Älter als (Stunden):</translation>
-    </message>
-    <message>
-        <source>FreeSCP scans the original server folder and all subfolders in the background only if a saved analysis is older than this limit.</source>
-        <translation>Ist eine gespeicherte Analyse älter als diese Grenze, durchsucht FreeSCP den ursprünglichen Serverordner und alle Unterordner im Hintergrund.</translation>
-    </message>
-    <message>
-        <source>Enable storage history first. Refreshing scans the original server folder and all subfolders.</source>
-        <translation>Aktiviere zuerst den Speicherverlauf. Beim Aktualisieren durchsucht FreeSCP den ursprünglichen Serverordner und alle Unterordner.</translation>
     </message>
     <message>
         <source>Reused measurements</source>

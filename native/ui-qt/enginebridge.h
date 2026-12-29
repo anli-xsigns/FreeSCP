@@ -135,6 +135,7 @@ struct ConnectOptions
   std::string remoteDir, localDir;
   bool refreshStorageOnOpen=false;
   int storageAgeHours=24;
+  std::string storageRoot;
   // WinSCP's Connection page. timeout: seconds the server may stay silent before "Host is not
   // communicating" is asked (WinSCP: 15). Keepalives keep a quiet connection alive (and find a dead
   // one): SSH 0 = off, 1 = null SSH packets, 2 = dummy protocol commands (WinSCP default: off);

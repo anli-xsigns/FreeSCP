@@ -6,59 +6,120 @@
     o.remoteDir=start.toStdString();
     if (phase=="seed") {
       prefs.setValue("storage/history",false);
-      auto editRefresh=[&](bool enabled) {
+      auto editRefresh=[&](bool accept) {
         QTimer::singleShot(0,&window,[&] {
           auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
           auto *toggle=dialog->findChild<QCheckBox*>("refreshStorageOnOpen");
           auto *age=dialog->findChild<QSpinBox*>("storageAgeHours");
-          require(toggle && !toggle->isChecked() && toggle->isEnabled()==enabled &&
+          require(toggle && !toggle->isChecked() && toggle->isEnabled() &&
                   age && age->minimum()==1 && age->value()==24 && !age->isEnabled(),"defaults and prerequisite");
           auto *tabs=dialog->findChild<QTabWidget*>();
           tabs->setCurrentIndex(4);
           toggle->click();
-          require(age->isEnabled()==enabled,"age enabled with option");
-          dialog->resize(enabled?540:420,520);
+          require(age->isEnabled(),"age enabled with option");
+          dialog->resize(accept?540:420,520);
           QApplication::processEvents();
           require(toggle->isVisible() && age->isVisible() && !toggle->geometry().intersects(age->geometry()),"visible controls");
-          if (enabled) dialog->grab().save(qEnvironmentVariable("SYNC_ROOT")+"/advanced.png");
+          auto *scope=dialog->findChild<QLineEdit*>("storageRoot");
+          require(scope && scope->isVisible() && scope->text().isEmpty(),"optional scope");
+          if (!accept) { scope->setText("/ignored"); age->setValue(17); dialog->reject(); return; }
+          dialog->grab().save(qEnvironmentVariable("SYNC_ROOT")+"/advanced.png");
           dialog->accept();
         });
-        require(testAdvancedTime(&window,o) && o.refreshStorageOnOpen==enabled &&
-                prefs.value("storage/history").toBool()==enabled,"history remains unchanged");
+        require(testAdvancedTime(&window,o)==accept && o.refreshStorageOnOpen==accept &&
+                o.storageRoot.empty() && o.storageAgeHours==24 &&
+                !prefs.value("storage/history").toBool(),"history remains unchanged");
       };
       editRefresh(false);
-      prefs.setValue("storage/history",true);
+      o.storageRoot="relative";
+      require(!saveSite("invalid",o),"reject invalid path");
+      o.storageRoot.clear();
       editRefresh(true);
       require(saveSite("day",o),"save enabled");
+      o.storageRoot="/other";
       o.storageAgeHours=7;
       o.refreshStorageOnOpen=false;
       require(saveSite("other",o),"save disabled");
     }
     engine::ConnectOptions other;
-    require(loadSite("day",o) && loadSite("other",other) && o.refreshStorageOnOpen && o.storageAgeHours==24 &&
-            !other.refreshStorageOnOpen && other.storageAgeHours==7 && o.siteId!=other.siteId,"separate profile settings");
+    const bool disabled=phase=="disabled" || phase=="global";
+    require(loadSite("day",o) && loadSite("other",other) && o.refreshStorageOnOpen!=disabled && o.storageAgeHours==24 &&
+            !other.refreshStorageOnOpen && other.storageAgeHours==7 && other.storageRoot=="/other" &&
+            o.siteId!=other.siteId,"separate profile settings");
+    const bool fixed=phase.startsWith("fixed") || disabled;
+    if (phase=="fixed") {
+      o.storageRoot="/var";
+      o.remoteDir="/home";
+      require(saveSite("day",o) && loadSite("day",o),"save fixed folder");
+    }
+    require(o.storageRoot==(fixed?"/var":"") && !prefs.value("storage/history").toBool(),"scope after restart");
+    if (phase=="global") prefs.setValue("storage/history",true);
     const auto target=u8(o.siteId)+"@"+transfer::endpointId(Endpoint{o.host,o.user,o.port,o.protocol,o.tls,o.ftpExplicitTls});
     storage::History store;
+    store.enabledTarget=target;
     const auto key=storage::seriesId(target,root,false);
     auto saved=[&]{return store.restore(target,target,start,false);};
     const auto before=saved();
     const auto stamp=before.measured;
     if (phase!="seed") require(stamp.isValid(),"history after restart");
-    const auto age=phase=="early"?86399:phase=="exact"?86400:phase=="recent"?1:86401;
+    const auto age=phase=="early"?86399:phase=="exact"?86400:phase=="recent" || fixed?1:86401;
     storageClock=[=]{return stamp.addSecs(age);};
     if (phase=="off") o.refreshStorageOnOpen=false;
-    if (phase=="other") { o=other; o.refreshStorageOnOpen=true; }
-    if (phase=="outside") o.remoteDir="/outside";
-    if (phase=="disabled") prefs.setValue("storage/history",false);
+    if (phase=="other") o=other;
+    if (phase=="seed") o.remoteDir="/scope";
+    if (phase=="fixed-missing") o.storageRoot="/missing";
+    if (phase=="fixed-denied") o.storageRoot="/denied";
+
     o.password=password;
     require(connectWith(o,true),"refresh connection");
     auto owner=right->history;
     auto wait=[&]{pumpUntil([&]{return analyses.isEmpty();});};
+    require(left->history->storageHistory.enabledTarget.isEmpty() && left->history->analysis.root.isEmpty(),"local unchanged");
+    require(prefs.value("storage/history").toBool()==(phase=="global"),"no global preference change");
     if (phase=="seed") {
-      require(analyses.isEmpty(),"first analysis manual");
+      require(analyses.size()==1 && analyses.first()->root==root && !stamp.isValid(),"first analysis automatic");
+      wait();
+      require(storage::complete(saved()) && saved().entries.value(root).total==3,"saved baseline");
+      auto *view=right->view();
+      require(!view->isColumnHidden(view->model()->columnCount()-1),"first analysis visible");
+    } else if (fixed) {
+      const auto oldLocal=left->path();
+      require(right->path()=="/home","start directory independent");
+      if (phase=="fixed" || phase=="fixed-missing" || phase=="fixed-denied") {
+        require(analyses.size()==1 && analyses.first()->root==u8(o.storageRoot),"fixed scope only");
+        wait();
+        if (phase!="fixed") {
+          require(window.statusBar()->currentMessage().contains(u8(o.storageRoot)) && right->navigate("/outside") &&
+                  analyses.isEmpty(),"nonmodal error without fallback");
+          return;
+        }
+      } else {
+        require(analyses.isEmpty(),"fresh or disabled");
+        if (phase=="fixed-again") {
+          require(owner->analysis.root=="/var" && owner->analysis.entries.value("/var").historical,"fixed restore");
+          o.refreshStorageOnOpen=false;
+          o.password.clear();
+          require(saveSite("day",o),"disable for next opening");
+        }
+      }
+      require(right->path()=="/home" && left->path()==oldLocal && right->contains("keep"),"unchanged lists");
+      const auto previous=store.restore(target,target,"/var",false,true);
+      require(previous.entries.value("/var").total==9,"fixed saved");
+      if (phase=="fixed-again") {
+        require(right->navigate("/var") && !right->view()->isColumnHidden(right->view()->model()->columnCount()-1) &&
+                analyses.isEmpty(),"visible on entering scope without another scan");
+      }
+      if (phase=="disabled") {
+        require(owner->analysis.root.isEmpty(),"disabled no implicit history");
+        acceptScan("/var");
+        wait();
+        require(store.restore(target,target,"/var",false,true).measured==previous.measured,"disabled keeps prior data");
+      }
+    } else if (phase=="other") {
+      require(owner->analysis.root.isEmpty() && analyses.isEmpty(),"other profile excluded");
       acceptScan(root);
       wait();
-      require(storage::complete(saved()),"saved baseline");
+      require(store.series().size()==1,"manual scan in other profile not stored");
     } else if (phase=="success" || phase=="cancel" || phase=="error" || phase=="close") {
       require(analyses.size()==1 && owner->measurement && analyses.first()->root==root && !gTransferRunning &&
               right->path()==start && owner->analysis.entries.value(start).historical &&

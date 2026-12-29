@@ -34,6 +34,11 @@ inline QJsonObject snapshot(const QString &target,const Scan &s) {
 
 struct History {
   QString dir=portable::state(QStandardPaths::AppLocalDataLocation)+"/storage-history-v1";
+  // The opt-in belongs to one remote site and endpoint, never the local pane.
+  QString enabledTarget;
+  bool enabled(const QString &target) const {
+    return (!enabledTarget.isEmpty() && enabledTarget==target) || QSettings().value("storage/history",false).toBool();
+  }
   QStringList series() const {
     QStringList ids;
     for (const auto &file:QDir(dir).entryList({"*.json"},QDir::Files|QDir::NoSymLinks))
@@ -57,9 +62,9 @@ struct History {
   }
   // Only read ancestor series for this endpoint. Old local snapshots have
   // no site identity and remain available solely in the explicit timeline.
-  Scan restore(const QString &target,const QString &origin,QString path,bool blocks) const {
+  Scan restore(const QString &target,const QString &origin,QString path,bool blocks,bool exact=false) const {
     Scan best;
-    if (origin.isEmpty() || target.isEmpty() || !QSettings().value("storage/history",false).toBool() ||
+    if (origin.isEmpty() || target.isEmpty() || !enabled(target) ||
         !path.startsWith('/') || QDir::cleanPath(path)!=path) return best;
     for (auto root=path;;root=parent(root)) {
       for (const auto &value:read(seriesId(target,root,blocks))) {
@@ -99,7 +104,7 @@ struct History {
         }
         if (valid) best=std::move(scan);
       }
-      if (root=="/") break;
+      if (exact || root=="/") break;
     }
     return best;
   }
@@ -114,7 +119,7 @@ struct History {
   }
   bool save(const QString &target,const Scan &s) const {
     QSettings prefs;
-    if (!prefs.value("storage/history",false).toBool() || target.isEmpty() || s.root.isEmpty()) return true;
+    if (!enabled(target) || target.isEmpty() || s.root.isEmpty()) return true;
     const auto id=seriesId(target,s.root,s.blocks);
     bool ok=false;
     auto list=read(id,&ok);
@@ -238,6 +243,11 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
   QCheckBox enabled(FscText::tr("Save storage history"));
   enabled.setChecked(prefs.value("storage/history",false).toBool());
   layout.addWidget(&enabled);
+  if (!target.isEmpty() && history.enabledTarget==target) {
+    auto *note=new QLabel(FscText::tr("Automatic analysis saves history for this site independently of the global setting."));
+    note->setWordWrap(true);
+    layout.addWidget(note);
+  }
   QSpinBox limit;
   limit.setRange(1,100);
   limit.setPrefix(FscText::tr("Snapshots per series: "));
@@ -260,9 +270,9 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
   auto config=[&] {
     prefs.setValue("storage/history",enabled.isChecked());
     prefs.setValue("storage/limit",limit.value());
-    save->setEnabled(enabled.isChecked() && !current.root.isEmpty() && !target.isEmpty());
+    save->setEnabled(history.enabled(target) && !current.root.isEmpty() && !target.isEmpty());
   };
-  save->setEnabled(enabled.isChecked() && !current.root.isEmpty() && !target.isEmpty());
+  save->setEnabled(history.enabled(target) && !current.root.isEmpty() && !target.isEmpty());
   QObject::connect(&enabled,&QCheckBox::toggled,&dialog,config);
   QObject::connect(&limit,&QSpinBox::valueChanged,&dialog,config);
   QJsonArray list;

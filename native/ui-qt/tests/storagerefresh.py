@@ -11,14 +11,17 @@ from sync_servers import backend
 async def run(root):
     (root / ".sync-test").touch()
     tree = root / "right"
-    for sub in ("scope/sub", "scope/slow", "outside"):
+    for sub in ("scope/sub", "scope/slow", "outside", "home", "var/deep", "denied"):
         (tree / sub).mkdir(parents=True)
+    (tree / "var/deep/data").write_bytes(b"123456789")
+    (tree / "home/keep").touch()
     data = tree / "scope/sub/data"
     data.write_bytes(b"old")
     async with backend("sftp", root) as server:
         server.storage_fixture = True
-        for phase in ("seed", "early", "exact", "off", "other", "outside", "cancel", "close",
-                      "error", "success", "recent", "disabled"):
+        for phase in ("seed", "early", "exact", "off", "other", "cancel", "close",
+                      "error", "success", "recent", "fixed", "fixed-missing", "fixed-denied",
+                      "fixed-again", "disabled", "global"):
             server.operations.clear()
             if phase == "early":
                 data.write_bytes(b"updated data")
@@ -41,7 +44,10 @@ async def run(root):
             visits = [p for op, p in server.operations if op == "list"]
             print(phase, visits, flush=True)
             if phase not in ("cancel", "close"):
-                assert visits.count(b"/scope/slow") == int(phase in ("seed", "error", "success", "recent")), phase
+                assert visits.count(b"/scope/slow") == int(phase in ("seed", "error", "success", "recent", "other")), phase
+            assert visits.count(b"/var/deep") == int(phase in ("fixed", "disabled")), (phase, visits)
+            if phase.startswith("fixed"):
+                assert visits.count(b"/home") == 2, visits
             if phase == "seed" and len(sys.argv) > 2:
                 Path(sys.argv[2]).write_bytes((root / "advanced.png").read_bytes())
         print("PASS SFTP request counts, parallel open, boundaries, restart, preservation")

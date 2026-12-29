@@ -348,6 +348,13 @@ static void roomierFields(QWidget *page)
 }
 
 // Advanced site settings. Edits the advanced members of `o` in place; returns true on OK.
+bool validStorageRoot(const QString &path)
+{
+  return path.isEmpty() || (path.startsWith('/') && !path.contains(QChar::Null) &&
+      !path.contains('\n') && !path.contains('\r') && !path.split('/').contains("..") &&
+      path.toUtf8().size()<=8192);
+}
+
 bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
 {
   QDialog d(parent);
@@ -716,23 +723,25 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   auto *refresh=new QCheckBox(FscText::tr("Refresh when connecting"));
   refresh->setObjectName("refreshStorageOnOpen");
   refresh->setChecked(o.refreshStorageOnOpen);
-  const bool historyEnabled=QSettings().value("storage/history",false).toBool();
-  refresh->setEnabled(historyEnabled);
+  auto *scope=new QLineEdit(u8(o.storageRoot));
+  scope->setObjectName("storageRoot");
+  scope->setPlaceholderText(FscText::tr("Remote folder shown on opening"));
+  scope->setClearButtonEnabled(true);
   auto *age=new QSpinBox;
   age->setObjectName("storageAgeHours");
   age->setRange(1,std::numeric_limits<int>::max());
   age->setValue(o.storageAgeHours);
-  age->setEnabled(historyEnabled && refresh->isChecked());
+  age->setEnabled(refresh->isChecked());
   QObject::connect(refresh,&QCheckBox::toggled,age,&QWidget::setEnabled);
   refreshLayout->addRow(refresh);
+  refreshLayout->addRow(FscText::tr("Start analysis in:"),scope);
   refreshLayout->addRow(FscText::tr("Older than (hours):"),age);
-  auto *explanation=new QLabel(historyEnabled ?
-      FscText::tr("FreeSCP scans the original server folder and all subfolders in the background only if a saved analysis is older than this limit.") :
-      FscText::tr("Enable storage history first. Refreshing scans the original server folder and all subfolders."));
+  auto *explanation=new QLabel(FscText::tr("On first use, FreeSCP scans the server folder and all subfolders. It saves paths, sizes and measurement times locally for this site, even when global history is off. Older results are refreshed in the background."));
   explanation->setWordWrap(true);
   refreshLayout->addRow(explanation);
   drLay->addWidget(refreshBox);
   drLay->addStretch(1);
+  const int directoryPage=tabs->count();
   addPage(drTab, FscText::tr("Directories"));
 
   if (offset || isSsh(o.protocol)) addPage(clockPage, FscText::tr("Server time"));
@@ -749,6 +758,12 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   outer->addWidget(bb);
   QObject::connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
+    if (!validStorageRoot(scope->text())) {
+      tabs->setCurrentIndex(directoryPage);
+      scope->setFocus();
+      appMessage(&d,FscText::tr("Remote storage analysis"),FscText::tr("Enter an absolute server path starting with / or leave the field empty."));
+      return;
+    }
     if (!jumps.empty() && (tnOn->isChecked() || pxType->currentIndex()!=0 || o.protocol!=engine::Protocol::Sftp)) {
       tabs->setCurrentIndex(2);
       appMessage(&d,FscText::tr("SSH jump servers"),FscText::tr("Use SFTP without a proxy or single SSH tunnel."));
@@ -818,6 +833,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   o.agentIdentity = isSsh(o.protocol) && o.useAgent ? s8(identities->currentData().toString()) : std::string();
   o.refreshStorageOnOpen=refresh->isChecked();
   o.storageAgeHours=age->value();
+  o.storageRoot=scope->text().isEmpty()?std::string():s8(QDir::cleanPath(scope->text()));
   o.remoteDir = s8(drRemote->text().trimmed());
   o.localDir = s8(drLocal->text().trimmed());
   return true;
@@ -989,7 +1005,9 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
       || (secrets::isProtected(tunnelPassStored) && !tunnelPassOk))
   { s.endGroup(); return false; }
   o.storageAgeHours=s.value("storageAgeHours",24).toInt();
-  o.refreshStorageOnOpen=o.storageAgeHours>0 && s.value("refreshStorageOnOpen",false).toBool();
+  const auto scope=s.value("storageRoot").toString();
+  o.storageRoot=scope.isEmpty()?std::string():s8(QDir::cleanPath(scope));
+  o.refreshStorageOnOpen=validStorageRoot(scope) && o.storageAgeHours>0 && s.value("refreshStorageOnOpen",false).toBool();
   if (o.storageAgeHours<1) o.storageAgeHours=24;
   o.remoteDir = s8(s.value("remoteDir").toString());
   o.localDir = s8(portable::resolve(s.value("localDir").toString()));
@@ -1032,6 +1050,7 @@ bool loadSite(const QString & name, engine::ConnectOptions & o)
 static bool writeSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom,
                       const QStringList & unchanged)
 {
+  if (!validStorageRoot(u8(o.storageRoot)) || o.storageAgeHours<1) return false;
   // With a master password the passwords are stored encrypted, with the keychain in its items -
   // never as plain text because the master password was not given or the keychain refused: then
   // the site is not saved at all.
@@ -1122,6 +1141,7 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("tunnelUser", u8(o.tunnelUser));
   s.setValue("tunnelPass", tunnelPass);
   s.setValue("tunnelKeyFile", portable::store(u8(o.tunnelKeyFile)));
+  if (!o.storageRoot.empty()) s.setValue("storageRoot",QDir::cleanPath(u8(o.storageRoot)));
   if (o.refreshStorageOnOpen) s.setValue("refreshStorageOnOpen",true);
   if (o.storageAgeHours!=24) s.setValue("storageAgeHours",o.storageAgeHours);
   if (!o.remoteDir.empty()) s.setValue("remoteDir", u8(o.remoteDir));
