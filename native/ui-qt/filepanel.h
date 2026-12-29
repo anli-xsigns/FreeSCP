@@ -198,7 +198,7 @@ public:
   }
   std::function<void(const QString &)> onDirectoryChange;
   std::function<void(int,const QString &,const std::vector<engine::DirEntry> &)> onListing;
-  std::function<void()> onActivated;
+  std::function<void()> onActivated, onRename;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
   std::function<void()> onFileOpen;   // file (not dir) activated
@@ -626,7 +626,7 @@ public:
       if (!p.isEmpty() && p != FPath) navigate(p); else fillDirCombo();
     });
     QObject::connect(FView->selectionModel(), &QItemSelectionModel::selectionChanged,
-                     [this] { updateStatus(); if (onStatusChanged) onStatusChanged(); });
+                     [this] { renameClick={}; updateStatus(); if (onStatusChanged) onStatusChanged(); });
 
     auto * hh = FView->horizontalHeader();
     hh->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -1502,9 +1502,12 @@ protected:
   }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==FView && (ev->type()==QEvent::FocusOut || ev->type()==QEvent::KeyPress))
+      resetRenameClick();
     if (obj==FView->viewport() && (ev->type()==QEvent::MouseButtonPress ||
         ev->type()==QEvent::MouseButtonRelease || ev->type()==QEvent::MouseButtonDblClick)) {
       auto *mouse=static_cast<QMouseEvent*>(ev);
+      trackRenameClick(mouse);
       if (mouse->button()==Qt::BackButton || mouse->button()==Qt::ForwardButton) {
         if (ev->type()!=QEvent::MouseButtonRelease) {
           if (mouse->button()==Qt::BackButton) goBack(); else goForward();
@@ -1593,6 +1596,7 @@ protected:
             (me->pos() - FDragStart).manhattanLength() >= QApplication::startDragDistance() &&
             FView->indexAt(FDragStart).isValid())
         {
+          resetRenameClick();
           const int row=FView->rowAt(FDragStart.y());
           if (row<0 || row>=int(FEntries.size()) || FEntries[row].isParent) return false;
           if (FDragItems.isEmpty()) FDragItems = selectedItems();
@@ -1672,6 +1676,45 @@ protected:
   }
 
 private:
+  struct NameClick {
+    QPersistentModelIndex index;
+    quint64 time=0;
+  } renameClick, renamePress;
+
+  void resetRenameClick() { renameClick={}; renamePress={}; }
+  void trackRenameClick(QMouseEvent *event) {
+    const auto index=FView->indexAt(event->pos());
+    if (!onRename || event->button()!=Qt::LeftButton || event->modifiers()!=Qt::NoModifier ||
+        event->type()==QEvent::MouseButtonDblClick || !index.isValid() ||
+        FColumns[index.column()]!=ColName || FEntries[index.row()].isParent) {
+      resetRenameClick();
+      return;
+    }
+    auto *selection=FView->selectionModel();
+    if (event->type()==QEvent::MouseButtonPress) {
+      if (selection->selectedRows().size()>1) { resetRenameClick(); return; }
+      renamePress={QPersistentModelIndex(index),event->timestamp()};
+      return;
+    }
+    const auto press=renamePress;
+    renamePress={};
+    if (press.index!=index || !selection->isSelected(index) || selection->selectedRows().size()!=1 ||
+        (event->pos()-FDragStart).manhattanLength()>=QApplication::startDragDistance()) {
+      resetRenameClick();
+      return;
+    }
+    const auto interval=quint64(QApplication::doubleClickInterval());
+    const auto elapsed=press.time-renameClick.time;
+    if (renameClick.index==index && elapsed>interval && elapsed<=interval+1000) {
+      renameClick={};
+      // Let the view finish its release before opening the editor.
+      QTimer::singleShot(0,this,[this,press] {
+        if (press.index.isValid() && FView->hasFocus() && FView->selectionModel()->isSelected(press.index) &&
+            FView->selectionModel()->selectedRows().size()==1 && onRename) onRename();
+      });
+    } else renameClick=press;
+  }
+
   static constexpr int CurrentDirectoryDrop=-2; // preview without highlighting a row
   void clearFolderDrop() {
     if (folderHover==-1) return;
