@@ -31,6 +31,10 @@ async def run(root):
             for name in ("single", "bundle/nested", "mixed", "file", "sent/nested", "excluded",
                          "conflict", "cancel", "Inbox/conflict"):
                 (folder / name).write_text(folder.name + name)
+            (folder / ("folder" + folder.name)).mkdir()
+            for name in ("shift", "folder", "extra"):
+                path = folder / (name + folder.name)
+                (path / "nested" if name == "folder" else path).write_text(folder.name + name)
             (folder / ("tree" + folder.name)).mkdir()
             for name in ("one", "tree", "many"):
                 path = folder / (name + folder.name)
@@ -71,6 +75,10 @@ async def run(root):
                     assert not (src / name).exists()
                 else:
                     assert (src / name).read_text() == src.name + name
+            for name in ("shift", "folder", "extra"):
+                assert not (src / (name + src.name)).exists()
+                path = dst / (name + src.name)
+                assert (path / "nested" if name == "folder" else path).read_text() == src.name + name
             for name in ("one", "tree", "many"):
                 for folder in (src, dst):
                     path = folder / (name + src.name)

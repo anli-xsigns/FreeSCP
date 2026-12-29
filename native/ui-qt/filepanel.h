@@ -1699,35 +1699,19 @@ private:
     }
     const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
     const bool current=s_dragSource!=this && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink));
-    if (current) {
-      if (!event->possibleActions().testFlag(Qt::CopyAction) ||
-          (commit && folderHover!=CurrentDirectoryDrop) || !FCaption->dropFolder(FPath,false,commit)) {
-        clearFolderDrop();
-        event->ignore();
-      } else {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-        if (commit) clearFolderDrop();
-        else {
-          if (folderHover>=0) clearFolderDrop();
-          folderHover=CurrentDirectoryDrop;
-          folderDrag::hint(FView->viewport(),pos,FPath,Qt::CopyAction);
-        }
-      }
-      return true;
-    }
-    if (!entry) {
+    if (!entry && !current) {
       clearFolderDrop();
       return false;
     }
     const auto action=folderDrag::action(event);
-    const auto name=u8(entry->name);
-    const bool folder=entry->isDir && !entry->isLink && !name.isEmpty() &&
+    const auto name=entry ? u8(entry->name) : QString();
+    const bool folder=entry && entry->isDir && !entry->isLink && !name.isEmpty() &&
                       name!="." && name!=".." && !name.contains('/');
-    const auto dest=entry->isParent ? u8(engine::parentDir(s8(FPath))) :
+    const auto dest=current ? FPath : entry->isParent ? u8(engine::parentDir(s8(FPath))) :
                     folder ? QDir(FPath).filePath(name) : QString();
-    if (dest.isEmpty() || dest==FPath || action==Qt::IgnoreAction ||
-        (commit && folderHover!=row) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
+    const int hover=current ? CurrentDirectoryDrop : row;
+    if (dest.isEmpty() || (!current && dest==FPath) || action==Qt::IgnoreAction ||
+        (commit && folderHover!=hover) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
       clearFolderDrop();
       event->ignore();
     } else {
@@ -1735,11 +1719,11 @@ private:
       event->accept();
       if (commit) clearFolderDrop();
       else {
-        if (folderHover!=row) {
+        if (folderHover!=hover) {
           clearFolderDrop();
-          folderHover=row;
+          folderHover=hover;
           // AppKit runs a nested tracking loop during a native drag.
-          FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
+          if (!current) FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
         }
         folderDrag::hint(FView->viewport(),pos,dest,action);
       }
