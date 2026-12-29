@@ -1,5 +1,8 @@
 #import <AppKit/AppKit.h>
 #include "macservices.h"
+#include <QWidget>
+#include <QAbstractNativeEventFilter>
+#include <QCoreApplication>
 
 @interface FreeSCPServices : NSObject {
 @public
@@ -52,6 +55,57 @@ namespace macServices {
 bool sidebarCommand(const QString &source,QString key,bool commandOnly,bool repeat) {
   return source=="at.sidebar.Sidebar" && commandOnly && !repeat && key.toLower()=="n";
 }
+// Filter the NSEvent before Cocoa converts it to another Qt input event.
+// Consumed actions cannot also reach the view as a second gesture or button.
+class HistoryInput final : public QObject, public QAbstractNativeEventFilter {
+  QWidget *window;
+  std::function<bool(QPoint,bool)> pointer;
+  std::function<bool(bool,int)> bracket;
+public:
+  HistoryInput(QWidget *owner,std::function<bool(QPoint,bool)> navigate,
+               std::function<bool(bool,int)> shortcuts)
+      : QObject(owner),window(owner),pointer(std::move(navigate)),bracket(std::move(shortcuts)) {
+    QCoreApplication::instance()->installNativeEventFilter(this);
+  }
+  bool nativeEventFilter(const QByteArray &type,void *message,qintptr *) override {
+    if (type!="mac_generic_NSEvent") return false;
+    NSEvent *event=(__bridge NSEvent *)message;
+    if (event.type!=NSEventTypeSwipe && event.type!=NSEventTypeOtherMouseDown &&
+        event.type!=NSEventTypeKeyDown) return false;
+    if (!window->isVisible() || !event.window || !window->internalWinId()) return false;
+    NSView *view=(__bridge NSView *)(void *)window->internalWinId();
+    if (event.window!=view.window) return false;
+    if (event.type==NSEventTypeKeyDown) {
+      const auto flags=event.modifierFlags & (NSEventModifierFlagCommand|NSEventModifierFlagControl|
+                                              NSEventModifierFlagOption|NSEventModifierFlagShift);
+      const bool option=flags==(NSEventModifierFlagCommand|NSEventModifierFlagOption);
+      if (flags!=NSEventModifierFlagCommand && !option) return false;
+      NSString *key=event.characters;
+      if (option && ![key isEqual:@"["] && ![key isEqual:@"]"])
+        key=[event charactersByApplyingModifiers:NSEventModifierFlagOption];
+      if (![key isEqual:@"["] && ![key isEqual:@"]"]) return false;
+      const int digit=option ? event.charactersIgnoringModifiers.intValue : 0;
+      return bracket([key isEqual:@"]"],digit);
+    }
+    bool forward=false;
+    if (event.type==NSEventTypeSwipe) {
+      if (event.deltaY!=0 || (event.deltaX!=1 && event.deltaX!=-1)) return false;
+      forward=event.deltaX<0;
+    } else {
+      if (event.buttonNumber!=3 && event.buttonNumber!=4) return false;
+      forward=event.buttonNumber==4;
+    }
+    NSPoint point=[view convertPoint:event.locationInWindow fromView:nil];
+    if (!view.isFlipped) point.y=view.bounds.size.height-point.y;
+    return pointer(QPoint(qFloor(point.x),qFloor(point.y)),forward);
+  }
+};
+
+void watchHistory(QWidget *window,std::function<bool(QPoint,bool)> pointer,
+                  std::function<bool(bool,int)> bracket) {
+  new HistoryInput(window,std::move(pointer),std::move(bracket));
+}
+
 void watchSidebar(QObject *owner,std::function<void()> request) {
   // A local monitor sees only key events already delivered to this process.
   id monitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event){
