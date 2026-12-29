@@ -35,6 +35,19 @@
       (pane==left?right:left)->onActivated();
       QString name=(confirm?"create-":"cancel-")+QString(pane==left?"left":"right")+QString::number(i);
       int calls=0;
+      if (i==1) {
+        window.activateWindow();
+        QApplication::processEvents();
+        const auto rows=pane->view()->model()->rowCount();
+        button(pane,ids[i])->click();
+        auto *field=qobject_cast<QLineEdit*>(window.focusWidget());
+        require(field && field->selectedText()==labels[i] && pane->view()->model()->rowCount()==rows+1,"draft");
+        require(!QFileInfo::exists(root+(pane==left?"/local/":"/right/")+labels[i]),"no early write");
+        field->setText(name);
+        QKeyEvent finish(QEvent::KeyPress,confirm?Qt::Key_Return:Qt::Key_Escape,Qt::NoModifier);
+        QApplication::sendEvent(field,&finish);
+        require(!pane->editingName() && (!confirm || pane->selectedItems()==QStringList{name}),"draft closed");
+      } else {
       QTimer::singleShot(10,&window,[&]{
         auto d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
         require(d && active==pane,"clicked side");++calls;
@@ -49,6 +62,7 @@
         if(confirm) d->accept();else d->reject();
       });
       button(pane,ids[i])->click();require(calls==1,"one dialog");
+      }
       QFileInfo item(root+(pane==left?"/local/":"/right/")+name);
       require(confirm==(i==2?item.isSymLink():i==1?item.isDir():item.isFile()),"creation result");
       require(!QFileInfo::exists(root+(pane==left?"/right/":"/local/")+name),"other unchanged");

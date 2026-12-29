@@ -736,8 +736,12 @@ public:
   QTableView * view() const { return FView; }
   bool editingName() const { return nameField!=nullptr; }
   using NameCommit=std::function<QString(QString)>;
-  void editName(int row,QString text,int length,NameCommit commit) {
+  void editName(int row,QString text,int length,NameCommit commit,QIcon icon={}) {
     cancelName();
+    if (row<0) {
+      row=FModel->rowCount();
+      FModel->setDraft(true);
+    }
     const int col=int(std::find(FColumns.begin(),FColumns.end(),ColName)-FColumns.begin());
     const auto index=FModel->index(row,col);
     if (!index.isValid()) return;
@@ -745,6 +749,7 @@ public:
     nameIndex=index;
     nameCommit=std::move(commit);
     nameField=new QLineEdit(text,FView->viewport());
+    if (!icon.isNull()) nameField->addAction(icon,QLineEdit::LeadingPosition);
     nameField->setObjectName("listName");
     nameField->setAccessibleName(FscText::tr("File name"));
     nameField->installEventFilter(this);
@@ -1090,14 +1095,27 @@ public:
   class Listing final : public QAbstractTableModel {
     FilePanel *owner;
     int rows=0;
+    bool draft=false;
     QStandardItemModel headers;
     mutable QCache<quint64,QStandardItem> cells{2048};
   public:
     explicit Listing(FilePanel *panel):QAbstractTableModel(panel),owner(panel) {}
-    int rowCount(const QModelIndex &parent={}) const override { return parent.isValid()?0:rows; }
+    int rowCount(const QModelIndex &parent={}) const override { return parent.isValid()?0:rows+int(draft); }
+    // Never expose the temporary editor as an entry to file operations.
+    void setDraft(bool show) {
+      if (draft==show) return;
+      if (show) beginInsertRows({},rows,rows);
+      else beginRemoveRows({},rows,rows);
+      draft=show;
+      if (show) endInsertRows(); else endRemoveRows();
+    }
+    Qt::ItemFlags flags(const QModelIndex &idx) const override {
+      return draft && idx.row()==rows ? Qt::NoItemFlags : QAbstractTableModel::flags(idx);
+    }
     int columnCount(const QModelIndex &parent={}) const override { return parent.isValid()?0:headers.columnCount(); }
     void setColumnCount(int count) {
       if (columnCount()==count) return;
+      owner->cancelName();
       beginResetModel();
       headers.setColumnCount(count);
       cells.clear();
@@ -1108,6 +1126,7 @@ public:
       if (rows) emit dataChanged(index(0,0),index(rows-1,0));
     }
     void replace(int count) {
+      owner->cancelName();
       cells.clear();
       if (rows) {
         beginRemoveRows({},0,rows-1);
@@ -1731,6 +1750,7 @@ private:
     field->removeEventFilter(this);
     field->hide();
     field->deleteLater();
+    FModel->setDraft(false);
   }
   void confirmName() {
     if (!nameIndex.isValid() || !nameCommit) { cancelName(); return; }
@@ -1757,7 +1777,7 @@ private:
     const auto index=FView->indexAt(event->pos());
     if (!onRename || event->button()!=Qt::LeftButton || event->modifiers()!=Qt::NoModifier ||
         event->type()==QEvent::MouseButtonDblClick || !index.isValid() ||
-        FColumns[index.column()]!=ColName || FEntries[index.row()].isParent) {
+        index.row()>=int(FEntries.size()) || FColumns[index.column()]!=ColName || FEntries[index.row()].isParent) {
       resetRenameClick();
       return;
     }

@@ -131,6 +131,38 @@
         dialog->reject();
       });
       key(view,Qt::Key_F2);
+      window.activateWindow();
+      view->setFocus();
+      QApplication::processEvents();
+      auto draft=[&] {
+        key(view,Qt::Key_F7);
+        auto *line=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(line && line->selectedText()=="New folder" && !line->actions().isEmpty(),"F7 draft");
+        return line;
+      };
+      auto *folder=draft();
+      folder->setText("discard");
+      view->setFocus();
+      require(!pane->editingName() && !QFileInfo::exists(base+"discard"),"discard on blur");
+      folder=draft();
+      for (auto bad:{"","..","a/b","README"}) {
+        folder->setText(bad);
+        key(folder,Qt::Key_Return);
+        require(folder->hasFocus(),"correctable folder error");
+      }
+      folder->setText("Reise");
+      key(folder,Qt::Key_Return);
+      require(QFileInfo(base+"Reise").isDir() && pane->selectedItems()==QStringList{"Reise"},"folder created");
+      require(pane->navigate(pane==left?root+"/left/Reise":"/Reise") && pane->setFilter("*.txt"),"empty filter");
+      folder=draft();
+      folder->setText("nested");
+      key(folder,Qt::Key_Return);
+      require(QFileInfo(base+"Reise/nested").isDir(),"filtered creation");
+      pane->setFilter({});
+      draft();
+      pane->goUp();
+      require(!pane->editingName() && !QFileInfo::exists(base+"Reise/New folder"),"navigation cancels");
+      qInfo()<<"PASS folder drafts"<<pane->isRemote();
       qInfo()<<"PASS rename selection, typing, cancel, context and F2"<<pane->isRemote();
     }
   };
