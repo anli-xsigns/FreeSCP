@@ -4,6 +4,30 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Select server folder</source>
+        <translation>Serverordner auswählen</translation>
+    </message>
+    <message>
+        <source>Select folder</source>
+        <translation>Ordner auswählen</translation>
+    </message>
+    <message>
+        <source>Loading folders…</source>
+        <translation>Ordner werden geladen…</translation>
+    </message>
+    <message>
+        <source>Cannot read this server folder. Check the path and permissions.</source>
+        <translation>Serverordner nicht lesbar. Prüfen Sie Pfad und Zugriffsrechte.</translation>
+    </message>
+    <message>
+        <source>Open a folder or select the current folder.</source>
+        <translation>Öffnen Sie einen Unterordner oder wählen Sie den aktuellen Ordner aus.</translation>
+    </message>
+    <message>
+        <source>Please enter the host name.</source>
+        <translation>Geben Sie den Hostnamen ein.</translation>
+    </message>
+    <message>
         <source>Automatic analysis saves history for this site independently of the global setting.</source>
         <translation>Die automatische Analyse speichert den Verlauf für diese Verbindung unabhängig von der globalen Einstellung.</translation>
     </message>

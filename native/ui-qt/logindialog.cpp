@@ -25,6 +25,7 @@
 #include "folderdefaults.h"
 #include "recentsites.h"
 #include "connectiontest.h"
+#include "remotefolderpicker.h"
 #include "syncdialog.h"
 #include "transferdialog.h"
 #include "uicommon.h"
@@ -355,7 +356,8 @@ bool validStorageRoot(const QString &path)
       path.toUtf8().size()<=8192);
 }
 
-bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
+bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o,
+                        std::function<bool(engine::ConnectOptions &)> credentials={})
 {
   QDialog d(parent);
   d.setWindowTitle(FscText::tr("Advanced Site Settings"));
@@ -734,7 +736,25 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   age->setEnabled(refresh->isChecked());
   QObject::connect(refresh,&QCheckBox::toggled,age,&QWidget::setEnabled);
   refreshLayout->addRow(refresh);
-  refreshLayout->addRow(FscText::tr("Start analysis in:"),scope);
+  auto *scopeRow=new QHBoxLayout;
+  scopeRow->addWidget(scope,1);
+  auto *browse=new QPushButton(FscText::tr("Browse…"));
+  browse->setObjectName("browseStorageRoot");
+  browse->setAutoDefault(false);
+  scopeRow->addWidget(browse);
+  auto *scopeLabel=new QLabel(FscText::tr("Start analysis in:"));
+  scopeLabel->setBuddy(scope);
+  refreshLayout->addRow(scopeLabel,scopeRow);
+  QObject::connect(browse,&QPushButton::clicked,&d,[&] {
+    auto options=o;
+    if (options.host.empty()) { appMessage(&d,browse->text(),FscText::tr("Please enter the host name.")); return; }
+    if (credentials && !credentials(options)) return;
+    auto start=scope->text();
+    if (start.isEmpty()) start=drRemote->text().trimmed();
+    remoteFolder::Picker picker(&d);
+    const auto chosen=picker.choose(options,start);
+    if (!chosen.isEmpty()) scope->setText(chosen);
+  });
   refreshLayout->addRow(FscText::tr("Older than (hours):"),age);
   auto *explanation=new QLabel(FscText::tr("On first use, FreeSCP scans the server folder and all subfolders. It saves paths, sizes and measurement times locally for this site, even when global history is off. Older results are refreshed in the background."));
   explanation->setWordWrap(true);
@@ -1937,7 +1957,17 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   };
   QObject::connect(advBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions tmp = getForm();
-    if (resolve(tmp, true) && showAdvancedDialog(&dlg, tmp))
+    auto pickerCredentials=[&](engine::ConnectOptions &options) {
+      if (sourceSite.isEmpty() || pass->isModified()) return true;
+      engine::ConnectOptions saved;
+      if (!readSite(sourceSite,saved,false)) return false;
+      // Never forward a saved password to a newly edited endpoint.
+      if (saved.siteId!=options.siteId || saved.host!=options.host || saved.user!=options.user ||
+          saved.protocol!=options.protocol || saved.port!=options.port || saved.tls!=options.tls ||
+          saved.ftpExplicitTls!=options.ftpExplicitTls) return true;
+      return resolve(options,false);
+    };
+    if (resolve(tmp, true) && showAdvancedDialog(&dlg, tmp,pickerCredentials))
     {
       if (adv.localDir!=tmp.localDir) manual.insert("localDir");
       if (adv.remoteDir!=tmp.remoteDir) manual.insert("remoteDir");

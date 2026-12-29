@@ -107,6 +107,10 @@
       analyzeStorage(right,path);
       require(right->history->measurement && !gTransferRunning,"background start");
     };
+    if (args.first()=="picker") {
+#include "storagepicker.h"
+      return;
+    }
     if (args.first().startsWith("refresh-")) {
 #include "storagerefresh.h"
       return;

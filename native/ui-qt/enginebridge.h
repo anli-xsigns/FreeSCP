@@ -274,6 +274,10 @@ struct LoginCallbacks
   std::function<bool()> cancelled;
 };
 struct PendingSession;
+// The picker owns an unpublished connection or borrows a session by immutable ID.
+struct FolderSource;
+std::shared_ptr<FolderSource> openFolderSource(const ConnectOptions &,LoginCallbacks &,ConnectResult &);
+bool readFolders(const std::shared_ptr<FolderSource> &,const std::string &path,std::vector<std::string> &folders);
 std::shared_ptr<PendingSession> openSession(const ConnectOptions &, LoginCallbacks &, ConnectResult &);
 // Prepare off-thread using the original verified identity. Publish by immutable id.
 std::shared_ptr<PendingSession> reopenInactive(int id, const std::string &directory,
