@@ -88,7 +88,7 @@
       o.remoteDir="/data";
       QSettings().setValue("storage/history",args.first()!="restore-off");
     }
-    require(connectWith(o),"test connection");
+
     auto pumpUntil=[&](auto ready,int ms=20000) {
       QElapsedTimer limit;
       limit.start();
@@ -107,6 +107,11 @@
       analyzeStorage(right,path);
       require(right->history->measurement && !gTransferRunning,"background start");
     };
+    if (args.first().startsWith("refresh-")) {
+#include "storagerefresh.h"
+      return;
+    }
+    require(connectWith(o),"test connection");
     auto sizeCell=[](FilePanel *pane,const QString &name) {
       auto *model=pane->view()->model();
       for (int i=0;i<model->rowCount();++i)
