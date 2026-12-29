@@ -145,6 +145,9 @@
 #ifdef Q_OS_MACOS
 #include "macmenu.h"
 #include "macservices.h"
+#ifdef FREESCP_SYNC_TEST
+#include "tests/historyevents.h"
+#endif
 #include "loginitem.h"
 #include "connectionlinks.h"
 #include "shortcuts/bridge.h"
@@ -8311,6 +8314,14 @@ int main(int argc, char ** argv)
 
   auto shortcut = [&](QString id,QString name,QKeySequence k, const std::function<void()> & fn) {
     auto * a = new QAction(&window); a->setShortcut(k);
+    if (id=="main-back" || id=="main-forward") {
+      const bool forward=id=="main-forward";
+      QList<QKeySequence> defaults{k,QKeySequence(forward?Qt::Key_Forward:Qt::Key_Back)};
+#ifdef Q_OS_MACOS
+      defaults.append(QKeySequence(Qt::CTRL | (forward?Qt::Key_BracketRight:Qt::Key_BracketLeft)));
+#endif
+      a->setShortcuts(defaults);
+    }
     shortcuts::bind(id,name,a);
     if (id=="main-compare-files" || id=="main-compare-directories" || id=="main-synchronize" ||
         id=="main-directory-tree" || id=="main-keep-up-to-date") bothPanels<<a;
@@ -8406,7 +8417,36 @@ int main(int argc, char ** argv)
     if (active==pane && session==visibleSession() && path==pane->path() && selection==pane->selectedItems())
       hit.action->trigger();
   });
+  // Recheck defaults after later commands have registered their overrides.
+  for (const auto &id:{"main-back","main-forward"})
+    for (const auto &action:shortcuts::commands[id].actions) if (action) shortcuts::update(id,action);
   new shortcuts::Guard(&window);
+#ifdef Q_OS_MACOS
+  macServices::watchHistory(&window,[&](QPoint pos,bool forward) {
+    if (QApplication::activeModalWidget() || QApplication::activePopupWidget()) return false;
+    for (auto *pane:{left,right}) {
+      auto *area=pane->view()->viewport();
+      if (!area->isVisible() || !area->rect().contains(area->mapFrom(&window,pos))) continue;
+      if (forward) pane->goForward(); else pane->goBack();
+      return true;
+    }
+    return false;
+  },[&](bool forward,int digit) {
+    auto *focus=QApplication::focusWidget();
+    if (!focus || focus->window()!=&window || shortcuts::editing(focus) ||
+        QApplication::activeModalWidget() || QApplication::activePopupWidget()) return false;
+    const auto id=forward?"main-forward":"main-back";
+    const QKeySequence chord(Qt::CTRL | (forward?Qt::Key_BracketRight:Qt::Key_BracketLeft));
+    if (!shortcuts::keys(id,shortcuts::saved).contains(chord)) return false;
+    if (digit>0 && digit<=9) {
+      const QKeySequence physical(Qt::CTRL | Qt::ALT | Qt::Key(Qt::Key_0+digit));
+      for (auto it=shortcuts::commands.cbegin();it!=shortcuts::commands.cend();++it)
+        if (it->scope<=shortcuts::Panel && shortcuts::keys(it.key(),shortcuts::saved).contains(physical)) return false;
+    }
+    if (forward) active->goForward(); else active->goBack();
+    return true;
+  });
+#endif
   tbQueue->setProperty("keyCommand","queue");
   shortcuts::hints(&window);
   left->setActive(true);
@@ -9237,6 +9277,7 @@ int main(int argc, char ** argv)
 #include "tests/folderdriver.h"
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
+#include "tests/historyinput.h"
 #include "tests/storagedriver.h"
 #include "tests/terminaldriver.h"
 #include "tests/resourcesdriver.h"

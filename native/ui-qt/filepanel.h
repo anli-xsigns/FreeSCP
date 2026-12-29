@@ -1502,6 +1502,16 @@ protected:
   }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==FView->viewport() && (ev->type()==QEvent::MouseButtonPress ||
+        ev->type()==QEvent::MouseButtonRelease || ev->type()==QEvent::MouseButtonDblClick)) {
+      auto *mouse=static_cast<QMouseEvent*>(ev);
+      if (mouse->button()==Qt::BackButton || mouse->button()==Qt::ForwardButton) {
+        if (ev->type()!=QEvent::MouseButtonRelease) {
+          if (mouse->button()==Qt::BackButton) goBack(); else goForward();
+        }
+        return true;
+      }
+    }
     if(obj==FOperations && (ev->type()==QEvent::Resize || ev->type()==QEvent::LayoutRequest || ev->type()==QEvent::Show)){
       auto layout=static_cast<QHBoxLayout*>(FOperations->layout());
       const auto a=layout->itemAt(0)->sizeHint(),b=layout->itemAt(1)->sizeHint();

@@ -32,7 +32,16 @@ struct Command {
 inline QMap<QString,Command> commands;
 inline QVariantMap saved;
 inline QList<QKeySequence> keys(QString id,const QVariantMap &map) {
-  if (!map.contains(id)) return commands.value(id).defaults;
+  if (!map.contains(id)) {
+    auto defaults=commands.value(id).defaults;
+    if (id=="main-back" || id=="main-forward") {
+      for (auto it=map.cbegin();it!=map.cend();++it) {
+        if (!commands.contains(it.key()) || commands.value(it.key()).scope>Panel) continue;
+        defaults.removeAll(QKeySequence::fromString(it.value().toString(),QKeySequence::PortableText));
+      }
+    }
+    return defaults;
+  }
   auto k=QKeySequence::fromString(map.value(id).toString(),QKeySequence::PortableText);
   if (k.isEmpty()) return {};
   return {k};
@@ -118,6 +127,9 @@ inline QString conflict(QString id,const QVariantMap &map) {
 
 // Only main-window commands are suppressed while typing. Editor and login
 // actions are scoped to their own windows or widgets.
+inline bool editing(QWidget *w) {
+  return w && (qobject_cast<QLineEdit*>(w) || qobject_cast<QPlainTextEdit*>(w) || w->inherits("QTextEdit"));
+}
 class Guard : public QObject {
   QWidget *mainWindow;
 public:
@@ -126,7 +138,7 @@ public:
     if (event->type()!=QEvent::ShortcutOverride) return false;
     auto *w=qobject_cast<QWidget*>(target);
     if (!w || w->window()!=mainWindow ||
-        (!qobject_cast<QLineEdit*>(w) && !qobject_cast<QPlainTextEdit*>(w) && !w->inherits("QTextEdit"))) return false;
+        !editing(w)) return false;
     const auto sequence=QKeySequence(static_cast<QKeyEvent*>(event)->keyCombination());
     for (auto it=commands.cbegin();it!=commands.cend();++it)
       if (it->scope==Main && keys(it.key(),saved).contains(sequence)) { event->accept(); return true; }

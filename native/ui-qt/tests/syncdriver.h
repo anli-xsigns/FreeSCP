@@ -29,6 +29,7 @@ inline void isolateSettings()
   require(QFileInfo(root + "/.sync-test").isFile() && QDir(root).isAbsolute() &&
           (QApplication::platformName() == "offscreen" ||
            (QApplication::platformName() == "cocoa" && (qgetenv("WINSCP_UITEST") == "preset-test|layout" ||
+            qgetenv("WINSCP_UITEST") == "history-input|native" ||
             qgetenv("WINSCP_UITEST") == "finder-test" || qgetenv("WINSCP_UITEST") == "drag-test|move" || qgetenv("WINSCP_UITEST") == "drag-test|copy" ||
             qgetenv("WINSCP_UITEST") == "drag-test|across|move" || qgetenv("WINSCP_UITEST") == "drag-test|across|copy" ||
             qgetenv("WINSCP_UITEST") == "drag-test|reverse|move" || qgetenv("WINSCP_UITEST") == "drag-test|reverse|copy" ||
