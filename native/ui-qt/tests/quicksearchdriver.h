@@ -56,15 +56,14 @@
     bool inspected=false;
     run(name,[&](auto *input,auto*){
       press(input,Qt::Key_Down);
-      QTimer::singleShot(0,&window,[&]{
-        auto *rename=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
-        require(rename && rename->textValue()=="original.txt","original command confirmation");
-        inspected=true;
-        rename->reject();
-      });
       press(input,Qt::Key_Return);
     });
-    require(inspected && QFileInfo::exists(root+"/source/original.txt"),"command cancelled");
+    window.activateWindow();
+    QApplication::processEvents();
+    auto *field=qobject_cast<QLineEdit*>(window.focusWidget());
+    require(field && field->objectName()=="listName" && field->text()=="original.txt","original command confirmation");
+    press(field,Qt::Key_Escape);
+    require(QFileInfo::exists(root+"/source/original.txt"),"command cancelled");
     inspected=false;
     run(FscText::tr("Appearance"),[&](auto *input,auto*){
       QTimer::singleShot(0,&window,[&]{

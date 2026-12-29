@@ -509,6 +509,12 @@ public:
 #endif
     FModel = new Listing(this);
     FView->setModel(FModel);
+    connect(FModel,&QAbstractItemModel::rowsAboutToBeRemoved,this,[this]{ cancelName(); });
+    connect(FModel,&QAbstractItemModel::modelAboutToBeReset,this,[this]{ cancelName(); });
+    auto reposition=[this] { positionName(); };
+    connect(FView->horizontalScrollBar(),&QScrollBar::valueChanged,this,reposition);
+    connect(FView->verticalScrollBar(),&QScrollBar::valueChanged,this,reposition);
+    connect(FView->horizontalHeader(),&QHeaderView::sectionResized,this,reposition);
     FView->setFont(denseFont(FView->font()));
     FView->setSelectionBehavior(QAbstractItemView::SelectRows);
     FView->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -728,6 +734,25 @@ public:
   localArtwork::Loader artwork;
 #endif
   QTableView * view() const { return FView; }
+  bool editingName() const { return nameField!=nullptr; }
+  using NameCommit=std::function<QString(QString)>;
+  void editName(int row,QString text,int length,NameCommit commit) {
+    cancelName();
+    const int col=int(std::find(FColumns.begin(),FColumns.end(),ColName)-FColumns.begin());
+    const auto index=FModel->index(row,col);
+    if (!index.isValid()) return;
+    FView->scrollTo(index);
+    nameIndex=index;
+    nameCommit=std::move(commit);
+    nameField=new QLineEdit(text,FView->viewport());
+    nameField->setObjectName("listName");
+    nameField->setAccessibleName(FscText::tr("File name"));
+    nameField->installEventFilter(this);
+    positionName();
+    nameField->show();
+    nameField->setFocus();
+    nameField->setSelection(0,length);
+  }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.
   const storage::Node *folderMeasurement(const QString &name) const {
@@ -1502,6 +1527,19 @@ protected:
   }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==nameField) {
+      if (ev->type()==QEvent::FocusOut || ev->type()==QEvent::Hide) cancelName();
+      else if (ev->type()==QEvent::KeyPress || ev->type()==QEvent::ShortcutOverride) {
+        auto *key=static_cast<QKeyEvent*>(ev);
+        if (ev->type()==QEvent::ShortcutOverride) { ev->accept(); return true; }
+        if (key->key()==Qt::Key_Escape) { cancelName(); FView->setFocus(); return true; }
+        if (key->key()==Qt::Key_Return || key->key()==Qt::Key_Enter) {
+          if (!key->isAutoRepeat()) confirmName();
+          return true;
+        }
+      }
+      return false;
+    }
     if (obj==FView && (ev->type()==QEvent::FocusOut || ev->type()==QEvent::KeyPress))
       resetRenameClick();
     if (obj==FView->viewport() && (ev->type()==QEvent::MouseButtonPress ||
@@ -1676,6 +1714,39 @@ protected:
   }
 
 private:
+  QLineEdit *nameField=nullptr;
+  QPersistentModelIndex nameIndex;
+  NameCommit nameCommit;
+  void positionName() {
+    if (!nameField || !nameIndex.isValid()) return;
+    auto rect=FView->visualRect(nameIndex);
+    rect.setWidth(qMax(rect.width(),120));
+    nameField->setGeometry(rect);
+  }
+  void cancelName() {
+    if (!nameField) return;
+    auto *field=nameField;
+    nameField=nullptr;
+    nameCommit={};
+    field->removeEventFilter(this);
+    field->hide();
+    field->deleteLater();
+  }
+  void confirmName() {
+    if (!nameIndex.isValid() || !nameCommit) { cancelName(); return; }
+    auto *field=nameField;
+    const auto text=field->text();
+    const auto commit=nameCommit; // refreshing the model may destroy the active callback
+    const auto error=text.trimmed().isEmpty() || text=="." || text==".." || text.contains('/') || text.contains(QChar::Null)
+      ? FscText::tr("Invalid name") : commit(text);
+    if (error.isEmpty()) {
+      if (field==nameField) cancelName();
+      if (isVisible() && !QApplication::activeModalWidget()) FView->setFocus();
+    } else if (field==nameField) {
+      QToolTip::showText(field->mapToGlobal(field->rect().bottomLeft()),error.toHtmlEscaped(),field);
+      field->selectAll();
+    }
+  }
   struct NameClick {
     QPersistentModelIndex index;
     quint64 time=0;
