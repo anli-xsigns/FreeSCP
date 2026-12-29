@@ -31,6 +31,10 @@ async def run(root):
             for name in ("single", "bundle/nested", "mixed", "file", "sent/nested", "excluded",
                          "conflict", "cancel", "Inbox/conflict"):
                 (folder / name).write_text(folder.name + name)
+            (folder / ("tree" + folder.name)).mkdir()
+            for name in ("one", "tree", "many"):
+                path = folder / (name + folder.name)
+                (path / "nested" if name == "tree" else path).write_text(folder.name + name)
         (pair[0] / "blank").write_text("blank")
     async with backend("sftp", root) as server:
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
@@ -67,6 +71,10 @@ async def run(root):
                     assert not (src / name).exists()
                 else:
                     assert (src / name).read_text() == src.name + name
+            for name in ("one", "tree", "many"):
+                for folder in (src, dst):
+                    path = folder / (name + src.name)
+                    assert (path / "nested" if name == "tree" else path).read_text() == src.name + name
             assert not (src / "sent").exists()
             assert (src / "conflict").read_text() == src.name + "conflict"
             assert (dst / "Inbox/conflict").read_text() == dst.name + "Inbox/conflict"

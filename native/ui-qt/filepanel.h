@@ -468,7 +468,7 @@ public:
       }
       if (commit) {
         QPointer<FilePanel> source(src);
-        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest,rows=rowRevision,byRow=folderHover>=0] {
+        auto valid=[this,source,from=src->listingRequest,to=listingRequest,dest,rows=rowRevision,byRow=folderHover!=-1] {
           auto current=[&]{ return source && source->isVisible() && isVisible() &&
             !gTransferRunning.load() && from==source->listingRequest && to==listingRequest && (!byRow || rows==rowRevision); };
           return current() && accessibleFolder(dest) && current();
@@ -1672,11 +1672,12 @@ protected:
   }
 
 private:
+  static constexpr int CurrentDirectoryDrop=-2; // preview without highlighting a row
   void clearFolderDrop() {
-    if (folderHover<0) return;
+    if (folderHover==-1) return;
     const int row=folderHover;
     folderHover=-1;
-    FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
+    if (row>=0) FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
     QToolTip::hideText();
   }
 
@@ -1697,6 +1698,24 @@ private:
       return true;
     }
     const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
+    const bool current=s_dragSource!=this && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink));
+    if (current) {
+      if (!event->possibleActions().testFlag(Qt::CopyAction) ||
+          (commit && folderHover!=CurrentDirectoryDrop) || !FCaption->dropFolder(FPath,false,commit)) {
+        clearFolderDrop();
+        event->ignore();
+      } else {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        if (commit) clearFolderDrop();
+        else {
+          if (folderHover>=0) clearFolderDrop();
+          folderHover=CurrentDirectoryDrop;
+          folderDrag::hint(FView->viewport(),pos,FPath,Qt::CopyAction);
+        }
+      }
+      return true;
+    }
     if (!entry) {
       clearFolderDrop();
       return false;
