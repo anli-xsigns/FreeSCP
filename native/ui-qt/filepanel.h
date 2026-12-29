@@ -1760,8 +1760,10 @@ private:
     const auto error=text.trimmed().isEmpty() || text=="." || text==".." || text.contains('/') || text.contains(QChar::Null)
       ? FscText::tr("Invalid name") : commit(text);
     if (error.isEmpty()) {
-      if (field==nameField) cancelName();
-      if (isVisible() && !QApplication::activeModalWidget()) FView->setFocus();
+      if (field==nameField) {
+        cancelName();
+        FView->setFocus();
+      }
     } else if (field==nameField) {
       QToolTip::showText(field->mapToGlobal(field->rect().bottomLeft()),error.toHtmlEscaped(),field);
       field->selectAll();

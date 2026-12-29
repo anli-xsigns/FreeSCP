@@ -15,6 +15,9 @@ async def run(root):
         (folder / "Fotos.2026").mkdir()
         for name in ("vector-transporter-h1080p.mkv", "archiv.tar.gz", ".env.local", "README", ".gitignore", "Name."):
             (folder / name).write_text("source")
+    editor = root / "mockeditor"
+    editor.write_text('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
+    editor.chmod(0o700)
     async with backend("sftp", root) as server:
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                    FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
@@ -23,6 +26,7 @@ async def run(root):
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
         try:
             assert await asyncio.wait_for(app.wait(), 90) == 0
+            assert [Path(x).name for x in (root / "opened").read_text().splitlines()] == ["left.test", "right.test"]
         finally:
             if app.returncode is None:
                 app.kill()

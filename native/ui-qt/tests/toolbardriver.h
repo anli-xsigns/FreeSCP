@@ -35,7 +35,7 @@
       (pane==left?right:left)->onActivated();
       QString name=(confirm?"create-":"cancel-")+QString(pane==left?"left":"right")+QString::number(i);
       int calls=0;
-      if (i==1) {
+      if (i<=1) {
         window.activateWindow();
         QApplication::processEvents();
         const auto rows=pane->view()->model()->rowCount();
@@ -46,6 +46,10 @@
         field->setText(name);
         QKeyEvent finish(QEvent::KeyPress,confirm?Qt::Key_Return:Qt::Key_Escape,Qt::NoModifier);
         QApplication::sendEvent(field,&finish);
+        if (!i && confirm) {
+          auto *editor=editorTabs->current();
+          require(editor && editor->text().isEmpty() && editor->close(),"empty editor");
+        }
         require(!pane->editingName() && (!confirm || pane->selectedItems()==QStringList{name}),"draft closed");
       } else {
       QTimer::singleShot(10,&window,[&]{

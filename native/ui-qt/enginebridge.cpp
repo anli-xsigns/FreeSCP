@@ -2425,7 +2425,7 @@ void FillPlainCopyParam(TCopyParamType & cp)
 }
 
 bool uploadToRemote(const std::string & localPathUtf8, const std::string & remoteDirUtf8,
-                    std::string * error, bool plain, const TransferSettings * settings)
+                    std::string * error, bool plain, const TransferSettings * settings, bool createOnly)
 {
   if (!writeGuard::destination(true,transferTarget(localPathUtf8,remoteDirUtf8,settings),error)) return false;
   LogLine("uploadToRemote('" + localPathUtf8 + "' -> '" + remoteDirUtf8 + "') ...");
@@ -2439,7 +2439,9 @@ bool uploadToRemote(const std::string & localPathUtf8, const std::string & remot
     TCopyParamType cp; if (plain) FillPlainCopyParam(cp); else FillCopyParam(cp, settings);
     UnicodeString target = UnixIncludeTrailingBackslash(FromU8(remoteDirUtf8));
     LogLine("  upload: CopyToRemote ...");
-    bool res = g_terminal->CopyToRemote(files.get(), target, &cp, cpNoConfirmation, nullptr);
+    struct Restore { bool prior; ~Restore() { exclusiveNaming=prior; } } restore{exclusiveNaming};
+    if (createOnly) exclusiveNaming=true; // decline overwrite and recovery queries
+    bool res = g_terminal->CopyToRemote(files.get(), target, &cp, createOnly?0:cpNoConfirmation, nullptr);
     LogLine("  upload: CopyToRemote returned res=" + std::string(res ? "1" : "0"));
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; LogLine("  upload: failed: " + g_lastTransferError); return false; }  // skipped-on-error
     LogLine("  upload: OK");

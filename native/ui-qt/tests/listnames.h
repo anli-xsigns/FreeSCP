@@ -163,6 +163,58 @@
       pane->goUp();
       require(!pane->editingName() && !QFileInfo::exists(base+"Reise/New folder"),"navigation cancels");
       qInfo()<<"PASS folder drafts"<<pane->isRemote();
+      const auto prior=gEditors;
+      gEditors={{exteditor::External,s8("\""+root+"/mockeditor\""),"*.test"}};
+      auto fileDraft=[&] {
+        window.activateWindow();
+        view->setFocus();
+        pane->onActivated();
+        QApplication::processEvents();
+        QKeyEvent shortcut(QEvent::KeyPress,Qt::Key_F4,Qt::ShiftModifier);
+        QApplication::sendEvent(view,&shortcut);
+        auto *line=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(line && line->selectedText()=="New file","Shift F4");
+        return line;
+      };
+      auto *file=fileDraft();
+      file->setText("discard");
+      key(file,Qt::Key_Escape);
+      require(!QFileInfo::exists(base+"discard") && !editorTabs->count(),"cancel file");
+      file=fileDraft();
+      file->setText("Film");
+      key(file,Qt::Key_Return);
+      require(file->hasFocus() && !editorTabs->count(),"conflict");
+      key(file,Qt::Key_Escape);
+      file=fileDraft();
+      QFile concurrent(base+"concurrent");
+      require(concurrent.open(QIODevice::NewOnly|QIODevice::WriteOnly) && concurrent.write("keep")==4,"late fixture");
+      concurrent.close();
+      file->setText("concurrent");
+      key(file,Qt::Key_Return);
+      require(concurrent.open(QIODevice::ReadOnly) && concurrent.readAll()=="keep" && !editorTabs->count(),"late conflict");
+      if (pane->editingName()) key(file,Qt::Key_Escape);
+      require(pane->setFilter("*.bin"),"hide new file");
+      file=fileDraft();
+      file->setText("notizen.txt");
+      key(file,Qt::Key_Return);
+      auto *editor=editorTabs->current();
+      require(editor && editorTabs->count()==1 && editor->text().isEmpty(),"new internal editor");
+      editor->setText("memo");
+      require(editor->save() && editor->close(),"save new file");
+      QFile doc(base+"notizen.txt");
+      require(doc.open(QIODevice::ReadOnly) && doc.readAll()=="memo","stored contents");
+      pane->setFilter({});
+      file=fileDraft();
+      file->setText(pane==left?"left.test":"right.test");
+      key(file,Qt::Key_Return);
+      for (int n=0;n<100;++n) {
+        QFile log(root+"/opened");
+        if (log.open(QIODevice::ReadOnly) && log.readAll().contains(pane==left?"left.test":"right.test")) break;
+        QApplication::processEvents();
+        QThread::msleep(10);
+      }
+      gEditors=prior;
+      qInfo()<<"PASS new file, save and external editor"<<pane->isRemote();
       qInfo()<<"PASS rename selection, typing, cancel, context and F2"<<pane->isRemote();
     }
   };
