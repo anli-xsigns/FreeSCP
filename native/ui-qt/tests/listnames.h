@@ -37,22 +37,6 @@
         pane->selectNames({name});
         QApplication::processEvents();
         require(pane->selectedItems()==QStringList{name},"selected");
-        bool seen=false;
-        QTimer timer;
-        QObject::connect(&timer,&QTimer::timeout,[&] {
-          auto *d=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
-          if (!d) return;
-          auto *edit=d->findChild<QLineEdit*>();
-          if (!edit || !edit->hasFocus()) return;
-          timer.stop();
-          seen=true;
-          require(edit->text()==name && edit->selectedText()==selection,"initial selection");
-          if (all) edit->selectAll();
-          key(edit,Qt::Key_F,"Film");
-          require(edit->text()==(result.isEmpty()?"Film"+name.mid(selection.size()):result),"replacement");
-          key(edit,result.isEmpty()?Qt::Key_Escape:Qt::Key_Return);
-        });
-        timer.start(15);
         if (gap) {
           click(5000);
           click(5000+gap);
@@ -63,6 +47,9 @@
             require(popup,"context menu");
             for (auto *action:popup->actions()) if (action->text().contains("F2")) {
               popup->close();
+              // Offscreen has no window manager to reactivate the parent.
+              window.activateWindow();
+              QApplication::processEvents();
               action->trigger();
               return;
             }
@@ -70,7 +57,15 @@
           });
           view->customContextMenuRequested(view->visualRect(view->currentIndex()).center());
         } else key(view,Qt::Key_F2);
-        require(seen,"rename dialog");
+        QApplication::processEvents();
+        auto *edit=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(edit && edit->objectName()=="listName" && !QApplication::activeModalWidget(),"inline field");
+        require(edit->text()==name && edit->selectedText()==selection,"initial selection");
+        if (all) edit->selectAll();
+        key(edit,Qt::Key_F,"Film");
+        require(edit->text()==(result.isEmpty()?"Film"+name.mid(selection.size()):result),"replacement");
+        key(edit,result.isEmpty()?Qt::Key_Escape:Qt::Key_Return);
+        if (!result.isEmpty()) require(pane->selectedItems()==QStringList{result},"new selection");
         require(QFileInfo::exists(base+(result.isEmpty()?name:result)) &&
                 QFileInfo::exists(base+name)==result.isEmpty(),"disk result");
       };
@@ -113,6 +108,29 @@
       check(".env.local",".env");
       for (auto name:{"README",".gitignore","Name.","Fotos.2026"}) check(name,name);
       check("Film.mkv","Film","Film",false,true);
+      pane->selectNames({"README"});
+      key(view,Qt::Key_F2);
+      auto *edit=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+      require(edit && edit->objectName()=="listName","error editor");
+      for (auto invalid:{"","../lost","Film"}) {
+        edit->setText(invalid);
+        key(edit,Qt::Key_Return);
+        require(edit->hasFocus() && QFileInfo::exists(base+"README"),"invalid name retained");
+      }
+      edit->setText("lost");
+      view->setFocus();
+      require(!edit->isVisible() && !QFileInfo::exists(base+"lost"),"blur cancels");
+      key(view,Qt::Key_F2);
+      require(pane->editingName(),"restart");
+      pane->refresh();
+      require(!pane->editingName(),"reload cancels");
+      pane->selectNames({"README","Film"});
+      QTimer::singleShot(0,&window,[&] {
+        auto *dialog=dynamic_cast<BatchRename*>(QApplication::activeModalWidget());
+        require(dialog,"batch rename");
+        dialog->reject();
+      });
+      key(view,Qt::Key_F2);
       qInfo()<<"PASS rename selection, typing, cancel, context and F2"<<pane->isRemote();
     }
   };

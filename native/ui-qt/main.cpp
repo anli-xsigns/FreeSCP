@@ -4578,37 +4578,43 @@ int main(int argc, char ** argv)
       return;
     }
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select exactly one item to rename")); return; }
-    bool okIn = !scriptedRename.isEmpty();
-    QString nn = scriptedRename;
-    if (!okIn) {
-      QInputDialog dialog(&window);
-      dialog.setWindowTitle(FscText::tr("Rename"));
-      dialog.setLabelText(Qt::convertFromPlainText(FscText::tr("New name for %1").arg(QDir(active->path()).filePath(sel.first()))));
-      dialog.setTextValue(sel.first());
-      const auto *entry=active->entryNamed(sel.first());
-      const auto dot=sel.first().lastIndexOf('.');
-      if (entry && !entry->isDir && dot>0 && dot+1<sel.first().size())
-        QTimer::singleShot(0,&dialog,[&dialog,dot] {
-          if (auto *edit=dialog.findChild<QLineEdit*>()) edit->setSelection(0,dot);
-        });
-      okIn=dialog.exec()==QDialog::Accepted;
-      nn=dialog.textValue();
-    }
-    scriptedRename.clear();
-    if (!okIn || nn.isEmpty() || nn == sel.first()) return;
-    std::string err;
-    if (s3Folder(active,sel.first())) {
-      runPrefix(active,sel.first(),QDir(active->path()).filePath(nn),true);
+    auto *pane=active;
+    const auto *entry=pane->entryNamed(sel.first());
+    if (!entry || entry->isParent) return;
+    auto renameOne=[&,pane,sel,dir=pane->path(),session=visibleSession()](QString nn) -> QString {
+      if (nn==sel.first()) return {};
+      if (busy() || pane!=active || pane->path()!=dir || visibleSession()!=session || !pane->contains(sel.first()))
+        return FscText::tr("The operation failed.");
+      for (const auto &item:pane->unfilteredEntries())
+        if (u8(item.name)==nn) return FscText::tr("\"%1\" already exists.").arg(nn);
+      std::string err;
+      if (s3Folder(pane,sel.first())) {
+        runPrefix(pane,sel.first(),QDir(pane->path()).filePath(nn),true);
+        return {};
+      }
+      bool ok = pane->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
+                                   : engine::localRename(s8(pane->path()), s8(sel.first()), s8(nn), &err);
+      auto group=ok?beginUndo(pane,FscText::tr("Rename")):0;
+      logAction(pane,{},FscText::tr("Rename"),QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn),ok,group);
+      if (ok) fileUndo.add(group,QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn));
+      if (ok) fileMarks::relocate(pane->markScope(),QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn));
+      if (!ok) return FscText::tr("Rename failed — %1").arg(u8(err));
+      pane->refresh();
+      pane->selectNames({nn});
+      window.statusBar()->showMessage(FscText::tr("Renamed to %1").arg(nn));
+      return {};
+    };
+    if (!scriptedRename.isEmpty()) {
+      const auto name=scriptedRename;
+      scriptedRename.clear();
+      const auto error=renameOne(name);
+      if (!error.isEmpty()) window.statusBar()->showMessage(error);
       return;
     }
-    bool ok = active->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
-                                 : engine::localRename(s8(active->path()), s8(sel.first()), s8(nn), &err);
-    auto group=ok?beginUndo(active,FscText::tr("Rename")):0;
-    logAction(active,{},FscText::tr("Rename"),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn),ok,group);
-    if (ok) fileUndo.add(group,QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
-    if (ok) fileMarks::relocate(active->markScope(),QDir(active->path()).filePath(sel.first()),QDir(active->path()).filePath(nn));
-    active->refresh();
-    window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
+    const auto name=sel.first();
+    const auto dot=name.lastIndexOf('.');
+    pane->editName(int(entry-pane->entries().data()),name,
+                   !entry->isDir && dot>0 && dot+1<name.size()?dot:name.size(),renameOne);
   };
   for (auto *pane:{left,right}) pane->onRename=[&,pane] {
     pane->onActivated();
@@ -6871,7 +6877,7 @@ int main(int argc, char ** argv)
       favoriteAction(&menu,panel);
       panel->markMenu(&menu);
       menu.exec(view->viewport()->mapToGlobal(pos));
-      if (view->isVisible() && !QApplication::activeModalWidget()) view->setFocus(Qt::OtherFocusReason);
+      if (!panel->editingName() && view->isVisible() && !QApplication::activeModalWidget()) view->setFocus(Qt::OtherFocusReason);
     });
   };
   installContextMenu(left);
