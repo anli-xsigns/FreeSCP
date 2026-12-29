@@ -17,7 +17,7 @@
       auto *target=dst->view();
       auto *area=target->viewport();
       const auto from=src->path(),to=dst->path();
-      const auto dest=folder.isEmpty()?QFileInfo(to).path():QDir(to).filePath(folder);
+      const auto dest=change=="blank" || folder=="conflict" ? to : folder.isEmpty()?QFileInfo(to).path():QDir(to).filePath(folder);
       int row=0;
       if (!folder.isEmpty()) {
         while (row<int(dst->entries().size()) && u8(dst->entries()[row].name)!=folder) ++row;
@@ -48,7 +48,17 @@
         QDragEnterEvent enter(QPoint(5,target->rowHeight(0)+4),actions,&mime,Qt::LeftButton,flags);
         QApplication::sendEvent(area,&enter);
         require(enter.isAccepted(),"track list entry");
-        for (int x:{2,area->width()/2,area->width()-2}) {
+        QList<int> points{2,area->width()/2,area->width()-2};
+        if (folder=="conflict") {
+          QDragMoveEvent subfolder(QPoint(5,target->rowViewportPosition(1)+4),actions,&mime,Qt::LeftButton,flags);
+          QApplication::sendEvent(area,&subfolder);
+          require(subfolder.isAccepted(),"folder before file");
+          for (int col=0;col<target->model()->columnCount();++col) {
+            const int x=target->columnViewportPosition(col)+2;
+            if (!target->isColumnHidden(col) && x>=0 && x<area->width()) points<<x;
+          }
+        }
+        for (int x:points) {
           QDragMoveEvent over(QPoint(x,y),actions,&mime,Qt::LeftButton,flags);
           QApplication::sendEvent(area,&over);
           if (reject) { require(!over.isAccepted(),"invalid target"); continue; }
@@ -82,12 +92,12 @@
       reply.start(10);
       QApplication::processEvents();
       if (reject || change=="sort" || change=="refresh") { require(!confirmed && prior==nextJob,"no transfer"); return; }
-      require((blank || confirmed) && (!cancel || prior==nextJob),"confirmation");
+      require(confirmed && (!cancel || prior==nextJob),"confirmation");
       uiCmd.at("waitidle")({});
       if (change=="navigate") require(dst->navigate(to),"return");
       require(src->path()==from && dst->path()==to,"unchanged paths");
       if (blank) {
-        require(!confirmed && nextJob>prior,"normal list transfer");
+        require(nextJob>prior,"normal list transfer");
         return;
       }
       if (change=="remove" || change=="navigate") {
@@ -106,7 +116,12 @@
         drop(src,dst,{"cancel"},true,true,false,"Inbox");
         drop(src,dst,{"cancel"},true,false,false,"Inbox","refresh");
         drop(src,dst,{"cancel"},true,false,false,"Inbox","navigate");
-        drop(src,dst,{"cancel"},true,false,true,"conflict");
+        drop(src,dst,{"cancel"},false,true,false,"conflict");
+        drop(src,dst,{"cancel"},false,false,false,"conflict","refresh");
+        drop(src,dst,{"conflict"},false,false,false,"conflict");
+        const auto id=QFileInfo(src->path()).fileName();
+        drop(src,dst,{"one"+id},false,false,false,"conflict");
+        drop(src,dst,{"tree"+id,"many"+id},false,false,false,"conflict");
         drop(src,dst,{"single"},false,false,false,"Inbox");
         drop(src,dst,{"bundle","mixed"},false,false,false,"Inbox");
         drop(src,dst,{"file","sent"},true,false,false,"Inbox");

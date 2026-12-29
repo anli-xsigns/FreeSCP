@@ -4579,8 +4579,21 @@ int main(int argc, char ** argv)
     }
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select exactly one item to rename")); return; }
     bool okIn = !scriptedRename.isEmpty();
-    QString nn = okIn ? scriptedRename : QInputDialog::getText(&window, FscText::tr("Rename"),
-        Qt::convertFromPlainText(FscText::tr("New name for %1").arg(QDir(active->path()).filePath(sel.first()))), QLineEdit::Normal, sel.first(), &okIn);
+    QString nn = scriptedRename;
+    if (!okIn) {
+      QInputDialog dialog(&window);
+      dialog.setWindowTitle(FscText::tr("Rename"));
+      dialog.setLabelText(Qt::convertFromPlainText(FscText::tr("New name for %1").arg(QDir(active->path()).filePath(sel.first()))));
+      dialog.setTextValue(sel.first());
+      const auto *entry=active->entryNamed(sel.first());
+      const auto dot=sel.first().lastIndexOf('.');
+      if (entry && !entry->isDir && dot>0 && dot+1<sel.first().size())
+        QTimer::singleShot(0,&dialog,[&dialog,dot] {
+          if (auto *edit=dialog.findChild<QLineEdit*>()) edit->setSelection(0,dot);
+        });
+      okIn=dialog.exec()==QDialog::Accepted;
+      nn=dialog.textValue();
+    }
     scriptedRename.clear();
     if (!okIn || nn.isEmpty() || nn == sel.first()) return;
     std::string err;
@@ -9278,6 +9291,7 @@ int main(int argc, char ** argv)
 #include "tests/spacedriver.h"
 #include "tests/bookmarkdriver.h"
 #include "tests/historyinput.h"
+#include "tests/listnames.h"
 #include "tests/storagedriver.h"
 #include "tests/terminaldriver.h"
 #include "tests/resourcesdriver.h"
