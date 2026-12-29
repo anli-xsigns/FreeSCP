@@ -20,7 +20,17 @@
       require(pane->navigate(pane==left?root+"/left":"/"),"fixture");
       pane->refresh();
       auto *view=pane->view();
-      auto check=[&](QString name,QString selection,QString result={},bool menu=false,bool all=false) {
+      auto click=[&](int ms,QEvent::Type type=QEvent::MouseButtonPress,int col=0,Qt::KeyboardModifiers mods=Qt::NoModifier) {
+        auto *port=view->viewport();
+        const auto pos=view->visualRect(view->currentIndex().siblingAtColumn(col)).center();
+        for (auto step:{type,QEvent::MouseButtonRelease}) {
+          QMouseEvent event(step,QPointF(pos),QPointF(port->mapToGlobal(pos)),Qt::LeftButton,
+                            step==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,mods);
+          event.setTimestamp(ms);
+          QApplication::sendEvent(port,&event);
+        }
+      };
+      auto check=[&](QString name,QString selection,QString result={},bool menu=false,bool all=false,int gap=0) {
         window.activateWindow();
         view->setFocus();
         pane->onActivated();
@@ -43,7 +53,11 @@
           key(edit,result.isEmpty()?Qt::Key_Escape:Qt::Key_Return);
         });
         timer.start(15);
-        if (menu) {
+        if (gap) {
+          click(5000);
+          click(5000+gap);
+          QApplication::processEvents();
+        } else if (menu) {
           QTimer::singleShot(0,&window,[&] {
             auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
             require(popup,"context menu");
@@ -60,6 +74,39 @@
         require(QFileInfo::exists(base+(result.isEmpty()?name:result)) &&
                 QFileInfo::exists(base+name)==result.isEmpty(),"disk result");
       };
+      const auto interval=QApplication::doubleClickInterval();
+      for (int delay:{220,530}) {
+        QApplication::setDoubleClickInterval(delay);
+        check("archiv.tar.gz","archiv.tar",{},false,false,delay+1);
+        check("Fotos.2026","Fotos.2026",{},false,false,delay+1000);
+        int count=0;
+        auto original=pane->onRename;
+        pane->onRename=[&]{++count;};
+        auto reset=[&] {
+          pane->selectNames({"README"});
+          pane->selectNames({"archiv.tar.gz"});
+          view->setFocus();
+          click(10000);
+        };
+        reset(); click(10000+delay);
+        reset(); click(11001+delay);
+        reset(); click(10001+delay,QEvent::MouseButtonPress,1);
+        reset(); click(10001+delay,QEvent::MouseButtonPress,0,Qt::ShiftModifier);
+        reset(); view->clearFocus(); view->setFocus(); click(10001+delay);
+        reset(); pane->selectNames({"README"}); click(10001+delay);
+        reset(); pane->refresh(); pane->selectNames({"archiv.tar.gz"}); click(10001+delay);
+        QApplication::processEvents();
+        require(!count,"timing, focus, selection, modifiers and column");
+        pane->selectNames({"Fotos.2026"});
+        click(15000);
+        click(15020,QEvent::MouseButtonDblClick);
+        QApplication::processEvents();
+        require(!count && pane->path().endsWith("/Fotos.2026"),"double click opens");
+        pane->goUp();
+        pane->onRename=original;
+      }
+      QApplication::setDoubleClickInterval(interval);
+      qInfo()<<"PASS slow clicks and double click"<<pane->isRemote();
       check("vector-transporter-h1080p.mkv","vector-transporter-h1080p");
       check("vector-transporter-h1080p.mkv","vector-transporter-h1080p","Film.mkv",true);
       check("archiv.tar.gz","archiv.tar");

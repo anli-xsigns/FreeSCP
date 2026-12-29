@@ -58,6 +58,17 @@
             if (!target->isColumnHidden(col) && x>=0 && x<area->width()) points<<x;
           }
         }
+        if (blank || folder=="conflict") {
+          for (bool shift:{false,true,false}) {
+            QDragMoveEvent toggle(QPoint(4,y),actions,&mime,Qt::LeftButton,shift?Qt::ShiftModifier:Qt::NoModifier);
+            QApplication::sendEvent(area,&toggle);
+            require(toggle.isAccepted() && toggle.dropAction()==(shift?Qt::MoveAction:Qt::CopyAction),"Shift toggle");
+            require(QToolTip::text().contains(shift?"Move":"Copy") && QToolTip::text().contains(dest),"preview");
+          }
+          QDragMoveEvent denied(QPoint(4,y),Qt::CopyAction,&mime,Qt::LeftButton,Qt::ShiftModifier);
+          QApplication::sendEvent(area,&denied);
+          require(!denied.isAccepted(),"unsupported move");
+        }
         for (int x:points) {
           QDragMoveEvent over(QPoint(x,y),actions,&mime,Qt::LeftButton,flags);
           QApplication::sendEvent(area,&over);
@@ -120,6 +131,10 @@
         drop(src,dst,{"cancel"},false,false,false,"conflict","refresh");
         drop(src,dst,{"conflict"},false,false,false,"conflict");
         const auto id=QFileInfo(src->path()).fileName();
+        drop(src,dst,{"cancel"},true,true,false,"conflict");
+        drop(src,dst,{"conflict"},true,false,false,"conflict");
+        drop(src,dst,{"shift"+id},true,false,false,"conflict");
+        drop(src,dst,{"folder"+id,"extra"+id},true,false,false,{},"blank");
         drop(src,dst,{"one"+id},false,false,false,"conflict");
         drop(src,dst,{"tree"+id,"many"+id},false,false,false,"conflict");
         drop(src,dst,{"single"},false,false,false,"Inbox");

@@ -4610,6 +4610,10 @@ int main(int argc, char ** argv)
     active->refresh();
     window.statusBar()->showMessage(ok ? FscText::tr("Renamed to %1").arg(nn) : FscText::tr("Rename failed — %1").arg(u8(err)));
   };
+  for (auto *pane:{left,right}) pane->onRename=[&,pane] {
+    pane->onActivated();
+    doRename();
+  };
   auto storageTarget = [&](FilePanel *pane) -> QString {
     if (!pane->isRemote()) return "local";
     const auto session=pane->spaceSession?pane->spaceSession:visibleSession();

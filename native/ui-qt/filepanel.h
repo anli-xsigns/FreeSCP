@@ -198,7 +198,7 @@ public:
   }
   std::function<void(const QString &)> onDirectoryChange;
   std::function<void(int,const QString &,const std::vector<engine::DirEntry> &)> onListing;
-  std::function<void()> onActivated;
+  std::function<void()> onActivated, onRename;
   std::function<void()> onStatusChanged;
   std::function<void()> onHome;
   std::function<void()> onFileOpen;   // file (not dir) activated
@@ -626,7 +626,7 @@ public:
       if (!p.isEmpty() && p != FPath) navigate(p); else fillDirCombo();
     });
     QObject::connect(FView->selectionModel(), &QItemSelectionModel::selectionChanged,
-                     [this] { updateStatus(); if (onStatusChanged) onStatusChanged(); });
+                     [this] { renameClick={}; updateStatus(); if (onStatusChanged) onStatusChanged(); });
 
     auto * hh = FView->horizontalHeader();
     hh->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -1502,9 +1502,12 @@ protected:
   }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (obj==FView && (ev->type()==QEvent::FocusOut || ev->type()==QEvent::KeyPress))
+      resetRenameClick();
     if (obj==FView->viewport() && (ev->type()==QEvent::MouseButtonPress ||
         ev->type()==QEvent::MouseButtonRelease || ev->type()==QEvent::MouseButtonDblClick)) {
       auto *mouse=static_cast<QMouseEvent*>(ev);
+      trackRenameClick(mouse);
       if (mouse->button()==Qt::BackButton || mouse->button()==Qt::ForwardButton) {
         if (ev->type()!=QEvent::MouseButtonRelease) {
           if (mouse->button()==Qt::BackButton) goBack(); else goForward();
@@ -1593,6 +1596,7 @@ protected:
             (me->pos() - FDragStart).manhattanLength() >= QApplication::startDragDistance() &&
             FView->indexAt(FDragStart).isValid())
         {
+          resetRenameClick();
           const int row=FView->rowAt(FDragStart.y());
           if (row<0 || row>=int(FEntries.size()) || FEntries[row].isParent) return false;
           if (FDragItems.isEmpty()) FDragItems = selectedItems();
@@ -1672,6 +1676,45 @@ protected:
   }
 
 private:
+  struct NameClick {
+    QPersistentModelIndex index;
+    quint64 time=0;
+  } renameClick, renamePress;
+
+  void resetRenameClick() { renameClick={}; renamePress={}; }
+  void trackRenameClick(QMouseEvent *event) {
+    const auto index=FView->indexAt(event->pos());
+    if (!onRename || event->button()!=Qt::LeftButton || event->modifiers()!=Qt::NoModifier ||
+        event->type()==QEvent::MouseButtonDblClick || !index.isValid() ||
+        FColumns[index.column()]!=ColName || FEntries[index.row()].isParent) {
+      resetRenameClick();
+      return;
+    }
+    auto *selection=FView->selectionModel();
+    if (event->type()==QEvent::MouseButtonPress) {
+      if (selection->selectedRows().size()>1) { resetRenameClick(); return; }
+      renamePress={QPersistentModelIndex(index),event->timestamp()};
+      return;
+    }
+    const auto press=renamePress;
+    renamePress={};
+    if (press.index!=index || !selection->isSelected(index) || selection->selectedRows().size()!=1 ||
+        (event->pos()-FDragStart).manhattanLength()>=QApplication::startDragDistance()) {
+      resetRenameClick();
+      return;
+    }
+    const auto interval=quint64(QApplication::doubleClickInterval());
+    const auto elapsed=press.time-renameClick.time;
+    if (renameClick.index==index && elapsed>interval && elapsed<=interval+1000) {
+      renameClick={};
+      // Let the view finish its release before opening the editor.
+      QTimer::singleShot(0,this,[this,press] {
+        if (press.index.isValid() && FView->hasFocus() && FView->selectionModel()->isSelected(press.index) &&
+            FView->selectionModel()->selectedRows().size()==1 && onRename) onRename();
+      });
+    } else renameClick=press;
+  }
+
   static constexpr int CurrentDirectoryDrop=-2; // preview without highlighting a row
   void clearFolderDrop() {
     if (folderHover==-1) return;
@@ -1699,35 +1742,19 @@ private:
     }
     const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
     const bool current=s_dragSource!=this && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink));
-    if (current) {
-      if (!event->possibleActions().testFlag(Qt::CopyAction) ||
-          (commit && folderHover!=CurrentDirectoryDrop) || !FCaption->dropFolder(FPath,false,commit)) {
-        clearFolderDrop();
-        event->ignore();
-      } else {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-        if (commit) clearFolderDrop();
-        else {
-          if (folderHover>=0) clearFolderDrop();
-          folderHover=CurrentDirectoryDrop;
-          folderDrag::hint(FView->viewport(),pos,FPath,Qt::CopyAction);
-        }
-      }
-      return true;
-    }
-    if (!entry) {
+    if (!entry && !current) {
       clearFolderDrop();
       return false;
     }
     const auto action=folderDrag::action(event);
-    const auto name=u8(entry->name);
-    const bool folder=entry->isDir && !entry->isLink && !name.isEmpty() &&
+    const auto name=entry ? u8(entry->name) : QString();
+    const bool folder=entry && entry->isDir && !entry->isLink && !name.isEmpty() &&
                       name!="." && name!=".." && !name.contains('/');
-    const auto dest=entry->isParent ? u8(engine::parentDir(s8(FPath))) :
+    const auto dest=current ? FPath : entry->isParent ? u8(engine::parentDir(s8(FPath))) :
                     folder ? QDir(FPath).filePath(name) : QString();
-    if (dest.isEmpty() || dest==FPath || action==Qt::IgnoreAction ||
-        (commit && folderHover!=row) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
+    const int hover=current ? CurrentDirectoryDrop : row;
+    if (dest.isEmpty() || (!current && dest==FPath) || action==Qt::IgnoreAction ||
+        (commit && folderHover!=hover) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
       clearFolderDrop();
       event->ignore();
     } else {
@@ -1735,11 +1762,11 @@ private:
       event->accept();
       if (commit) clearFolderDrop();
       else {
-        if (folderHover!=row) {
+        if (folderHover!=hover) {
           clearFolderDrop();
-          folderHover=row;
+          folderHover=hover;
           // AppKit runs a nested tracking loop during a native drag.
-          FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
+          if (!current) FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
         }
         folderDrag::hint(FView->viewport(),pos,dest,action);
       }
