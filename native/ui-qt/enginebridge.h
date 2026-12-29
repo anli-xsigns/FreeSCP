@@ -133,6 +133,8 @@ struct ConnectOptions
   // Directories the session opens in (WinSCP's Environment > Directories); empty = the home
   // directory / the local panel stays where it is. Used by the GUI, not by the engine.
   std::string remoteDir, localDir;
+  bool refreshStorageOnOpen=false;
+  int storageAgeHours=24;
   // WinSCP's Connection page. timeout: seconds the server may stay silent before "Host is not
   // communicating" is asked (WinSCP: 15). Keepalives keep a quiet connection alive (and find a dead
   // one): SSH 0 = off, 1 = null SSH packets, 2 = dummy protocol commands (WinSCP default: off);

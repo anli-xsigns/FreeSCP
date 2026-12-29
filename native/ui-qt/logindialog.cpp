@@ -68,6 +68,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSpinBox>
+#include <limits>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -708,7 +709,30 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   drForm->addRow(FscText::tr("&Local directory:"), drLocalRow);
   auto * drHint = new QLabel(FscText::tr("The directories the panels open when the session connects."));
   drHint->setWordWrap(true); drHint->setStyleSheet("color: gray;");
-  drLay->addLayout(drForm); drLay->addWidget(drHint); drLay->addStretch(1);
+  drLay->addLayout(drForm);
+  drLay->addWidget(drHint);
+  auto *refreshBox=new QGroupBox(FscText::tr("Remote storage analysis"));
+  auto *refreshLayout=new QFormLayout(refreshBox);
+  auto *refresh=new QCheckBox(FscText::tr("Refresh when connecting"));
+  refresh->setObjectName("refreshStorageOnOpen");
+  refresh->setChecked(o.refreshStorageOnOpen);
+  const bool historyEnabled=QSettings().value("storage/history",false).toBool();
+  refresh->setEnabled(historyEnabled);
+  auto *age=new QSpinBox;
+  age->setObjectName("storageAgeHours");
+  age->setRange(1,std::numeric_limits<int>::max());
+  age->setValue(o.storageAgeHours);
+  age->setEnabled(historyEnabled && refresh->isChecked());
+  QObject::connect(refresh,&QCheckBox::toggled,age,&QWidget::setEnabled);
+  refreshLayout->addRow(refresh);
+  refreshLayout->addRow(FscText::tr("Older than (hours):"),age);
+  auto *explanation=new QLabel(historyEnabled ?
+      FscText::tr("FreeSCP scans the original server folder and all subfolders in the background only if a saved analysis is older than this limit.") :
+      FscText::tr("Enable storage history first. Refreshing scans the original server folder and all subfolders."));
+  explanation->setWordWrap(true);
+  refreshLayout->addRow(explanation);
+  drLay->addWidget(refreshBox);
+  drLay->addStretch(1);
   addPage(drTab, FscText::tr("Directories"));
 
   if (offset || isSsh(o.protocol)) addPage(clockPage, FscText::tr("Server time"));
@@ -792,6 +816,8 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o)
   o.forwardAgent = forwardAgent->isEnabled() && forwardAgent->isChecked();
   o.useAgent = cbAgent->isChecked();
   o.agentIdentity = isSsh(o.protocol) && o.useAgent ? s8(identities->currentData().toString()) : std::string();
+  o.refreshStorageOnOpen=refresh->isChecked();
+  o.storageAgeHours=age->value();
   o.remoteDir = s8(drRemote->text().trimmed());
   o.localDir = s8(drLocal->text().trimmed());
   return true;
@@ -962,6 +988,9 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
       || (secrets::isProtected(proxyPassStored) && !proxyPassOk)
       || (secrets::isProtected(tunnelPassStored) && !tunnelPassOk))
   { s.endGroup(); return false; }
+  o.storageAgeHours=s.value("storageAgeHours",24).toInt();
+  o.refreshStorageOnOpen=o.storageAgeHours>0 && s.value("refreshStorageOnOpen",false).toBool();
+  if (o.storageAgeHours<1) o.storageAgeHours=24;
   o.remoteDir = s8(s.value("remoteDir").toString());
   o.localDir = s8(portable::resolve(s.value("localDir").toString()));
   o.timeout = qBound(5, s.value("timeout", 15).toInt(), 6000);
@@ -1093,6 +1122,8 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   s.setValue("tunnelUser", u8(o.tunnelUser));
   s.setValue("tunnelPass", tunnelPass);
   s.setValue("tunnelKeyFile", portable::store(u8(o.tunnelKeyFile)));
+  if (o.refreshStorageOnOpen) s.setValue("refreshStorageOnOpen",true);
+  if (o.storageAgeHours!=24) s.setValue("storageAgeHours",o.storageAgeHours);
   if (!o.remoteDir.empty()) s.setValue("remoteDir", u8(o.remoteDir));
   if (!o.localDir.empty()) s.setValue("localDir", portable::store(u8(o.localDir)));
   // only what differs from WinSCP's defaults

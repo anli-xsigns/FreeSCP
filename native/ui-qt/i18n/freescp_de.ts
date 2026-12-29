@@ -4,6 +4,26 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Remote storage analysis</source>
+        <translation>Speicheranalyse auf dem Server</translation>
+    </message>
+    <message>
+        <source>Refresh when connecting</source>
+        <translation>Beim Verbinden aktualisieren</translation>
+    </message>
+    <message>
+        <source>Older than (hours):</source>
+        <translation>Älter als (Stunden):</translation>
+    </message>
+    <message>
+        <source>FreeSCP scans the original server folder and all subfolders in the background only if a saved analysis is older than this limit.</source>
+        <translation>Ist eine gespeicherte Analyse älter als diese Grenze, durchsucht FreeSCP den ursprünglichen Serverordner und alle Unterordner im Hintergrund.</translation>
+    </message>
+    <message>
+        <source>Enable storage history first. Refreshing scans the original server folder and all subfolders.</source>
+        <translation>Aktiviere zuerst den Speicherverlauf. Beim Aktualisieren durchsucht FreeSCP den ursprünglichen Serverordner und alle Unterordner.</translation>
+    </message>
+    <message>
         <source>Reused measurements</source>
         <translation>Vorhandene Messwerte verwendet</translation>
     </message>

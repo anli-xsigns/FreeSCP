@@ -3725,6 +3725,7 @@ int main(int argc, char ** argv)
   //--- operations ---------------------------------------------------------
   // After a successful connect (interactive or scripted): show the session in the remote panel.
   bool restoringSession=false;
+  std::function<void(const engine::ConnectOptions &)> refreshOpenedStorage;
   auto sessionOpened = [&](const engine::ConnectOptions & o, const engine::ConnectResult & r,bool explicitPair=false) {
     left->useHistory(std::make_shared<FilePanel::Navigation>());
     right->useHistory(std::make_shared<FilePanel::Navigation>());
@@ -3763,6 +3764,7 @@ int main(int argc, char ** argv)
     log("Connected" + (route.isEmpty() ? QString() : " (" + route + ")") + ".");
     addSessionTab(QString("%1@%2").arg(u8(o.user), u8(o.host)), o);
     readSessionStatus(); refreshPanelRoles();
+    if (refreshOpenedStorage) refreshOpenedStorage(o);
   };
   auto connectWith = [&](engine::ConnectOptions o,bool explicitPair=false) -> bool {
     window.statusBar()->showMessage(FscText::tr("Connecting\xE2\x80\xA6"));
@@ -4607,22 +4609,24 @@ int main(int argc, char ** argv)
   };
   std::function<void(FilePanel*,QString)> analyzeLogical;
   struct AnalysisJob {
+    QString target,root;
     std::shared_ptr<storage::Progress> progress=std::make_shared<storage::Progress>();
     std::future<storage::Scan> task;
   };
   QList<std::shared_ptr<AnalysisJob>> analyses;
-  enum class ScanMode { Refresh, Analyze, Sizes, Automatic, Details };
+  enum class ScanMode { Refresh, Analyze, Sizes, Automatic, OnOpen, Details };
   auto analyzeStorage = [&](FilePanel *pane,QString root,ScanMode mode=ScanMode::Refresh,QStringList folders={}) {
-    if (busy()) return;
+    const bool onOpen=mode==ScanMode::OnOpen;
+    if (!onOpen && busy()) return;
     const bool remote=pane->isRemote();
     const auto owner=pane->history;
     auto &current=owner->analysis;
     const bool sizes=mode==ScanMode::Sizes;
     const bool reuse=sizes || mode==ScanMode::Analyze;
     const bool details=sizes || mode==ScanMode::Details;
-    const bool automatic=mode==ScanMode::Automatic;
+    const bool automatic=onOpen || mode==ScanMode::Automatic;
     const bool partial=!details && !current.selection && !current.summaries && storage::under(current.root,root) && root!=current.root;
-    const bool blocks=remote && !details && !partial && connOpts.protocol==engine::Protocol::Scp &&
+    const bool blocks=onOpen ? current.blocks : remote && !details && !partial && connOpts.protocol==engine::Protocol::Scp &&
                       engine::remoteCapable(engine::Capability::AnyCommand);
     const auto unit=blocks?FscText::tr("Disk usage"):FscText::tr("File size");
     const auto title=FscText::tr("Analyze storage usage");
@@ -4656,6 +4660,9 @@ int main(int argc, char ** argv)
     }
     if (owner->measurement) owner->measurement->cancel();
     auto job=std::make_shared<AnalysisJob>();
+    job->target=ref;
+    job->root=root;
+    const auto restored=onOpen ? current : storage::Scan{};
     const auto progress=job->progress;
     owner->measurement=progress;
     const auto cache=reuse && !current.running && !current.blocks && !blocks ? current : storage::Scan{};
@@ -4674,7 +4681,7 @@ int main(int argc, char ** argv)
     current.entries[root].complete=false;
     const auto revision=current.revision;
     if (!automatic && pane->path()!=root) pane->navigate(root);
-    if (sizes) pane->updateUsage();
+    if (sizes || onOpen) pane->updateUsage();
     else pane->displayUsage(true);
     auto *strip=new QWidget(central);
     auto *row=new QHBoxLayout(strip);
@@ -4707,7 +4714,7 @@ int main(int argc, char ** argv)
     auto *timer=new QTimer(strip);
     QObject::connect(timer,&QTimer::timeout,strip,[&,job,progress,strip,timer,pane,owner,count,
                     root,revision,blocks,partial,ref,previous,title,unit,automatic,remote,session,
-                    elapsed,label,target,sizes,folders] {
+                    elapsed,label,target,sizes,folders,onOpen,restored] {
       auto &current=owner->analysis;
       const bool ours=owner->measurement==progress;
       const bool changed=current.revision!=revision;
@@ -4740,6 +4747,16 @@ int main(int argc, char ** argv)
       if (!ours) return;
       owner->measurement.reset();
       current.running=false;
+      if (onOpen && !changed && (progress->stop || !storage::complete(result))) {
+        // Discard provisional values as a unit. The last successful measurement
+        // keeps both its original timestamp and its earlier-session markers.
+        current=restored;
+        if (visible) {
+          pane->updateUsage();
+          window.statusBar()->showMessage(FscText::tr("Incomplete")+" · "+unit+" · "+root,6000);
+        }
+        return;
+      }
       if (changed) {
         current.invalidate(root);
         if (visible) pane->updateUsage();
@@ -4800,6 +4817,23 @@ int main(int argc, char ** argv)
           " · "+unit+" · "+root+" · "+current.measured.toString(Qt::ISODate));
     });
     timer->start(70);
+  };
+  std::function<QDateTime()> storageClock=[] { return QDateTime::currentDateTime(); };
+  refreshOpenedStorage=[&](const engine::ConnectOptions &o) {
+    if (!o.refreshStorageOnOpen || o.storageAgeHours<1 || o.siteId.empty() ||
+        !QSettings().value("storage/history",false).toBool() || !right->isRemote()) return;
+    const auto owner=right->history;
+    const auto &scan=owner->analysis;
+    const auto ref=storageTarget(right);
+    // Only restore() supplies historical nodes. Never discover extra paths,
+    // switch measurement units or fall back to an unrequested recursive scan.
+    if (owner->measurement || ref.isEmpty() || ref!=owner->origin || scan.origin!=ref ||
+        owner->lastListed!=right->path() || !scan.entries.value(right->path()).folder ||
+        !scan.entries.value(scan.root).historical || !scan.measured.isValid() ||
+        scan.measured.msecsTo(storageClock())<=qint64(o.storageAgeHours)*3600000) return;
+    for (const auto &job:analyses)
+      if (job->target==ref && job->root==scan.root) return;
+    analyzeStorage(right,scan.root,ScanMode::OnOpen);
   };
   analyzeLogical=[&](FilePanel *pane,QString root) { analyzeStorage(pane,root,ScanMode::Details); };
   auto storageReport = [&](FilePanel *pane,auto report) {
