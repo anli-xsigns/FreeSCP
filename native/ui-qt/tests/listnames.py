@@ -26,6 +26,7 @@ async def run(root):
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
         try:
             assert await asyncio.wait_for(app.wait(), 90) == 0
+            assert (root / "left/hard").samefile(root / "left/notizen.txt")
             assert [Path(x).name for x in (root / "opened").read_text().splitlines()] == ["left.test", "right.test"]
         finally:
             if app.returncode is None:

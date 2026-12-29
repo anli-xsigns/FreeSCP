@@ -5277,11 +5277,19 @@ int main(int argc, char ** argv)
     const bool canSym = !panel->isRemote() || engine::remoteCapable(C::SymbolicLink);
     const bool canHard = !panel->isRemote() || engine::remoteCapable(C::HardLink);
     if (!canSym && !canHard) { appMessage(&window, FscText::tr("Add Link"), FscText::tr("The server does not support links.")); return; }
-    QString name, target; bool symbolic = canSym;
-    const QStringList sel = panel->selectedItems();
-    if (sel.size() == 1) target = sel.first();     // WinSCP: the link points to the selected file
-    if (!showLinkDialog(&window, name, target, symbolic, canSym, canHard)) return;
-    createLink(panel, name, target, symbolic);
+    const auto sel=panel->selectedItems();
+    const auto *item=sel.size()==1?panel->entryNamed(sel.first()):nullptr;
+    const auto initial=item && !item->isParent && (canSym || (!item->isDir && !item->isLink))?sel.first():QString();
+    newEntry(FscText::tr("New link"),"link",[&,initial,canSym,canHard](FilePanel *pane,QString name) -> QString {
+      auto valid=[&,pane,dir=pane->path(),session=visibleSession(),owner=pane->history] {
+        return !busy() && pane==active && pane->path()==dir && visibleSession()==session && pane->history==owner;
+      };
+      QString target=initial;
+      bool symbolic=canSym;
+      if (showLinkDialog(&window,name,target,symbolic,canSym,canHard,pane->path(),pane->isRemote(),valid) && valid())
+        createLink(pane,name,target,symbolic);
+      return {};
+    });
   };
 
   // Duplicate (Shift+F5) / Move To (Shift+F6): copy or move within the same side - on the server for

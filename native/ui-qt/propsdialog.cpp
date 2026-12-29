@@ -9,6 +9,8 @@
 #include "s3object.h"
 
 #include <QCompleter>
+#include <QDir>
+#include <QStyle>
 #include <QSignalBlocker>
 #include <QComboBox>
 #include <QDateTimeEdit>
@@ -344,31 +346,100 @@ PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & rq)
 //===========================================================================
 // Create Link
 //===========================================================================
-bool showLinkDialog(QWidget * parent, QString & name, QString & target, bool & symbolic, bool canSymbolic, bool canHard)
-{
-  QDialog d(parent); d.setWindowTitle(FscText::tr("Add Link"));
-  auto * lay = new QVBoxLayout(&d);
-  auto * form = new QFormLayout;
-  auto * nameEdit = new QLineEdit(name); nameEdit->setObjectName("name"); nameEdit->setMinimumWidth(340);
-  auto * targetEdit = new QLineEdit(target); targetEdit->setObjectName("target");
-  form->addRow(FscText::tr("&Link file:"), nameEdit);
-  form->addRow(FscText::tr("&Point link to:"), targetEdit);
-  lay->addLayout(form);
-  auto * cbHard = new QCheckBox(FscText::tr("&Hard link")); cbHard->setObjectName("hard");
-  cbHard->setChecked(!symbolic || !canSymbolic);
-  cbHard->setEnabled(canSymbolic && canHard);
-  lay->addWidget(cbHard);
-  auto * bb = okCancel(d);
-  lay->addWidget(bb);
-  QObject::connect(bb, &QDialogButtonBox::accepted, &d, [&] {
-    if (nameEdit->text().trimmed().isEmpty() || targetEdit->text().trimmed().isEmpty())
-    { appMessage(&d, FscText::tr("Add Link"), FscText::tr("Enter the name of the link and what it points to.")); return; }
-    if (nameEdit->text().contains('/')) { appMessage(&d, FscText::tr("Add Link"), FscText::tr("The link name cannot contain \"/\": it is created in the current directory.")); return; }
-    d.accept();
+QString browseLinkTarget(QWidget *parent,QString start,bool remote,bool hard,const std::function<bool()> &valid) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(FscText::tr("Browse…"));
+  dialog.resize(520,420);
+  QVBoxLayout layout(&dialog);
+  QLabel path;
+  path.setTextFormat(Qt::PlainText);
+  path.setWordWrap(true);
+  layout.addWidget(&path);
+  QListWidget list;
+  list.setObjectName("linkChoices");
+  layout.addWidget(&list);
+  auto *buttons=okCancel(dialog);
+  auto *ok=buttons->button(QDialogButtonBox::Ok);
+  layout.addWidget(buttons);
+  QString dir;
+  auto load=[&](QString next) {
+    if (!valid()) return;
+    std::string error;
+    const auto entries=remote?engine::listRemoteDir(next.toStdString(),&error,true):engine::listLocalDir(next.toStdString());
+    if (!valid()) return;
+    if (!error.empty()) {
+      appMessage(&dialog,dialog.windowTitle(),QString::fromStdString(error));
+      return;
+    }
+    dir=next;
+    path.setText(dir);
+    list.clear();
+    ok->setEnabled(false);
+    auto add=[&](QString name,bool folder,bool link) {
+      auto *item=new QListWidgetItem(dialog.style()->standardIcon(folder?QStyle::SP_DirIcon:QStyle::SP_FileIcon),name,&list);
+      item->setData(Qt::UserRole,folder);
+      item->setData(Qt::UserRole+1,link);
+    };
+    if (dir!="/") add("..",true,false);
+    for (auto &entry:entries) {
+      auto name=QString::fromStdString(entry.name);
+      if (!entry.isParent && !name.isEmpty() && name!="." && name!=".." && !name.contains('/'))
+        add(name,entry.isDir,entry.isLink);
+    }
+  };
+  QObject::connect(&list,&QListWidget::currentItemChanged,&dialog,[&](QListWidgetItem *item) {
+    ok->setEnabled(item && item->text()!=".." && (!hard || (!item->data(Qt::UserRole).toBool() && !item->data(Qt::UserRole+1).toBool())));
   });
-  nameEdit->setFocus();
-  if (execDialog(d, "link") != QDialog::Accepted) return false;
-  name = nameEdit->text().trimmed(); target = targetEdit->text().trimmed(); symbolic = !cbHard->isChecked();
+  QObject::connect(&list,&QListWidget::itemActivated,&dialog,[&](QListWidgetItem *item) {
+    if (item->data(Qt::UserRole).toBool()) load(QDir::cleanPath(QDir(dir).filePath(item->text())));
+    else if (ok->isEnabled()) dialog.accept();
+  });
+  QObject::connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+  load(start);
+  if (dialog.exec()!=QDialog::Accepted || !valid() || !ok->isEnabled() || !list.currentItem()) return {};
+  return QDir(dir).filePath(list.currentItem()->text());
+}
+
+bool showLinkDialog(QWidget *parent,QString name,QString &target,bool &symbolic,bool canSymbolic,bool canHard,
+                    QString dir,bool remote,const std::function<bool()> &valid) {
+  QDialog d(parent);
+  d.setWindowTitle(FscText::tr("Add Link"));
+  QVBoxLayout layout(&d);
+  QLabel label(name);
+  label.setTextFormat(Qt::PlainText);
+  layout.addWidget(&label);
+  QHBoxLayout row;
+  QLineEdit field(target);
+  field.setObjectName("target");
+  field.setMinimumWidth(340);
+  field.setAccessibleName(FscText::tr("&Point link to:"));
+  QPushButton browse(FscText::tr("Browse…"));
+  browse.setObjectName("browseLink");
+  browse.setAutoDefault(false);
+  row.addWidget(&field);
+  row.addWidget(&browse);
+  layout.addLayout(&row);
+  QCheckBox hard(FscText::tr("&Hard link"));
+  hard.setObjectName("hard");
+  hard.setChecked(!canSymbolic);
+  hard.setEnabled(canSymbolic && canHard);
+  layout.addWidget(&hard);
+  auto *buttons=okCancel(d);
+  layout.addWidget(buttons);
+  QObject::connect(&browse,&QPushButton::clicked,&d,[&] {
+    auto path=browseLinkTarget(&d,dir,remote,hard.isChecked(),valid);
+    if (!path.isEmpty()) field.setText(path);
+    field.setFocus();
+  });
+  QObject::connect(buttons,&QDialogButtonBox::accepted,&d,[&] {
+    if (!field.text().trimmed().isEmpty()) d.accept();
+    else field.setFocus();
+  });
+  field.setFocus();
+  field.selectAll();
+  if (execDialog(d,"link")!=QDialog::Accepted || !valid() || field.text().trimmed().isEmpty()) return false;
+  target=field.text();
+  symbolic=!hard.isChecked();
   return true;
 }
 

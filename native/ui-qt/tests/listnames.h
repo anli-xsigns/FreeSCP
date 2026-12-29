@@ -10,7 +10,9 @@
     gShowHidden=true;
     window.show();
     auto key=[](QWidget *target,int code,QString text={}) {
+      QPointer<QWidget> receiver(target);
       for (auto type:{QEvent::KeyPress,QEvent::KeyRelease}) {
+        if (!receiver) break; // modal loops can dispose the name editor on press
         QKeyEvent event(type,code,Qt::NoModifier,text);
         QApplication::sendEvent(target,&event);
       }
@@ -214,6 +216,50 @@
         QThread::msleep(10);
       }
       gEditors=prior;
+      auto link=[&](QString name,QString target,bool browse,bool hard,bool cancel) {
+        window.activateWindow();
+        view->setFocus();
+        pane->onActivated();
+        pane->selectNames({"notizen.txt"});
+        QApplication::processEvents();
+        doNewLink();
+        auto *line=qobject_cast<QLineEdit*>(window.focusWidget());
+        require(line && line->selectedText()=="New link","link name");
+        line->setText(name);
+        QTimer::singleShot(10,&window,[&] {
+          auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          require(dialog && !QFileInfo(base+name).isSymLink(),"no link yet");
+          auto *edit=dialog->findChild<QLineEdit*>("target");
+          auto *type=dialog->findChild<QCheckBox*>("hard");
+          require(edit && edit->text()=="notizen.txt" && type && !type->isChecked(),"target proposal");
+          if (hard) { require(type->isEnabled(),"hard links"); type->setChecked(true); }
+          if (browse) {
+            QTimer::singleShot(10,dialog,[&] {
+              auto *picker=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+              auto *list=picker->findChild<QListWidget*>("linkChoices");
+              require(list && list->findItems(target,Qt::MatchExactly).size()==1,"browse target");
+              list->setCurrentItem(list->findItems(target,Qt::MatchExactly).first());
+              picker->findChild<QPushButton*>("dialogOk")->click();
+            });
+            dialog->findChild<QPushButton*>("browseLink")->click();
+            require(edit->text()==QDir(pane->path()).filePath(target),"absolute path");
+          } else edit->setText(target);
+          if (cancel) dialog->reject(); else dialog->accept();
+        });
+        key(line,Qt::Key_Return);
+        QFileInfo info(base+name);
+        if (cancel) require(!info.isSymLink() && !info.exists(),"link cancelled");
+        else {
+          require(pane->selectedItems()==QStringList{name},"link selected");
+          if (!hard) require(info.isSymLink() && info.canonicalFilePath()==QFileInfo(base+target).canonicalFilePath(),"symlink");
+          else require(info.isFile() && !info.isSymLink(),"hard link");
+        }
+      };
+      link("cancel-link","notizen.txt",false,false,true);
+      link("manual","notizen.txt",false,false,false);
+      link("browsed","Reise",true,false,false);
+      if (pane==left) link("hard","notizen.txt",true,true,false);
+      qInfo()<<"PASS link draft, browse, manual, cancel"<<pane->isRemote();
       qInfo()<<"PASS new file, save and external editor"<<pane->isRemote();
       qInfo()<<"PASS rename selection, typing, cancel, context and F2"<<pane->isRemote();
     }
