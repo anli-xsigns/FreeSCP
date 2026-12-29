@@ -4473,28 +4473,6 @@ int main(int argc, char ** argv)
     updateBookmarks();
   };
 
-  // Create a new empty file (Shift+F4) — WinSCP's "New > File".
-  auto doNewFile = [&] {
-    if (busy()) return;
-    bool okIn = false;
-    QString name = QInputDialog::getText(&window, "Create file", "New file name:", QLineEdit::Normal, "", &okIn);
-    if (!okIn || name.isEmpty()) return;
-    if (name.contains('/')) { appMessage(&window, FscText::tr("Create file"), FscText::tr("The file name cannot contain \"/\".")); return; }
-    // creating it would empty the existing file
-    if (active->contains(name)) { appMessage(&window, FscText::tr("Create file"), FscText::tr("\"%1\" already exists.").arg(name)); return; }
-    bool ok; std::string err;
-    if (active->isRemote()) {
-      QString tmp = privateTempDir("new") + "/" + name;
-      { QFile f(tmp); f.open(QIODevice::WriteOnly); f.close(); }
-      ok = engine::uploadToRemote(s8(tmp), s8(active->path()), &err, true);
-    } else {
-      QFile f(active->path() + "/" + name); ok = writeGuard::allow(false,f.fileName().toStdString()) && !f.exists() && f.open(QIODevice::WriteOnly | QIODevice::NewOnly); if (ok) f.close(); else err = "cannot create";
-    }
-    logAction(active,{},FscText::tr("Create file"),{},QDir(active->path()).filePath(name),ok);
-    active->refresh();
-    window.statusBar()->showMessage(ok ? FscText::tr("Created %1").arg(name) : FscText::tr("Create file failed — %1").arg(u8(err)));
-  };
-
   // Copy the selected entries' full path(s) to the clipboard (and, for remote, an sftp:// URL).
   auto doCopyPath = [&] {
     QStringList sel = active->selectedItems(); if (sel.isEmpty()) return;
@@ -5299,11 +5277,19 @@ int main(int argc, char ** argv)
     const bool canSym = !panel->isRemote() || engine::remoteCapable(C::SymbolicLink);
     const bool canHard = !panel->isRemote() || engine::remoteCapable(C::HardLink);
     if (!canSym && !canHard) { appMessage(&window, FscText::tr("Add Link"), FscText::tr("The server does not support links.")); return; }
-    QString name, target; bool symbolic = canSym;
-    const QStringList sel = panel->selectedItems();
-    if (sel.size() == 1) target = sel.first();     // WinSCP: the link points to the selected file
-    if (!showLinkDialog(&window, name, target, symbolic, canSym, canHard)) return;
-    createLink(panel, name, target, symbolic);
+    const auto sel=panel->selectedItems();
+    const auto *item=sel.size()==1?panel->entryNamed(sel.first()):nullptr;
+    const auto initial=item && !item->isParent && (canSym || (!item->isDir && !item->isLink))?sel.first():QString();
+    newEntry(FscText::tr("New link"),"link",[&,initial,canSym,canHard](FilePanel *pane,QString name) -> QString {
+      auto valid=[&,pane,dir=pane->path(),session=visibleSession(),owner=pane->history] {
+        return !busy() && pane==active && pane->path()==dir && visibleSession()==session && pane->history==owner;
+      };
+      QString target=initial;
+      bool symbolic=canSym;
+      if (showLinkDialog(&window,name,target,symbolic,canSym,canHard,pane->path(),pane->isRemote(),valid) && valid())
+        createLink(pane,name,target,symbolic);
+      return {};
+    });
   };
 
   // Duplicate (Shift+F5) / Move To (Shift+F6): copy or move within the same side - on the server for
@@ -5829,6 +5815,7 @@ int main(int argc, char ** argv)
     {
       if (uiScripted()) { fprintf(stderr, "[exteditor] associated %s\n", localPath.toUtf8().constData()); fflush(stderr); }
       else if (systemOpen(localPath)) remember();
+      else { appMessage(&window,FscText::tr("Edit"),FscText::tr("The operation failed.")); return; }
       window.statusBar()->showMessage(FscText::tr("Opened ") + f + how);
       return;
     }
@@ -5860,10 +5847,10 @@ int main(int argc, char ** argv)
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
   auto *editorTabs=new EditorTabs(&window);
   editorTabs->selected=[](EditorWindow *ed){drafts::Session::last=ed;};
-  auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={}) {
+  auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={},QString created={}) {
     if (busy()) return;
     bool fromDraft=recovery && recovery->when.isValid();
-    QStringList sel = recovery?QStringList{QFileInfo(recovery->path).fileName()}:active->selectedFiles();
+    QStringList sel = !created.isEmpty()?QStringList{created}:recovery?QStringList{QFileInfo(recovery->path).fileName()}:active->selectedFiles();
     if (sel.size() != 1) { window.statusBar()->showMessage(FscText::tr("Select one file to edit")); return; }
     QString f = sel.first();
     auto remember=openedFile(f);
@@ -6174,6 +6161,37 @@ int main(int argc, char ** argv)
     }
     if (drafts::files().size()>opened.size())
       drafts::recover(&window,[&](drafts::Record r){editFile(true,r);},opened);
+  };
+  auto doNewFile = [&] {
+    newEntry(FscText::tr("New file"),"newfile",[&](FilePanel *pane,QString name) -> QString {
+      const auto dir=pane->path();
+      const auto session=visibleSession();
+      const auto path=QDir(dir).filePath(name);
+      std::string error;
+      bool ok=false;
+      if (pane->isRemote()) {
+        QTemporaryDir stage;
+        if (!stage.isValid()) return stage.errorString();
+        QFile file(stage.filePath(name));
+        if (!file.open(QIODevice::WriteOnly|QIODevice::NewOnly)) return file.errorString();
+        file.close();
+        ok=engine::uploadToRemote(s8(file.fileName()),s8(dir),&error,true,nullptr,true);
+      } else {
+        QFile file(path);
+        if (writeGuard::allow(false,s8(path),&error)) {
+          ok=file.open(QIODevice::WriteOnly|QIODevice::NewOnly);
+          if (!ok) error=s8(file.errorString());
+        }
+      }
+      logAction(pane,{},FscText::tr("Create file"),{},path,ok);
+      if (!ok) return FscText::tr("Create file failed — %1").arg(u8(error));
+      pane->refresh();
+      if (pane==active && pane->path()==dir && session==visibleSession()) {
+        pane->selectNames({name});
+        editFile(false,{},name);
+      }
+      return {};
+    });
   };
   auto doEdit = [&] { editFile(false); };
   auto openWith = [&](QMenu * menu) {

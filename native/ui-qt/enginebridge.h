@@ -348,7 +348,8 @@ bool matchFileMask(const std::string & mask, const std::vector<DirEntry> & entri
 // binary, no file mask, no renaming, no speed limit, no .filepart - the user's Transfer Settings
 // are for the transfers they start, and e.g. a mask of "*.jpg" must not stop F4 from opening a .txt.
 bool uploadToRemote(const std::string & localPathUtf8, const std::string & remoteDirUtf8,
-                    std::string * error = nullptr, bool plain = false, const TransferSettings * settings = nullptr);
+                    std::string * error = nullptr, bool plain = false, const TransferSettings * settings = nullptr,
+                    bool createOnly = false);
 bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & localDirUtf8,
                         std::string * error = nullptr, bool plain = false, const TransferSettings * settings = nullptr);
 
