@@ -4572,6 +4572,7 @@ int main(int argc, char ** argv)
         if (u8(item.name)==nn) return FscText::tr("\"%1\" already exists.").arg(nn);
       std::string err;
       if (s3Folder(pane,sel.first())) {
+        pane->returnRenameFocus();
         runPrefix(pane,sel.first(),QDir(pane->path()).filePath(nn),true);
         return {};
       }
@@ -4582,6 +4583,7 @@ int main(int argc, char ** argv)
       if (ok) fileUndo.add(group,QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn));
       if (ok) fileMarks::relocate(pane->markScope(),QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn));
       if (!ok) return FscText::tr("Rename failed — %1").arg(u8(err));
+      pane->returnRenameFocus();
       pane->refresh();
       pane->selectNames({nn});
       window.statusBar()->showMessage(FscText::tr("Renamed to %1").arg(nn));

@@ -22,6 +22,49 @@
       require(pane->navigate(pane==left?root+"/left":"/"),"fixture");
       pane->refresh();
       auto *view=pane->view();
+      // Dispatch through the window so Qt must route each key to the real focus widget.
+      auto typeKey=[&](int code,QString text={}) {
+        for (auto type:{QEvent::KeyPress,QEvent::KeyRelease}) {
+          auto *receiver=QGuiApplication::focusWindow();
+          require(receiver && receiver==window.windowHandle(),"active window");
+          QKeyEvent event(type,code,Qt::NoModifier,text);
+          QApplication::sendEvent(receiver,&event);
+        }
+        QApplication::processEvents();
+      };
+      window.activateWindow();
+      view->setFocus();
+      pane->onActivated();
+      pane->changeSort(0,true);
+      pane->selectNames({"focus-z.txt"});
+      QApplication::processEvents();
+      for (bool down:{true,false}) {
+        const auto before=view->currentIndex().row();
+        typeKey(Qt::Key_F2);
+        auto *input=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(input && input->selectedText()==(down?"focus-z":"focus-b"),"F2 stem");
+        const QString stem=down?"focus-b":"focus-bb";
+        typeKey(Qt::Key_F,stem);
+        typeKey(down?Qt::Key_Return:Qt::Key_Enter);
+        require(QApplication::focusWidget()==view,"list focus after rename");
+        const int row=view->currentIndex().row();
+        require(row>=0 && (!down || row!=before) && u8(pane->entries().at(row).name)==stem+".txt" &&
+                pane->selectedItems()==QStringList{stem+".txt"},"current renamed row after sort");
+        typeKey(down?Qt::Key_Down:Qt::Key_Up);
+        const QString neighbor=down?"focus-c.txt":"focus-a.txt";
+        require(view->currentIndex().row()==row+(down?1:-1) && pane->selectedItems()==QStringList{neighbor},"first arrow");
+        typeKey(Qt::Key_F2);
+        input=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(input && input->text()==neighbor,"neighbor F2");
+        typeKey(Qt::Key_Escape);
+        if (down) typeKey(Qt::Key_Up);
+      }
+      auto *other=(pane==left?right:left)->view();
+      other->setFocus();
+      QTimer::singleShot(0,pane,[pane]{ pane->refresh(); });
+      QApplication::processEvents();
+      require(other->hasFocus(),"refresh respects focus change");
+      qInfo()<<"PASS Return/down/F2, Enter/up/F2, delayed refresh"<<pane->isRemote();
       auto click=[&](int ms,QEvent::Type type=QEvent::MouseButtonPress,int col=0,Qt::KeyboardModifiers mods=Qt::NoModifier) {
         auto *port=view->viewport();
         const auto pos=view->visualRect(view->currentIndex().siblingAtColumn(col)).center();
