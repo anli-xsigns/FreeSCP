@@ -400,49 +400,6 @@ QString browseLinkTarget(QWidget *parent,QString start,bool remote,bool hard,con
   return QDir(dir).filePath(list.currentItem()->text());
 }
 
-bool showLinkDialog(QWidget *parent,QString name,QString &target,bool &symbolic,bool canSymbolic,bool canHard,
-                    QString dir,bool remote,const std::function<bool()> &valid) {
-  QDialog d(parent);
-  d.setWindowTitle(FscText::tr("Add Link"));
-  QVBoxLayout layout(&d);
-  QLabel label(name);
-  label.setTextFormat(Qt::PlainText);
-  layout.addWidget(&label);
-  QHBoxLayout row;
-  QLineEdit field(target);
-  field.setObjectName("target");
-  field.setMinimumWidth(340);
-  field.setAccessibleName(FscText::tr("&Point link to:"));
-  QPushButton browse(FscText::tr("Browse…"));
-  browse.setObjectName("browseLink");
-  browse.setAutoDefault(false);
-  row.addWidget(&field);
-  row.addWidget(&browse);
-  layout.addLayout(&row);
-  QCheckBox hard(FscText::tr("&Hard link"));
-  hard.setObjectName("hard");
-  hard.setChecked(!canSymbolic);
-  hard.setEnabled(canSymbolic && canHard);
-  layout.addWidget(&hard);
-  auto *buttons=okCancel(d);
-  layout.addWidget(buttons);
-  QObject::connect(&browse,&QPushButton::clicked,&d,[&] {
-    auto path=browseLinkTarget(&d,dir,remote,hard.isChecked(),valid);
-    if (!path.isEmpty()) field.setText(path);
-    field.setFocus();
-  });
-  QObject::connect(buttons,&QDialogButtonBox::accepted,&d,[&] {
-    if (!field.text().trimmed().isEmpty()) d.accept();
-    else field.setFocus();
-  });
-  field.setFocus();
-  field.selectAll();
-  if (execDialog(d,"link")!=QDialog::Accepted || !valid() || field.text().trimmed().isEmpty()) return false;
-  target=field.text();
-  symbolic=!hard.isChecked();
-  return true;
-}
-
 //===========================================================================
 // Duplicate / Move (server side)
 //===========================================================================

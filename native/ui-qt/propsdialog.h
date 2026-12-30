@@ -51,8 +51,6 @@ struct PropsResult
 PropsResult showPropertiesDialog(QWidget * parent, const PropsRequest & request);
 
 QString browseLinkTarget(QWidget *parent,QString start,bool remote,bool hard,const std::function<bool()> &valid);
-bool showLinkDialog(QWidget *parent,QString name,QString &target,bool &symbolic,bool canSymbolic,bool canHard,
-                    QString dir,bool remote,const std::function<bool()> &valid);
 
 // Duplicate / Move on the server: target directory and (for a single entry) the new name.
 bool showRemoteCopyDialog(QWidget * parent, bool move, const QStringList & names, QString & targetDir, QString & newName);
