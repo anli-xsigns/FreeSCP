@@ -5284,10 +5284,9 @@ int main(int argc, char ** argv)
       auto valid=[&,pane,dir=pane->path(),session=visibleSession(),owner=pane->history] {
         return !busy() && pane==active && pane->path()==dir && visibleSession()==session && pane->history==owner;
       };
-      QString target=initial;
-      bool symbolic=canSym;
-      if (showLinkDialog(&window,name,target,symbolic,canSym,canHard,pane->path(),pane->isRemote(),valid) && valid())
+      pane->pickLink(name,initial,canSym,canHard,valid,[&,pane,name](QString target,bool symbolic) {
         createLink(pane,name,target,symbolic);
+      });
       return {};
     });
   };

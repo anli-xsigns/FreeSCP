@@ -42,14 +42,15 @@
       require(field && field->selectedText()==labels[i] && pane->view()->model()->rowCount()==rows+1,"draft");
       require(!QFileInfo::exists(root+(pane==left?"/local/":"/right/")+labels[i]),"no early write");
       field->setText(name);
-      if (i==2 && confirm) QTimer::singleShot(10,&window,[&]{
-        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        require(d && d->findChild<QLineEdit*>("target"),"link target");
-        d->findChild<QLineEdit*>("target")->setText("note.txt");
-        d->accept();
-      });
       QKeyEvent finish(QEvent::KeyPress,confirm?Qt::Key_Return:Qt::Key_Escape,Qt::NoModifier);
       QApplication::sendEvent(field,&finish);
+      if (i==2 && confirm) {
+        auto *target=qobject_cast<QLineEdit*>(window.focusWidget());
+        require(target && target->objectName()=="target","link target");
+        target->setText("note.txt");
+        QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+        QApplication::sendEvent(target,&enter);
+      }
       if (!i && confirm) {
         auto *editor=editorTabs->current();
         require(editor && editor->text().isEmpty() && editor->close(),"empty editor");

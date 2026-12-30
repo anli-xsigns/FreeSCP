@@ -4,6 +4,14 @@
 <context>
     <name>FscText</name>
     <message>
+        <source>Click a target in the file list</source>
+        <translation>Ziel in der Dateiliste anklicken</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Erstellen</translation>
+    </message>
+    <message>
         <source>Select server folder</source>
         <translation>Serverordner auswählen</translation>
     </message>
@@ -2198,14 +2206,6 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Erstellt: </translation>
     </message>
     <message>
-        <source>Create folder failed</source>
-        <translation>Ordner konnte nicht erstellt werden</translation>
-    </message>
-    <message>
-        <source>Create folder</source>
-        <translation>Ordner erstellen</translation>
-    </message>
-    <message>
         <source>Error creating folder &quot;%1&quot;.
 
 %2</source>
@@ -2240,16 +2240,8 @@ Erwartete Endgröße: %2 Byte.</translation>
         <translation>Datei erstellen</translation>
     </message>
     <message>
-        <source>The file name cannot contain &quot;/&quot;.</source>
-        <translation>Der Dateiname darf kein „/“ enthalten.</translation>
-    </message>
-    <message>
         <source>&quot;%1&quot; already exists.</source>
         <translation>„%1“ ist bereits vorhanden.</translation>
-    </message>
-    <message>
-        <source>Created %1</source>
-        <translation>%1 erstellt</translation>
     </message>
     <message>
         <source>Create file failed — %1</source>
@@ -2853,10 +2845,6 @@ Erwartete Endgröße: %2 Byte.</translation>
     <message>
         <source>Only verified moves to an unused path on the same filesystem are reversible.</source>
         <translation>Nur geprüfte Verschiebungen auf einen freien Pfad im selben Dateisystem können rückgängig gemacht werden.</translation>
-    </message>
-    <message>
-        <source>New name for %1</source>
-        <translation>Neuer Name für %1</translation>
     </message>
     <message>
         <source>Server trash cleanup</source>
@@ -6227,24 +6215,12 @@ Stattdessen als UTF-8 speichern?</translation>
         <translation>Die Berechtigungen müssen aus drei oder vier Oktalziffern bestehen, z. B. 644 oder 0755.</translation>
     </message>
     <message>
-        <source>&amp;Link file:</source>
-        <translation>&amp;Verknüpfungsname:</translation>
-    </message>
-    <message>
         <source>&amp;Point link to:</source>
         <translation>Verknüpfungs&amp;ziel:</translation>
     </message>
     <message>
         <source>&amp;Hard link</source>
         <translation>&amp;Harte Verknüpfung</translation>
-    </message>
-    <message>
-        <source>Enter the name of the link and what it points to.</source>
-        <translation>Geben Sie Namen und Ziel der Verknüpfung ein.</translation>
-    </message>
-    <message>
-        <source>The link name cannot contain &quot;/&quot;: it is created in the current directory.</source>
-        <translation>Der Name darf kein „/“ enthalten. Die Verknüpfung wird im aktuellen Ordner erstellt.</translation>
     </message>
     <message>
         <source>%1 %2 to directory:</source>

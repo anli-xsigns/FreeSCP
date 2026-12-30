@@ -18,6 +18,8 @@
 #include "filemarks.h"
 #include "protectedpaths.h"
 #include <QPushButton>
+#include <QCheckBox>
+#include "propsdialog.h"
 #include <QCryptographicHash>
 #include "shortcuts.h"
 #include "toolbars.h"
@@ -604,6 +606,8 @@ public:
       updateStatus();
       if (onStatusChanged) onStatusChanged();
     });
+    linkSlot=new QVBoxLayout;
+    layout->addLayout(linkSlot);
     layout->addWidget(status);
 
     QObject::connect(FView, &QTableView::doubleClicked,
@@ -734,9 +738,73 @@ public:
   localArtwork::Loader artwork;
 #endif
   QTableView * view() const { return FView; }
+  void pickLink(QString name,QString initial,bool canSym,bool canHard,std::function<bool()> valid,
+                std::function<void(QString,bool)> create) {
+    cancelName();
+    cancelLink();
+    resetRenameClick();
+    linkBar=new QWidget(this);
+    linkBar->setObjectName("linkBar");
+    auto *box=new QVBoxLayout(linkBar);
+    box->setContentsMargins(4,4,4,4);
+    auto *hint=new QLabel(FscText::tr("Click a target in the file list")+" · "+name);
+    hint->setTextFormat(Qt::PlainText);
+    hint->setWordWrap(true);
+    box->addWidget(hint);
+    auto *row=new QHBoxLayout;
+    box->addLayout(row);
+    linkPath=new QLineEdit(initial);
+    linkPath->setObjectName("target");
+    linkPath->setAccessibleName(FscText::tr("&Point link to:"));
+    row->addWidget(linkPath,1);
+    auto *browse=new QPushButton(FscText::tr("Browse…"));
+    browse->setObjectName("browseLink");
+    row->addWidget(browse);
+    row=new QHBoxLayout;
+    box->addLayout(row);
+    linkHard=new QCheckBox(FscText::tr("&Hard link"));
+    linkHard->setObjectName("hard");
+    linkHard->setChecked(!canSym);
+    linkHard->setEnabled(canSym && canHard);
+    row->addWidget(linkHard);
+    row->addStretch();
+    auto *cancel=new QPushButton(FscText::tr("Cancel"));
+    row->addWidget(cancel);
+    linkCreate=new QPushButton(FscText::tr("Create"));
+    linkCreate->setObjectName("createLink");
+    row->addWidget(linkCreate);
+    linkSlot->addWidget(linkBar);
+    for (auto *child:linkBar->findChildren<QWidget*>()) child->installEventFilter(this);
+    connect(cancel,&QPushButton::clicked,linkBar,[this]{ cancelLink(); FView->setFocus(); });
+    connect(browse,&QPushButton::clicked,linkBar,[this,valid,bar=linkBar] {
+      const auto path=browseLinkTarget(window(),FPath,FRemote,linkHard->isChecked(),valid);
+      if (bar==linkBar && valid() && !path.isEmpty()) linkPath->setText(path);
+    });
+    auto update=[this] {
+      const auto path=linkPath->text();
+      const auto *item=entryNamed(QFileInfo(path).fileName());
+      const bool listed=QDir::cleanPath(QDir(FPath).absoluteFilePath(path))==QDir(FPath).filePath(QFileInfo(path).fileName());
+      linkCreate->setEnabled(!path.trimmed().isEmpty() && !path.contains(QChar::Null) &&
+          !(linkHard->isChecked() && listed && item && (item->isDir || item->isLink)));
+    };
+    connect(linkPath,&QLineEdit::textChanged,linkBar,update);
+    connect(linkHard,&QCheckBox::toggled,linkBar,update);
+    connect(linkCreate,&QPushButton::clicked,linkBar,[this,valid,create] {
+      const auto path=linkPath->text();
+      const bool symbolic=!linkHard->isChecked();
+      cancelLink();
+      FView->setFocus();
+      if (valid()) create(path,symbolic);
+    });
+    update();
+    linkBar->show();
+    linkPath->setFocus();
+    linkPath->selectAll();
+  }
   bool editingName() const { return nameField!=nullptr; }
   using NameCommit=std::function<QString(QString)>;
   void editName(int row,QString text,int length,NameCommit commit,QIcon icon={}) {
+    cancelLink();
     cancelName();
     if (row<0) {
       row=FModel->rowCount();
@@ -824,6 +892,7 @@ public:
   }
   void setLocal()
   {
+    cancelLink();
     ++listingRequest;
     const bool changed = FRemote;
     FRemote = false; FLabel.clear(); viewScope="local";
@@ -837,6 +906,7 @@ public:
   }
   void setRemote(const QString & label,QString scope={})
   {
+    cancelLink();
     ++listingRequest;
     const bool changed = !FRemote || FLabel != label;
 #ifdef Q_OS_MACOS
@@ -963,6 +1033,7 @@ public:
     }
     saveSelection();
     const bool changedPath=FPath!=path;
+    if (FPath!=path) cancelLink();
     FPath = path;
     if (history->quickPath!=path) history->quick.clear();
     {
@@ -1546,6 +1617,38 @@ protected:
   }
   bool eventFilter(QObject * obj, QEvent * ev) override
   {
+    if (linkBar && obj==FView && ev->type()==QEvent::Hide) cancelLink();
+    if (linkBar && (obj==FView || linkBar->isAncestorOf(qobject_cast<QWidget*>(obj))) &&
+        (ev->type()==QEvent::ShortcutOverride || ev->type()==QEvent::KeyPress)) {
+      const auto key=static_cast<QKeyEvent*>(ev)->key();
+      if (key==Qt::Key_Escape || key==Qt::Key_Return || key==Qt::Key_Enter) {
+        if (ev->type()==QEvent::ShortcutOverride) { ev->accept(); return true; }
+        if (key==Qt::Key_Escape) { cancelLink(); FView->setFocus(); }
+        else linkCreate->click();
+        return true;
+      }
+    }
+    if (linkBar && obj==FView->viewport() && (ev->type()==QEvent::MouseButtonPress ||
+        ev->type()==QEvent::MouseButtonRelease || ev->type()==QEvent::MouseButtonDblClick)) {
+      auto *mouse=static_cast<QMouseEvent*>(ev);
+      if (mouse->button()==Qt::LeftButton) {
+        if (ev->type()==QEvent::MouseButtonPress) {
+          const int row=FView->rowAt(mouse->pos().y());
+          if (row>=0 && row<int(FEntries.size())) {
+            const auto &entry=FEntries[row];
+            if (!entry.isParent && !(linkHard->isChecked() && (entry.isDir || entry.isLink))) {
+              const auto name=u8(entry.name);
+              FView->setFocus();
+              selectNames({name});
+              linkPath->setText(QDir(FPath).filePath(name));
+            }
+          }
+        }
+        return true;
+      }
+    }
+    if (linkBar && obj==FView->viewport() && ev->type()==QEvent::MouseMove &&
+        static_cast<QMouseEvent*>(ev)->buttons().testFlag(Qt::LeftButton)) return true;
     if (obj==nameField) {
       if (ev->type()==QEvent::FocusOut || ev->type()==QEvent::Hide) cancelName();
       else if (ev->type()==QEvent::KeyPress || ev->type()==QEvent::ShortcutOverride) {
@@ -1733,6 +1836,18 @@ protected:
   }
 
 private:
+  QVBoxLayout *linkSlot=nullptr;
+  QWidget *linkBar=nullptr;
+  QLineEdit *linkPath=nullptr;
+  QCheckBox *linkHard=nullptr;
+  QPushButton *linkCreate=nullptr;
+  void cancelLink() {
+    if (!linkBar) return;
+    auto *bar=linkBar;
+    linkBar=nullptr;
+    bar->hide();
+    bar->deleteLater();
+  }
   QLineEdit *nameField=nullptr;
   QPersistentModelIndex nameIndex;
   NameCommit nameCommit;
