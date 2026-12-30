@@ -2672,6 +2672,16 @@ bool exclusiveRename(const std::string & from, const std::string & to, std::stri
   return remoteRename(from,to,&error);
 }
 
+bool remoteFilePresent(const std::string & pathUtf8)
+{
+  ENGINE_LOCK;
+  if (!remoteConnected()) return false;
+  try {
+    std::unique_ptr<TRemoteFile> file(g_terminal->TryReadFile(FromU8(pathUtf8)));
+    return file && !file->IsDirectory;
+  } catch (...) { return false; }
+}
+
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8, std::string * error)
 {
   ENGINE_LOCK;

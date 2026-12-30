@@ -4564,42 +4564,49 @@ int main(int argc, char ** argv)
     auto *pane=active;
     const auto *entry=pane->entryNamed(sel.first());
     if (!entry || entry->isParent) return;
-    auto renameOne=[&,pane,sel,dir=pane->path(),session=visibleSession()](QString nn) -> QString {
-      if (nn==sel.first()) return {};
-      if (busy() || pane!=active || pane->path()!=dir || visibleSession()!=session || !pane->contains(sel.first()))
+    const bool sequence=scriptedRename.isEmpty() && !entry->isDir;
+    auto renameOne=[&,pane,sequence,dir=pane->path(),session=visibleSession(),owner=pane->history](QString from,QString nn) -> QString {
+      if (busy() || pane!=active || pane->path()!=dir || visibleSession()!=session || owner!=pane->history || !pane->contains(from))
         return FscText::tr("The operation failed.");
+      if (nn==from) return {};
       for (const auto &item:pane->unfilteredEntries())
         if (u8(item.name)==nn) return FscText::tr("\"%1\" already exists.").arg(nn);
       std::string err;
-      if (s3Folder(pane,sel.first())) {
+      if (s3Folder(pane,from)) {
         pane->returnRenameFocus();
-        runPrefix(pane,sel.first(),QDir(pane->path()).filePath(nn),true);
+        runPrefix(pane,from,QDir(pane->path()).filePath(nn),true);
         return {};
       }
-      bool ok = pane->isRemote() ? engine::remoteRename(s8(sel.first()), s8(nn), &err)
-                                   : engine::localRename(s8(pane->path()), s8(sel.first()), s8(nn), &err);
+      bool ok = pane->isRemote() ? engine::remoteRename(s8(from), s8(nn), &err)
+                                   : engine::localRename(s8(pane->path()), s8(from), s8(nn), &err);
       auto group=ok?beginUndo(pane,FscText::tr("Rename")):0;
-      logAction(pane,{},FscText::tr("Rename"),QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn),ok,group);
-      if (ok) fileUndo.add(group,QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn));
-      if (ok) fileMarks::relocate(pane->markScope(),QDir(pane->path()).filePath(sel.first()),QDir(pane->path()).filePath(nn));
+      logAction(pane,{},FscText::tr("Rename"),QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(nn),ok,group);
+      if (ok) fileUndo.add(group,QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(nn));
+      if (ok) fileMarks::relocate(pane->markScope(),QDir(pane->path()).filePath(from),QDir(pane->path()).filePath(nn));
       if (!ok) return FscText::tr("Rename failed — %1").arg(u8(err));
-      pane->returnRenameFocus();
-      pane->refresh();
-      pane->selectNames({nn});
+      if (!sequence) {
+        pane->returnRenameFocus();
+        pane->refresh();
+        pane->selectNames({nn});
+      }
       window.statusBar()->showMessage(FscText::tr("Renamed to %1").arg(nn));
       return {};
     };
+    const auto name=sel.first();
+    const int row=int(entry-pane->entries().data());
+    if (sequence) {
+      pane->editFileName(row,renameOne);
+      return;
+    }
+    auto single=[name,renameOne](QString nn) { return renameOne(name,nn); };
     if (!scriptedRename.isEmpty()) {
-      const auto name=scriptedRename;
+      const auto proposed=scriptedRename;
       scriptedRename.clear();
-      const auto error=renameOne(name);
+      const auto error=single(proposed);
       if (!error.isEmpty()) window.statusBar()->showMessage(error);
       return;
     }
-    const auto name=sel.first();
-    const auto dot=name.lastIndexOf('.');
-    pane->editName(int(entry-pane->entries().data()),name,
-                   !entry->isDir && dot>0 && dot+1<name.size()?dot:name.size(),renameOne);
+    pane->editName(row,name,name.size(),single);
   };
   for (auto *pane:{left,right}) pane->onRename=[&,pane] {
     pane->onActivated();

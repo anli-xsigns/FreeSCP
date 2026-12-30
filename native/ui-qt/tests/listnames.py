@@ -13,6 +13,9 @@ async def run(root):
         folder = root / pane
         folder.mkdir()
         (folder / "Fotos.2026").mkdir()
+        (folder / "sequence" / "dir").mkdir(parents=True)
+        for stem in "ABC":
+            (folder / "sequence" / (stem + ".txt")).write_text(stem)
         for name in ("focus-a.txt", "focus-c.txt", "focus-z.txt", "vector-transporter-h1080p.mkv", "archiv.tar.gz", ".env.local", "README", ".gitignore", "Name."):
             (folder / name).write_text("source")
     editor = root / "mockeditor"

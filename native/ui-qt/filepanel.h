@@ -806,6 +806,18 @@ public:
     if (nameField && nameField->hasFocus()) FView->setFocus(Qt::OtherFocusReason);
   }
   bool editingName() const { return nameField!=nullptr; }
+  using FileRename=std::function<QString(QString,QString)>;
+  static int stemLength(const QString &name) {
+    const int dot=name.lastIndexOf('.');
+    return dot>0 && dot+1<name.size()?dot:name.size();
+  }
+  void editFileName(int row,FileRename rename) {
+    auto name=u8(FEntries[row].name);
+    editName(row,name,stemLength(name),[this,rename](QString next) {
+      return rename(u8(FEntries.at(nameIndex.row()).name),next);
+    });
+    renamingFile=true;
+  }
   using NameCommit=std::function<QString(QString)>;
   void editName(int row,QString text,int length,NameCommit commit,QIcon icon={}) {
     cancelLink();
@@ -1654,11 +1666,16 @@ protected:
     if (linkBar && obj==FView->viewport() && ev->type()==QEvent::MouseMove &&
         static_cast<QMouseEvent*>(ev)->buttons().testFlag(Qt::LeftButton)) return true;
     if (obj==nameField) {
-      if (ev->type()==QEvent::FocusOut || ev->type()==QEvent::Hide) cancelName();
+      if (ev->type()==QEvent::FocusOut || ev->type()==QEvent::Hide) finishName(false);
       else if (ev->type()==QEvent::KeyPress || ev->type()==QEvent::ShortcutOverride) {
         auto *key=static_cast<QKeyEvent*>(ev);
         if (ev->type()==QEvent::ShortcutOverride) { ev->accept(); return true; }
-        if (key->key()==Qt::Key_Escape) { cancelName(); FView->setFocus(); return true; }
+        if (key->key()==Qt::Key_Escape) { finishName(true); return true; }
+        if (renamingFile && (key->key()==Qt::Key_Tab || key->key()==Qt::Key_Backtab) &&
+            !(key->modifiers() & ~Qt::ShiftModifier)) {
+          if (!key->isAutoRepeat()) confirmName(key->key()==Qt::Key_Backtab || key->modifiers().testFlag(Qt::ShiftModifier)?-1:1);
+          return true;
+        }
         if (key->key()==Qt::Key_Return || key->key()==Qt::Key_Enter) {
           if (!key->isAutoRepeat()) confirmName();
           return true;
@@ -1855,6 +1872,18 @@ private:
   QLineEdit *nameField=nullptr;
   QPersistentModelIndex nameIndex;
   NameCommit nameCommit;
+  bool renamingFile=false, pendingSort=false;
+  void finishName(bool focus) {
+    const bool reorder=pendingSort && nameIndex.isValid();
+    const auto last=reorder?u8(FEntries.at(nameIndex.row()).name):QString();
+    cancelName();
+    if (focus) FView->setFocus();
+    if (reorder) {
+      if (focus) refresh();
+      else applyFilters();
+      selectNames({last});
+    }
+  }
   void positionName() {
     if (!nameField || !nameIndex.isValid()) return;
     auto rect=FView->visualRect(nameIndex);
@@ -1866,27 +1895,50 @@ private:
     auto *field=nameField;
     nameField=nullptr;
     nameCommit={};
+    renamingFile=pendingSort=false;
     field->removeEventFilter(this);
     field->hide();
     field->deleteLater();
     FModel->setDraft(false);
   }
-  void confirmName() {
+  void confirmName(int step=0) {
     if (!nameIndex.isValid() || !nameCommit) { cancelName(); return; }
     auto *field=nameField;
     const auto text=field->text();
     const auto commit=nameCommit; // refreshing the model may destroy the active callback
     const auto error=text.trimmed().isEmpty() || text=="." || text==".." || text.contains('/') || text.contains(QChar::Null)
       ? FscText::tr("Invalid name") : commit(text);
-    if (error.isEmpty()) {
-      if (field==nameField) {
-        cancelName();
-        FView->setFocus();
-      }
-    } else if (field==nameField) {
+    if (field!=nameField || !nameIndex.isValid()) return;
+    if (!error.isEmpty()) {
       QToolTip::showText(field->mapToGlobal(field->rect().bottomLeft()),error.toHtmlEscaped(),field);
       field->selectAll();
+      return;
     }
+    if (!renamingFile) { finishName(true); return; }
+    int row=nameIndex.row();
+    // Keep the current projection stable until the sequence ends.
+    if (u8(FEntries[row].name)!=text) {
+      FAll[visibleOrder[row]].name=FEntries[row].name=s8(text);
+      pendingSort=true;
+      FModel->repaintNames();
+    }
+    if (!step) { finishName(true); return; }
+    do {
+      row+=step;
+      if (row<0 || row>=int(FEntries.size())) { finishName(true); return; }
+    } while (FEntries[row].isDir || FEntries[row].isParent);
+    const auto next=u8(FEntries[row].name);
+    const auto path=QDir(FPath).filePath(next);
+    const auto request=listingRequest;
+    const bool present=FRemote ? engine::remoteFilePresent(s8(path)) :
+      (QFileInfo(path).isFile() || QFileInfo(path).isSymLink());
+    if (field!=nameField || !nameIndex.isValid() || request!=listingRequest || !field->hasFocus()) return;
+    if (!present) { pendingSort=true; finishName(true); return; }
+    nameIndex=FModel->index(row,nameIndex.column());
+    selectNames({next});
+    positionName();
+    field->setText(next);
+    field->setSelection(0,stemLength(next));
   }
   struct NameClick {
     QPersistentModelIndex index;

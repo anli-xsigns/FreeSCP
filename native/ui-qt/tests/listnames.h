@@ -23,11 +23,11 @@
       pane->refresh();
       auto *view=pane->view();
       // Dispatch through the window so Qt must route each key to the real focus widget.
-      auto typeKey=[&](int code,QString text={}) {
+      auto typeKey=[&](int code,QString text={},Qt::KeyboardModifiers modifiers=Qt::NoModifier) {
         for (auto type:{QEvent::KeyPress,QEvent::KeyRelease}) {
           auto *receiver=QGuiApplication::focusWindow();
           require(receiver && receiver==window.windowHandle(),"active window");
-          QKeyEvent event(type,code,Qt::NoModifier,text);
+          QKeyEvent event(type,code,modifiers,text);
           QApplication::sendEvent(receiver,&event);
         }
         QApplication::processEvents();
@@ -36,6 +36,79 @@
       view->setFocus();
       pane->onActivated();
       pane->changeSort(0,true);
+      QApplication::processEvents();
+      const auto original=pane->path();
+      require(pane->navigate(QDir(original).filePath("sequence")),"sequence folder");
+      auto visible=[&] {
+        QStringList files;
+        for (const auto &item:pane->entries()) if (!item.isDir && !item.isParent) files<<u8(item.name);
+        return files.join(",");
+      };
+      auto editing=[&](QString stem) {
+        auto *line=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(line && line->selectedText()==stem && line->text()==stem+".txt" &&
+                pane->selectedItems()==QStringList{line->text()},"sequence selection");
+        return line;
+      };
+      auto backtab=[&]{ typeKey(Qt::Key_Backtab,{},Qt::ShiftModifier); };
+      pane->selectNames({"A.txt"});
+      typeKey(Qt::Key_F2);
+      editing("A");
+      typeKey(Qt::Key_Z,"Z");
+      typeKey(Qt::Key_Tab);
+      editing("B");
+      require(visible()=="Z.txt,B.txt,C.txt" && QFileInfo::exists(base+"sequence/Z.txt"),"stable order after write");
+      typeKey(Qt::Key_Tab);
+      editing("C");
+      backtab();
+      editing("B");
+      typeKey(Qt::Key_X,"X");
+      typeKey(Qt::Key_Escape);
+      require(view->hasFocus() && visible()=="B.txt,C.txt,Z.txt" && pane->selectedItems()==QStringList{"B.txt"},"cancel current only");
+      typeKey(Qt::Key_F2);
+      backtab();
+      require(view->hasFocus() && !pane->editingName(),"first file boundary");
+      pane->selectNames({"Z.txt"});
+      typeKey(Qt::Key_F2);
+      typeKey(Qt::Key_D,"D");
+      typeKey(Qt::Key_Tab);
+      require(view->hasFocus() && visible()=="B.txt,C.txt,D.txt","last file boundary");
+      require(pane->setFilter("*.txt"),"sequence mask");
+      pane->selectNames({"B.txt"});
+      typeKey(Qt::Key_F2);
+      auto *line=editing("B");
+      line->setText("C.txt");
+      typeKey(Qt::Key_Tab);
+      require(line->hasFocus() && line->text()=="C.txt","tab conflict");
+      line->setText("bad/path");
+      typeKey(Qt::Key_Tab);
+      require(line->hasFocus(),"tab invalid");
+      line->setText("out.bin");
+      typeKey(Qt::Key_Tab);
+      editing("C");
+      require(visible()=="out.bin,C.txt,D.txt","deferred filter");
+      typeKey(Qt::Key_E,"E");
+      typeKey(Qt::Key_Return);
+      require(view->hasFocus() && visible()=="D.txt,E.txt" && pane->selectedItems()==QStringList{"E.txt"},"end filter");
+      typeKey(Qt::Key_F2);
+      require(QFile::remove(base+"sequence/D.txt"),"remove previous");
+      backtab();
+      require(view->hasFocus() && !pane->editingName() && visible()=="E.txt","missing neighbor");
+      pane->setFilter({});
+      pane->selectNames({"out.bin"});
+      typeKey(Qt::Key_F2);
+      auto *removed=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+      require(removed && removed->text()=="out.bin","selected source");
+      require(QFile::remove(base+"sequence/out.bin"),"remove source");
+      removed->setText("lost.bin");
+      typeKey(Qt::Key_Tab);
+      require(removed->hasFocus() && !QFileInfo::exists(base+"sequence/lost.bin"),"failed rename stays editable");
+      typeKey(Qt::Key_Escape);
+      pane->selectNames({"E.txt"});
+      typeKey(Qt::Key_F2);
+      require(pane->navigate(original),"leave sequence");
+      require(!pane->editingName(),"directory change cancels sequence");
+      qInfo()<<"PASS Tab/Backtab, immediate writes, deferred filter and sort, boundaries and missing neighbor"<<pane->isRemote();
       pane->selectNames({"focus-z.txt"});
       QApplication::processEvents();
       for (bool down:{true,false}) {
