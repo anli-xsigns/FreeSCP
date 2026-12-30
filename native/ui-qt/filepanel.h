@@ -801,6 +801,10 @@ public:
     linkPath->setFocus();
     linkPath->selectAll();
   }
+  void returnRenameFocus() {
+    // A refresh removes the editor. Move focus before Qt chooses the next widget.
+    if (nameField && nameField->hasFocus()) FView->setFocus(Qt::OtherFocusReason);
+  }
   bool editingName() const { return nameField!=nullptr; }
   using NameCommit=std::function<QString(QString)>;
   void editName(int row,QString text,int length,NameCommit commit,QIcon icon={}) {
