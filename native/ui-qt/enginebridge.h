@@ -367,6 +367,7 @@ std::string serverSha256(const std::string &path);
 bool exclusiveRenameSupported();
 bool moveWithoutReplacement(const std::string & from, const std::string & to, std::string & error);
 bool exclusiveRename(const std::string & from, const std::string & to, std::string & error);
+bool remoteFilePresent(const std::string & pathUtf8);
 bool remoteRename(const std::string & oldNameUtf8, const std::string & newNameUtf8,
                   std::string * error = nullptr);
 
