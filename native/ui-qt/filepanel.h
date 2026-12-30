@@ -1130,6 +1130,48 @@ public:
   int hiddenCount() const { return FHiddenCount; }
   int filteredCount() const { return FFilteredCount; }
 
+  // Compare decimal runs without conversion to a bounded integer. Leading
+  // zeros only break ties once all subsequent text and numbers agree.
+  static int compareNames(QStringView left,QStringView right) {
+    int padding=0;
+    while (!left.isEmpty() && !right.isEmpty()) {
+      qsizetype common=0;
+      while (common<left.size() && common<right.size() &&
+             !left[common].isDigit() && !right[common].isDigit()) ++common;
+      if (common) {
+        const int text=left.first(common).compare(right.first(common),Qt::CaseInsensitive);
+        if (text) return text;
+        left=left.sliced(common);
+        right=right.sliced(common);
+        continue;
+      }
+      if (!left.front().isDigit() || !right.front().isDigit()) {
+        // Treat all decimal digits as occupying the same range as ASCII digits.
+        return left.front().isDigit() ? (right.front()<u'0'?1:-1) : (left.front()<u'0'?-1:1);
+      }
+      auto number=[](QStringView &rest) {
+        qsizetype end=0;
+        while (end<rest.size() && rest[end].isDigit()) ++end;
+        qsizetype start=0;
+        while (start<end && rest[start].digitValue()==0) ++start;
+        const auto digits=rest.sliced(start,end-start);
+        rest=rest.sliced(end);
+        return digits;
+      };
+      const auto before=left.size()-right.size();
+      const auto a=number(left),b=number(right);
+      if (a.size()!=b.size()) return a.size()<b.size()?-1:1;
+      for (qsizetype i=0;i<a.size();++i) {
+        const int difference=a[i].digitValue()-b[i].digitValue();
+        if (difference) return difference;
+      }
+      const auto extra=before-(left.size()-right.size());
+      if (!padding && extra) padding=extra<0?-1:1;
+    }
+    if (left.isEmpty()!=right.isEmpty()) return left.isEmpty()?-1:1;
+    return padding;
+  }
+
   // Sort FEntries by the active column (".." always first), then dirs-first within the
   // chosen key (WinSCP groups folders), respecting ascending/descending.
   void sortEntries()
@@ -1168,7 +1210,7 @@ public:
         case ColType: c = QString::compare(typeOf(a), typeOf(b), Qt::CaseInsensitive); break;
         default: break;
       }
-      if (c == 0) c = QString::compare(names[i], names[j], Qt::CaseInsensitive);   // Name, and the tie-break
+      if (c == 0) c = compareNames(names[i],names[j]);   // Name, and the tie-break
       if (c == 0) c = QString::compare(names[i], names[j]);
       return FSortAsc ? (c < 0) : (c > 0);
     });

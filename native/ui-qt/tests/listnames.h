@@ -38,6 +38,41 @@
       pane->changeSort(0,true);
       QApplication::processEvents();
       const auto original=pane->path();
+      require(pane->navigate(QDir(original).filePath("numbers")),"numeric fixtures");
+      QStringList folders,movies;
+      for (int n:{1,2,9,10,11,100}) {
+        folders<<"Folder "+QString::number(n);
+        movies<<"Fast and Furious "+QString::number(n)+".mkv";
+      }
+      auto rows=[&] {
+        QStringList result;
+        for (int row=0;row<view->model()->rowCount();++row)
+          result<<view->model()->index(row,0).data().toString();
+        return result;
+      };
+      QStringList files=QStringList{"AAA"}+movies+QStringList{
+        "Long "+QString(80,'9'),"Long 1"+QString(80,'0'),
+        "S2E9.mkv","S2E10.mkv","S10E1.mkv","Teil 2","Teil 02"};
+      const auto parent=rows().value(0)==".."?QStringList{".."}:QStringList{};
+      const auto expected=parent+folders+files;
+      require(rows()==expected,"natural ascending");
+      pane->refresh();
+      require(rows()==expected,"stable refresh");
+      pane->changeSort(1,true);
+      require(rows().mid(parent.size()+folders.size(),movies.size())==movies && rows().last()=="AAA","size then natural names");
+      pane->changeSort(0,false);
+      std::reverse(files.begin(),files.end());
+      std::reverse(folders.begin(),folders.end());
+      require(rows()==parent+folders+files,"natural descending");
+      pane->changeSort(0,true);
+      pane->selectNames({movies.first()});
+      typeKey(Qt::Key_F2);
+      typeKey(Qt::Key_F,"Fast and Furious 20");
+      typeKey(Qt::Key_Tab);
+      require(rows().indexOf("Fast and Furious 20.mkv")==expected.indexOf(movies.first()),"unchanged during sequence");
+      typeKey(Qt::Key_Escape);
+      require(rows().indexOf("Fast and Furious 20.mkv")==expected.indexOf(movies[4]),"natural order after sequence");
+      qInfo()<<"PASS natural names, folders, episodes, padding, long numbers, ties and deferred ordering"<<pane->isRemote();
       require(pane->navigate(QDir(original).filePath("sequence")),"sequence folder");
       auto visible=[&] {
         QStringList files;

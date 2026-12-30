@@ -14,6 +14,15 @@ async def run(root):
         folder.mkdir()
         (folder / "Fotos.2026").mkdir()
         (folder / "sequence" / "dir").mkdir(parents=True)
+        numbers = folder / "numbers"
+        numbers.mkdir()
+        for value in (100, 11, 10, 9, 2, 1):
+            (numbers / f"Folder {value}").mkdir()
+            (numbers / f"Fast and Furious {value}.mkv").touch()
+        for name in ("S2E10.mkv", "S10E1.mkv", "S2E9.mkv", "Teil 02", "Teil 2",
+                     "Long " + "9" * 80, "Long 1" + "0" * 80):
+            (numbers / name).touch()
+        (numbers / "AAA").write_text("larger")
         for stem in "ABC":
             (folder / "sequence" / (stem + ".txt")).write_text(stem)
         for name in ("focus-a.txt", "focus-c.txt", "focus-z.txt", "vector-transporter-h1080p.mkv", "archiv.tar.gz", ".env.local", "README", ".gitignore", "Name."):
