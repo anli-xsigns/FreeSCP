@@ -1,3 +1,76 @@
+  uiCmd["servers-test"]=[&](const QStringList &args) {
+    using syncTest::require;
+    QList<int> tabs;
+    for (int i : {0,1}) {
+      engine::ConnectOptions options;
+      options.host = "127.0.0.1";
+      options.port = qgetenv("TEST_PORTS").split(',').at(i).toInt();
+      options.user = "test";
+      options.password = qgetenv("TEST_PASS").split(',').at(i).toStdString();
+      options.protocol = engine::Protocol::Sftp;
+      require(connectWith(options),"open session");
+      tabs.append(tabBar->currentIndex());
+      tabBar->setTabText(tabs.last(),"Same");
+    }
+    openServerSearch();
+    require(serverFinder && serverFinder->servers->topLevelItemCount()==2,"two sessions");
+    auto &d=*serverFinder;
+    auto row=[&](int i){return d.servers->topLevelItem(i);};
+    int a=tabSessions[tabs[0]].sessionId,b=tabSessions[tabs[1]].sessionId;
+    auto wait=[&]{
+      QElapsedTimer clock;
+      clock.start();
+      while (d.running() && clock.elapsed()<15000) {
+        QApplication::processEvents();
+        QThread::msleep(5);
+      }
+      require(!d.running(),"search timeout");
+    };
+    auto run=[&]{d.begin();wait();};
+    d.paths[a]->setText("/scope");
+    d.paths[b]->setText("/scope");
+    row(0)->setCheckState(0,Qt::Checked);
+    d.mask->setText("sub");
+    d.filters.kind->setCurrentIndex(2);
+    row(0)->setCheckState(0,Qt::Checked);
+    run();
+    require(d.results->topLevelItemCount()==1 && d.results->topLevelItem(0)->text(1)=="/scope/sub","folder by name");
+    d.mask->setText("*.txt");
+    d.filters.kind->setCurrentIndex(1);
+    d.filters.low->setText("4");
+    d.filters.high->setText("6");
+    d.filters.first->setText("2020-01-01");
+    d.recursive->setChecked(false);
+    run();
+    require(d.results->topLevelItemCount()==1 && d.workers().size()==1,"selected nonrecursive filters");
+    d.recursive->setChecked(true);
+    row(1)->setCheckState(0,Qt::Checked);
+    run();
+    require(d.results->topLevelItemCount()==4,"recursive");
+    for (int i=0;i<4;++i) {
+      auto *hit=d.results->topLevelItem(i);
+      auto path=hit->text(1);
+      require(d.focusHit(hit) && visibleSession()==hit->data(0,Qt::UserRole).toInt() &&
+              right->path()==QFileInfo(path).path() && right->selectedItems()==QStringList{"same.txt"},"session jump");
+    }
+    d.paths[b]->setText("/denied");
+    run();
+    require(d.results->topLevelItemCount()==2 && d.workers().last()->errors,"isolated failure");
+    auto *hit=d.results->topLevelItem(0);
+    hit->setData(0,Qt::UserRole,-1);
+    require(!d.focusHit(hit),"expired session");
+    d.paths[b]->setText("/slow");
+    d.begin();
+    qobject_cast<QPushButton*>(d.servers->itemWidget(row(1),3))->click();
+    wait();
+    require(d.workers().last()->stop && d.results->topLevelItemCount()==2,"stop one");
+    d.begin();
+    d.stopAll();
+    wait();
+    require(d.workers().first()->stop && d.workers().last()->stop,"stop all");
+    d.close();
+    qInfo("PASS multi-server search");
+  };
   uiCmd["colors-test"] = [&](const QStringList &args) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");

@@ -179,6 +179,7 @@
 #include "serverresources.h"
 #include "serverdashboard.h"
 #include "servercompare.h"
+#include "serversearch.h"
 #include "serverinspector.h"
 #include "usercron.h"
 #include "mounts.h"
@@ -6061,6 +6062,43 @@ int main(int argc, char ** argv)
     storageComparison->show();
     storageComparison->raise();
   };
+  QPointer<serverSearch::Dialog> serverFinder;
+  auto openServerSearch=[&] {
+    if (serverFinder) {serverFinder->raise();return;}
+    QList<serverSearch::Target> sources;
+    for (auto source:serverSources()) {
+      if (!source.online || !engine::storageProbe(source.id)) continue;
+      for (const auto &tab:tabSessions) if (tab.sessionId==source.id) {
+        const auto path=tab.otherHistory->lastListed;
+        sources.append({source.id,source.label+" · "+source.address+" #"+QString::number(source.id),
+                        path.isEmpty()?QStringLiteral("/"):path});
+      }
+    }
+    if (sources.isEmpty()) {
+      window.statusBar()->showMessage(FscText::tr("Background connection unavailable."),6000);
+      return;
+    }
+    serverFinder=new serverSearch::Dialog(&window,sources,[&](int id,QString path) {
+      if (engine::credentialsLocked || busy()) return false;
+      for (int i=0;i<int(tabSessions.size());++i) {
+        const auto &tab=tabSessions[i];
+        if (tab.sessionId!=id || tab.lost || tab.session<0) continue;
+        tabBar->setCurrentIndex(i);
+        const auto name=QFileInfo(path).fileName();
+        QString error;
+        if (visibleSession()!=id || !right->isRemote() || !right->navigate(QFileInfo(path).path(),&error) ||
+            id!=visibleSession()) return false;
+        right->selectNames({name});
+        if (!right->selectedItems().contains(name)) return false;
+        right->view()->setFocus();
+        window.raise();
+        return true;
+      }
+      return false;
+    });
+    serverFinder->setAttribute(Qt::WA_DeleteOnClose);
+    serverFinder->show();
+  };
   QPointer<serverResources::Comparison> comparison;
   auto openComparison=[&] {
     if (!comparison) {
@@ -8609,6 +8647,7 @@ int main(int argc, char ** argv)
     bothPanels << mCommands->addAction(appIcon("upload"), FscText::tr("&Keep Remote Directory up to Date\xE2\x80\xA6\tCtrl+U"), doKeepUpToDate);
     actSync->setText(FscText::tr("Synchronize &Browsing")); actSync->setIconText(FscText::tr("Sync browsing"));
     mCommands->addAction(actSync);
+    mCommands->addAction(appIcon("find"),FscText::tr("Search across servers"),openServerSearch);
     mCommands->addAction(appIcon("find"), FscText::tr("&Find Files\xE2\x80\xA6\tCtrl+Alt+F"), [&]{ doFind(QString()); });
     mCommands->addSeparator();
     mCommands->addAction(appIcon("terminal"),FscText::tr("Open terminal here"),terminalHere);
