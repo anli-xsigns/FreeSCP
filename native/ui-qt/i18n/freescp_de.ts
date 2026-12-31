@@ -10549,6 +10549,18 @@ Trotzdem behalten?</translation>
         <source>This existing file will remain unencrypted. Overwrite it?</source>
         <translation>Diese vorhandene Datei bleibt unverschlüsselt. Überschreiben?</translation>
     </message>
+    <message>
+        <source>Encode as %XX</source>
+        <translation>Als %XX kodieren</translation>
+    </message>
+    <message>
+        <source>Restore %XX names</source>
+        <translation>%XX-Namen zurückwandeln</translation>
+    </message>
+    <message>
+        <source>Percent encoding</source>
+        <translation>Prozentkodierung</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

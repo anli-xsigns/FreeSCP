@@ -63,12 +63,55 @@ inline bool resolve(const QStringList &paths,const QString &dir,const QString &p
   }
   return true;
 }
+inline bool safeLeaf(const QString &name) {
+  return !name.isEmpty() && name!="." && name!=".." && !name.contains('/') && !name.contains('\\') &&
+    !name.contains('\0') && !name.contains('\r') && !name.contains('\n') && name.toUtf8().size()<=255;
+}
+inline QString percentName(const QString &name,bool windows,const QString &invalid,bool decode) {
+  QString out;
+  if (decode) {
+    // Decode once. A literal percent sign is encoded as %25, even before hex digits.
+    static const QRegularExpression hex("^[0-9A-Fa-f]{2}$");
+    for (int i=0;i<name.size();++i) {
+      if (name[i]!='%' || i+2>=name.size()) {out+=name[i];continue;}
+      const auto pair=name.mid(i+1,2);
+      if (!pair.contains(hex)) {out+=name[i];continue;}
+      const QChar c(pair.toUShort(nullptr,16));
+      if (c=='/' || c=='\\' || c.unicode()<32) return {};
+      if (c=='%' || invalid.contains(c) || (windows && (c=='.' || c==' ' || i==0))) {
+        out+=c; i+=2;
+      } else out+=name[i];
+    }
+    if (!safeLeaf(out)) return {};
+    // Accept only escapes that this policy would generate.
+    const auto encoded=percentName(out,windows,invalid,false);
+    return encoded.compare(name,Qt::CaseInsensitive)==0 ? out : name;
+  }
+  static const QRegularExpression device("^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\\$|CONOUT\\$)$",
+    QRegularExpression::CaseInsensitiveOption);
+  const bool reserved=windows && device.match(name.section('.',0,0).trimmed()).hasMatch();
+  int end=name.size();
+  while (windows && end && (name[end-1]=='.' || name[end-1]==' ')) --end;
+  for (int i=0;i<name.size();++i) {
+    const auto c=name.at(i);
+    if (c=='/' || c=='\\' || c.unicode()<32) return {};
+    if (invalid.contains(c) || c=='%' || i>=end || (i==0 && reserved))
+      out+='%'+QString::number(c.unicode(),16).toUpper().rightJustified(2,'0');
+    else out+=c;
+  }
+  return out;
+}
 inline QString convert(QString name,const Settings &settings,QStringList &reasons) {
   const bool windows=settings.namePolicy==1;
   const auto replacement=settings.nameReplacement?'-':'_';
   if (settings.fileNameCase==1) name=name.toUpper();
   if (settings.fileNameCase==2) name=name.toLower();
   const QString invalid=windows?"<>:\"/\\|?*":":/";
+  if (settings.nameReplacement>=2) {
+    const auto mapped=percentName(name,windows,invalid,settings.nameReplacement==3);
+    if (mapped!=name) reasons<<FscText::tr("Percent encoding");
+    return mapped;
+  }
   const auto before=name;
   for (int i=0;i<name.size();++i)
     if (invalid.contains(name[i]) || (windows && name[i].unicode()<32)) name[i]=replacement;
@@ -121,6 +164,7 @@ struct Plan {
     if (!filter.included(path,source.folder,source.size,download && stamp?stamp+25569LL*86400LL:stamp,error)) return error.empty();
     QStringList reasons;
     const auto proposed=convert(parent<0?expand(QString::fromStdString(settings.targetName),original):original,settings,reasons);
+    if (settings.nameReplacement>=2 && !safeLeaf(proposed)) return false;
     QString name=proposed;
     const auto taken=[&](const QString &candidate) {
       const auto pathKey=key(QDir(directory).filePath(candidate));
@@ -133,7 +177,7 @@ struct Plan {
       while (taken(name));
     }
     if (name.isEmpty() || name=="." || name==".." || name.contains('/') || name.toUtf8().size()>255 ||
-        ((download || upload) && name!=original && !transfer::validTargetName(name))) return false;
+        ((download || upload) && name!=original && settings.nameReplacement!=3 && !transfer::validTargetName(name))) return false;
     const auto target=QDir(directory).filePath(name);
     if (download==upload && (key(target)==key(path) || key(target).startsWith(key(path)+"/"))) return false;
     assigned.insert(key(target));

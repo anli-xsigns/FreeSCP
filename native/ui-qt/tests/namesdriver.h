@@ -147,5 +147,48 @@
       }
     }
     require(conflicts==1,"existing destination reviewed");
-    qInfo()<<"PASS name preview and path agreement";
+    timer.stop();
+    s.nameReplacement=2;
+    require(saveTransferPresets({{id,{"Percent",s}}}) &&
+      loadTransferPresets().value(id).settings.nameReplacement==2,"percent preset");
+    engine::TransferSettings decode=s;
+    decode.nameReplacement=3;
+    for (auto original:QStringList{"Frage?.txt","Frage%3F.txt","x*","hello.","NUL.txt","Grüße"}) {
+      const auto encoded=destinationNames::convert(original,s,reasons);
+      require(destinationNames::convert(encoded,decode,reasons)==original,"roundtrip");
+    }
+    for (auto unsafe:QStringList{"%2e%2E","a%2fb","%5C","%00","%0D"})
+      require(destinationNames::convert(unsafe,decode,reasons).isEmpty(),"unsafe escape");
+    transfer::Job persisted,restoredPercent;
+    persisted.source=root+"/Frage%3F.txt";
+    persisted.destination=root+"/Frage?.txt";
+    persisted.settings=decode;
+    persisted.settings.targetName="Frage?.txt";
+    require(transfer::decode(transfer::encode(persisted),restoredPercent) &&
+      restoredPercent.settings.nameReplacement==3 && restoredPercent.settings.targetName=="Frage?.txt","queue literal restored");
+    persisted.settings.targetName="../bad";
+    require(!transfer::decode(transfer::encode(persisted),restoredPercent),"queue traversal refused");
+    QTimer review;
+    QObject::connect(&review,&QTimer::timeout,&window,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (d && d->findChild<QTableWidget*>("destinationNames")) d->accept();
+    });
+    review.start(20);
+    for (bool remote:{false,true}) {
+      const auto dir=remote?QString("/dest"):root+"/encoded";
+      const auto final=root+(remote?"/round-remote":"/round-local");
+      s.targetName="Test-*";
+      submit({root+"/Grün?"},dir,false,remote,false,false,0,&s);
+      uiCmd.at("waitidle")({});
+      const auto start=dir+"/Test-Grün%3F";
+      for (auto escaped:QStringList{"Frage%3F.txt","Frage%253F.txt"})
+        require(QFileInfo::exists((remote?root+"/right":QString())+start+"/sub%3F/"+escaped),"escaped leaf");
+      submit({start},final,remote,false,false,false,0,&decode);
+      uiCmd.at("waitidle")({});
+      for (auto name:QStringList{"Frage?.txt","Frage%3F.txt"}) {
+        QFile restored(final+"/Test-Grün?/sub?/"+name);
+        require(restored.open(QIODevice::ReadOnly) && restored.readAll()==name.toUtf8(),"restored literal");
+      }
+    }
+    qInfo()<<"PASS name preview, percent roundtrip, mask, literal percent and path agreement";
   };

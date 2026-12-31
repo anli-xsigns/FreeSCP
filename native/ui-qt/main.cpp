@@ -3219,7 +3219,8 @@ int main(int argc, char ** argv)
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
     if ((download || upload) && !editor) session = origin ? origin->sessionId : boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
     QMap<QString,QString> renamed;
-    if (!settings.targetName.empty() &&
+    const bool percent=settings.namePolicy && settings.nameReplacement>=2 && !editor && !relay && !deliver && !move;
+    if (!percent && !settings.targetName.empty() &&
         !destinationNames::resolve(paths,directory,u8(settings.targetName),!upload && !download,renamed)) {
       appMessage(&window,FscText::tr("Target name"),FscText::tr("Choose valid, distinct destination names that do not replace a source."));
       return;
@@ -3301,6 +3302,7 @@ int main(int argc, char ** argv)
         const auto leaf=QFileInfo(dest).fileName();
         job.settings.fileNameCase=0;
         job.confirm=true;
+        job.settings.targetName.clear();
         if (leaf!=file.fileName()) job.settings.targetName=leaf.toStdString();
         size=entry.size;
         if (download) job.modified=entry.modified?entry.modified+25569LL*86400LL:0;

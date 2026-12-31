@@ -562,6 +562,9 @@ void __fastcall TCopyParamType::Assign(const TCopyParamType * Source)
   COPY(LocalInvalidChars);
   COPY(CalculateSize);
   COPY(FileMask);
+#ifndef _WIN32
+  LiteralTarget = Source->LiteralTarget;
+#endif
   COPY(IncludeFileMask);
   COPY(TransferSkipList);
   COPY(TransferResumeFile);
@@ -676,6 +679,9 @@ UnicodeString __fastcall TCopyParamType::ChangeFileName(UnicodeString FileName,
 {
   if (FirstLevel)
   {
+#ifndef _WIN32
+    if (LiteralTarget) return FileMask;
+#endif
     FileName = MaskFileName(FileName, FileMask);
   }
   switch (FileNameCase) {

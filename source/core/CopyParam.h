@@ -87,6 +87,9 @@ private:
   void __fastcall SetTransferSkipList(TStrings * value);
 
 public:
+#ifndef _WIN32
+  bool LiteralTarget = false;
+#endif
   __fastcall TCopyParamType();
   __fastcall TCopyParamType(const TCopyParamType & Source);
   virtual __fastcall ~TCopyParamType();

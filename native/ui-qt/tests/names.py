@@ -16,6 +16,10 @@ async def run(root):
         (src/"nested:").mkdir(parents=True)
         for name in ("CON.txt","skip?","nested:/Grüße.txt","a:b","a?b","a_b","trail."):
             (src/name).write_text(name)
+    for folder in ("encoded","round-remote","round-local","Grün?/sub?"):
+        (root/folder).mkdir(parents=True)
+    for name in ("Frage?.txt","Frage%3F.txt"):
+        (root/"Grün?/sub?"/name).write_text(name)
     async with backend("sftp",root) as server:
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),
                  FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),
