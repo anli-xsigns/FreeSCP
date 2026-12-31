@@ -35,7 +35,9 @@
                 entries[1]->text().endsWith("F12") && !entries[7]->text().contains('\t'),"live bindings");
         for (int i:{0,1,2,3,14}) require(entries[i]->isEnabled()==(count==1),"one file");
         for (int i:{4,5,6,7,8,10,11,13,18}) require(entries[i]->isEnabled()==(count>0),"selection action");
-        require(entries[9]->menu() && entries[9]->menu()->actions().size()==3,"create actions");
+        require(entries[9]->menu() && entries[9]->menu()->actions().size()==4 &&
+                entries[9]->menu()->actions().at(1)->menu() &&
+                entries[9]->menu()->actions().at(1)->text()==FscText::tr("New from template"),"create actions");
         QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
         QApplication::sendEvent(menu,&escape);
       });
