@@ -10197,6 +10197,26 @@ Auswahl:
         <source>Toolbar font</source>
         <translation>Werkzeugleistenschrift</translation>
     </message>
+    <message>
+        <source>Move on server</source>
+        <translation>Auf dem Server verschieben</translation>
+    </message>
+    <message>
+        <source>Move locally</source>
+        <translation>Lokal verschieben</translation>
+    </message>
+    <message>
+        <source>Possible moves – select a pair to replace copying and deletion</source>
+        <translation>Mögliche Verschiebungen – Pfadpaar statt Kopieren und Löschen auswählen</translation>
+    </message>
+    <message>
+        <source>Confirm move</source>
+        <translation>Verschieben bestätigen</translation>
+    </message>
+    <message>
+        <source>Move this file instead of copying and deleting? Name, size and modification time match. Contents have not been compared.</source>
+        <translation>Diese Datei verschieben, statt sie zu kopieren und zu löschen? Name, Größe und Änderungszeit stimmen überein. Die Inhalte wurden nicht verglichen.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

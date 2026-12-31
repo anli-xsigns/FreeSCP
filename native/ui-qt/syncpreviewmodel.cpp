@@ -49,13 +49,15 @@ QVariant PreviewModel::data(const QModelIndex & index, int role) const
   switch (index.column()) {
     case 0:
       switch (item.action) {
+        case Action::MoveRight: return FscText::tr("Move on server");
+        case Action::MoveLeft: return FscText::tr("Move locally");
         case Action::CopyRight: return local ? FscText::tr("Left → Right") : FscText::tr("Upload");
         case Action::CopyLeft: return local ? FscText::tr("Right → Left") : FscText::tr("Download");
         case Action::DeleteRight: return local ? FscText::tr("Delete right") : FscText::tr("Delete remote");
         case Action::DeleteLeft: return local ? FscText::tr("Delete left") : FscText::tr("Delete local");
         default: return QStringLiteral("?");
       }
-    case 1: return QString::fromStdString(item.name);
+    case 1: return QString::fromStdString(item.previous.empty()?item.name:item.previous+" → "+item.name);
     case 2:
       if (item.isDir) return FscText::tr("Folder");
       return item.size < 0 ? QString() : formatSize(item.size);

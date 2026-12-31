@@ -62,6 +62,13 @@ public:
     };
   }
 
+  void moveFile(const SyncItem &item) override
+  {
+    std::string error;
+    if (!engine::syncMoveFile(item,error))
+      throw std::runtime_error(error.empty()?"Move failed. Compare again.":error);
+  }
+
   void apply() override
   {
     std::string error;

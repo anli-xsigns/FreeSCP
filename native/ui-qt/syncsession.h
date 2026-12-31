@@ -38,6 +38,7 @@ public:
   Session(QString left, QString right, RemoteBackend * remote, BaselineStore * store, Runner runner);
   ~Session();
   PreviewSnapshot compare(const Options & options);
+  PreviewSnapshot confirmMove(const PreviewSnapshot &, size_t previous, size_t next);
   void discard();
   std::function<bool()> cancelled;
   void apply(const PreviewSnapshot & displayed);

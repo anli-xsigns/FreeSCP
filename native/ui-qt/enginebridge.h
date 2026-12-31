@@ -579,6 +579,7 @@ bool syncReadRemoteFile(const std::string & path, const std::string & tempDir, s
 bool syncCanStreamVerification();
 bool syncCanRemoveFolders();
 bool syncRemoveEntry(const std::string & path, bool directory, std::string & error, bool allowFtp = false);
+bool syncMoveFile(const directorySync::SyncItem &,std::string &error);
 bool syncMarkDeletion(int index, bool remote);
 // SCP writes to the final name. Remember the active source across a hard exit.
 struct ScpRetry {
