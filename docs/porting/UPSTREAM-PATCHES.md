@@ -413,3 +413,12 @@ of file direction. Explicit name ordering, the existing comparator, selection
 restoration and deferred reordering while renaming remain in place. The
 default is off. tests/listnames.py exercises the preference across restarts
 on the local and SFTP panels.
+
+## FSC-329 · Permissions for new remote folders
+
+Adapted only the mkdir part of `516183ca5`. Keep the inline draft from
+FSC-313. A trailing action on capable remote connections allows an optional
+octal mode. Validate before creating. Apply non-recursively only after
+successful creation and separate chmod failures from creation failures.
+Refresh and report observed rights. tests/listnames.py checks actual SFTP
+modes, cancellation, invalid input, conflicts and a denied chmod.
