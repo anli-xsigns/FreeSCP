@@ -216,7 +216,10 @@ public:
       });
     }
     layout->addWidget(servers,1);
-    filters.layout->setRowVisible(2,false);
+    filters.layout->itemAt(2,QFormLayout::LabelRole)->widget()->hide();
+    filters.text->hide();
+    filters.sensitive->hide();
+    filters.limit->hide();
     filters.layout->insertRow(0,FscText::tr("File mask"),mask);
     layout->addWidget(filters.box);
     recursive->setChecked(true);
