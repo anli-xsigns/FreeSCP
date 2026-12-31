@@ -1,6 +1,8 @@
 """Exercise the engine trust store on two loopback ports and a private Qt clipboard."""
 import asyncio
 import os
+import resource
+import signal
 from pathlib import Path
 import sys
 import tempfile
@@ -27,8 +29,12 @@ async def main(root):
         return await asyncssh.listen("127.0.0.1",port,server_factory=Server,server_host_keys=[key],
             sftp_factory=lambda ch: asyncssh.SFTPServer(ch,chroot=str(root/"remote")))
 
-    async def run(*cmd,success=True,**kwargs):
-        p=await asyncio.create_subprocess_exec(*cmd,env=dict(env,**kwargs),
+    def partial_write():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE,(32,32))
+
+    async def run(*cmd,success=True,limit=False,**kwargs):
+        p=await asyncio.create_subprocess_exec(*cmd,env=dict(env,**kwargs),preexec_fn=partial_write if limit else None,
             stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.STDOUT)
         try:
             output=(await asyncio.wait_for(p.communicate(),20))[0].decode(errors="replace")
@@ -63,6 +69,16 @@ async def main(root):
     gen=asyncssh.generate_private_key
     async with await listen(gen("ssh-ed25519")) as other:
         await connect(other.get_port(),True)
+        async with await listen(gen("ssh-ed25519")) as fresh:
+            before=ini.read_bytes()
+            output=await run(ui/"freescp-bridge-cli","user=fixture","agent=0",f"port={fresh.get_port()}",
+                             "--",limit=True,success=False)
+            assert "CONFIRM " in output and ini.read_bytes()==before, output[-250:]
+            await connect(other.get_port())
+            await connect(fresh.get_port(),success=False)
+            await connect(fresh.get_port(),True)
+            await connect(fresh.get_port())
+            print("PASS partial write, original keys, refusal and restart",flush=True)
         for kind in ["ssh-ed25519","ecdsa-sha2-nistp256","ssh-rsa"]:
             key,new=gen(kind),gen(kind)
             async with await listen(key) as first:

@@ -897,6 +897,12 @@ bool __fastcall TSecureShell::PromptUser(bool /*ToServer*/,
       (PromptKind == pkKeybInteractive))
   {
     if (FSessionData->AuthKIPassword && !FSessionData->Password.IsEmpty() &&
+#ifndef _WIN32
+        // Only a single hidden password field for this authenticated endpoint.
+        // Other challenges, including verification codes, need the user.
+        (PromptKind == pkKeybInteractive) && (Prompts->Count == 1) &&
+        SameText(Prompts->Strings[0], L"Password:") &&
+#endif
         !FStoredPasswordTriedForKI && (Prompts->Count == 1) &&
         FLAGCLEAR(int(Prompts->Objects[0]), pupEcho))
     {
@@ -2458,6 +2464,10 @@ UnicodeString TSecureShell::StoreHostKey(
   std::unique_ptr<THierarchicalStorage> Storage(GetHostKeyStorage());
   Storage->AccessMode = smReadWrite;
   TValueRestorer<THierarchicalStorage *> StorageRestorer(PuttyStorage, Storage.get());
+#ifndef _WIN32
+  // Report persistence failures instead of treating the new key as saved.
+  Storage->Explicit = true;
+#endif
   store_host_key(FSeat, AnsiString(Host).c_str(), Port, AnsiString(KeyType).c_str(), AnsiString(KeyStr).c_str());
   Storage->Flush();
   return Storage->Source;
