@@ -137,6 +137,7 @@
 #include "checksums.h"
 #include "transferverify.h"
 #include "editguard.h"
+#include "filetemplates.h"
 #include "fileversions.h"
 #include "comparetools.h"
 #ifdef __APPLE__
@@ -6693,14 +6694,17 @@ int main(int argc, char ** argv)
     if (drafts::files().size()>opened.size())
       drafts::recover(&window,[&](drafts::Record r){editFile(true,r);},opened);
   };
-  auto doNewFile = [&] {
-    newEntry(FscText::tr("New file"),"newfile",[&](FilePanel *pane,QString name) -> QString {
+  auto newFileFrom = [&](std::optional<fileTemplates::Item> item) {
+    newEntry(item?item->name:FscText::tr("New file"),"newfile",[&,item](FilePanel *pane,QString name) -> QString {
       const auto dir=pane->path();
       const auto session=visibleSession();
       const auto path=QDir(dir).filePath(name);
       std::string error;
       bool ok=false;
-      if (pane->isRemote()) {
+      if (item) {
+        ok=fileTemplates::create(*item,path,pane->isRemote(),error);
+        if (!ok && error.empty()) return FscText::tr("Could not create file. Check the template and destination.");
+      } else if (pane->isRemote()) {
         QTemporaryDir stage;
         if (!stage.isValid()) return stage.errorString();
         QFile file(stage.filePath(name));
@@ -6724,6 +6728,7 @@ int main(int argc, char ** argv)
       return {};
     });
   };
+  auto doNewFile=[&]{newFileFrom({});};
   auto doEdit = [&] { editFile(false); };
   auto openWith = [&](QMenu * menu) {
     menu->clear();
@@ -7518,6 +7523,7 @@ int main(int argc, char ** argv)
       menu.addSeparator();
       QMenu * mNew = menu.addMenu(appIcon("newfile"), FscText::tr("New"));
       mNew->addAction(appIcon("newfile"), shortcuts::contextLabel(FscText::tr("&File\xE2\x80\xA6\tShift+F4"),"main-new-file"), ctxNewFile);
+      fileTemplates::menu(mNew,&window,newFileFrom,[&]{return !active->isRemote() || engine::editorSftp();});
       mNew->addAction(appIcon("newdir"), shortcuts::contextLabel(FscText::tr("&Directory\xE2\x80\xA6\tF7"),"main-create-directory"), doMkdir);
       mNew->addAction(appIcon("link"), shortcuts::contextLabel(FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"),"main-new-link"), doNewLink);
       menu.addSeparator();
@@ -8415,6 +8421,7 @@ int main(int argc, char ** argv)
     });
     auto * mNew = mFiles->addMenu(appIcon("newfile"), FscText::tr("&New"));
     mNew->addAction(appIcon("newfile"), FscText::tr("&File\xE2\x80\xA6\tShift+F4"), doNewFile);
+    fileTemplates::menu(mNew,&window,newFileFrom,[&]{return !active->isRemote() || engine::editorSftp();});
     mNew->addAction(appIcon("newdir"), FscText::tr("&Directory\xE2\x80\xA6\tF7"), doMkdir);
     mNew->addAction(appIcon("link"), FscText::tr("&Link\xE2\x80\xA6\tCtrl+Alt+F6"), doNewLink);
     mFiles->addSeparator();

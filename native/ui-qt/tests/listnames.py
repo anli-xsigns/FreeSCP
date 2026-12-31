@@ -9,6 +9,9 @@ from sync_servers import backend
 
 async def run(root):
     (root / ".sync-test").touch()
+    sample=b"\xef\xbb\xbfHello\r\n$HOME\r\n"
+    (root/"sample.txt").write_bytes(sample)
+    (root/"empty").touch()
     for pane in ("left", "right"):
         folder = root / pane
         folder.mkdir()
@@ -32,6 +35,7 @@ async def run(root):
     editor.chmod(0o700)
     async with backend("sftp", root) as server:
         server.folder_modes=[]
+        server.template_fixture=True
         env = dict(PATH="/usr/bin:/bin", HOME=str(root), CFFIXED_USER_HOME=str(root),
                    FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                    WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="list-names|qt",
@@ -43,6 +47,8 @@ async def run(root):
             if seed.returncode is None:
                 seed.kill()
                 await seed.wait()
+        assert (root/"sample.txt").read_bytes()==sample
+        (root/"sample.txt").write_bytes(b"separate")
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env,stdout=-1,stderr=-2)
         try:
             out=(await asyncio.wait_for(app.communicate(),90))[0]
@@ -55,6 +61,12 @@ async def run(root):
             assert not (remote/"invalid-mode").exists()
             assert [x for x in server.folder_modes if x[0] in (b"mode-ok",b"mode-denied",b"Reise")]==[(b"mode-ok",0o750),(b"mode-denied",0o750)]
             print("PASS server modes, conflict, denial and default")
+            for directory in (root/"left",remote):
+                assert (directory/"copy.txt").read_bytes()==sample
+                assert not list(directory.glob(".freescp-*"))
+            assert not (remote/"refused.txt").exists()
+            assert (root/"sample.txt").read_bytes()==b"separate"
+            print("PASS templates, byte preservation and failed publication")
             assert (root / "left/hard").samefile(root / "left/notizen.txt")
             assert [Path(x).name for x in (root / "opened").read_text().splitlines()] == ["left.test", "right.test"]
         finally:

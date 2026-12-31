@@ -9,7 +9,19 @@
     showPreferences();
     syncTest::require(QSettings().value("prefs/foldersByName",false).toBool()==enabled,"saved folder preference");
   };
-  uiCmd["folder-preference"]=[&](const QStringList &){folderPreference(true);};
+  uiCmd["folder-preference"]=[&](const QStringList &){
+    folderPreference(true);
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    using syncTest::require;
+    require(fileTemplates::store({{},"First","a.txt",{}},root+"/sample.txt"),"import");
+    auto stored=fileTemplates::items();
+    require(stored.size()==1,"one template");
+    auto item=stored.first();
+    item.label="Test & Copy";
+    item.name="copy.txt";
+    require(fileTemplates::store(item,root+"/sample.txt") &&
+            !fileTemplates::store(item,root+"/empty"),"atomic replacement");
+  };
   uiCmd["list-names"]=[&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
@@ -438,6 +450,42 @@
         require(line && line->selectedText()=="New file","Shift F4");
         return line;
       };
+      const auto items=fileTemplates::items();
+      require(items.size()==1 && items.first().label=="Test & Copy" && items.first().name=="copy.txt","template restart");
+      const auto item=items.first();
+      auto fromTemplate=[&](fileTemplates::Item source) {
+        window.activateWindow();
+        view->setFocus();
+        pane->onActivated();
+        QApplication::processEvents();
+        newFileFrom(source);
+        auto *line=qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        require(line && line->selectedText()=="copy.txt" && !QFileInfo::exists(base+"copy.txt"),"proposal only");
+        return line;
+      };
+      key(fromTemplate(item),Qt::Key_Escape);
+      auto *draftFile=fromTemplate(item);
+      draftFile->setText("Film");
+      key(draftFile,Qt::Key_Return);
+      require(pane->editingName() && !editorTabs->count(),"template conflict");
+      key(draftFile,Qt::Key_Escape);
+      auto absent=item;
+      absent.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+      draftFile=fromTemplate(absent);
+      key(draftFile,Qt::Key_Return);
+      require(!editorTabs->count() && pane->editingName(),"missing template");
+      key(draftFile,Qt::Key_Escape);
+      if (pane->isRemote()) {
+        draftFile=fromTemplate(item);
+        draftFile->setText("refused.txt");
+        key(draftFile,Qt::Key_Return);
+        require(!editorTabs->count() && !QFileInfo::exists(base+"refused.txt"),"no editor on failure");
+        if (pane->editingName()) key(draftFile,Qt::Key_Escape);
+      }
+      key(fromTemplate(item),Qt::Key_Return);
+      auto *opened=editorTabs->current();
+      require(opened && editorTabs->count()==1 && opened->text().contains("$HOME") && opened->close(),"template editor");
+      if (pane->isRemote()) require(fileTemplates::remove(item) && fileTemplates::items().isEmpty(),"remove template");
       auto *file=fileDraft();
       file->setText("discard");
       key(file,Qt::Key_Escape);

@@ -10785,6 +10785,54 @@ Trotzdem behalten?</translation>
         <source>Calculate local folder sizes while browsing</source>
         <translation>Lokale Ordnergrößen beim Navigieren berechnen</translation>
     </message>
+    <message>
+        <source>Could not create file. Check the template and destination.</source>
+        <translation>Datei konnte nicht erstellt werden. Prüfe Vorlage und Ziel.</translation>
+    </message>
+    <message>
+        <source>New from template</source>
+        <translation>Neu aus Vorlage</translation>
+    </message>
+    <message>
+        <source>Choose a local file</source>
+        <translation>Lokale Datei auswählen</translation>
+    </message>
+    <message>
+        <source>File template</source>
+        <translation>Dateivorlage</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>Anzeigename</translation>
+    </message>
+    <message>
+        <source>Suggested file name</source>
+        <translation>Vorgeschlagener Dateiname</translation>
+    </message>
+    <message>
+        <source>Cannot save template. Select a non-empty file and check both names.</source>
+        <translation>Vorlage konnte nicht gespeichert werden. Wähle eine nicht leere Datei und prüfe beide Namen.</translation>
+    </message>
+    <message>
+        <source>Available locally and over SFTP</source>
+        <translation>Lokal und über SFTP verfügbar</translation>
+    </message>
+    <message>
+        <source>Add template…</source>
+        <translation>Vorlage hinzufügen…</translation>
+    </message>
+    <message>
+        <source>Replace template…</source>
+        <translation>Vorlage ersetzen…</translation>
+    </message>
+    <message>
+        <source>Remove template…</source>
+        <translation>Vorlage entfernen…</translation>
+    </message>
+    <message>
+        <source>Remove template “%1”?</source>
+        <translation>Vorlage „%1“ entfernen?</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
