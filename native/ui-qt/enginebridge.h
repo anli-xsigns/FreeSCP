@@ -430,6 +430,7 @@ enum class Capability { ChangeMode, ChangeOwner, ChangeGroup, SymbolicLink, Hard
                         SpaceAvailable, Rename, AnyCommand, ChangeTime };
 bool remoteCapable(Capability capability);
 bool commandAvailable(int session);
+std::string commandHost(int session);
 struct CommandResult {
   int code=-1;
   std::string output,errors;

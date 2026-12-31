@@ -3302,6 +3302,13 @@ bool commandAvailable(int session)
     g_lastParams.o.protocol==Protocol::Scp && remoteCapable(Capability::AnyCommand);
 }
 
+std::string commandHost(int session)
+{
+  ENGINE_LOCK;
+  if (!commandAvailable(session)) return {};
+  return g_lastParams.o.host+":"+std::to_string(g_lastParams.o.port);
+}
+
 CommandResult runCommand(int session,const std::string &directory,const std::vector<std::string> &argv)
 {
   ENGINE_LOCK;

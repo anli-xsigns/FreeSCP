@@ -430,3 +430,15 @@ live queue samples for the optional total, independent of retained history.
 Keep the active count as default and use it for pause detection in both
 modes. No new notification. The macOS dock-test driver checks both counts,
 tile rendering, queue removal and persistence in an isolated guest.
+
+## FSC-331 · Install one public key
+
+Adapt the public-key installation from `4d16225ab` only. Reuse the existing
+SCP command channel on POSIX hosts with /usr/bin/python3 and the default
+authorized_keys location. SFTP-only servers are unsupported. Validate the
+public blob locally, discard comments, preview the account and require
+confirmation. Recheck file identity and content under an advisory lock.
+Append without replacing existing lines. This does not serialize unrelated
+writers ignoring advisory locks. No password changes or key generation.
+Run tests/installkey.py against test_sync_ui with Docker and OpenSSH for
+the disposable Alpine sshd fixture and both login checks.

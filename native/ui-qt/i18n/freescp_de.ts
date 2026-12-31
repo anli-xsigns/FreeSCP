@@ -10313,6 +10313,46 @@ Auswahl:
         <source>All open jobs</source>
         <translation>Alle offenen Aufträge</translation>
     </message>
+    <message>
+        <source>Install public key</source>
+        <translation>Öffentlichen Schlüssel installieren</translation>
+    </message>
+    <message>
+        <source>Public keys (*.pub)</source>
+        <translation>Öffentliche Schlüssel (*.pub)</translation>
+    </message>
+    <message>
+        <source>Select a single valid OpenSSH public key.</source>
+        <translation>Wählen Sie einen einzelnen gültigen öffentlichen OpenSSH-Schlüssel.</translation>
+    </message>
+    <message>
+        <source>Cannot safely inspect the SSH account. Requires SCP and Python 3.</source>
+        <translation>Das SSH-Konto lässt sich nicht sicher prüfen. SCP und Python 3 sind erforderlich.</translation>
+    </message>
+    <message>
+        <source>Allow SSH access with this key?
+Host: %1
+Account: %2
+File: %3
+Fingerprint: %4</source>
+        <translation>SSH-Zugriff mit diesem Schlüssel erlauben?
+Host: %1
+Konto: %2
+Datei: %3
+Fingerabdruck: %4</translation>
+    </message>
+    <message>
+        <source>Public key installed.</source>
+        <translation>Öffentlicher Schlüssel installiert.</translation>
+    </message>
+    <message>
+        <source>Public key already present.</source>
+        <translation>Öffentlicher Schlüssel bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Installation could not be confirmed. Check the session, file and permissions.</source>
+        <translation>Installation nicht bestätigt. Prüfen Sie Sitzung, Datei und Berechtigungen.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
