@@ -7308,7 +7308,12 @@ int main(int argc, char ** argv)
     rules->setObjectName("fileColors");
     QObject::connect(rules,&QPushButton::clicked,&d,[&]{fileColors::edit(&d,colors);});
     pnLay->addWidget(rules);
-    pnLay->addWidget(cbAlt); pnLay->addWidget(cmpBox); pnLay->addStretch(1);
+    auto *foldersByName=new QCheckBox(FscText::tr("Always sort folders by name"));
+    foldersByName->setObjectName("foldersByName");
+    foldersByName->setChecked(QSettings().value("prefs/foldersByName",false).toBool());
+    pnLay->addWidget(cbAlt);
+    pnLay->addWidget(foldersByName);
+    pnLay->addWidget(cmpBox); pnLay->addStretch(1);
     tabs->addTab(pnTab, FscText::tr("Panels"));
 
     // --- Editors: WinSCP's editor list ---
@@ -7534,6 +7539,7 @@ int main(int argc, char ** argv)
     s.setValue("prefs/confirmOverwrite", gConfirmOverwrite);
     if (applyLimits()) dispatch();
     s.setValue("prefs/altColors", gAltColors);
+    s.setValue("prefs/foldersByName",foldersByName->isChecked());
     s.setValue("prefs/compareByTime", gCompareByTime); s.setValue("prefs/compareBySize", gCompareBySize);
     gEditors = *edItems; saveEditors(gEditors);
     gEndurance.reopenAuto = cbXfer->isChecked() ? spXfer->value() * 1000 : 0;

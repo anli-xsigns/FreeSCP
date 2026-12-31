@@ -1195,6 +1195,7 @@ public:
     clearFolderDrop();
     ++rowRevision;
     const Column key = (FSortCol >= 0 && FSortCol < (int)FColumns.size()) ? FColumns[FSortCol] : ColName;
+    const bool foldersByName=key!=ColName && QSettings().value("prefs/foldersByName",false).toBool();
     // Convert each name once and sort small indices instead of moving
     // the full metadata record for every comparison.
     std::vector<QString> names(FAll.size());
@@ -1202,6 +1203,11 @@ public:
     std::stable_sort(visibleOrder.begin(),visibleOrder.end(),[&](size_t i,size_t j) {
       const auto &a=FAll[i], &b=FAll[j];
       if (a.isParent != b.isParent) return a.isParent > b.isParent;     // ".." first
+      if (foldersByName && (a.isDir || b.isDir)) {
+        if (a.isDir!=b.isDir) return a.isDir;
+        const int order=compareNames(names[i],names[j]);
+        return order?order<0:names[i]<names[j];
+      }
       if (key==ColUsage) {
         auto score = [&](const auto & e) -> qint64 {
           const auto & nodes=history->analysis.entries;

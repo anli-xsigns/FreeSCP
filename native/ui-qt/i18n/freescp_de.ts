@@ -10285,6 +10285,10 @@ Auswahl:
         <source>The mask is too long for the text field.</source>
         <translation>Die Maske ist zu lang für das Textfeld.</translation>
     </message>
+    <message>
+        <source>Always sort folders by name</source>
+        <translation>Ordner immer nach Namen sortieren</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
