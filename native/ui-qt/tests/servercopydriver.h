@@ -105,6 +105,8 @@
     left->navigate(qEnvironmentVariable("SYNC_ROOT"));
     auto drag = [&](FilePanel * panel, QStringList names, int target, QString mode) {
       const auto prior = nextJob;
+      const auto oldOrder=tabSessions;
+      const auto saved=tabBar->tabData(tabs[target]);
       auto * view = panel->view();
       panel->selectNames(names);
       require(panel->selectedItems().size() == names.size(), "tab selection");
@@ -125,8 +127,19 @@
         QDragMoveEvent move(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(tabBar, &move);
         require(move.isAccepted() == (target != 0), "hover target");
+        if (target) {
+          const auto hint=QToolTip::text();
+          require(hint.contains("/received") && hint.contains("Copy") && hint.contains("127.0.0.1:") &&
+            hint.contains("#"+QString::number(tabSessions[tabs[target]].sessionId)) &&
+            !hint.contains("test@") && nextJob==prior,"visible safe drop preview");
+        }
+        if (mode=="stale") tabBar->setTabData(tabs[target],QStringList{"/other"});
         QDropEvent drop(QPointF(pos), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(tabBar, &drop);
+        if (mode=="stale") {
+          require(!drop.isAccepted(),"stale target");
+          tabBar->setTabData(tabs[target],saved);
+        }
       };
       const QPoint end = p + QPoint(35,0);
       QMouseEvent motion(QEvent::MouseMove, QPointF(end), QPointF(port->mapToGlobal(end)),
@@ -135,7 +148,7 @@
       panel->testDrag = {};
       require(triggered, "file drag");
       bool dialog = false;
-      if (target) QTimer::singleShot(0, &window, [&] {
+      if (target && mode!="stale") QTimer::singleShot(0, &window, [&] {
         auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         require(d && d->objectName() == "serverCopy", "drop confirmation");
         dialog = true;
@@ -147,18 +160,23 @@
           QApplication::sendEvent(d,&key);
         } else {
           if (mode == "lost") tabSessions[tabs[1]].lost = true;
+          if (mode=="drift") tabBar->setTabData(tabs[target],QStringList{"/other"});
           path->setText("/other");
           d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
           tabSessions[tabs[1]].lost = false;
+          if (mode=="drift") tabBar->setTabData(tabs[target],saved);
         }
       });
       QApplication::processEvents();
-      require(dialog == bool(target) && nextJob == prior + (mode == "ok" ? names.size() : 0), "single drop");
+      for (int i=0;i<int(oldOrder.size());++i) require(oldOrder[i].identity==tabSessions[i].identity,"stable order");
+      require(dialog == (target && mode!="stale") && nextJob == prior + (mode == "ok" ? names.size() : 0), "single drop");
       if (mode != "ok") require(panel->selectedItems().size() == names.size(), "retain selection");
       drain();
     };
     drag(right, {"data"}, 0, "invalid");
     drag(right, {"data"}, 1, "escape");
+    drag(right, {"data"}, 1, "stale");
+    drag(left, {"local.bin"}, 1, "drift");
     drag(left, {"local.bin"}, 1, "lost");
     drag(left, {"local.bin", "local-dir"}, 1, "ok");
     drag(right, {"data", "tree"}, 1, "ok");
