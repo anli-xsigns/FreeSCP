@@ -10225,6 +10225,22 @@ Auswahl:
         <source>Selection changed. Reopen synchronization.</source>
         <translation>Auswahl geändert. Bitte die Synchronisation erneut öffnen.</translation>
     </message>
+    <message>
+        <source>Leave blank to keep the original names</source>
+        <translation>Leer lassen, um die ursprünglichen Namen beizubehalten</translation>
+    </message>
+    <message>
+        <source>Target name or pattern (e.g. *.bak)</source>
+        <translation>Zielname oder Muster (z. B. *.bak)</translation>
+    </message>
+    <message>
+        <source>Target name</source>
+        <translation>Zielname</translation>
+    </message>
+    <message>
+        <source>Choose valid, distinct destination names that do not replace a source.</source>
+        <translation>Bitte unterschiedliche, gültige Zielnamen wählen, die keine Quelldatei ersetzen.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

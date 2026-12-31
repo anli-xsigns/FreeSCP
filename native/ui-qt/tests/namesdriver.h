@@ -1,3 +1,78 @@
+  uiCmd["target-mask-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    const auto input=root+"/input",out=root+"/out";
+    QMap<QString,QString> test;
+    require(!destinationNames::resolve({input+"/A.txt",input+"/B.txt"},out,"same",true,test) &&
+            !destinationNames::resolve({input+"/A.txt"},out,"../bad",true,test) &&
+            !destinationNames::resolve({input+"/A.txt"},input,"A.txt",true,test),"reject unsafe targets");
+    const auto wait=[&]{uiCmd.at("waitidle")({});};
+    QString pattern;
+    bool cancel=false;
+    int dialogs=0,conflicts=0;
+    QTimer timer;
+    QObject::connect(&timer,&QTimer::timeout,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      if (auto *field=d->findChild<QLineEdit *>("targetPattern")) {
+        require(field->text().isEmpty(),"mask leaked");
+        field->setText(pattern);
+        ++dialogs;
+        if (cancel) d->reject(); else d->accept();
+      } else if (d->objectName()=="overwrite") {
+        ++conflicts;
+        d->findChild<QPushButton*>("skipButton")->click();
+      }
+    });
+    timer.start(20);
+    auto send=[&](FilePanel *pane,QStringList names,QString mask,bool move=false){
+      const auto before=dialogs;
+      pane->onActivated();
+      pane->selectNames(names);
+      pattern=mask;
+      if (move) doMove(); else doCopy();
+      require(dialogs==before+1,"F5/F6 dialog");
+      if (!queuePaused) wait();
+    };
+    left->navigate(input);
+    right->setLocal();
+    right->navigate(out);
+    cancel=true;
+    send(left,{"Bericht.txt"},"cancel.txt");
+    cancel=false;
+    send(left,{"Bericht.txt"},"Archiv.txt");
+    require(QFile::exists(out+"/Archiv.txt") && QFile::exists(input+"/Bericht.txt"),"local copy");
+    send(left,{"move.txt"},"moved.txt",true);
+    require(QFile::exists(out+"/moved.txt") && !QFile::exists(input+"/move.txt"),"local move");
+    send(left,{"keep.txt"},"Archiv.txt",true);
+    require(conflicts==1 && QFile::exists(input+"/keep.txt"),"skip retains source");
+    send(left,{"plain.txt"},"");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1"; o.user="test";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"SFTP");
+    left->navigate(input);
+    pauseAll->trigger();
+    send(left,{"A.txt","B.txt"},"*.bak");
+    require(pendingTransfers.size()>=2,"queued names");
+    const auto id=pendingTransfers.last();
+    const auto frozen=records[id].settings.targetName;
+    require(frozen=="A.bak" || frozen=="B.bak","literal job");
+    transfer::Job restored;
+    require(transfer::decode(transfer::encode(records.value(id)),restored) &&
+            restored.settings.targetName==frozen,"persist literal target");
+    cancelJobs({id});
+    queueView->selectRow(rowOf(id));
+    retry(false);
+    require(pendingTransfers.last()!=id && records[pendingTransfers.last()].manualRetry &&
+            records[pendingTransfers.last()].settings.targetName==frozen,"retry target");
+    resumeAll->trigger();
+    wait();
+    right->refresh();
+    send(right,{"down.txt"},"local.txt",true);
+    qInfo()<<"PASS target patterns, local, upload retry and download";
+  };
   uiCmd["names-test"] = [&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
