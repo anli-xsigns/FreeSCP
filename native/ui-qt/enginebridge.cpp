@@ -3334,7 +3334,8 @@ std::string syncMask, syncLocalRoot, syncRemoteRoot;
 
 std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std::string & remoteDir,
                                          int mode, bool del, std::string * error, bool subdirs,
-                                         const std::string & exclusions, ScpRetry * retry)
+                                         const std::string & exclusions, ScpRetry * retry,
+                                         const std::vector<std::string> *selection)
 {
   ENGINE_LOCK;
   std::vector<SyncItem> out;
@@ -3367,7 +3368,16 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
         return retry->direction(ToU8(local), ToU8(remote), localSize, remoteSize);
       };
     }
-    g_checklist = g_terminal->SynchronizeCollect(FromU8(localDir), FromU8(remoteDir), m, &cp, params, nullptr, nullptr);
+    TSynchronizeOptions options;
+    if (selection) {
+      if (selection->empty()) throw Exception(UnicodeString(L"Select files first."));
+      auto *names=new TStringList();
+      options.Filter=names;
+      names->CaseSensitive=true;
+      for (const auto &name:*selection) names->Add(FromU8(name));
+      names->Sort();
+    }
+    g_checklist = g_terminal->SynchronizeCollect(FromU8(localDir), FromU8(remoteDir), m, &cp, params, nullptr, selection?&options:nullptr);
     if (g_checklist != nullptr)
       for (int i = 0; i < g_checklist->Count; i++)
       {
@@ -3402,6 +3412,13 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
           while (!rel.empty() && rel.front() == '/') rel.erase(0, 1);
           while (!rel.empty() && rel.back() == '/') rel.pop_back();
           si.name = rel.empty() ? ToU8(it->GetFileName()) : rel + "/" + ToU8(it->GetFileName());
+        }
+        if (selection) {
+          const auto top=si.name.substr(0,si.name.find('/'));
+          if (std::find(selection->begin(),selection->end(),top)==selection->end()) {
+            g_checklist->Update(it,false,it->Action);
+            continue;
+          }
         }
         si.isDir = it->IsDirectory;
         if (!si.isDir && (!it->RemoteFile || !it->RemoteFile->IsSymLink)) {

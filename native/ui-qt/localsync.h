@@ -7,6 +7,7 @@ namespace localSync {
 struct Plan {
   fs::path roots[2];
   Snapshot snapshot;
+  QStringList selected;
   directorySync::Exclusions exclude;
   std::vector<Change> changes;
 

@@ -10217,6 +10217,14 @@ Auswahl:
         <source>Move this file instead of copying and deleting? Name, size and modification time match. Contents have not been compared.</source>
         <translation>Diese Datei verschieben, statt sie zu kopieren und zu löschen? Name, Größe und Änderungszeit stimmen überein. Die Inhalte wurden nicht verglichen.</translation>
     </message>
+    <message>
+        <source>Synchronize selection only</source>
+        <translation>Nur Auswahl synchronisieren</translation>
+    </message>
+    <message>
+        <source>Selection changed. Reopen synchronization.</source>
+        <translation>Auswahl geändert. Bitte die Synchronisation erneut öffnen.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

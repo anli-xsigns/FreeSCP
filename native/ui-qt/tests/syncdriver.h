@@ -78,6 +78,12 @@ inline void run(FilePanel * left, FilePanel * right,
   }
   const QString source = root + (local && site == "Other" ? "/other" : "/left");
   left->navigate(source);
+  if (options.contains("marked")) {
+    left->view()->clearSelection();
+    right->view()->clearSelection();
+    left->selectNames(options["marked"].toVariant().toStringList());
+    right->selectNames(options["other"].toVariant().toStringList());
+  }
   require(left->path() == source && !left->isRemote() && right->isRemote() == !local &&
           right->path() == (local ? root + "/right" : protocol == "scp" ? "/home/test" : "/"),
           "wrong panel roots");
@@ -125,6 +131,13 @@ inline void run(FilePanel * left, FilePanel * right,
     const auto action = options["action"].toString("apply");
     if (action == "save") { d->reject(); return; }
 
+    if (options.contains("marked")) {
+      auto *only=d->findChild<QCheckBox *>("syncSelectionOnly");
+      require(only && !only->isChecked(),"no stored selection");
+      if (action=="empty") { require(!only->isEnabled(),"empty selection"); d->reject(); return; }
+      require(only->isEnabled(),"selection available");
+      only->click();
+    }
     compare->click();
     auto * model = table->model();
     QJsonArray rows;
@@ -132,6 +145,18 @@ inline void run(FilePanel * left, FilePanel * right,
       rows.append(QJsonArray{model->index(i, 0).data().toString(), model->index(i, 1).data().toString()});
     result["rows"] = rows;
     require(apply->isEnabled(), "comparison did not produce an applicable plan");
+    if (action=="stale-selection" || action=="missing-selection") {
+      if (action=="missing-selection") {
+        require(QFile::remove(source+"/one"),"remove fixture");
+      } else {
+        left->view()->clearSelection();
+        right->view()->clearSelection();
+      }
+      apply->click();
+      require(!apply->isEnabled(),"invalid selection must not apply");
+      d->reject();
+      return;
+    }
     if (action.startsWith("move-")) {
       auto *moves=d->findChild<QComboBox *>("syncMoves");
       require(moves && moves->count()==options["pairs"].toInt()+1,"move candidate count");
