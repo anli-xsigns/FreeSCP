@@ -1,3 +1,15 @@
+  auto folderPreference=[&](bool enabled) {
+    QTimer::singleShot(0,&window,[&]{
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      auto *option=d?d->findChild<QCheckBox*>("foldersByName"):nullptr;
+      syncTest::require(option && option->isChecked()!=enabled,"folder preference state");
+      option->click();
+      d->accept();
+    });
+    showPreferences();
+    syncTest::require(QSettings().value("prefs/foldersByName",false).toBool()==enabled,"saved folder preference");
+  };
+  uiCmd["folder-preference"]=[&](const QStringList &){folderPreference(true);};
   uiCmd["list-names"]=[&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
@@ -97,11 +109,28 @@
       require(rows()==expected,"stable refresh");
       pane->changeSort(1,true);
       require(rows().mid(parent.size()+folders.size(),movies.size())==movies && rows().last()=="AAA","size then natural names");
+      require(QSettings().value("prefs/foldersByName",false).toBool(),"preference after restart");
+      pane->selectNames({movies.first()});
+      for (int column:{1,pane->isRemote()?2:3}) for (bool ascending:{true,false}) {
+        pane->changeSort(column,ascending);
+        require(rows().startsWith("..") && rows().mid(1,folders.size())==folders &&
+                pane->selectedItems()==QStringList{movies.first()},"independent natural folder order");
+        if (column==1) require((rows().at(1+folders.size())=="AAA")==!ascending,"file direction");
+      }
+      pane->changeSort(1,false);
+      folderPreference(false);
+      require(rows().at(1)==folders.last() && pane->selectedItems()==QStringList{movies.first()},"restore folder sort");
+      folderPreference(true);
+      require(rows().at(1)==folders.first() && pane->selectedItems()==QStringList{movies.first()},"apply folder sort");
       pane->changeSort(0,false);
       std::reverse(files.begin(),files.end());
       std::reverse(folders.begin(),folders.end());
       require(rows()==parent+folders+files,"natural descending");
       pane->changeSort(0,true);
+      window.activateWindow();
+      view->setFocus();
+      pane->onActivated();
+      QApplication::processEvents();
       pane->selectNames({movies.first()});
       typeKey(Qt::Key_F2);
       typeKey(Qt::Key_F,"Fast and Furious 20");

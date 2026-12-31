@@ -404,3 +404,12 @@ editor. A second parse must recover the same four lists. Unrepresentable
 or overlong results cannot replace field text. Unchanged edits and Cancel
 retain the original spelling. The F5/F6 destination pattern is independent.
 See tests/maskeditor.py for both matchers and their Qt dialogs.
+
+## FSC-328 · Folder sorting
+
+Only the optional folder ordering from `c75c03f5c` is adapted. When sorting by
+a non-name column, directories can use ascending natural names independently
+of file direction. Explicit name ordering, the existing comparator, selection
+restoration and deferred reordering while renaming remain in place. The
+default is off. tests/listnames.py exercises the preference across restarts
+on the local and SFTP panels.

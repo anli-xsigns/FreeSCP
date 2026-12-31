@@ -35,6 +35,13 @@ async def run(root):
                    FREESCP_KEYCHAIN="off", QT_QPA_PLATFORM="offscreen", SYNC_ROOT=str(root),
                    WINSCP_QUERY_ANSWER="Connect Once", WINSCP_UITEST="list-names|qt",
                    SYNC_PASSWORD=server.password, SYNC_PORT=str(server.port))
+        seed = await asyncio.create_subprocess_exec(sys.argv[1], env=dict(env,WINSCP_UITEST="folder-preference"))
+        try:
+            assert await asyncio.wait_for(seed.wait(), 25)==0
+        finally:
+            if seed.returncode is None:
+                seed.kill()
+                await seed.wait()
         app = await asyncio.create_subprocess_exec(sys.argv[1], env=env)
         try:
             assert await asyncio.wait_for(app.wait(), 90) == 0
