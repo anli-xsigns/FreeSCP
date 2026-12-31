@@ -239,6 +239,7 @@ public:
     else engine::listRemoteDir(s8(dir),&error,true);
     return error.empty();
   }
+  bool dragCurrent() const {return dragStartVersion==listingRequest && !FDragItems.isEmpty();}
   QStringList dragItems() const { return FDragItems; }
   std::function<void(bool)> onDragging;
   static inline FilePanel * s_dragSource = nullptr;  // panel a drag originated from

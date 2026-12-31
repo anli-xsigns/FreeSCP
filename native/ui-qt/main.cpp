@@ -682,26 +682,62 @@ int main(int argc, char ** argv)
   class SessionTabs final : public QTabBar {
   public:
     std::vector<TabInfo> metadata;
-    std::function<void(int, FilePanel *, QStringList)> dropFiles;
+    struct Destination {
+      int session=0;
+      quint64 identity=0;
+      QString path;
+      bool matches(const TabInfo &tab,QString dir) const {
+        return session && session==tab.sessionId && identity==tab.identity && !tab.lost && path==dir;
+      }
+    } hovered;
+    std::function<void(Destination,FilePanel *,QStringList)> dropFiles;
+    void clearHint() {
+      if (hovered.session) QToolTip::hideText();
+      hovered={};
+    }
+    QString folder(int i) const {return tabData(i).toStringList().value(0);}
+    static QString endpointLabel(const TabInfo &tab) {
+      const auto &e=tab.endpoint;
+      const auto protocol=QStringList{"SFTP","SCP","WebDAV","S3","FTP","rclone"}.value(int(e.protocol));
+      auto host=u8(e.host);
+      if (host.contains(QRegularExpression("[/@?#\\s]"))) host=FscText::tr("Server");
+      return QString("%1 · %2:%3 · #%4").arg(protocol,host).arg(e.port).arg(tab.sessionId);
+    }
     bool eligible(int i) const {
       return FilePanel::s_dragSource && !FilePanel::s_dragSource->sessionList && i >= 0 && i < int(metadata.size()) && i != currentIndex() &&
-             metadata[i].session >= 0 && !metadata[i].lost && !gTransferRunning.load();
+             metadata[i].session >= 0 && metadata[i].sessionId && !metadata[i].lost &&
+             FilePanel::s_dragSource->dragCurrent() && !gTransferRunning.load() &&
+             folder(i).startsWith('/') && folder(i)==QDir::cleanPath(folder(i)) &&
+             !folder(i).contains("://") && !folder(i).contains(QRegularExpression("[\\r\\n]"));
     }
     void dragEnterEvent(QDragEnterEvent * event) override {
-      if (FilePanel::s_dragSource) { event->setDropAction(Qt::CopyAction); event->accept(); }
+      clearHint();
+      if (FilePanel::s_dragSource && event->possibleActions().testFlag(Qt::CopyAction)) { event->setDropAction(Qt::CopyAction); event->accept(); }
     }
     void dragMoveEvent(QDragMoveEvent * event) override {
-      if (!eligible(tabAt(event->position().toPoint()))) { event->ignore(); return; }
+      const auto point=event->position().toPoint();
+      int i=tabAt(point);
+      if (!eligible(i) || !event->possibleActions().testFlag(Qt::CopyAction)) {
+        clearHint();event->ignore();return;
+      }
+      const auto &tab=metadata[i];
+      const auto path=folder(i);
+      hovered={tab.sessionId,tab.identity,path};
+      const auto text=FscText::tr("Copy")+" → "+endpointLabel(tab)+"\n"+path;
+      QToolTip::showText(mapToGlobal(point),Qt::convertFromPlainText(text),this,tabRect(i),30000);
       event->setDropAction(Qt::CopyAction);
       event->accept();
     }
+    void dragLeaveEvent(QDragLeaveEvent *event) override {clearHint();event->accept();}
     void dropEvent(QDropEvent * event) override {
+      const auto expected=hovered;
+      clearHint();
       const auto i = tabAt(event->position().toPoint());
-      if (!eligible(i) || !dropFiles) { event->ignore(); return; }
+      if (!eligible(i) || !dropFiles || !event->possibleActions().testFlag(Qt::CopyAction) || !expected.matches(metadata[i],folder(i))) { event->ignore(); return; }
       auto * panel = FilePanel::s_dragSource;
       event->setDropAction(Qt::CopyAction);
       event->accept();
-      dropFiles(metadata[i].sessionId, panel, panel->dragItems());
+      dropFiles(expected,panel,panel->dragItems());
     }
     int pinnedCount() const {
       return int(std::count_if(metadata.begin(), metadata.end(), [](const TabInfo & t) { return t.pinned; }));
@@ -810,7 +846,7 @@ int main(int argc, char ** argv)
   tabBar->setFocusPolicy(Qt::StrongFocus);
   tabBar->setMovable(true);
   tabBar->setAcceptDrops(true);
-  left->onDragging = right->onDragging = [tabBar](bool) { tabBar->update(); };
+  left->onDragging = right->onDragging = [tabBar](bool active) { if (!active) tabBar->clearHint();tabBar->update(); };
   // Only the presentation order changes. A local tab has no engine session.
   auto & tabSessions = tabBar->metadata;
   QHash<quint64, transfer::Job> records;
@@ -6825,17 +6861,14 @@ int main(int argc, char ** argv)
                           int sourceId = 0, const QString & targetPath = {}, bool moving = false, FilePanel::DropCheck valid = {}) {
     if (busy() || curTab < 0) return;
     const bool remote = panel->isRemote();
+    const bool direct=targetId && !sourceId && !valid && !targetPath.isEmpty();
     const int owner = sourceId ? sessionTab(sourceId) : curTab;
     if (owner < 0) return;
     const auto sourceTab = tabSessions[owner];
     const auto sourceDirectory = panel->path();
     if (names.isEmpty()) return;
     auto label = [&](int i) {
-      const auto & tab = tabSessions[i];
-      const auto & e = tab.endpoint;
-      const QString protocol = QStringList{"SFTP", "SCP", "WebDAV", "S3", "FTP"}.value(int(e.protocol));
-      return QString("%1 · %2@%3:%4 · #%5").arg(protocol, u8(e.user), u8(e.host))
-          .arg(e.port).arg(tab.sessionId);
+      return SessionTabs::endpointLabel(tabSessions[i]);
     };
     const auto from = remote ? label(owner) : FscText::tr("Local");
     QDialog d(&window);
@@ -6906,7 +6939,7 @@ int main(int argc, char ** argv)
       }
       const int i = list->currentData().toInt();
       if (i < 0 || i >= int(tabSessions.size()) || tabSessions[i].sessionId != offered.value(i) ||
-          tabSessions[i].lost || !engine::connectedSession(tabSessions[i].session)) {
+          tabSessions[i].lost || (direct && tabBar->folder(i)!=targetPath) || !engine::connectedSession(tabSessions[i].session)) {
         window.statusBar()->showMessage(FscText::tr("Target connection unavailable."));
         d.reject();
         return;
@@ -6977,13 +7010,15 @@ int main(int argc, char ** argv)
   auto serverCopy = [&] {
     if (right->isRemote() && active == right) copyToServer(right, right->selectedItems(), 0);
   };
-  tabBar->dropFiles = [&](int target, FilePanel * panel, QStringList names) {
+  tabBar->dropFiles = [&](SessionTabs::Destination target, FilePanel * panel, QStringList names) {
     const auto source = visibleSession();
     const auto directory = panel->path();
     QTimer::singleShot(0, &window, [&, source, directory, target, panel, names] {
-      if (source != visibleSession() || panel->path() != directory || !target) return;
+      const auto i=sessionTab(target.session);
+      if (source!=visibleSession() || panel->path()!=directory || i<0 ||
+          !target.matches(tabSessions[i],tabBar->folder(i)) || !engine::connectedSession(tabSessions[i].session)) return;
       panel->selectNames(names);
-      copyToServer(panel, names, target);
+      copyToServer(panel,names,target.session,0,target.path);
     });
   };
 
