@@ -10501,6 +10501,54 @@ Trotzdem behalten?</translation>
         <source>Cannot read the rclone configuration.</source>
         <translation>Die rclone-Konfiguration lässt sich nicht lesen.</translation>
     </message>
+    <message>
+        <source>File encryption key</source>
+        <translation>Schlüssel für Dateiverschlüsselung</translation>
+    </message>
+    <message>
+        <source>File encryption…</source>
+        <translation>Dateiverschlüsselung…</translation>
+    </message>
+    <message>
+        <source>File encryption enabled…</source>
+        <translation>Dateiverschlüsselung aktiv…</translation>
+    </message>
+    <message>
+        <source>Encrypt new SFTP files and names</source>
+        <translation>Neue SFTP-Dateien und Dateinamen verschlüsseln</translation>
+    </message>
+    <message>
+        <source>64 hexadecimal digits</source>
+        <translation>64 Hexadezimalstellen</translation>
+    </message>
+    <message>
+        <source>Generate key</source>
+        <translation>Schlüssel erzeugen</translation>
+    </message>
+    <message>
+        <source>Show key</source>
+        <translation>Schlüssel anzeigen</translation>
+    </message>
+    <message>
+        <source>Save in the system keychain</source>
+        <translation>Im Schlüsselbund des Systems speichern</translation>
+    </message>
+    <message>
+        <source>Back up the key separately. Losing it makes encrypted files unreadable. Existing files keep their encryption status.</source>
+        <translation>Sichern Sie den Schlüssel separat. Geht er verloren, sind verschlüsselte Dateien nicht mehr lesbar. Bestehende Dateien behalten ihren Verschlüsselungsstatus.</translation>
+    </message>
+    <message>
+        <source>Select SFTP and enter a valid file encryption key.</source>
+        <translation>Wählen Sie SFTP und geben Sie einen gültigen Schlüssel für die Dateiverschlüsselung ein.</translation>
+    </message>
+    <message>
+        <source>File encryption</source>
+        <translation>Dateiverschlüsselung</translation>
+    </message>
+    <message>
+        <source>This existing file will remain unencrypted. Overwrite it?</source>
+        <translation>Diese vorhandene Datei bleibt unverschlüsselt. Überschreiben?</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

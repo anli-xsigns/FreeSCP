@@ -58,10 +58,15 @@ int main(int argc,char **argv)
       saved.host="127.0.0.1";
       saved.user="test";
       saved.password=value.toStdString();
+      saved.encryptFiles=true;
+      saved.storeFileKey=true;
+      saved.fileKey=engine::generateFileKey();
       REQUIRE(saveSite("original",saved) && loadSite("original",copy));
+      REQUIRE(copy.fileKey==saved.fileKey && copy.encryptFiles);
+      for (const auto &key:s.allKeys()) REQUIRE(!s.value(key).toString().contains(QString::fromStdString(saved.fileKey)));
       REQUIRE(saveSite("duplicate",copy,"original") && renameSite("original","renamed"));
       deleteSite("renamed");
-      REQUIRE(loadSite("duplicate",copy) && copy.password==saved.password);
+      REQUIRE(loadSite("duplicate",copy) && copy.password==saved.password && copy.fileKey==saved.fileKey);
       deleteSite("duplicate");
       REQUIRE(secrets::setMaster("", "synthetic-master",&error));
       REQUIRE(secrets::masterEnabled() && !secrets::keychainEnabled());

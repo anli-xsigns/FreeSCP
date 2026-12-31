@@ -199,6 +199,16 @@ void DropActiveSession() {
 bool g_engineInited = false;
 std::function<bool(const engine::TransferProgress &)> g_progressCb;
 thread_local bool queueWorker = false;
+thread_local std::string plainConfirmation;
+struct PlainConfirmation {
+  std::string previous;
+  explicit PlainConfirmation(const engine::TransferSettings *settings) : previous(std::move(plainConfirmation)) {
+    plainConfirmation.clear();
+    if (settings && !settings->confirmedPlainPath.empty())
+      plainConfirmation="This existing file will remain unencrypted. Overwrite it?\n"+settings->confirmedPlainPath;
+  }
+  ~PlainConfirmation() { plainConfirmation=std::move(previous); }
+};
 thread_local const std::atomic<unsigned long> * queueRate = nullptr;
 thread_local engine::ScpRetry * activeRetry = nullptr;
 std::function<bool()> g_opCancel;   // polled from the progress event of a running size calculation
@@ -608,6 +618,13 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
                            d->FtpPasvMode = o.ftpPassive; break;
     default:               d->FSProtocol = fsSFTPonly; break;
   }
+  if (o.encryptFiles) {
+    if (o.protocol!=Protocol::Sftp || !engine::validFileKey(o.fileKey))
+      throw Exception(L"SFTP file encryption requires a 64-digit hexadecimal key.");
+    d->FSProtocol=fsSFTPonly;
+    d->EncryptKey=FromU8(o.fileKey);
+    d->UsePosixRename=false;
+  }
   // Leave conversion to the protocol parsers. FileZilla excludes UTC
   // timestamps from the correction and SCP adjusts its textual listing.
   if (o.protocol == Protocol::Scp || o.protocol == Protocol::Ftp) {
@@ -900,6 +917,18 @@ std::string agentSocket()
 }
 
 bool agentAvailable() { return agent_exists(); }
+
+std::string generateFileKey()
+{
+  ENGINE_LOCK;
+  EnsureEngineInited();
+  return ToU8(BytesToHex(GenerateEncryptKey(),false));
+}
+
+bool validFileKey(const std::string &key)
+{
+  return key.size()==64 && key.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos;
+}
 
 bool validS3Options(const ConnectOptions &o)
 {
@@ -1303,6 +1332,14 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
           }
           Answer = AskServerQuery(Query, MoreMessages, Answers, Params, Type, std::this_thread::get_id() == g_pumpThread);
           if (credentialsLocked && Answer==qaRetry) Answer=(Answers & qaAbort) ? qaAbort : qaCancel;
+        }
+        else if (Answers==(qaYes|qaAbort) && !plainConfirmation.empty() && ToU8(Query)==plainConfirmation) {
+          Answer=qaYes; plainConfirmation.clear();
+        }
+        else if (Answers==(qaYes|qaAbort) && self->term->IsEncryptingFiles() &&
+                 (!g_queryCb || std::this_thread::get_id()!=g_queryThread)) {
+          Answer=qaAbort;
+          g_lastTransferError=ToU8(Query);
         }
         else if (Type == qtError)
         {
@@ -1888,6 +1925,7 @@ std::vector<DirEntry> listRemoteDir(const std::string & utf8Path, std::string * 
         DirEntry e;
         e.name = ToU8(n);
         e.isDir = F->IsDirectory;
+        e.plainInEncryptedSession=g_terminal->IsEncryptingFiles() && !F->IsEncrypted;
         e.isParent = (n == UnicodeString(L".."));
         e.size = F->Size;
         e.modified = e.isParent ? std::string() : ToU8(F->ModificationStr);
@@ -1975,6 +2013,10 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     };
     c->term->OnQueryUser = [](TObject *, const UnicodeString & Query, TStrings *, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       { if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr))) Answer = AskServerQuery(Query, nullptr, Answers, Params, Type, false);
+        else if (Answers==(qaYes|qaAbort) && !plainConfirmation.empty() && ToU8(Query)==plainConfirmation) {
+          Answer=qaYes; plainConfirmation.clear();
+        }
+        else if (Answers==(qaYes|qaAbort)) { Answer=qaAbort; g_lastTransferError=ToU8(Query); }
         else if (Type == qtError) { if ((Answers & qaYes) && RecoverWithYes(ToU8(Query))) Answer = qaYes; else { g_lastTransferError = ToU8(Query); Answer = (Answers & qaSkip) ? qaSkip : ((Answers & qaAbort) ? qaAbort : Answers); } }
         else if (IsIdentityQuery(Params)) { g_lastTransferError = "The server's identity could not be verified."; Answer = AskServerQuery(Query, nullptr, Answers, Params, Type, false); }
         else Answer = (Answers & qaYes) ? qaYes : ((Answers & qaOK) ? qaOK : Answers); };
@@ -2470,6 +2512,8 @@ bool uploadVia(int handle, const std::string & localPathUtf8, const std::string 
     files->Add(FromU8(localPathUtf8));
     TCopyParamType cp; FillCopyParam(cp, settings);
     g_lastTransferError.clear();
+    if (c->term->IsEncryptingFiles()) c->term->ClearCaches();
+    PlainConfirmation confirm(settings);
     bool res = c->term->CopyToRemote(files.get(), UnixIncludeTrailingBackslash(FromU8(remoteDirUtf8)), &cp, cpNoConfirmation, nullptr);
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; return false; }
     return res;
@@ -2502,6 +2546,7 @@ bool downloadVia(int handle, const std::string & remotePathUtf8, const std::stri
     files->AddObject(UnixExcludeTrailingBackslash(rf->FullFileName), rf);
     TCopyParamType cp; FillCopyParam(cp, settings);
     g_lastTransferError.clear();
+    if (c->term->IsEncryptingFiles()) c->term->ClearCaches();
     bool res = c->term->CopyToLocal(files.get(), IncludeTrailingBackslash(FromU8(localDirUtf8)), &cp, cpNoConfirmation, nullptr);
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; return false; }
     return res;
@@ -2564,6 +2609,8 @@ bool uploadToRemote(const std::string & localPathUtf8, const std::string & remot
     LogLine("  upload: CopyToRemote ...");
     struct Restore { bool prior; ~Restore() { exclusiveNaming=prior; } } restore{exclusiveNaming};
     if (createOnly) exclusiveNaming=true; // decline overwrite and recovery queries
+    if (g_terminal->IsEncryptingFiles()) g_terminal->ClearCaches();
+    PlainConfirmation confirm(settings);
     bool res = g_terminal->CopyToRemote(files.get(), target, &cp, createOnly?0:cpNoConfirmation, nullptr);
     LogLine("  upload: CopyToRemote returned res=" + std::string(res ? "1" : "0"));
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; LogLine("  upload: failed: " + g_lastTransferError); return false; }  // skipped-on-error
@@ -2611,6 +2658,7 @@ bool downloadFromRemote(const std::string & remotePathUtf8, const std::string & 
     UnicodeString target = IncludeTrailingBackslash(FromU8(localDirUtf8));
     g_lastTransferError.clear();
     LogLine("  download: CopyToLocal ...");
+    if (g_terminal->IsEncryptingFiles()) g_terminal->ClearCaches();
     bool res = g_terminal->CopyToLocal(files.get(), target, &cp, cpNoConfirmation, nullptr);
     LogLine("  download: CopyToLocal returned res=" + std::string(res ? "1" : "0"));
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; LogLine("  download: failed: " + g_lastTransferError); return false; }
@@ -2652,6 +2700,7 @@ bool remoteMakeDir(const std::string & nameUtf8, std::string * error,
       if (error) *error="Directory mode unavailable";
       return false;
     }
+    if (g_terminal->IsEncryptingFiles()) { props.Valid = TValidProperties() << vpEncrypt; props.Encrypt=true; }
     g_terminal->CreateDirectory(dir, &props);
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; return false; }
     if (mode.empty()) return true;

@@ -34,6 +34,7 @@
 #include "icons.h"
 #include "iconsizes.h"
 #include "secrets.h"
+#include "keychain.h"
 
 #include <QCheckBox>
 #include <QCryptographicHash>
@@ -949,6 +950,23 @@ void saveFolderPaths(const QStringList & paths)
   s.sync();
 }
 
+static keychain::Item fileKeyItem(const QString &id)
+{
+  return {"org.freescp.file-key",id,"FreeSCP SFTP",FscText::tr("File encryption key")};
+}
+static bool resolveFileKey(engine::ConnectOptions &o)
+{
+  if (!o.encryptFiles) { o.fileKey.clear();o.storeFileKey=false;return true; }
+  if (o.protocol!=engine::Protocol::Sftp) return false;
+  if (o.fileKey.empty() && o.storeFileKey && !QUuid(u8(o.siteId)).isNull()) {
+    QByteArray value;
+    QString error;
+    if (keychain::read(fileKeyItem(u8(o.siteId)),value,&error)!=keychain::Result::Found) return false;
+    o.fileKey=value.toStdString();
+  }
+  return engine::validFileKey(o.fileKey);
+}
+
 static bool readSite(const QString & name, engine::ConnectOptions & o, bool withPasswords, bool interactive = true)
 {
   QSettings s;
@@ -962,6 +980,8 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
     s.setValue("siteId", id);
   }
   o.siteId = s8(id);
+  o.encryptFiles=s.value("encryptFiles",false).toBool();
+  o.storeFileKey=o.encryptFiles && s.value("protectedFileKey",false).toBool();
   o.tabColor = s8(tabColor::valid(s.value("tabColor").toString()));
   o.protocol = kProtocols[qBound(0, s.value("protocol", 0).toInt(), 5)];
   o.host = s8(s.value("host").toString());
@@ -970,6 +990,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   // encrypted values need the master password: asked for once per run; without it the password is
   // simply not filled in (the connection then asks for it, as for a site saved without one)
   QWidget * top = interactive ? QApplication::activeWindow() : nullptr;
+  if (withPasswords && !resolveFileKey(o)) { s.endGroup();return false; }
   const QString passStored = withPasswords?s.value("pass").toString():QString();
   const QString proxyPassStored = withPasswords?s.value("proxyPass").toString():QString();
   const QString tunnelPassStored = withPasswords?s.value("tunnelPass").toString():QString();
@@ -1088,6 +1109,10 @@ static bool sameRecipient(const engine::ConnectOptions &a,const engine::ConnectO
 static bool writeSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom,
                       const QStringList & unchanged)
 {
+  if (o.encryptFiles && (o.protocol!=engine::Protocol::Sftp ||
+      (!engine::validFileKey(o.fileKey) && !(o.storeFileKey && o.fileKey.empty() && !o.siteId.empty() &&
+        s8(QSettings().value("sites/"+name+"/siteId").toString())==o.siteId &&
+        QSettings().value("sites/"+name+"/protectedFileKey").toBool())))) return false;
   if (!validStorageRoot(u8(o.storageRoot)) || o.storageAgeHours<1) return false;
   // With a master password the passwords are stored encrypted, with the keychain in its items -
   // never as plain text because the master password was not given or the keychain refused: then
@@ -1132,9 +1157,19 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   const auto symbol = tabColor::symbol(from);
   // Copies get their own identity. Editing an existing profile retains its settings.
   const QString siteId = s.value("sites/" + name + "/siteId").toString();
+  const auto identity=siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId;
+  QString fileKeyError;
+  if (o.encryptFiles && o.storeFileKey) {
+    if (!o.fileKey.empty() && !keychain::write(fileKeyItem(identity),QByteArray::fromStdString(o.fileKey),&fileKeyError)) return false;
+  } else if (s.value("sites/"+name+"/protectedFileKey").toBool() &&
+             !keychain::remove(fileKeyItem(identity),&fileKeyError)) return false;
   s.remove("sites/" + name);                 // no stale keys from an earlier version of the site
   s.beginGroup("sites/" + name);
-  s.setValue("siteId", siteId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : siteId);
+  s.setValue("siteId",identity);
+  if (o.encryptFiles) {
+    s.setValue("encryptFiles",true);
+    s.setValue("protectedFileKey",o.storeFileKey);
+  }
   if (!folder.isEmpty()) s.setValue("folder", folder);
   if (!note.isEmpty()) s.setValue("note", note);
   if (!tags.isEmpty()) s.setValue("tags",tags);
@@ -1256,6 +1291,11 @@ bool renameSite(const QString & from, const QString & to)
   if (s.value("sites/" + from + "/favorite").toBool()) s.setValue("sites/" + to + "/favorite", true);
   const auto tags=siteTags::read(from);
   if (!tags.isEmpty()) s.setValue(siteTags::key(to),tags);
+  if (o.storeFileKey) {
+    const auto copiedId=s.value("sites/"+to+"/siteId").toString();
+    QString error;
+    if (copiedId!=u8(o.siteId) && !keychain::remove(fileKeyItem(copiedId),&error)) return false;
+  }
   s.setValue("sites/" + to + "/siteId", u8(o.siteId));
   s.remove("sites/" + from + "/siteId");
   deleteSite(from);
@@ -1487,6 +1527,10 @@ void deleteSite(const QString & name)
   secrets::forgetSite(name);                 // its keychain items
   QSettings s;
   const QString id = s.value("sites/" + name + "/siteId").toString();
+  if (!QUuid(id).isNull() && s.value("sites/"+name+"/protectedFileKey").toBool()) {
+    QString error;
+    keychain::remove(fileKeyItem(id),&error);
+  }
   recentSites::forget(id);
   if (!QUuid(id).isNull()) {
     s.remove("lastFolders/"+id);
@@ -1854,6 +1898,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   warning->setWordWrap(true);
 
   auto * sessionBtns = new QHBoxLayout;
+  auto *encryption=new QPushButton(FscText::tr("File encryption…"));
+  encryption->setObjectName("fileEncryption");
+  encryption->setAutoDefault(false);
+  sessionBtns->addWidget(encryption);
   sessionBtns->addStretch(1); sessionBtns->addWidget(advBtn);
   grid->addLayout(sessionBtns, 14, 0, 1, 3);
   auto * advSummary = new QLabel; advSummary->setStyleSheet("color: gray;"); advSummary->setWordWrap(true);
@@ -1890,6 +1938,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     encLabel->setVisible(!remoteCloud && !isSsh(pr)); enc->setVisible(!remoteCloud && !isSsh(pr));
     const bool s3=pr==engine::Protocol::S3;
     s3Box->setVisible(s3);
+    encryption->setVisible(pr==engine::Protocol::Sftp);
     hostLabel->setText(s3 ? FscText::tr("S3 endpoint") : FscText::tr("&Host name:"));
     if (!s3) token->clear();
     keyLabel->setVisible(isSsh(pr)); keyWidget->setVisible(isSsh(pr));
@@ -1933,6 +1982,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     keyEdit->setText(u8(o.keyFile));
     color->setCurrentIndex(qMax(0, color->findData(u8(o.tabColor))));
     adv = o;
+    encryption->setText(o.encryptFiles ? FscText::tr("File encryption enabled…") : FscText::tr("File encryption…"));
     loading = false;
     refreshSummary();
   };
@@ -1987,6 +2037,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     return keys;
   };
   auto resolve = [&](engine::ConnectOptions & o, bool advancedOnly) {
+    if (!resolveFileKey(o)) return false;
     const QStringList keys = unchangedFields();
     engine::ConnectOptions saved;
     if (!keys.isEmpty() && !readSite(sourceSite,saved,false,false)) return false;
@@ -2041,6 +2092,51 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
       QSettings().setValue("sites/" + name + "/symbol", draftSymbol);
     return saveNote();
   };
+  QObject::connect(encryption,&QPushButton::clicked,&dlg,[&] {
+    QDialog d(&dlg);
+    d.setWindowTitle(FscText::tr("File encryption key"));
+    auto *lay=new QVBoxLayout(&d);
+    auto *enabled=new QCheckBox(FscText::tr("Encrypt new SFTP files and names"));
+    auto *key=new QLineEdit(u8(adv.fileKey));
+    key->setObjectName("fileKey");
+    key->setEchoMode(QLineEdit::Password);
+    key->setPlaceholderText(FscText::tr("64 hexadecimal digits"));
+    auto *generate=new QPushButton(FscText::tr("Generate key"));
+    generate->setObjectName("generateFileKey");
+    auto *show=new QCheckBox(FscText::tr("Show key"));
+    auto *store=new QCheckBox(FscText::tr("Save in the system keychain"));
+    auto *warning=new QLabel(FscText::tr("Back up the key separately. Losing it makes encrypted files unreadable. Existing files keep their encryption status."));
+    warning->setWordWrap(true);
+    enabled->setChecked(adv.encryptFiles);
+    store->setEnabled(keychain::available());
+    store->setChecked(adv.storeFileKey);
+    lay->addWidget(enabled);lay->addWidget(key);lay->addWidget(show);lay->addWidget(generate);
+    lay->addWidget(store);lay->addWidget(warning);
+    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    lay->addWidget(buttons);
+    QObject::connect(show,&QCheckBox::toggled,&d,[&](bool on){key->setEchoMode(on?QLineEdit::Normal:QLineEdit::Password);});
+    QObject::connect(generate,&QPushButton::clicked,&d,[&]{
+      if ((adv.encryptFiles || !key->text().isEmpty()) &&
+          QMessageBox::question(&d,d.windowTitle(),warning->text(),QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
+      enabled->setChecked(true);
+      key->setText(u8(engine::generateFileKey()));
+      show->setChecked(true);
+    });
+    QObject::connect(buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
+    QObject::connect(buttons,&QDialogButtonBox::accepted,&d,[&]{
+      if (enabled->isChecked() && !engine::validFileKey(s8(key->text())) &&
+          !(adv.storeFileKey && store->isChecked() && key->text().isEmpty())) {
+        QMessageBox::warning(&d,d.windowTitle(),key->placeholderText());return;
+      }
+      d.accept();
+    });
+    if (d.exec()!=QDialog::Accepted) return;
+    adv.encryptFiles=enabled->isChecked();
+    adv.fileKey=adv.encryptFiles ? s8(key->text()) : std::string();
+    adv.storeFileKey=adv.encryptFiles && store->isChecked();
+    encryption->setText(adv.encryptFiles ? FscText::tr("File encryption enabled…") : FscText::tr("File encryption…"));
+    formEdited=true;
+  });
   QObject::connect(advBtn, &QPushButton::clicked, &dlg, [&] {
     engine::ConnectOptions tmp = getForm();
     auto pickerCredentials=[&](engine::ConnectOptions &options) {
@@ -3083,6 +3179,10 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   }
   if (!validS3()) return p;
   p.o = getForm();
+  if (!resolveFileKey(p.o)) {
+    appMessage(parent,FscText::tr("File encryption key"),FscText::tr("Select SFTP and enter a valid file encryption key."));
+    return p;
+  }
 #ifdef Q_OS_LINUX
   dlg.setProperty("secretLogin",true);
   while (!(p.ok=resolve(p.o,false)) && !uiScripted() && secrets::keychainEnabled()) {

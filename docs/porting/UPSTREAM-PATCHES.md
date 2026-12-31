@@ -467,3 +467,23 @@ OAuth completion and cancellation. No live OAuth provider is exercised.
 Stage case-only renames even on WebDAV backends that fail to advertise case
 insensitivity. Check the destination again before the second move. Recovery
 after failure is best effort on backends without atomic renames.
+
+## FSC-333 · SFTP file encryption
+
+Adapt the native-only changes from `6184cbcc2` for the existing WinSCP file
+format. Cryptography validates file names. Terminal and SftpFileSystem
+refresh mixed directory listings, prompt before writing an existing plain
+file and stage local output until the transfer has succeeded. A confirmed
+plain destination applies to one path and one attempt. Background operations
+without that confirmation must stop. Existing files are never bulk converted.
+
+Use the system credential service only when expressly selected. Store the
+enabled flag and a keychain preference with the site. A missing key prevents
+the connection. Keep a separate backup before changing keys. The WinSCP
+format does not authenticate content. Successful decoding alone cannot
+establish integrity or prove that a key is correct.
+
+Run tests/fileencryption.py with test_sync_ui and AsyncSSH. The reference
+in tests/winscp_reference.py is the independent format fixture from the
+same commit using Python cryptography. No Windows application is required.
+The Linux isolated secret-service test exercises protected key persistence.
