@@ -765,6 +765,7 @@ void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * setting
   cp.FileNameCase = (x.fileNameCase == 1) ? ncUpperCase : (x.fileNameCase == 2) ? ncLowerCase : ncNoChange;
   if (!x.targetName.empty()) {
     cp.FileMask = FromU8(x.targetName);
+    cp.LiteralTarget=x.namePolicy && x.nameReplacement>=2;
     cp.FileNameCase = ncNoChange;
   }
   cp.ResumeSupport = (x.resume == 0) ? rsOn : (x.resume == 2) ? rsOff : rsSmart;

@@ -487,3 +487,14 @@ Run tests/fileencryption.py with test_sync_ui and AsyncSSH. The reference
 in tests/winscp_reference.py is the independent format fixture from the
 same commit using Python cryptography. No Windows application is required.
 The Linux isolated secret-service test exercises protected key persistence.
+
+## FSC-335 · Reversible destination names
+
+The optional percent policies run once after top-level name pattern expansion
+and separately for each child in the existing name review. Encode the percent
+sign itself. Restore a single canonical mapping and reject separators,
+traversal and unsupported controls. Existing underscore and dash policies
+retain their original indices. The queue stores validated literal destinations.
+The native-only LiteralTarget field in CopyParam prevents WinSCP from
+expanding a restored question mark or star as another wildcard.
+Run tests/names.py against test_sync_ui for local and SFTP round trips.

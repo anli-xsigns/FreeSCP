@@ -30,8 +30,13 @@ inline QJsonArray encode(const Job & j)
           QString::fromStdString(s.rightsOctal), s.fileNameCase, s.resume,
           qint64(s.resumeThresholdKB), s.speedLimitKB, QString::fromStdString(s.fileMask),
           s.newerOnly, s.excludeHidden};
-  if (!s.targetName.empty() || s.verifyContent) row.append(QString::fromStdString(s.targetName));
-  if (s.verifyContent) row.append(true);
+  if (s.namePolicy && s.nameReplacement>=2 && !s.targetName.empty()) {
+    row.append(QJsonObject{{"literal",QString::fromStdString(s.targetName)},{"policy",s.namePolicy},{"mapping",s.nameReplacement}});
+    row.append(s.verifyContent);
+  } else {
+    if (!s.targetName.empty() || s.verifyContent) row.append(QString::fromStdString(s.targetName));
+    if (s.verifyContent) row.append(true);
+  }
   if (j.deferred) row.append(QJsonObject{{"offline",j.earliest},{"sha256",QString::fromLatin1(j.sourceHash)}});
   if (j.startAt) row.append(QJsonArray{j.startAt,j.scheduleId,j.backgroundStart,j.scheduledHold});
   return row;
@@ -96,12 +101,24 @@ inline bool decode(const QJsonArray & original, Job & j)
     if (s.fileNameCase == 1) name = name.toUpper();
     if (s.fileNameCase == 2) name = name.toLower();
   }
-  if (a.size()==29 && !a[28].toBool()) return false;
-  s.verifyContent=a.size()==29;
-  if (a.size() == 28 || (s.verifyContent && !a[27].toString().isEmpty())) {
-    name = a[27].toString();
-    if (!validTargetName(name)) return false;
-    s.targetName = name.toStdString();
+  if (a.size()==29 && a[27].isObject()) {
+    const auto literal=a[27].toObject();
+    s.namePolicy=literal.value("policy").toInt();
+    s.nameReplacement=literal.value("mapping").toInt();
+    name=literal.value("literal").toString();
+    if (s.namePolicy<1 || s.namePolicy>2 || s.nameReplacement<2 || s.nameReplacement>3 ||
+        name.isEmpty() || name=="." || name==".." || name.contains('/') || name.contains('\\') ||
+        name.contains('\0') || name.contains('\r') || name.contains('\n') || name.toUtf8().size()>255) return false;
+    s.targetName=name.toStdString();
+    s.verifyContent=a[28].toBool();
+  } else {
+    if (a.size()==29 && !a[28].toBool()) return false;
+    s.verifyContent=a.size()==29;
+    if (a.size() == 28 || (s.verifyContent && !a[27].toString().isEmpty())) {
+      name = a[27].toString();
+      if (!validTargetName(name)) return false;
+      s.targetName = name.toStdString();
+    }
   }
   return encode(j) == original && !(j.download && j.upload) && j.priority >= 0 && j.priority <= 2 &&
          j.retries >= 0 && j.retries <= 3 && j.size >= -1 &&

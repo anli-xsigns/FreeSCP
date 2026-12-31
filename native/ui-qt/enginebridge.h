@@ -322,7 +322,7 @@ struct TransferSettings
   bool setRights = false;          // upload: set these permissions on uploaded files...
   std::string rightsOctal = "644"; //   (directories also get x where r is set)
   int namePolicy=0; // 0 unchanged, 1 Windows, 2 macOS Finder
-  int nameReplacement=0; // underscore or dash
+  int nameReplacement=0; // underscore, dash, percent encode, percent decode
   int fileNameCase = 0;            // 0 = no change, 1 = UPPER CASE, 2 = lower case
   int resume = 1;                  // transfer to a temporary ".filepart" and resume an interrupted transfer:
                                    //   0 = all files, 1 = files above resumeThresholdKB, 2 = never

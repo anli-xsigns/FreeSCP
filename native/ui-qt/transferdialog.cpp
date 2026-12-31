@@ -60,7 +60,7 @@ static engine::TransferSettings readSettings(const QString & group)
   x.setRights = s.value("setRights", x.setRights).toBool();
   x.rightsOctal = s8(s.value("rights", u8(x.rightsOctal)).toString());
   x.namePolicy=qBound(0,s.value("namePolicy",0).toInt(),2);
-  x.nameReplacement=qBound(0,s.value("nameReplacement",0).toInt(),1);
+  x.nameReplacement=qBound(0,s.value("nameReplacement",0).toInt(),3);
   x.fileNameCase = qBound(0, s.value("fileNameCase", x.fileNameCase).toInt(), 2);
   x.resume = qBound(0, s.value("resume", x.resume).toInt(), 2);
   x.resumeThresholdKB = s.value("resumeThresholdKB", (qlonglong)x.resumeThresholdKB).toLongLong();
@@ -160,7 +160,10 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   policy->addItems({FscText::tr("No change"),"Windows","macOS Finder"});
   policy->setCurrentIndex(settings.namePolicy);
   auto *replacement=new QComboBox;
-  replacement->addItems({"_","-"});
+  replacement->setObjectName("nameReplacement");
+  replacement->addItems({"_","-",FscText::tr("Encode as %XX"),FscText::tr("Restore %XX names")});
+  replacement->setEnabled(policy->currentIndex()!=0);
+  QObject::connect(policy,&QComboBox::currentIndexChanged,replacement,[replacement](int i){replacement->setEnabled(i!=0);});
   replacement->setCurrentIndex(settings.nameReplacement);
   commonLay->addRow(FscText::tr("Review copy names for"),policy);
   commonLay->addRow(FscText::tr("Replacement"),replacement);
