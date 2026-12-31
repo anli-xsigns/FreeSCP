@@ -10669,6 +10669,62 @@ Trotzdem behalten?</translation>
         <source>Version backups</source>
         <translation>Versionssicherungen</translation>
     </message>
+    <message>
+        <source>File report</source>
+        <translation>Dateibericht</translation>
+    </message>
+    <message>
+        <source>%1 entries · %2 bytes</source>
+        <translation>%1 Einträge · %2 Bytes</translation>
+    </message>
+    <message>
+        <source>Not processed</source>
+        <translation>Nicht bearbeitet</translation>
+    </message>
+    <message>
+        <source>No completion recorded</source>
+        <translation>Kein Abschluss erfasst</translation>
+    </message>
+    <message>
+        <source>Filter or newer destination</source>
+        <translation>Filter oder aktuelleres Ziel</translation>
+    </message>
+    <message>
+        <source>Copied, source removal not confirmed</source>
+        <translation>Kopiert, Löschen der Quelle unbestätigt</translation>
+    </message>
+    <message>
+        <source>Folder scan incomplete</source>
+        <translation>Ordner unvollständig erfasst</translation>
+    </message>
+    <message>
+        <source>Transfer failed</source>
+        <translation>Übertragung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Filtered copy</source>
+        <translation>Gefilterte Kopie</translation>
+    </message>
+    <message>
+        <source>Source retained</source>
+        <translation>Quelle beibehalten</translation>
+    </message>
+    <message>
+        <source>Session unavailable</source>
+        <translation>Sitzung nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Retry limit reached</source>
+        <translation>Wiederholungslimit erreicht</translation>
+    </message>
+    <message>
+        <source>Source missing or changed</source>
+        <translation>Quelle fehlt oder wurde geändert</translation>
+    </message>
+    <message>
+        <source>Destination unavailable</source>
+        <translation>Ziel nicht verfügbar</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

@@ -44,6 +44,106 @@ class History {
     return "Transfer failed";
   }
 
+  static QJsonArray files(const Job &job,const QString &status) {
+    QJsonArray result;
+    if (!job.report) return result;
+    for (auto it=job.report->entries.cbegin();it!=job.report->entries.cend();++it) {
+      QString state=it->outcome,why;
+      if (state=="Pending") {state="Not processed";why="No completion recorded";}
+      else if (state=="Skipped") why="Filter or newer destination";
+      else if (state=="Failed") {
+        if (status=="cancelled") {state="Cancelled";why="Cancelled";}
+        else {why=reason(status);if (why.isEmpty()) why="Transfer failed";}
+      } else if (state=="Success" && job.move && status!="done") {
+        state="Partial";
+        why="Copied, source removal not confirmed";
+      }
+      result.append(QJsonArray{safe(it.key()),safe(it->target),safe(job.operation),it->bytes,it->attempts,state,why,
+                               it->from.size,it->from.wall,it->from.changed});
+    }
+    if (job.report->incomplete)
+      result.append(QJsonArray{safe(job.source),safe(job.destination),safe(job.operation),0,0,"Incomplete","Folder scan incomplete"});
+    return result;
+  }
+  static QString display(const QString &text) {
+    if (text=="Success") return FscText::tr("Success");
+    if (text=="Skipped") return FscText::tr("Skipped");
+    if (text=="Partial") return FscText::tr("Partial");
+    if (text=="Failed") return FscText::tr("Failed");
+    if (text=="Not processed") return FscText::tr("Not processed");
+    if (text=="Cancelled") return FscText::tr("Cancelled");
+    if (text=="Incomplete") return FscText::tr("Incomplete");
+    if (text=="No completion recorded") return FscText::tr("No completion recorded");
+    if (text=="Filter or newer destination") return FscText::tr("Filter or newer destination");
+    if (text=="Copied, source removal not confirmed") return FscText::tr("Copied, source removal not confirmed");
+    if (text=="Folder scan incomplete") return FscText::tr("Folder scan incomplete");
+    if (text=="Transfer failed") return FscText::tr("Transfer failed");
+    if (text=="Filtered copy") return FscText::tr("Filtered copy");
+    if (text=="Source retained") return FscText::tr("Source retained");
+    if (text=="Session unavailable") return FscText::tr("Session unavailable");
+    if (text=="Retry limit reached") return FscText::tr("Retry limit reached");
+    if (text=="Source missing or changed") return FscText::tr("Source missing or changed");
+    if (text=="Access denied") return FscText::tr("Access denied");
+    if (text=="Destination unavailable") return FscText::tr("Destination unavailable");
+    return text;
+  }
+  void showReport(QWidget *parent,QString id) {
+    const auto record=QJsonDocument::fromJson(db->value("completed/"+id).toByteArray()).array();
+    if (record.size()<=Count) return;
+    const auto rows=record.at(Count).toArray();
+    if (rows.isEmpty()) return;
+    QDialog dialog(parent);
+    dialog.setWindowTitle(FscText::tr("File report"));
+    dialog.resize(1000,500);
+    QVBoxLayout layout(&dialog);
+    QComboBox filter;
+    filter.setObjectName("fileResults");
+    filter.addItem(FscText::tr("All results"));
+    layout.addWidget(&filter);
+    QTableWidget grid(0,7);
+    grid.setObjectName("fileReport");
+    grid.setHorizontalHeaderLabels({FscText::tr("Source"),FscText::tr("Destination"),FscText::tr("Action"),
+      FscText::tr("Bytes"),FscText::tr("Attempts"),FscText::tr("Result"),FscText::tr("Details")});
+    grid.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    grid.setSelectionBehavior(QAbstractItemView::SelectRows);
+    grid.setAlternatingRowColors(true);
+    for (auto value:rows) {
+      const auto row=value.toArray();
+      if (row.size()<7) continue;
+      const auto state=display(row.at(5).toString());
+      if (filter.findText(state)<0) filter.addItem(state);
+      int r=grid.rowCount();
+      grid.insertRow(r);
+      for (int c=0;c<7;++c) {
+        auto value=row.at(c).toVariant().toString();
+        auto *cell=new QTableWidgetItem(c>=5?display(value):value);
+        cell->setToolTip(Qt::convertFromPlainText(cell->text()));
+        grid.setItem(r,c,cell);
+      }
+    }
+    layout.addWidget(&grid);
+    grid.resizeColumnsToContents();
+    for (int i=0;i<7;++i) grid.setColumnWidth(i,qMin(280,grid.columnWidth(i)));
+    QLabel totals;
+    totals.setObjectName("fileTotals");
+    layout.addWidget(&totals);
+    auto update=[&] {
+      int count=0;
+      qint64 bytes=0;
+      for (int r=0;r<grid.rowCount();++r) {
+        bool visible=!filter.currentIndex() || filter.currentText()==grid.item(r,5)->text();
+        grid.setRowHidden(r,!visible);
+        if (visible) {++count;bytes+=grid.item(r,3)->text().toLongLong();}
+      }
+      totals.setText(FscText::tr("%1 entries · %2 bytes").arg(count).arg(bytes));
+    };
+    QObject::connect(&filter,&QComboBox::currentIndexChanged,&dialog,update);
+    update();
+    QDialogButtonBox buttons(QDialogButtonBox::Close);
+    layout.addWidget(&buttons);
+    QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    dialog.exec();
+  }
 public:
   void open(const QString & dir) {
     if (dir.isEmpty() || !QDir().mkpath(dir)) return;
@@ -70,10 +170,11 @@ public:
     const QString id = QString::number(now) + "-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString result = status.startsWith("failed") ? "Failed" : status.startsWith("partial") ? "Partial" :
       status == "done" ? "Success" : status == "skipped" ? "Skipped" : "Cancelled";
-    const QJsonArray row{job.started ? job.started : now, now,
+    QJsonArray row{job.started ? job.started : now, now,
       (job.manualRetry ? "Retry · " : "") + job.operation + (job.verification.isEmpty()?QString():" · "+job.verification), safe(connection), safe(job.source),
       safe(job.deliveryTarget.isEmpty() ? job.destination : job.deliveryTarget),
       job.historyBytes->load(), result, job.historyAttempts, reason(status)};
+    if (job.report) row.append(files(job,status));
     db->setValue("completed/" + id, QJsonDocument(row).toJson(QJsonDocument::Compact));
     return id;
   }
@@ -134,7 +235,7 @@ public:
       for (auto it = ids.crbegin(); it != ids.crend(); ++it) {
         if (!only.isEmpty() && only!=*it) continue;
         const auto data = QJsonDocument::fromJson(db->value(*it).toByteArray()).array();
-        if (data.size() != Count) continue;
+        if (data.size() < Count) continue;
         const int row = table->rowCount();
         table->insertRow(row);
         for (int i = 0; i < Count; ++i) {
@@ -143,6 +244,10 @@ public:
             auto when = QDateTime::fromMSecsSinceEpoch(data[i].toInteger());
             item->setText(when.toString("yyyy-MM-dd HH:mm:ss"));
             item->setData(Qt::UserRole, i == Start ? QVariant(*it) : QVariant(when.date()));
+          }
+          if (i==Details && data.size()>Count && !data.at(Count).toArray().isEmpty()) {
+            item->setText(item->text().isEmpty()?FscText::tr("File report"):item->text()+" · "+FscText::tr("File report"));
+            item->setData(Qt::UserRole,true);
           }
           if (i == Connection && site->findText(item->text()) < 0) site->addItem(item->text());
           item->setToolTip(Qt::convertFromPlainText(item->text()));
@@ -170,6 +275,21 @@ public:
     footer->addWidget(new QLabel(FscText::tr("Keep for")));
     footer->addWidget(keep);
     footer->addStretch();
+    auto *report=new QPushButton(FscText::tr("File report"));
+    report->setObjectName("showReport");
+    footer->addWidget(report);
+    report->setEnabled(false);
+    QObject::connect(table,&QTableWidget::itemSelectionChanged,&dialog,[&] {
+      const auto selected=table->selectionModel()->selectedRows();
+      report->setEnabled(selected.size()==1 && table->item(selected.first().row(),Details)->data(Qt::UserRole).toBool());
+    });
+    QObject::connect(report,&QPushButton::clicked,&dialog,[&] {
+      const auto selected=table->selectionModel()->selectedRows();
+      if (selected.size()==1) showReport(&dialog,selected.first().data(Qt::UserRole).toString());
+    });
+    QObject::connect(table,&QTableWidget::cellDoubleClicked,&dialog,[&](int r,int){
+      showReport(&dialog,table->item(r,Start)->data(Qt::UserRole).toString());
+    });
     auto * remove = new QPushButton(FscText::tr("Delete selected"));
     auto * clear = new QPushButton(FscText::tr("Clear history"));
     auto * close = new QPushButton(FscText::tr("Close"));

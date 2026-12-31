@@ -332,6 +332,7 @@ struct TransferSettings
   bool newerOnly = false;          // transfer only files newer than the target
   bool excludeHidden = false;      // skip hidden (dot) files
   bool verifyContent=false;
+  std::function<void(const std::string &,std::int64_t)> reportFile; // only for an active worker
   std::string targetName;          // literal top-level rename for one queue item only
 };
 bool resumeFtp(int session,bool upload,const std::string &source,const std::string &directory,

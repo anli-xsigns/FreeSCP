@@ -3,6 +3,9 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **FSC-340** adds a native-only file callback to CopyParam and Terminal.
+  Folder reports use actual upload and download completion events.
+
 - **FSC-320** adapts the credential handling of `ad2d49783` to the fork's
   private transfer terminals in `native/ui-qt/enginebridge.cpp`. Tunnel state
   comes from the terminal. Key passphrases and login passwords stay separate.

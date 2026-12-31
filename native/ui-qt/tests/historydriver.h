@@ -1,3 +1,59 @@
+  uiCmd["report-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    auto root=qEnvironmentVariable("SYNC_ROOT");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.user="test";o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"connect");
+    engine::TransferSettings settings;
+    settings.fileMask="|*.bin";
+    auto check=[&](bool down,bool fail) {
+      gConfirmOverwrite=false;
+      const auto src=down?QString("/tree"):root+"/tree";
+      submit({src},down?root+"/out":QString("/"),down,!down,false,false,0,&settings);
+      uiCmd.at("waitidle")({});
+      const auto &report=records[nextJob].report;
+      require(report && report->entries.size()==3,"three entries");
+      for (auto it=report->entries.cbegin();it!=report->entries.cend();++it)
+        qInfo()<<it.key()<<it->outcome<<it->attempts<<it->bytes;
+      require(report->entries.value(src+"/skip.bin").outcome=="Skipped","excluded");
+      if (fail) {
+        require(report->entries.value(src+"/blocked").outcome=="Failed","failed file");
+      } else {
+        for (auto leaf:{"/blocked","/nested/good"}) {
+          const auto detail=report->entries.value(src+leaf);
+          require(detail.outcome=="Success" && detail.bytes==4 && detail.attempts==1,"transferred file");
+        }
+      }
+    };
+    check(false,false);
+    require(!QFile::exists(root+"/right/tree/skip.bin") &&
+            QFile::copy(root+"/tree/skip.bin",root+"/right/tree/skip.bin"),"seed excluded download");
+    right->refresh();
+    check(true,false);
+    QFile deny(root+"/.deny");
+    require(deny.open(QIODevice::WriteOnly),"deny fixture");deny.close();
+    check(true,true);
+    auto log=records[nextJob].report;
+    const auto count=log->entries.size();
+    QFile::remove(root+"/.deny");
+    auto attempt=records[nextJob];
+    attempt.cancelled=std::make_shared<std::atomic<bool>>(false);
+    require(attempt.execute(0,[]{return false;})=="done" &&
+      log->entries.size()==count && log->entries.value("/tree/blocked").attempts==2 &&
+      log->entries.value("/tree/blocked").outcome=="Success","retry consolidated");
+    transfer::Job cancelled;
+    cancelled.report=std::make_shared<transfer::FileReport>();
+    cancelled.folder=true;cancelled.source=root+"/tree";cancelled.destination=root+"/stopped";
+    for (auto name:{"/blocked","/nested/good","/skip.bin"})
+      cancelled.report->entries[cancelled.source+name].target=cancelled.destination+name;
+    int steps=0;
+    auto stop=[&] { if (++steps>=5) cancelled.cancelled->store(true);return cancelled.cancelled->load(); };
+    require(cancelled.execute(0,stop)=="cancelled","cancelled local folder");
+    for (auto it=cancelled.report->entries.cbegin();it!=cancelled.report->entries.cend();++it)
+      require((it->outcome=="Success")==QFileInfo::exists(it->target),"no false completion");
+    qInfo()<<"PASS SFTP file report, nested transfer, filter and failure";
+  };
   uiCmd["transfer-history-test"] = [&](const QStringList & args) {
     using syncTest::require;
     const auto root = qEnvironmentVariable("SYNC_ROOT");
@@ -117,6 +173,23 @@
         results.insert(value(7));
         manual += value(2).startsWith("Retry");
         attempts += value(8) == "4";
+        if (value(4)==root+"/tree") {
+          table->selectRow(i);
+          QTimer::singleShot(0,&window,[&] {
+            auto *report=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            auto *grid=report->findChild<QTableWidget*>("fileReport");
+            auto *filter=report->findChild<QComboBox*>("fileResults");
+            auto *summary=report->findChild<QLabel*>("fileTotals");
+            require(grid && grid->rowCount()==2 && summary->text()=="2 entries · 9 bytes","folder details");
+            filter->setCurrentText("Skipped");
+            require(summary->text()=="1 entries · 0 bytes","filter total");
+            filter->setCurrentText("Partial");
+            require(summary->text()=="1 entries · 9 bytes","partial move");
+            report->accept();
+          });
+          d->findChild<QPushButton*>("showReport")->click();
+          table->clearSelection();
+        }
         if (value(4) == root + "/a") require(value(6) == "9", "local bytes");
         require(!value(0).isEmpty() && value(0) <= value(1), "times");
       }
