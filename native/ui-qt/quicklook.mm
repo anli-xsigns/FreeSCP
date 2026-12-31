@@ -14,8 +14,18 @@
 }
 @end
 
-bool QuickLook::show(const QString &path, std::function<void()> closed) {
-  close();
+bool QuickLook::show(const QString &path, std::function<void()> closed, const QString &title) {
+  auto populate=[&](FSCQuickPanel *panel,QLPreviewView *view) {
+    NSURL *item=path.isEmpty()?nil:[NSURL fileURLWithPath:path.toNSString()];
+    panel.title=title.isEmpty()?item.lastPathComponent:title.toNSString();
+    view.previewItem=item;
+    if (item) [view refreshPreviewItem];
+  };
+  if (state) {
+    FSCQuickPanel *panel=(__bridge FSCQuickPanel *)state;
+    populate(panel,(QLPreviewView *)panel.contentView);
+    return true;
+  }
   if (![QLPreviewView class]) return false;
   NSRect rect = NSMakeRect(0,0,720,560);
   FSCQuickPanel *panel = [[FSCQuickPanel alloc] initWithContentRect:rect
@@ -27,11 +37,9 @@ bool QuickLook::show(const QString &path, std::function<void()> closed) {
   panel.floatingPanel = YES;
   panel.delegate = panel;
   panel.contentView = view;
-  NSURL *file = [NSURL fileURLWithPath:path.toNSString()];
-  panel.title = file.lastPathComponent;
   view.shouldCloseWithWindow = YES;
   view.autostarts = NO;
-  view.previewItem = file;
+  populate(panel,view);
   panel.closed = ^{ closed(); };
   state = (__bridge_retained void *)panel;
   [panel center];

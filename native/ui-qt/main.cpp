@@ -6085,38 +6085,65 @@ int main(int argc, char ** argv)
   quickChange.setSingleShot(true);
   QList<QAction*> quickEscapes;
   bool quickActive = false, quickLoading = false;
+  int quickIndex=0;
+  quint64 quickGeneration=0;
+  QStringList quickNames;
+  auto quickSelection=[](FilePanel *pane) {
+    const auto selected=pane->selectedFiles();
+    const QSet<QString> wanted(selected.cbegin(),selected.cend());
+    QStringList ordered;
+    for (const auto &entry:pane->entries()) if (wanted.contains(u8(entry.name))) ordered<<u8(entry.name);
+    return ordered;
+  };
   auto endQuick = [&] {
     quickActive = false;
+    ++quickGeneration;
+    quickNames.clear();
+    quickIndex=0;
     for (auto *action : quickEscapes) action->setEnabled(false);
     quickChange.stop();
     quickLook.close();
     quickSource.reset();
   };
   auto showQuick = [&] {
-    if (!quickActive || quickLoading || busy()) { endQuick(); return; }
+    if (quickLoading) return;
+    if (!quickActive || busy()) { endQuick(); return; }
     auto *pane = active;
-    const auto names = pane->selectedFiles();
+    auto names=quickSelection(pane);
+    if (names.isEmpty()) {endQuick();return;}
+    if (names!=quickNames) {quickNames=names;quickIndex=0;}
+    const auto name=names.at(quickIndex);
+    const auto token=++quickGeneration;
+    const bool multi=names.size()>1;
+    const auto title=multi?QString("%1 / %2 · %3").arg(quickIndex+1).arg(names.size()).arg(name):name;
     const auto dir = pane->path();
     const auto id = visibleSession();
     const int index = tabBar->currentIndex();
-    const auto *entry = names.size()==1 ? pane->entryNamed(names.first()) : nullptr;
-    if (!entry || entry->isLink || entry->isDir) { endQuick(); return; }
+    const auto *entry=pane->entryNamed(name);
+    const bool readable=entry && !entry->isLink && !entry->isDir;
+    if (!readable && !multi) {endQuick();return;}
     auto current = [&] {
-      return quickActive && pane==active && index==tabBar->currentIndex() && id==visibleSession() &&
-             dir==pane->path() && names==pane->selectedFiles();
+      return quickActive && token==quickGeneration && pane==active && index==tabBar->currentIndex() &&
+             id==visibleSession() && dir==pane->path();
     };
     quickLoading = true;
     auto source = std::make_unique<PreviewSource>();
     QString error;
-    const auto path = QDir(dir).filePath(names.first());
-    const bool ready = source->load(&window,path,pane->isRemote(),current,error);
+    const auto path=QDir(dir).filePath(name);
+    const bool ready=readable && (pane->isRemote() || QFileInfo(path).isReadable()) &&
+        source->load(&window,path,pane->isRemote(),current,error);
     quickLoading = false;
     if (!current()) {
       if (quickActive) quickChange.start(120);
       return;
     }
     pane->view()->setFocus(Qt::OtherFocusReason);
-    if (!ready || !quickLook.show(source->path,endQuick)) {
+    if (multi && !ready && (!error.isEmpty() || !readable || !pane->isRemote())) {
+      quickSource.reset();
+      if (!quickLook.show({},endQuick,title+" · "+(error.isEmpty()?FscText::tr("Preview unavailable"):error))) endQuick();
+      return;
+    }
+    if (!ready || !quickLook.show(source->path,endQuick,title)) {
       endQuick();
       if (ready) doPreview();
       else if (!error.isEmpty()) appMessage(&window,FscText::tr("Preview"),error);
@@ -6126,6 +6153,28 @@ int main(int argc, char ** argv)
     for (auto *action : quickEscapes) action->setEnabled(true);
   };
   QObject::connect(&quickChange,&QTimer::timeout,&quickChange,showQuick);
+  struct QuickKeys final:QObject {
+    std::function<bool(QObject*,QKeyEvent*)> handle;
+    bool eventFilter(QObject *obj,QEvent *event) override {
+      return event->type()==QEvent::KeyPress && handle(obj,static_cast<QKeyEvent*>(event));
+    }
+  } quickKeys;
+  quickKeys.handle=[&](QObject *obj,QKeyEvent *event) {
+    if (!quickActive || event->modifiers()!=Qt::NoModifier ||
+        (obj!=active->view() && !(quickLoading && qobject_cast<QProgressDialog*>(QApplication::activeModalWidget()))))
+      return false;
+    const int key=event->key();
+    if (key==Qt::Key_Escape || key==Qt::Key_Space) {endQuick();return true;}
+    if (quickNames.size()<2 || (key!=Qt::Key_Left && key!=Qt::Key_Right)) return false;
+    const int next=quickIndex+(key==Qt::Key_Right?1:-1);
+    if (next>=0 && next<quickNames.size()) {
+      quickIndex=next;
+      ++quickGeneration;
+      quickChange.start(80);
+    }
+    return true;
+  };
+  qApp->installEventFilter(&quickKeys);
   for (auto *pane : {left,right}) {
     auto *view = pane->view();
     auto *space = new QAction(view);
@@ -6146,7 +6195,8 @@ int main(int argc, char ** argv)
     view->addAction(escape);
     QObject::connect(escape,&QAction::triggered,&quickChange,endQuick);
     QObject::connect(view->selectionModel(),&QItemSelectionModel::selectionChanged,&quickChange,[&,pane] {
-      if (!quickActive || pane!=active || quickLoading) return;
+      if (!quickActive || pane!=active) return;
+      ++quickGeneration;
       quickLook.close();
       quickSource.reset();
       quickChange.start(120);

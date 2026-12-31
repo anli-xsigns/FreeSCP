@@ -62,6 +62,19 @@
     key(Qt::Key_Space);
     closed("blue.png");
     qInfo() << "PASS local image, selection, focus, space";
+    left->changeSort(0,true);
+    left->selectNames({"red.png","green.png","blue.png"});
+    const auto chosen=left->selectedFiles();
+    key(Qt::Key_Space);
+    visible(2);
+    const int panelNumber=quickLook.windowNumber();
+    key(Qt::Key_Right);visible(3);
+    key(Qt::Key_Right);visible(1);
+    key(Qt::Key_Left);visible(3);
+    require(panelNumber==quickLook.windowNumber(),"single native window");
+    key(Qt::Key_Escape);
+    require(!quickActive && left->selectedFiles()==chosen && left->view()->hasFocus(),"keep original selection");
+    qInfo()<<"PASS selected images, visible order, backward, forward and focus";
     {
       QLineEdit field(&window);
       QPlainTextEdit editor(&window);
@@ -90,6 +103,40 @@
       require(!QFile::exists(temp),"release file");
     }
     qInfo() << "PASS remote PDF same name across servers, Escape, cleanup";
+    right->changeSort(0,true);
+    focus(right,"a.pdf");
+    right->selectNames({"never.pdf","c.pdf","b.pdf","a.pdf"});
+    const auto chosenRemote=right->selectedFiles();
+    require(QFile::remove(root+"/1/right/b.pdf"),"simulate missing file");
+    key(Qt::Key_Space);visible(1);
+    auto first=quickSource->path;
+    key(Qt::Key_Right);
+    wait([&]{return quickIndex==1 && !quickSource && !quickLoading;});
+    require(quickActive && !QFile::exists(first),"missing page still navigable");
+    key(Qt::Key_Right);visible(2);
+    key(Qt::Key_Left);key(Qt::Key_Left);visible(1);
+    first=quickSource->path;
+    key(Qt::Key_Escape);
+    require(!QFile::exists(first) && right->selectedFiles()==chosenRemote && right->view()->hasFocus(),"remote cleanup");
+    qInfo()<<"PASS remote multiple PDFs, missing file and rapid navigation";
+    focus(right,"large.txt");
+    right->selectNames({"large.txt","same.pdf"});
+    QTimer step;
+    bool advanced=false;
+    QObject::connect(&step,&QTimer::timeout,&window,[&] {
+      if (auto *progress=qobject_cast<QProgressDialog*>(QApplication::activeModalWidget())) {
+        step.stop();
+        advanced=true;
+        QKeyEvent next(QEvent::KeyPress,Qt::Key_Right,Qt::NoModifier);
+        QApplication::sendEvent(progress,&next);
+      }
+    });
+    step.start(0);
+    key(Qt::Key_Space);
+    visible(3);
+    require(advanced && quickIndex==1 && quickSource && quickSource->path.endsWith("same.pdf"),"ignore stale request");
+    key(Qt::Key_Escape);
+    qInfo()<<"PASS navigation during SFTP fetch, newer page retained";
     focus(right,"large.txt");
     bool stopped=false;
     QTimer cancel;
