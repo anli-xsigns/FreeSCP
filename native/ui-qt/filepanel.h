@@ -239,6 +239,11 @@ public:
     else engine::listRemoteDir(s8(dir),&error,true);
     return error.empty();
   }
+  std::function<bool(QString,bool,bool)> tabDrop;
+  void continueDrag(const QStringList &names) {
+    FDragItems=names;
+    dragStartVersion=listingRequest;
+  }
   bool dragCurrent() const {return dragStartVersion==listingRequest && !FDragItems.isEmpty();}
   QStringList dragItems() const { return FDragItems; }
   std::function<void(bool)> onDragging;
@@ -458,6 +463,7 @@ public:
     FCaption = new PathCaption;
     FCaption->dropFolder=[this](QString dest,bool move,bool commit) {
       auto *src=s_dragSource;
+      if (tabDrop) return tabDrop(dest,move,commit);
       if (!dropAt || !src || src->window()!=window() || gTransferRunning.load() ||
           src->dragStartVersion!=src->listingRequest || src->FDragItems.isEmpty() ||
           (sessionList && (src==this || spaceSession==src->spaceSession))) return false;
@@ -2147,7 +2153,7 @@ private:
     }
     const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
     const bool current=(commit && !hoverPath.isEmpty() && folderHover==CurrentDirectoryDrop) ||
-      ((s_dragSource!=this || !hoverPath.isEmpty()) && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink)));
+      ((tabDrop || s_dragSource!=this || !hoverPath.isEmpty()) && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink)));
     if (!entry && !current) {
       clearFolderDrop();
       return false;

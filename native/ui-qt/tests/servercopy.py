@@ -30,6 +30,8 @@ async def run(root):
     (a / "right/existing").write_bytes(b"new")
     (b / "right/received/existing").write_bytes(b"old")
     (b / "right/other").mkdir()
+    (b / "right/received/deep").mkdir()
+    (b / "right/received/deep/marker").touch()
     (root / "local.bin").write_bytes(b"local")
     (root / "local-dir").mkdir()
     (root / "local-dir/child").write_bytes(b"child")
@@ -82,6 +84,7 @@ async def run(root):
     assert (a / "right/existing").read_bytes() == b"new" and (b / "right/received/existing").read_bytes() == b"old"
     assert (a / "right/drop").stat().st_size == 1048576 and not (b / "right/received/drop").exists()
     assert not (b / "right/received/ftp.bin").exists()
+    assert (b/"right/received/deep/data").read_bytes()==files["data"]
     other = b / "right/other"
     assert (other / "local.bin").read_bytes() == b"local"
     assert (other / "local-dir/child").read_bytes() == b"child"
