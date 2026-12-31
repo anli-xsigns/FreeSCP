@@ -10241,6 +10241,22 @@ Auswahl:
         <source>Choose valid, distinct destination names that do not replace a source.</source>
         <translation>Bitte unterschiedliche, gültige Zielnamen wählen, die keine Quelldatei ersetzen.</translation>
     </message>
+    <message>
+        <source>File colors…</source>
+        <translation>Dateifarben …</translation>
+    </message>
+    <message>
+        <source>File colors</source>
+        <translation>Dateifarben</translation>
+    </message>
+    <message>
+        <source>First match wins. End folder masks with / (e.g. logs/).</source>
+        <translation>Die erste passende Regel gilt. Ordnermasken enden mit / (z. B. logs/).</translation>
+    </message>
+    <message>
+        <source>Invalid file mask.</source>
+        <translation>Ungültige Dateimaske.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

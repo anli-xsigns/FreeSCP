@@ -7303,6 +7303,11 @@ int main(int argc, char ** argv)
     auto * cmpHint = new QLabel(FscText::tr("Files that exist in one panel only are always marked."));
     cmpHint->setStyleSheet("color: gray;");
     cmpLay->addWidget(cbCmpTime); cmpLay->addWidget(cbCmpSize); cmpLay->addWidget(cmpHint);
+    auto colors=fileColors::load();
+    auto *rules=new QPushButton(FscText::tr("File colors…"));
+    rules->setObjectName("fileColors");
+    QObject::connect(rules,&QPushButton::clicked,&d,[&]{fileColors::edit(&d,colors);});
+    pnLay->addWidget(rules);
     pnLay->addWidget(cbAlt); pnLay->addWidget(cmpBox); pnLay->addStretch(1);
     tabs->addTab(pnTab, FscText::tr("Panels"));
 
@@ -7494,6 +7499,9 @@ int main(int argc, char ** argv)
     QSettings().setValue("comparison/tools",comparisonMap);
     keySettings->save(&window);
     fontSettings->save();
+    fileColors::save(colors);
+    left->reloadColors();
+    right->reloadColors();
 #ifdef Q_OS_MACOS
     QSettings().setValue("menu/stayRunning",stay->isChecked());
     menuBarStatus.enable(showMenu->isChecked());

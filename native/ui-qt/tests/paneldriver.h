@@ -1,3 +1,78 @@
+  uiCmd["colors-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    const bool create=args.first()=="create";
+    if (create) {
+      auto rules=fileColors::load();
+      require(rules.isEmpty(),"no rules");
+      QTimer::singleShot(0,&window,[&]{
+        auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(d && d->objectName()=="colorRules","settings editor");
+        auto click=[&](QString id){ d->findChild<QPushButton*>(id)->click(); };
+        auto *mask=d->findChild<QLineEdit*>("colorMask");
+        auto *color=d->findChild<QComboBox*>("ruleColor");
+        auto set=[&](QString value,int id){
+          mask->setText(value);mask->textEdited(value);
+          color->setCurrentIndex(id-1);color->activated(id-1);
+        };
+        auto *ok=d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        click("addRule");set("* | * | *",1);ok->click();
+        require(d->isVisible(),"invalid mask rejected");
+        set("*.log",1);
+        click("addRule");set("error*.log",4);click("upRule");
+        click("addRule");set("*.sql",3);
+        click("addRule");set("cache/",5);
+        click("addRule");set("*",2);click("removeRule");
+        ok->click();
+      });
+      fileColors::edit(&window,rules);
+      require(rules.size()==4 && rules[0].color==4,"editor order");
+      fileColors::save(rules);
+    }
+    require(fileColors::load().size()==4,"saved colors");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.user="test";o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    require(connectWith(o),"test SFTP");
+    left->navigate(root+"/local");
+    for (auto *pane:{left,right}) {
+      auto index=[&](QString name){
+        auto *m=pane->view()->model();
+        for (int i=0;i<m->rowCount();++i) if (m->index(i,0).data()==name) return m->index(i,0);
+        return QModelIndex();
+      };
+      auto rule=[&](QString name){return index(name).data(FileNameDelegate::Rule).toInt();};
+      require(rule("error.log")==4 && rule("a.log")==1 && rule("data.sql")==3 &&
+              rule("cache")==5 && rule("other")==0 && rule("x.txt")==0,"ordered rules");
+      pane->selectNames({"error.log"});
+      pane->setMark(2);
+      require(rule("error.log")==0 && index("error.log").data(FileNameDelegate::Mark)==2,"manual priority");
+      pane->setMark(0);
+      require(rule("error.log")==4,"fallback");
+      for (auto base:{QColor("#fafafa"),QColor("#252525")}) {
+        QStyleOptionViewItem opt;
+        opt.palette.setColor(QPalette::Base,base);
+        for (int id=1;id<=5;++id) {
+          const auto fg=fileColors::luminance(fileColors::ink(id,base))+.05;
+          const auto bg=fileColors::luminance(base)+.05;
+          require(std::max(fg,bg)/std::min(fg,bg)>=4.5,"contrast");
+        }
+        opt.state|=QStyle::State_Selected;
+        require(FileNameDelegate::ruleStyle(opt,index("error.log")).palette==opt.palette,"selection palette");
+      }
+      if (create) {
+        QString why;
+        if (pane==left) require(QFile::rename(root+"/local/x.txt",root+"/local/x.log"),"local rename");
+        else {
+          std::string error;
+          require(engine::remoteRename("x.txt","x.log",&error),"remote rename");
+        }
+        pane->refresh();
+      }
+      require(rule("x.log")==1,"refresh");
+    }
+    qInfo()<<"PASS color rules"<<args.first();
+  };
 #include "cloudfixtures.h"
   uiCmd["azure-test"]=[&](const QStringList &){
     using syncTest::require;
