@@ -1,6 +1,7 @@
 #pragma once
 #include "translations.h"
 #include "transferjob.h"
+#include "queuestore.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateEdit>
@@ -58,8 +59,27 @@ class History {
         state="Partial";
         why="Copied, source removal not confirmed";
       }
-      result.append(QJsonArray{safe(it.key()),safe(it->target),safe(job.operation),it->bytes,it->attempts,state,why,
-                               it->from.size,it->from.wall,it->from.changed});
+      QJsonArray detail{safe(it.key()),safe(it->target),safe(job.operation),it->bytes,it->attempts,state,why,
+                        it->from.size,it->from.wall,it->from.changed};
+      if (state=="Failed" && !job.editor && !job.relay.to && !job.promised && it->stamp && it->from.size>=0) {
+        Job child;
+        child.source=it.key();child.destination=it->target;
+        child.size=it->from.size;
+        child.modified=job.download?it->stamp+25569LL*86400LL:it->stamp;
+        child.download=job.download;child.upload=job.upload;child.move=job.move;
+        child.site=job.site;child.endpoint=job.endpoint;
+        child.settings=job.settings;
+        child.settings.targetName.clear();
+        child.settings.fileNameCase=0;
+        const auto leaf=QFileInfo(child.destination).fileName();
+        if (leaf!=QFileInfo(child.source).fileName()) child.settings.targetName=leaf.toStdString();
+        const auto spec=encode(child);
+        bool clean=true;
+        for (const auto &field:spec) if (field.isString() && safe(field.toString())!=field.toString()) clean=false;
+        Job test;
+        if (clean && decode(spec,test)) detail.append(spec);
+      }
+      result.append(detail);
     }
     if (job.report->incomplete)
       result.append(QJsonArray{safe(job.source),safe(job.destination),safe(job.operation),0,0,"Incomplete","Folder scan incomplete"});
@@ -140,11 +160,45 @@ class History {
     QObject::connect(&filter,&QComboBox::currentIndexChanged,&dialog,update);
     update();
     QDialogButtonBox buttons(QDialogButtonBox::Close);
+    if (retryFiles) {
+      auto *selected=buttons.addButton(FscText::tr("Retry selected failures"),QDialogButtonBox::ActionRole);
+      auto *all=buttons.addButton(FscText::tr("Retry all failures"),QDialogButtonBox::ActionRole);
+      selected->setObjectName("retrySelectedFiles");
+      all->setObjectName("retryAllFiles");
+      auto retry=[&,id](bool every) {
+        QSet<int> selection;
+        for (auto idx:grid.selectionModel()->selectedRows()) if (!grid.isRowHidden(idx.row())) selection.insert(idx.row());
+        auto current=QJsonDocument::fromJson(db->value("completed/"+id).toByteArray()).array();
+        if (current.size()<=Count) return;
+        const auto entries=current.at(Count).toArray();
+        QList<Job> pending;
+        for (int i=0;i<entries.size();++i) {
+          if (!every && !selection.contains(i)) continue;
+          const auto entry=entries.at(i).toArray();
+          if (entry.size()<11 || entry[5].toString()!="Failed") continue;
+          Job job;
+          if (!decode(entry.at(10).toArray(),job) || job.folder || job.deferred || job.startAt ||
+              job.source!=entry.at(0).toString() || job.destination!=entry.at(1).toString() ||
+              QDir::cleanPath(job.source)!=job.source || QDir::cleanPath(job.destination)!=job.destination) continue;
+          job.reportOrigin=id;
+          job.sourceChange=entry.at(9).toInteger();
+          job.restored=false;
+          job.confirm=true;
+          job.manualRetry=true;
+          pending<<job;
+        }
+        const int queued=pending.isEmpty()?0:retryFiles(pending);
+        totals.setText(FscText::tr("%1 queued. Check selection, original connection and unchanged sources.").arg(queued));
+      };
+      QObject::connect(selected,&QPushButton::clicked,&dialog,[retry]{retry(false);});
+      QObject::connect(all,&QPushButton::clicked,&dialog,[retry]{retry(true);});
+    }
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     dialog.exec();
   }
 public:
+  std::function<int(QList<Job>)> retryFiles;
   void open(const QString & dir) {
     if (dir.isEmpty() || !QDir().mkpath(dir)) return;
     db = std::make_unique<QSettings>(dir + "/transfer-history.ini", QSettings::IniFormat);
@@ -175,6 +229,28 @@ public:
       safe(job.deliveryTarget.isEmpty() ? job.destination : job.deliveryTarget),
       job.historyBytes->load(), result, job.historyAttempts, reason(status)};
     if (job.report) row.append(files(job,status));
+    if (!job.reportOrigin.isEmpty()) {
+      row[Details]=reason(status)+" · "+job.reportOrigin;
+      const auto key="completed/"+job.reportOrigin;
+      auto parent=QJsonDocument::fromJson(db->value(key).toByteArray()).array();
+      if (parent.size()>Count) {
+        auto entries=parent.at(Count).toArray();
+        for (int i=0;i<entries.size();++i) {
+          auto entry=entries.at(i).toArray();
+          if (entry.size()<11 || entry.at(0)!=job.source || entry.at(5)!="Failed") continue;
+          entry[4]=entry.at(4).toInt()+job.historyAttempts;
+          if (result=="Success" || result=="Partial") {
+            entry[5]=result;
+            entry[3]=job.historyBytes->load();
+            entry[6]=result=="Partial"?"Source retained":"";
+            entry.removeAt(10);
+          }
+          entries[i]=entry;
+        }
+        parent[Count]=entries;
+        db->setValue(key,QJsonDocument(parent).toJson(QJsonDocument::Compact));
+      }
+    }
     db->setValue("completed/" + id, QJsonDocument(row).toJson(QJsonDocument::Compact));
     return id;
   }

@@ -1859,7 +1859,7 @@ int main(int argc, char ** argv)
     if (job.restored && (job.download || job.upload) &&
         (!job.session || job.session != engine::activeSessionId() || !engine::remoteConnected()))
       return QString("failed: original session unavailable");
-    if (job.startAt || job.restored || job.retries || job.pasted || (job.settings.namePolicy && !job.move && !job.folder && !job.editor && !job.relay.to && !job.promised)) {
+    if (!job.reportOrigin.isEmpty() || job.startAt || job.restored || job.retries || job.pasted || (job.settings.namePolicy && !job.move && !job.folder && !job.editor && !job.relay.to && !job.promised)) {
       bool unchanged = false;
       const QFileInfo source(job.source);
       if (job.download) {
@@ -1873,6 +1873,8 @@ int main(int argc, char ** argv)
       } else if (job.folder) unchanged = source.isDir() && !source.isSymLink();
       else unchanged = source.isFile() && !source.isSymLink() && source.size() == job.size &&
                          source.lastModified().toMSecsSinceEpoch() == job.modified;
+      if (!job.reportOrigin.isEmpty() && !job.download && job.sourceChange &&
+          source.metadataChangeTime().toMSecsSinceEpoch()!=job.sourceChange) unchanged=false;
       if (!unchanged) return QString("failed: source missing or changed");
     }
     if (job.download || job.upload) {
@@ -2586,6 +2588,7 @@ int main(int argc, char ** argv)
               auto &entry=job.report->entries[item.source];
               entry.target=item.target;
               entry.from=item.from;
+              entry.stamp=item.modified;
               if (item.skipped) entry.outcome="Skipped";
               else if (!entry.attempts) entry.outcome="Pending";
             }
@@ -3510,6 +3513,60 @@ int main(int argc, char ** argv)
     sortPending();
     refreshActions();
     if (!queuePaused) dispatch();
+  };
+  history.retryFiles=[&](QList<transfer::Job> requests) {
+    if (queueUnavailable || busy()) return 0;
+    QStringList paths;
+    for (const auto &job:requests) paths<<job.source+" → "+job.destination;
+    QMessageBox confirm(QMessageBox::Question,FscText::tr("Retry transfers"),
+      FscText::tr("Check the original connection and paths. Moves remove the source after success."),
+      QMessageBox::Yes|QMessageBox::Cancel,&window);
+    confirm.setObjectName("confirmReportRetry");
+    confirm.setInformativeText(paths.first());
+    confirm.setDetailedText(paths.join("\n"));
+    confirm.setTextFormat(Qt::PlainText);
+    confirm.setDefaultButton(QMessageBox::Cancel);
+    if (confirm.exec()!=QMessageBox::Yes || busy()) return 0;
+    quint64 batch=0;
+    int queued=0;
+    for (auto job:requests) {
+      if (job.download || job.upload) {
+        const auto index=tabBar->currentIndex();
+        if (index<0 || index>=int(tabSessions.size()) || !engine::remoteConnected()) continue;
+        const auto &tab=tabSessions[index];
+        if (job.endpoint.isEmpty() || job.endpoint!=transfer::endpointId(tab.endpoint) ||
+            job.site!=tab.siteId || !visibleSession() || visibleSession()!=engine::activeSessionId()) continue;
+        job.session=visibleSession();
+        job.server=transfer::serverKey(tab.endpoint);
+        job.sftp=tab.endpoint.protocol==engine::Protocol::Sftp;
+        job.pause->ftp=tab.endpoint.protocol==engine::Protocol::Ftp;
+      }
+      if (std::any_of(records.cbegin(),records.cend(),[&](const auto &other) {
+          return (pendingTransfers.contains(other.id) || running.contains(other.id)) &&
+              (job.conflicts(other) || (other.reportOrigin==job.reportOrigin && other.source==job.source));
+        })) continue;
+      if (!preflight(job).isEmpty()) continue;
+      job.id=++nextJob;
+      if (!batch) batch=job.id;
+      job.batch=batch;
+      job.pause->set(queuePaused);
+      records.insert(job.id,job);
+      pendingTransfers.append(job.id);
+      noticesByJob.add(batch,job.id);
+      const auto row=queueAdd(job,job.size,false);
+      queueModel->item(row,0)->setData(QVariant::fromValue(job.id));
+      jobRows.insert(job.id,queueModel->index(row,0));
+      queueStatus(row,queuePaused?"paused":"waiting");
+      ++queued;
+    }
+    if (queued) {
+      queueDock->show();
+      sortPending();
+      saveQueue();
+      refreshActions();
+      if (!queuePaused) dispatch();
+    }
+    return queued;
   };
   auto queueOffline=[&](transfer::Job job) {
     if (queueUnavailable || !job.deferred || !offline::profile(job)) return false;

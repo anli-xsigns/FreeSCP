@@ -1,3 +1,123 @@
+  uiCmd["retry-files-test"] = [&](const QStringList &args) {
+    using syncTest::require;
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.user="test";o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"connect");
+    const auto &tab=tabSessions[tabBar->currentIndex()];
+    QSettings ids(root+"/ids.ini",QSettings::IniFormat);
+    for (bool remote:{false,true}) {
+      const auto key=remote?"sftp":"local";
+      const QString src=root+"/source-"+key;
+      const QString dst=remote?QString("/retry"):root+"/retry";
+      if (args.last()=="create") {
+        transfer::Job parent;
+        parent.source=src;parent.destination=dst;parent.operation=remote?"Upload":"Copy";
+        parent.upload=remote;parent.folder=true;
+        if (remote) {parent.endpoint=transfer::endpointId(tab.endpoint);parent.site=tab.siteId;}
+        parent.settings.speedLimitKB=510;
+        parent.report=std::make_shared<transfer::FileReport>();
+        for (int i=0;i<10;++i) {
+          auto path=src+"/"+QString::number(i);
+          std::string error;
+          auto &e=parent.report->entries[path];
+          e.target=dst+"/"+QString::number(i)+".txt";
+          e.from=transfer::inspectPath(path,false,error);
+          e.stamp=QFileInfo(path).lastModified().toMSecsSinceEpoch();
+          e.outcome=i<3?"Failed":i==3?"Skipped":i==4?"Partial":"Success";
+          e.attempts=1;
+        }
+        ids.setValue(key,history.finish(parent,key,"failed: access denied"));
+        continue;
+      }
+      const auto id=ids.value(key).toString();
+      require(!id.isEmpty(),"restart");
+      pauseAll->trigger();
+      QTimer confirm;
+      QObject::connect(&confirm,&QTimer::timeout,[&] {
+        auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (box && box->objectName()=="confirmReportRetry") box->button(QMessageBox::Yes)->click();
+      });
+      confirm.start(10);
+      auto run=[&](bool all){
+        QTimer::singleShot(0,&window,[&]{
+          auto *outer=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          outer->findChild<QTableWidget*>()->selectRow(0);
+          QTimer::singleShot(0,&window,[&] {
+            auto *view=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            auto *grid=view->findChild<QTableWidget*>("fileReport");
+            require(grid && grid->rowCount()==10,"ten files");
+            for (auto r:{0,1,3,4,5})
+              grid->selectionModel()->select(grid->model()->index(r,0),QItemSelectionModel::Select|QItemSelectionModel::Rows);
+            auto *button=view->findChild<QPushButton*>(all?"retryAllFiles":"retrySelectedFiles");
+            button->click();
+            button->click();
+            view->accept();
+          });
+          outer->findChild<QPushButton*>("showReport")->click();
+          outer->accept();
+        });
+        history.show(&window,id);
+      };
+      if (remote) {
+        const int current=tabBar->currentIndex();
+        const auto old=tabSessions[current].endpoint.port;
+        tabSessions[current].endpoint.port=old+1;
+        run(false);
+        require(pendingTransfers.isEmpty(),"different endpoint");
+        tabSessions[current].endpoint.port=old;
+      }
+      run(false);
+      require(pendingTransfers.size()==2,"exactly two failures");
+      for (auto number:pendingTransfers) {
+        const auto &job=records[number];
+        transfer::Job decoded;
+        require(job.reportOrigin==id && job.settings.speedLimitKB==510 && job.upload==remote &&
+          transfer::decode(transfer::encode(job),decoded) && decoded.reportOrigin==id,"binding and queue persistence");
+      }
+      resumeAll->trigger();
+      uiCmd.at("waitidle")({});
+      const auto target=remote?root+"/right/retry":dst;
+      require(QFile::exists(target+"/0.txt") && QFile::exists(target+"/1.txt") &&
+              !QFile::exists(target+"/2.txt"),"two transferred");
+      pauseAll->trigger();
+      run(false);
+      require(pendingTransfers.isEmpty(),"do not replay successes");
+      run(true);
+      require(pendingTransfers.size()==1,"only remaining failure");
+      QFile conflict(target+"/2.txt");
+      require(conflict.open(QIODevice::NewOnly|QIODevice::WriteOnly) && conflict.write("new")==3,"new conflict");
+      conflict.close();
+      bool asked=false;
+      QTimer skip;
+      QObject::connect(&skip,&QTimer::timeout,[&]{
+        auto *d=QApplication::activeModalWidget();
+        if (d && d->objectName()=="overwrite") {
+          asked=true;
+          d->findChild<QPushButton*>("skipButton")->click();
+        }
+      });
+      skip.start(10);
+      resumeAll->trigger();
+      uiCmd.at("waitidle")({});
+      skip.stop();
+      require(asked && conflict.open(QIODevice::ReadOnly) && conflict.readAll()=="new","new conflict confirmed");
+      conflict.close();
+      require(conflict.remove(),"remove test conflict");
+      pauseAll->trigger();
+      QFile missing(src+"/2");
+      require(missing.open(QIODevice::Append) && missing.write("new")==3,"change source");
+      missing.close();
+      run(true);
+      require(pendingTransfers.isEmpty(),"changed source rejected");
+      require(missing.rename(src+"/removed"),"missing source");
+      run(true);
+      require(pendingTransfers.isEmpty(),"missing source rejected");
+      resumeAll->trigger();
+      qInfo()<<"PASS selected retry after restart, origin link, duplicate and missing source"<<key;
+    }
+  };
   uiCmd["report-test"] = [&](const QStringList &) {
     using syncTest::require;
     auto root=qEnvironmentVariable("SYNC_ROOT");
