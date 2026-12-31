@@ -222,14 +222,14 @@ void fixtureCatalog(QJsonArray entries) { catalog=entries; }
 
 void setQuitHandler(std::function<void()> quit) {quitHandler=std::move(quit);}
 bool supported() {
-  return !portable::active() && sizeof(FSC_UPDATE_KEY)==65 && !updatePackage::target().isEmpty();
+  return eligibleInstall(portable::active(),FSC_UPDATE_APPROVED && sizeof(FSC_UPDATE_KEY)==65,!updatePackage::target().isEmpty());
 }
 bool automatic() {return supported() && QSettings().value("updates/install",false).toBool();}
 void setAutomatic(bool on) {if (supported()) QSettings().setValue("updates/install",on);}
 void applyOnExit() {
   auto d=std::move(pending);
   if (d && !releases::eligible(d->asset.row,releases::channel())) return;
-  if (!d || !d->ready || !supported() || (d->automatic && (!enabled() || !automatic()))) return;
+  if (!d || !d->ready || !supported() || !permitted(d->automatic,enabled(),automatic())) return;
   if (!updatePackage::probe(updatePackage::target(),FREESCP_VERSION) ||
       !updatePackage::install(updatePackage::target(),d->asset,d->file.fileName(),QByteArray::fromHex(FSC_UPDATE_KEY)))
     QSettings().setValue("updates/result",FscText::tr("Installation failed. Check the previous copy and permissions."));

@@ -1,4 +1,6 @@
 #include "updatepackage.h"
+#include "updatecheck.h"
+#include <QTimer>
 using namespace updatePackage;
 static void check(bool ok,int line) {
   if (!ok) qFatal("Update check failed at line %d",line);
@@ -44,7 +46,15 @@ int main(int argc,char **argv) {
   qInfo("PASS mixed catalog, invalid tags, build ordering, downgrade and queued channel exclusion");
   const auto current=tmp.filePath("live");
   const auto file=tmp.filePath("payload");
-  const auto url=origin+"/download/v99.0.0/"+filename();
+  QString tag="v99.0.0";
+  int tier=0;
+  CHECK(!updates::safeToInstall(1,true,true) && !updates::safeToInstall(0,false,true) &&
+        !updates::safeToInstall(0,true,false));
+  CHECK(!updates::eligibleInstall(true,true,true) && !updates::eligibleInstall(false,true,false) &&
+        !updates::eligibleInstall(false,false,true));
+  CHECK(!updates::permitted(true,true,false) && !updates::permitted(true,false,true) &&
+         updates::permitted(true,true,true));
+  qInfo()<<"PASS opt-in, managed, portable, interrupted exit and busy gates"<<FREESCP_VERSION;
   QByteArray script="#!/bin/sh\necho '{\"version\":\"99.0.0\"}'\n";
   auto fixture=[&](QByteArray data) {
 #ifdef Q_OS_MACOS
@@ -67,6 +77,7 @@ int main(int argc,char **argv) {
   CHECK(EVP_PKEY_get_raw_public_key(secret,raw,&len)==1);
   const QByteArray key(reinterpret_cast<char*>(raw),len);
   auto sign=[&] {
+    const auto url=origin+"/download/"+tag+"/"+filename();
     QFile in(file);
     CHECK(in.open(QIODevice::ReadOnly));
     auto msg=url.toUtf8()+'\n'+QCryptographicHash::hash(in.readAll(),QCryptographicHash::Sha256).toHex()+'\n';
@@ -78,7 +89,7 @@ int main(int argc,char **argv) {
     EVP_MD_CTX_free(ctx);
     QJsonObject obj{{"browser_download_url",url},{"name",filename()},{"size",in.size()},
                     {"label",QString::fromLatin1(QByteArray(reinterpret_cast<char*>(sig),n).toBase64())}};
-    auto release=[&]{return QJsonObject{{"tag_name","v99.0.0"},{"assets",QJsonArray{obj}}};};
+    auto release=[&]{return QJsonObject{{"tag_name",tag},{"prerelease",tier!=0},{"assets",QJsonArray{obj}}};};
     auto asset=select(release());
     obj["name"]="other";
     CHECK(select(release()).url.isEmpty());
@@ -90,6 +101,19 @@ int main(int argc,char **argv) {
   };
   write(current,"original");
   fixture(script);
+  for (tier=0;tier<3;++tier) {
+    QSettings().setValue("updates/channel",releases::channels.at(tier));
+    tag=QStringList{"v99.0.0","v99.0.0-beta.21","v99.0.0-dev.22"}.at(tier);
+    const auto signedAsset=sign();
+    CHECK(signedAsset.row.tier==tier);
+    auto wrong=signedAsset;
+    wrong.signature[0]=char(wrong.signature.at(0)^1);
+    CHECK(!verify(wrong,file,key));
+    qInfo()<<"PASS ephemeral signed asset"<<tag;
+  }
+  tier=0;tag="v99.0.0";
+  QSettings().setValue("updates/channel","Stable");
+  CHECK(!releases::eligible(releases::parse({{"tag_name","v0.0.1"}}),2));
   auto a=sign();
   write(file,QByteArray(a.size,'x'));
   CHECK(!verify(a,file,key));
@@ -101,7 +125,13 @@ int main(int argc,char **argv) {
   CHECK(old.open(QIODevice::ReadOnly) && old.readAll()=="original");
   old.close();
   fixture(script);
+  bool quit=false;
+  QObject::connect(&app,&QCoreApplication::aboutToQuit,[&]{quit=true;});
+  QTimer::singleShot(0,&app,&QCoreApplication::quit);
+  int code=app.exec();
+  CHECK(updates::safeToInstall(code,quit,true));
   CHECK(install(current,sign(),file,key) && probe(current,"99.0.0"));
+  qInfo("PASS clean Qt exit and isolated switch to 99.0.0");
   EVP_PKEY_free(secret);
   qInfo("PASS signed package, origin, target, tampering, rollback and version");
 }

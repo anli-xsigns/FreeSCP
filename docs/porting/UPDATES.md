@@ -8,6 +8,48 @@ forces a restart. A canceled editor prompt, unfinished jobs, shutdown timeout
 or quitting before download completion leaves the installed copy alone.
 A pending download is temporary and will be checked again on a future launch.
 
+## Readiness and release approval
+
+Production readiness is open. The fork has no approved update fingerprint.
+A default build can query the release catalog. It cannot install updates.
+Configuration fails for malformed or unapproved public keys, including test
+keys. No build parameter can approve its own key.
+
+1. Have the release maintainer verify the public Ed25519 key through an
+   independent trusted channel. Review the SHA-256 of its lowercase ASCII
+   hex (64 digits, no newline) in `native/ui-qt/updatekey.cmake` in a separate
+   fork PR. Keep signing credentials outside the build and the repository.
+2. Configure the candidate with the approved public value. Check for
+   `FSC_UPDATE_APPROVED 1` in generated buildinfo.h. A fingerprint match
+   alone does not establish release readiness.
+3. In disposable installations run `ctest --test-dir native/build -R '^update(key|package)$' --output-on-failure`.
+   Record the revision, channel, version, architecture and approval record.
+   Before release also verify real candidate signatures, the clean shutdown
+   of the full application, successful launch and recovery on each platform.
+   Use the existing installation route for managed and portable copies.
+4. To withdraw a release, stop distribution and remove its catalog entry.
+   Disable automatic installation and discard pending downloads before
+   continuing. If trust is revoked, distribute a replacement through a
+   trusted independent route. Existing installations retain their embedded
+   key until replaced. Removing the fingerprint affects future builds.
+5. For manual recovery, stop the application, preserve both copies and
+   verify the previous copy independently. Move the failed copy aside,
+   restore the verified previous copy to its original path, then confirm
+   the reported version and inspect profiles and pending work before resuming.
+
+### Isolated evidence for FSC-342 (2026-12-31)
+
+The 1.0.0 test harness on macOS arm64 in a disposable VM and Linux arm64
+in an offline container verified temporary assets for v99.0.0,
+v99.0.0-beta.21 and v99.0.0-dev.22. The tests rejected incorrect origin,
+platform, signature and older versions, exercised opt-in and busy/exit
+guards, restored the initial bytes after a failed start and switched to
+99.0.0 after a clean Qt event-loop exit. The test key existed only in
+memory. The macOS fixture used ad-hoc code signing. The Linux fixture was
+a test executable. No live release or user installation was involved.
+Production keys, full release binaries and a live distribution service
+remain outside this evidence.
+
 ## Package contract
 
 Only a user-owned FreeSCP.app or AppImage directly in ~/Applications is
