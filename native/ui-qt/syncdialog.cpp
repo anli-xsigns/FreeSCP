@@ -42,7 +42,8 @@ bool confirmReset(QWidget * parent, const QString & key, const QString & scope)
 }
 
 QString showDialog(QWidget * parent, const QString & leftPath, const QString & rightPath,
-                bool local, const Profile & profile, const QString & label, const QString &bookmarks,const NamedPair *fixed)
+                bool local, const Profile & profile, const QString & label, const QString &bookmarks,const NamedPair *fixed,
+                const std::function<QStringList(bool)> &selection)
 {
   QString evidence;
   QDialog dlg(parent);
@@ -100,6 +101,16 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
   auto * hint = new QLabel(FscText::tr("Separate rules with ;  —  *.log; node_modules/; ./src/cache/"));
   hint->setWordWrap(true);
   form->addRow("", hint);
+  const auto marked=selection?selection(false):QStringList{};
+  auto *only=new QCheckBox(FscText::tr("Synchronize selection only"));
+  only->setObjectName("syncSelectionOnly");
+  only->setEnabled(!marked.isEmpty());
+  if (!fixed) form->addRow("",only); else { only->setParent(&dlg); only->hide(); }
+  auto checkSelection=[&](bool verify=true){
+    if (only->isChecked() && (!selection || marked.isEmpty() || selection(verify)!=marked ||
+        first!=leftPath || second!=rightPath))
+      throw std::runtime_error(FscText::tr("Selection changed. Reopen synchronization.").toStdString());
+  };
   auto * cbDel = new QCheckBox(FscText::tr("Delete files missing on the source"));
   form->addRow("", cbDel);
   auto * track = new QCheckBox(FscText::tr("Track file and folder deletions using sync history"));
@@ -219,6 +230,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
     resetPreview();
     updateControls();
   };
+  QObject::connect(only,&QCheckBox::toggled,&dlg,optionsChanged);
   QObject::connect(track, &QCheckBox::toggled, &dlg, [&](bool checked) {
     model.setTrackDeletes(checked);
     optionsChanged();
@@ -243,6 +255,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
     loaded=p.id;
     first=p.left;
     second=p.right;
+    only->setEnabled(!marked.isEmpty() && first==leftPath && second==rightPath);
     key=local ? Profile::local(first,second).key : profile.key;
     leftLabel->setText(first);
     rightLabel->setText(second);
@@ -288,7 +301,10 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
       remote=local ? nullptr : engineBackend(history);
       store=settingsStore(history);
       session=std::make_unique<Session>(first,second,remote.get(),store.get(),runner);
-      const auto preview = session->compare(options);
+      checkSelection();
+      auto current=options;
+      if (only->isChecked()) current.selection=marked;
+      const auto preview = session->compare(current);
       previewModel->setPreview(preview);
       showMoves();
       if (loaded.isEmpty()) saveOptions(key, options);
@@ -307,6 +323,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
     try {
       const auto preview = previewModel->preview();
       if (!preview) return;
+      checkSelection(false);
       const auto confirmation = DialogModel::confirmation(*preview);
       if (confirmation == DialogModel::Confirmation::History && QMessageBox::question(&dlg, FscText::tr("Synchronize"),
           FscText::tr("Permanently delete %1 item(s) listed in the preview and apply the other changes?")
@@ -318,6 +335,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
                                    FscText::tr("Permanent deletion"),[&]{return previewModel->preview()==preview;})) return;
       syncLog::Run record(syncLog::Manual,first,second,int(options.direction),loaded.isEmpty()?QString():QSettings().value("syncProfiles/"+loaded+"/name").toString());
       try {
+        checkSelection();
         if (!fixed || preview->canApply()) session->apply(preview);
         record.batch(preview->items,true);
       } catch (const HistoryUpdateError &) {

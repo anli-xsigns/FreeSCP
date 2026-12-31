@@ -6307,7 +6307,28 @@ int main(int argc, char ** argv)
     const auto tab = tabBar->tabData(curTab).toStringList();
     const auto profile = rp->isRemote() ? directorySync::Profile{tab.value(2), tab.value(3)}
                                         : directorySync::Profile::local(lp->path(), rp->path());
-    directorySync::showDialog(&window, lp->path(), rp->path(), !rp->isRemote(), profile, tabBar->tabText(curTab), bookmarkScope(rp));
+    directorySync::showDialog(&window, lp->path(), rp->path(), !rp->isRemote(), profile, tabBar->tabText(curTab), bookmarkScope(rp),nullptr,
+        [lp,rp,l=lp->path(),r=rp->path(),a=lp->selectedItems(),b=rp->selectedItems()](bool verify){
+          if (lp->path()!=l || rp->path()!=r || lp->selectedItems()!=a || rp->selectedItems()!=b)
+            return QStringList{};
+          if (verify) {
+            for (auto *pane:{lp,rp}) {
+              const auto selected=pane->selectedItems();
+              if (selected.isEmpty()) continue;
+              std::string error;
+              const auto path=pane->path().toStdString();
+              const auto files=pane->isRemote()?engine::listRemoteDir(path,&error,true):engine::listLocalDir(path);
+              if (!error.empty()) return QStringList{};
+              QSet<QString> present;
+              for (const auto &file:files) if (!file.isParent) present.insert(u8(file.name));
+              for (const auto &name:selected) if (!present.contains(name)) return QStringList{};
+            }
+          }
+          auto names=a+b;
+          names.removeDuplicates();
+          names.sort(Qt::CaseSensitive);
+          return names;
+        });
     lp->refresh();
     rp->refresh();
   };

@@ -49,6 +49,7 @@ void mergeHistory(std::vector<SyncItem> & items, localSync::Plan & localPlan,
 
 struct Session::Pending {
   PreviewSnapshot preview;
+  bool limited=false;
   localSync::Plan localPlan;
   std::unique_ptr<syncHistory::History> history;
   QByteArray baseline;
@@ -78,6 +79,14 @@ PreviewSnapshot Session::compare(const Options & options)
   discard();
   auto next = std::make_unique<Pending>();
   Preview result;
+  if (options.selection) {
+    if (options.selection->isEmpty()) throw std::runtime_error("Select files first.");
+    for (const auto &name:*options.selection)
+      if (name.isEmpty() || name=="." || name==".." || name.contains('/') || name.contains(QChar::Null))
+        throw std::runtime_error("Invalid selection.");
+    next->limited=true;
+    next->localPlan.selected=*options.selection;
+  }
   result.mirrorDeletes = options.mirrorDeletes();
   result.tracking = options.useHistory() && store;
 
@@ -122,6 +131,7 @@ PreviewSnapshot Session::compare(const Options & options)
       result.historyDeletions = next->history->deletionCount();
     });
   }
+  if (next->limited && result.items.empty()) result.tracking=false;
   next->preview = std::make_shared<const Preview>(std::move(result));
   pending = std::move(next);
   return pending->preview;
@@ -187,7 +197,9 @@ void Session::apply(const PreviewSnapshot & displayed)
 
   // A history-only refresh makes no file changes. Keep its last good
   // snapshot until the replacement is ready.
-  if (!history) return;
+  // Never certify unselected entries as synchronized. Only an existing
+  // full baseline may authorize history deletions in this partial plan.
+  if (!history || work->limited) return;
   try {
     QByteArray next;
     run("Saving sync history…", [&] { next = qCompress(history->snapshot()); });

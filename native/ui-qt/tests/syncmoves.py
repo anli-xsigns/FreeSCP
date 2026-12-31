@@ -26,11 +26,17 @@ async def run(mode, action, pairs=1, take=1):
                 put(dst/"alt/Z.jpg")
             if pairs==2 and take==1:
                 put(dst/"zweite/Bild.jpg")
+            selected={}
+            if action=="move-ok":
+                put(dst/"zweite/Bild.jpg")
+                selected=dict(marked=["alt","neu"])
             server.moves=[]
             events=[]
             server.audit=lambda op,path: events.append((op,path))
             await session.dialog(action=action,mode=mode,delete=True,pairs=pairs,take=take,
-                                 confirm=action not in ("move-cancel","move-none"))
+                                 confirm=action not in ("move-cancel","move-none"),**selected)
+            if selected:
+                assert (dst/"zweite/Bild.jpg").read_bytes()==b"original"
             assert not events,events
             assert len(server.moves)==(take if mode==0 and action in ("move-ok","move-error") else 0),server.moves
             if action in ("move-ok","move-error"):

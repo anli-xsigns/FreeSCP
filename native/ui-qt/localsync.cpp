@@ -15,13 +15,17 @@ void checkRoots(const fs::path & a, const fs::path & b)
   }
 }
 
-Snapshot scan(const fs::path (&roots)[2], const Exclusions & exclude)
+Snapshot scan(const fs::path (&roots)[2], const Exclusions & exclude, const QStringList &selected)
 {
   Snapshot snapshot;
   for (int i : {0,1}) {
     // The default iterator never descends into directory symlinks.
     for (fs::recursive_directory_iterator it(roots[i]), end; it != end; ++it) {
       const auto & e = *it;
+      if (!it.depth() && !selected.isEmpty() && !selected.contains(QString::fromStdString(e.path().filename().string()))) {
+        it.disable_recursion_pending();
+        continue;
+      }
       const auto status = e.symlink_status();
       auto name = e.path().lexically_relative(roots[i]);
 #ifdef Q_OS_MACOS
@@ -61,7 +65,7 @@ void Plan::compare(const std::string & left, const std::string & right, director
   checkRoots(roots[0], roots[1]);
   checkRoots(roots[1], roots[0]);
   exclude = Exclusions(masks);
-  snapshot = scan(roots, exclude);
+  snapshot = scan(roots, exclude, selected);
   changes = planChanges(snapshot, direction, mirrorDeletes);
 }
 
@@ -71,7 +75,7 @@ void Plan::apply(const std::function<void()> & beforeChanges, const std::functio
     if (fs::canonical(roots[i]) != roots[i])
       throw std::runtime_error("Directories changed. Compare again.");
   const auto & trees = snapshot.files;
-  const auto current = scan(roots, exclude);
+  const auto current = scan(roots, exclude, selected);
   if (current.skipped != snapshot.skipped || current.files[0] != trees[0] || current.files[1] != trees[1])
     throw std::runtime_error("Directories changed. Compare again.");
   if (beforeChanges) beforeChanges();

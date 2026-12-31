@@ -40,8 +40,11 @@ public:
   {
     std::string error;
     retry.reload();
+    std::vector<std::string> selected;
+    if (options.selection) for (const auto &name:*options.selection) selected.push_back(name.toStdString());
     auto items = engine::synchronizeCollect(left, right, int(options.direction), options.mirrorDeletes(),
-                                             &error, true, options.remoteMasks().toStdString(), &retry);
+                                             &error, true, options.remoteMasks().toStdString(), &retry,
+                                             options.selection?&selected:nullptr);
     if (!error.empty()) throw std::runtime_error(error);
     return items;
   }

@@ -595,7 +595,8 @@ struct ScpRetry {
 // `subdirs` = false compares the two directories' own files only.
 std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std::string & remoteDir,
                                          int mode, bool del, std::string * error = nullptr, bool subdirs = true,
-                                         const std::string & exclusions = {}, ScpRetry * retry = nullptr);
+                                         const std::string & exclusions = {}, ScpRetry * retry = nullptr,
+                                         const std::vector<std::string> *selection = nullptr);
 bool synchronizeApply(std::string * error = nullptr, ScpRetry * retry = nullptr);    // execute the collected checklist
 void synchronizeRelease();                                // free the checklist
 

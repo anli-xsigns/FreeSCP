@@ -362,3 +362,15 @@ SFTP or native rename, and disables both checklist entries only after success.
 An error consumes the preview. Recompare before trying any remaining actions.
 `tests/syncmoves.py` uses the actual Qt dialog with a disposable SFTP server
 and audits opens, removals and renames in both directions.
+
+## FSC-324 · Transient sync selection
+
+Adapted `493c54def` to the fork's interactive dialog. The deduplicated union
+of exact top-level names is passed on a transient Options copy. No selection
+is saved in profiles. Filters still apply inside a selected folder. Both
+panels and the selected entries are checked again before applying.
+TSynchronizeOptions.Filter scopes engine collection. The bridge also unchecks
+out-of-scope rows before they reach the move planner. Local comparisons skip
+unselected subtrees during both scans. A partial run cannot establish a full
+history baseline. A prior baseline is invalidated before changes.
+See tests/syncselection.py and tests/syncmoves.py for isolated SFTP checks.
