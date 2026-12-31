@@ -14,6 +14,7 @@
 // Commands: see the dispatch table in main().
 // Exit code: 0 = every command succeeded, 1 = connect failed, 2 = a command failed, 3 = usage.
 //---------------------------------------------------------------------------
+#include <thread>
 #include "../synclabels.h"
 #include "enginebridge.h"
 
@@ -359,6 +360,26 @@ int main(int argc, char ** argv)
       for (const auto & r : in.session) std::printf("  S %s = %s\n", r.label.c_str(), r.value.c_str());
       for (const auto & r : in.capabilities) std::printf("  C %s = %s\n", r.label.c_str(), r.value.c_str());
       ok = !in.protocol.empty();
+    }
+    else if (cmd=="pair" && a.size()>=3)
+    {
+      int handles[2]={};
+      if (a.size()==4) {
+        handles[0]=engine::openParallelConnection(&err);
+        auto other=o;
+        other.port=std::stoi(a[3]);
+        ok=engine::connect(other).ok;
+        if (ok) handles[1]=engine::openParallelConnection(&err);
+      }
+      bool sent[2]={};
+      auto transfer=[&](int i) {
+        if (a.size()==3) handles[i]=engine::openParallelConnection();
+        if (handles[i]>0) sent[i]=engine::uploadVia(handles[i],a[1+i],"/");
+      };
+      std::thread first(transfer,0), second(transfer,1);
+      first.join(); second.join();
+      engine::closeParallelConnections();
+      ok=ok && sent[0] && sent[1];
     }
     else if (cmd == "parallel")
     {

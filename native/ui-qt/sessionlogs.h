@@ -131,6 +131,9 @@ class Writer {
         if (!safe(i)) return false;
         if (::renameat(dir,file(i).constData(),dir,file(i+1).constData()) && errno!=ENOENT) return false;
       }
+#ifdef FREESCP_SYNC_TEST
+      if (failReopen) ::mkdirat(dir,file(0).constData(),0700);
+#endif
     }
     const int fd=::openat(dir,file(0).constData(),O_WRONLY|O_CREAT|O_APPEND|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
     if (fd<0) return false;
@@ -140,6 +143,9 @@ class Writer {
     return ::write(fd,payload.constData(),payload.size())==payload.size();
   }
 public:
+#ifdef FREESCP_SYNC_TEST
+  bool failReopen=false;
+#endif
   QString path() {
     std::lock_guard<std::mutex> guard(mutex);
     return options.directory+"/FreeSCP-Sessions/session.log";
