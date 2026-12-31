@@ -10850,10 +10850,6 @@ Trotzdem behalten?</translation>
         <translation>Teilergebnisse</translation>
     </message>
     <message>
-        <source>Showing the first 50,000 matches</source>
-        <translation>Die ersten 50.000 Treffer werden angezeigt</translation>
-    </message>
-    <message>
         <source>Session or search result no longer available.</source>
         <translation>Sitzung oder Suchergebnis nicht mehr verfügbar.</translation>
     </message>
@@ -10880,6 +10876,34 @@ Trotzdem behalten?</translation>
     <message>
         <source>Cannot list folder: %1</source>
         <translation>Ordner kann nicht gelesen werden: %1</translation>
+    </message>
+    <message>
+        <source>Too large</source>
+        <translation>Zu groß</translation>
+    </message>
+    <message>
+        <source>Binary or invalid UTF-8</source>
+        <translation>Binärdatei oder ungültiges UTF-8</translation>
+    </message>
+    <message>
+        <source>MiB per file · SFTP</source>
+        <translation>MiB pro Datei · SFTP</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Zeile</translation>
+    </message>
+    <message>
+        <source>Excerpt or reason</source>
+        <translation>Textstelle oder Grund</translation>
+    </message>
+    <message>
+        <source> · Skipped: %1</source>
+        <translation> · Übersprungen: %1</translation>
+    </message>
+    <message>
+        <source>Showing the first 50,000 rows</source>
+        <translation>Die ersten 50.000 Zeilen werden angezeigt</translation>
     </message>
 </context>
 <context>

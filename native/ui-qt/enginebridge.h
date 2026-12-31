@@ -450,6 +450,10 @@ using StorageList=std::function<std::vector<DirEntry>(const std::string &,std::s
 using StorageVisit=std::function<void(const StorageList &)>;
 using StorageLine=std::function<void(const std::string &)>;
 using StorageProbe=std::function<bool(const std::string &,bool,std::atomic<bool> &,const StorageLine &,const StorageVisit &)>;
+using SearchRead=std::function<bool(const std::string &,std::int64_t,const directorySync::VerificationSink &)>;
+using SearchVisit=std::function<void(const StorageList &,const SearchRead &)>;
+using SearchProbe=std::function<bool(const std::string &,bool,std::atomic<bool> &,const StorageLine &,const SearchVisit &)>;
+SearchProbe searchProbe(int sessionId);
 StorageProbe storageProbe(int sessionId);
 void interruptStorage(std::atomic<bool> &stop);
 bool storageBlocks(const std::string & root, const std::function<void(const std::string &)> & line);

@@ -2065,6 +2065,16 @@ void interruptStorage(std::atomic<bool> &stop)
 // One pinned, non-interactive connection per scan. Only the caller's worker owns it.
 StorageProbe storageProbe(int sessionId)
 {
+  auto run=searchProbe(sessionId);
+  if (!run) return {};
+  return [run](const std::string &root,bool blocks,std::atomic<bool> &stop,const StorageLine &line,const StorageVisit &visit) {
+    return run(root,blocks,stop,line,[&](const StorageList &list,const SearchRead &){visit(list);});
+  };
+}
+
+namespace { void FillPlainCopyParam(TCopyParamType &cp); }
+SearchProbe searchProbe(int sessionId)
+{
   std::unique_lock<std::recursive_mutex> lock(g_engineMutex,std::try_to_lock);
   if (!lock || credentialsLocked || sessionId<=0) return {};
   for (const auto &session:g_sess) {
@@ -2073,7 +2083,7 @@ StorageProbe storageProbe(int sessionId)
     if (!params.valid || params.interactive ||
         ((params.o.protocol==Protocol::Sftp || params.o.protocol==Protocol::Scp) && params.hostKey.IsEmpty())) return {};
     return [params](const std::string &root,bool blocks,std::atomic<bool> &stop,
-                    const StorageLine &line,const StorageVisit &visit) {
+                    const StorageLine &line,const SearchVisit &visit) {
       if (stop || credentialsLocked || root.empty() || root.front()!='/' ||
           root.find('\0')!=std::string::npos || root.size()>8192) return false;
       struct Scope {
@@ -2085,11 +2095,17 @@ StorageProbe storageProbe(int sessionId)
         auto *term=connection->term.get();
         if (stop || credentialsLocked) return false;
         if (!blocks) {
+          // The transfer engine resolves full names through the entry's owner.
+          // Keep the current listing alive while its files are streamed.
+          std::unique_ptr<TRemoteFileList> listing;
+          std::string listed;
           visit([&](const std::string &path,std::string *error) {
             std::vector<DirEntry> entries;
             if (!stop && !credentialsLocked) try {
               g_lastTransferError.clear();
-              std::unique_ptr<TRemoteFileList> files(term->CustomReadDirectoryListing(FromU8(path),false));
+              listing.reset(term->CustomReadDirectoryListing(FromU8(path),false));
+              listed=path;
+              auto *files=listing.get();
               if (files && g_lastTransferError.empty()) {
                 for (int i=0;i<files->Count && !stop;++i) {
                   auto *f=files->Files[i];
@@ -2108,6 +2124,28 @@ StorageProbe storageProbe(int sessionId)
             } catch (...) {}
             *error="Directory unavailable";
             return std::vector<DirEntry>{};
+          },[&](const std::string &path,std::int64_t size,const directorySync::VerificationSink &sink) {
+            if (stop || credentialsLocked || size<=0 || !sink || term->FSProtocol!=cfsSFTP) return false;
+            try {
+              const auto full=FromU8(path);
+              if (!listing || UnixExtractFilePath(full)!=UnixIncludeTrailingBackslash(FromU8(listed))) return false;
+              auto *file=listing->FindFile(UnixExtractFileName(full));
+              if (!file || file->IsDirectory || file->IsSymLink || file->Size!=size) return false;
+              TStringList files;
+              files.AddObject(full,file);
+              TCopyParamType cp;
+              FillPlainCopyParam(cp);
+              cp.TransferMode=tmBinary;
+              cp.PartOffset=0;
+              cp.PartSize=size;
+              directorySync::VerificationStream stream(size,sink);
+              cp.OnTransferOut=[&](TObject *,const unsigned char *data,std::size_t length) {
+                if (!stop && !credentialsLocked) stream(reinterpret_cast<const char*>(data),length);
+              };
+              g_lastTransferError.clear();
+              return term->CopyToLocal(&files,L"/",&cp,cpNoConfirmation,nullptr) &&
+                     !stop && !credentialsLocked && g_lastTransferError.empty() && stream.complete();
+            } catch (...) {return false;}
           });
           return !stop;
         }
