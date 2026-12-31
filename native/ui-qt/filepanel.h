@@ -16,6 +16,7 @@
 #include "gitstatus.h"
 #include "translations.h"
 #include "filemarks.h"
+#include "filecolors.h"
 #include "protectedpaths.h"
 #include <QPushButton>
 #include <QCheckBox>
@@ -142,17 +143,28 @@ public:
     }
   }
 #endif
+  static constexpr int Rule=Qt::UserRole+180;
+  static QStyleOptionViewItem ruleStyle(const QStyleOptionViewItem &option,const QModelIndex &index) {
+    auto styled=option;
+    const auto rule=index.data(Rule).toInt();
+    if (rule && !(option.state & QStyle::State_Selected)) {
+      const auto bg=option.features & QStyleOptionViewItem::Alternate ? QPalette::AlternateBase : QPalette::Base;
+      styled.palette.setColor(QPalette::Text,fileColors::ink(rule,option.palette.color(bg)));
+    }
+    return styled;
+  }
   static constexpr int Note=Qt::UserRole+146;
   static constexpr int Mark=Qt::UserRole+145;
   static constexpr int Hidden = Qt::UserRole + 81;
   void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override {
-    const bool dim = index.data(Hidden).toBool() &&
+    const bool dim = index.data(Hidden).toBool() && !index.data(Rule).toInt() &&
         !(option.state & (QStyle::State_Selected | QStyle::State_HasFocus));
     if (dim) {
       painter->save();
       painter->setOpacity(painter->opacity() * 0.64);
     }
-    QStyledItemDelegate::paint(painter,option,index);
+    auto styled=ruleStyle(option,index);
+    QStyledItemDelegate::paint(painter,styled,index);
     if (dim) painter->restore();
     if (index.data(Note).toBool()) {
       painter->save();
@@ -708,6 +720,10 @@ public:
     notes=fileMarks::notes(viewScope);
     FModel->repaintNames();
   }
+  void reloadColors() {
+    ruleColors=fileColors::match(FPath,FEntries);
+    FModel->repaintNames();
+  }
   void setMark(int id) {
     fileMarks::set(viewScope,FPath,selectedItems(),id);
     marks=fileMarks::read(viewScope);
@@ -1217,6 +1233,7 @@ public:
     FEntries.clear();
     FEntries.reserve(visibleOrder.size());
     for (auto i:visibleOrder) FEntries.push_back(FAll[i]);
+    ruleColors=fileColors::match(FPath,FEntries);
   }
 
   // Indexes represent the whole listing. Keep presentation data only for
@@ -1292,7 +1309,7 @@ public:
       const auto key=quint64(idx.row())*columnCount()+idx.column();
       auto *item=cells.object(key);
       if (!item) {
-        item=owner->makeCell(owner->FEntries[idx.row()],owner->FColumns[idx.column()]);
+        item=owner->makeCell(owner->FEntries[idx.row()],owner->FColumns[idx.column()],idx.row());
         cells.insert(key,item);
       }
       return item->data(role);
@@ -1318,7 +1335,8 @@ public:
     FModel->refreshColumn(int(pos-FColumns.begin()));
   }
   QVariantMap marks,notes;
-  QStandardItem *makeCell(const engine::DirEntry &e,Column c) {
+  std::vector<int> ruleColors;
+  QStandardItem *makeCell(const engine::DirEntry &e,Column c,int row) {
     QStandardItem * it = nullptr;
     switch (c)
     {
@@ -1329,10 +1347,13 @@ public:
           it->setData(u8(e.name),localArtwork::Loader::PathRole);
 #endif
         if (hiddenEntry(e)) it->setData(true,FileNameDelegate::Hidden);
-        if (!e.isParent && (!marks.isEmpty() || !notes.isEmpty())) {
+        if (!e.isParent && (!marks.isEmpty() || !notes.isEmpty() || !ruleColors.empty())) {
           const auto name=u8(e.name);
           const auto path=QDir(FPath).filePath(name);
-          const int id=marks.value(path).toInt();
+          const int manual=marks.value(path).toInt();
+          const int rule=row<int(ruleColors.size())?ruleColors[row]:0;
+          const int id=manual?manual:rule;
+          if (!manual && rule) it->setData(rule,FileNameDelegate::Rule);
           QStringList hints;
           if (id>=1 && id<=5) {
             it->setData(id,FileNameDelegate::Mark);

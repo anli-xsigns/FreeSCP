@@ -337,6 +337,7 @@ TransferSettings transferSettings();
 // The engine's default text-file mask (shown when the user has not set one).
 std::string defaultTextMask();
 // Is `mask` a valid file mask? On failure `error` gets the reason.
+std::vector<int> firstMatchingMasks(const std::vector<std::string> & masks, const std::string & dir, const std::vector<DirEntry> & entries);
 bool validateFileMask(const std::string & mask, std::string * error = nullptr);
 // Which of `entries` match the WinSCP file mask `mask` ("*.txt", "*.jpg; *.png | thumb*", "*>1M", a
 // trailing "/" for directories): matches[i] for entries[i]. An empty mask matches everything.

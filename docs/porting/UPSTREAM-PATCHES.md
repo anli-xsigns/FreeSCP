@@ -385,3 +385,13 @@ self-replacing destinations as a batch. The existing transfer settings,
 queue serialization, conflict handling and bridge already support a literal
 targetName per item. The pattern is never saved to a preset.
 See tests/targetmask.py for the offscreen dialogs and local/SFTP checks.
+
+## FSC-326 · Ordered file color rules
+
+Adapted the compiled mask matcher of `e8074847b` to the fork's existing
+FSC-219 labels. Preferences → Panels edits an ordered list of masks and
+label colors. Apply only explicit matches. The first matching rule colors
+the name and adds a label dot. A manual label takes precedence, and clearing
+it reveals the matching rule. Selected rows retain the system selection
+palette. tests/colors.py exercises persistence, ordering, edits, invalid
+masks, folders, refresh and contrast on local and SFTP panels.

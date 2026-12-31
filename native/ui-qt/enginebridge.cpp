@@ -1599,6 +1599,42 @@ std::string defaultTextMask()
   TCopyParamType cp; cp.Default();
   return ToU8(cp.AsciiFileMask.Masks);
 }
+std::vector<int> firstMatchingMasks(const std::vector<std::string> & masks, const std::string & dir, const std::vector<DirEntry> & entries)
+{
+  std::vector<int> result(entries.size(), -1);
+  // (made once: a panel is drawn often, the masks change seldom)
+  static std::mutex mtx; static std::vector<std::string> source; static std::vector<std::unique_ptr<TFileMasks>> made;
+  std::lock_guard<std::mutex> lk(mtx);
+  if (masks != source)
+  {
+    made.clear(); source = masks;
+    for (const std::string & m : masks)
+    {
+      std::unique_ptr<TFileMasks> x(new TFileMasks());
+      try { x->Masks = FromU8(m); if (m.empty()) x.reset(); } catch (...) { x.reset(); }
+      made.push_back(std::move(x));
+    }
+  }
+  if (made.empty()) return result;
+  const std::string base = (!dir.empty() && dir.back() == '/') ? dir : dir + "/";
+  for (size_t i = 0; i < entries.size(); ++i)
+  {
+    const DirEntry & e = entries[i];
+    if (e.isParent) continue;
+    TFileMasks::TParams params;
+    params.Size = e.isDir ? 0 : e.size;
+    params.Modification = TDateTime(static_cast<double>(e.mtimeSecs) / 86400.0);
+    const UnicodeString path = FromU8(base + e.name);
+    for (size_t m = 0; m < made.size(); ++m)
+    {
+      // TCustomScpExplorerForm::DirViewGetItemColor. ("Implicit": a mask that only says what it is not for)
+      bool implicit = false;
+      if (made[m] && made[m]->Matches(path, false, e.isDir, &params, false, implicit) && !implicit) { result[i] = (int)m; break; }
+    }
+  }
+  return result;
+}
+
 bool validateFileMask(const std::string & mask, std::string * error)
 {
   try { TFileMasks m; m.Masks = FromU8(mask); return true; }
