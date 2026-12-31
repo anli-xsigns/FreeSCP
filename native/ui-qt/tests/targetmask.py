@@ -13,6 +13,8 @@ async def run(root):
     (tree/"down.txt").write_text("remote")
     (root/"input").mkdir()
     (root/"out").mkdir()
+    (root/"input/tree/nested").mkdir(parents=True)
+    (root/"input/tree/nested/leaf").write_text("data")
     for name in ("Bericht.txt","move.txt","keep.txt","plain.txt","A.txt","B.txt"):
         (root/"input"/name).write_text(name)
     async with backend("sftp",root) as server:
@@ -31,6 +33,7 @@ async def run(root):
     assert (root/"out/moved.txt").read_text()=="move.txt"
     assert (root/"out/plain.txt").read_text()=="plain.txt"
     assert not (root/"out/cancel.txt").exists()
+    assert (root/"out/nested-copy/nested/leaf").read_text()=="data"
     for stem in ("A","B"):
         assert (tree/(stem+".bak")).read_text()==stem+".txt"
     assert (root/"input/local.txt").read_text()=="remote" and not (tree/"down.txt").exists()

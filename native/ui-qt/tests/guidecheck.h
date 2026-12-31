@@ -54,7 +54,7 @@
     check("login",[&]{showLoginDialog(&window);});
     check("transfer",[&]{
       engine::TransferSettings choice;
-      showCopyDialog(FscText::tr("Copy"),1,left->path(),choice);
+      showCopyDialog(FscText::tr("Copy"),right,left,{"example"},left->path(),choice,false);
     });
     check("sync",[&]{
       directorySync::showDialog(&window,left->path(),right->path(),true,

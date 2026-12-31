@@ -9,6 +9,8 @@
     const auto wait=[&]{uiCmd.at("waitidle")({});};
     QString pattern;
     bool cancel=false;
+    QStringList expected;
+    bool moving=false;
     int dialogs=0,conflicts=0;
     QTimer timer;
     QObject::connect(&timer,&QTimer::timeout,[&] {
@@ -18,6 +20,27 @@
         require(field->text().isEmpty(),"mask leaked");
         field->setText(pattern);
         ++dialogs;
+        const auto before=pendingTransfers.size();
+        bool inspected=false;
+        QTimer closer;
+        QObject::connect(&closer,&QTimer::timeout,[&] {
+          auto *view=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          if (!view || view==d) return;
+          auto *table=view->findChild<QTableWidget*>("transferPreview");
+          if (!table) return;
+          QStringList seen;
+          for (int i=0;i<table->rowCount();++i) {
+            seen<<QFileInfo(table->item(i,1)->text()).fileName();
+            if (moving) require(table->item(i,2)->text().contains(FscText::tr("Remove source on success")),"move preview");
+          }
+          seen.sort();
+          require(seen==expected,"preview paths");
+          inspected=true;
+          view->reject();
+        });
+        closer.start(20);
+        d->findChild<QPushButton*>("previewTransfer")->click();
+        require(inspected && pendingTransfers.size()==before,"preview is read only");
         if (cancel) d->reject(); else d->accept();
       } else if (d->objectName()=="overwrite") {
         ++conflicts;
@@ -30,6 +53,11 @@
       pane->onActivated();
       pane->selectNames(names);
       pattern=mask;
+      expected.clear();
+      moving=move;
+      for (const auto &name:names) expected<<destinationNames::expand(mask,name);
+      if (names.contains("tree")) expected<<"nested"<<"leaf";
+      expected.sort();
       if (move) doMove(); else doCopy();
       require(dialogs==before+1,"F5/F6 dialog");
       if (!queuePaused) wait();
@@ -47,6 +75,14 @@
     send(left,{"keep.txt"},"Archiv.txt",true);
     require(conflicts==1 && QFile::exists(input+"/keep.txt"),"skip retains source");
     send(left,{"plain.txt"},"");
+    send(left,{"tree"},"nested-copy");
+    destinationNames::Plan filtered{{},false,false};
+    filtered.settings.fileMask="*.txt";
+    filtered.cancelled=[] {return false;};
+    require(filtered.scan(input+"/tree",out) && filtered.rows.size()==3 && filtered.rows.last().skipped,"filtered subtree");
+    destinationNames::Plan stopped{{},false,false};
+    stopped.cancelled=[] {return true;};
+    require(!stopped.scan(input+"/tree",out) && stopped.rows.isEmpty(),"cancel traversal");
     engine::ConnectOptions o;
     o.host="127.0.0.1"; o.user="test";
     o.port=qEnvironmentVariableIntValue("SYNC_PORT");
