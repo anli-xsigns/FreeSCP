@@ -17,6 +17,9 @@ async def run(root):
     (root/"input/tree/nested/leaf").write_text("data")
     for name in ("Bericht.txt","move.txt","keep.txt","plain.txt","A.txt","B.txt"):
         (root/"input"/name).write_text(name)
+    for name in ("replace","skip","rename","delay"):
+        for folder in (root/"input",root/"out",tree):
+            (folder/name).write_text(name if folder.name=="input" else "old")
     async with backend("sftp",root) as server:
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),
                  FREESCP_KEYCHAIN="off",QT_QPA_PLATFORM="offscreen",SYNC_ROOT=str(root),
@@ -37,6 +40,13 @@ async def run(root):
     for stem in ("A","B"):
         assert (tree/(stem+".bak")).read_text()==stem+".txt"
     assert (root/"input/local.txt").read_text()=="remote" and not (tree/"down.txt").exists()
+    for folder in (root/"out",tree):
+        assert (folder/"replace").read_text()=="replace"
+        assert (folder/"skip").read_text()==(folder/"rename").read_text()=="old"
+        assert (folder/"alternative").read_text()=="rename"
+    assert (root/"out/delay").read_text()=="oldchanged"
+    assert not (root/"input/replace").exists() and not (root/"input/rename").exists()
+    assert (root/"input/skip").read_text()=="skip"
     print("PASS names, bytes and source retention")
 
 

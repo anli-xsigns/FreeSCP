@@ -10605,6 +10605,42 @@ Trotzdem behalten?</translation>
         <source>%1 files · %2 known bytes · %3 conflicts</source>
         <translation>%1 Dateien · %2 bekannte Bytes · %3 Konflikte</translation>
     </message>
+    <message>
+        <source>Resolve conflicts</source>
+        <translation>Konflikte lösen</translation>
+    </message>
+    <message>
+        <source>Select an action for each conflict. Skipped files stay at the source.</source>
+        <translation>Wähle für jeden Konflikt eine Aktion. Übersprungene Dateien bleiben an der Quelle.</translation>
+    </message>
+    <message>
+        <source>Source details</source>
+        <translation>Quelldaten</translation>
+    </message>
+    <message>
+        <source>Destination details</source>
+        <translation>Zieldaten</translation>
+    </message>
+    <message>
+        <source>Choose action</source>
+        <translation>Aktion wählen</translation>
+    </message>
+    <message>
+        <source>Apply selected action to matching conflicts</source>
+        <translation>Gewählte Aktion auf passende Konflikte anwenden</translation>
+    </message>
+    <message>
+        <source>Start transfer</source>
+        <translation>Übertragung starten</translation>
+    </message>
+    <message>
+        <source>Destination changed. Review the transfer again.</source>
+        <translation>Ziel hat sich geändert. Bitte prüfe die Übertragung erneut.</translation>
+    </message>
+    <message>
+        <source>Files are moved individually. Source folders remain.</source>
+        <translation>Dateien werden einzeln verschoben. Quellordner bleiben bestehen.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

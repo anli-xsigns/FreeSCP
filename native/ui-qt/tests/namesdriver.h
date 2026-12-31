@@ -36,6 +36,40 @@
           seen.sort();
           require(seen==expected,"preview paths");
           inspected=true;
+          if (auto *resolve=view->findChild<QPushButton*>("resolveConflicts")) {
+            QTimer::singleShot(20,[&] {
+              auto *form=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+              auto *grid=form->findChild<QTableWidget*>("conflictGrid");
+              require(grid && grid->rowCount()==expected.size(),"all conflicts");
+              auto *ok=form->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+              ok->click();
+              require(form->isVisible(),"unresolved stopped");
+              if (cancel) {form->reject();return;}
+              auto pick=[&](int i,transfer::Decision decision) {
+                auto *box=qobject_cast<QComboBox*>(grid->cellWidget(i,4));
+                require(box->findData(int(decision))>0,"available");
+                box->setCurrentIndex(box->findData(int(decision)));
+              };
+              grid->setCurrentCell(0,0);
+              pick(0,expected.contains("Archiv.txt")?transfer::Decision::Skip:transfer::Decision::Overwrite);
+              form->findChild<QPushButton*>("groupAction")->click();
+              for (int i=0;i<grid->rowCount();++i) {
+                const auto file=QFileInfo(grid->item(i,0)->text()).fileName();
+                if (file=="skip") pick(i,transfer::Decision::Skip);
+                if (file=="rename") {
+                  pick(i,transfer::Decision::Rename);
+                  auto *field=qobject_cast<QLineEdit*>(grid->cellWidget(i,5));
+                  field->setText("replace");
+                  ok->click();
+                  require(form->isVisible(),"collision stopped");
+                  field->setText("alternative");
+                }
+              }
+              ok->click();
+            });
+            resolve->click();
+            if (!cancel) return;
+          }
           view->reject();
         });
         closer.start(20);
@@ -73,7 +107,22 @@
     send(left,{"move.txt"},"moved.txt",true);
     require(QFile::exists(out+"/moved.txt") && !QFile::exists(input+"/move.txt"),"local move");
     send(left,{"keep.txt"},"Archiv.txt",true);
-    require(conflicts==1 && QFile::exists(input+"/keep.txt"),"skip retains source");
+    require(!conflicts && QFile::exists(input+"/keep.txt"),"skip retains source");
+    const QStringList mixed={"replace","skip","rename"};
+    cancel=true;
+    send(left,mixed,"");
+    require(!QFile::exists(out+"/alternative"),"cancel group");
+    cancel=false;
+    send(left,mixed,"");
+    require(!conflicts && QFile::exists(out+"/alternative"),"local mixed");
+    pauseAll->trigger();
+    send(left,{"delay"},"",true);
+    QFile changed(out+"/delay");
+    require(changed.open(QIODevice::Append) && changed.write("changed")==7,"change target");
+    changed.close();
+    resumeAll->trigger();
+    wait();
+    require(conflicts==1 && QFile::exists(input+"/delay"),"changed target rechecked");
     send(left,{"plain.txt"},"");
     send(left,{"tree"},"nested-copy");
     destinationNames::Plan filtered{{},false,false};
@@ -90,6 +139,7 @@
     require(connectWith(o),"SFTP");
     left->navigate(input);
     pauseAll->trigger();
+    send(left,mixed,"",true);
     send(left,{"A.txt","B.txt"},"*.bak");
     require(pendingTransfers.size()>=2,"queued names");
     const auto id=pendingTransfers.last();
@@ -107,6 +157,8 @@
     wait();
     right->refresh();
     send(right,{"down.txt"},"local.txt",true);
+    require(conflicts==1 && QFile::exists(input+"/skip"),"no repeat");
+    qInfo()<<"PASS grouped choices, collision, cancel and delayed target refresh";
     qInfo()<<"PASS target patterns, local, upload retry and download";
   };
   uiCmd["names-test"] = [&](const QStringList &) {
