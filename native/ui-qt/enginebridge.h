@@ -68,6 +68,9 @@ std::string joinPath(const std::string & dir, const std::string & name);
 std::string formatSize(std::int64_t bytes);
 
 // Copy a local file (real file operation via the platform layer). Returns true on success.
+bool sameLocalEntry(const std::string &, const std::string &);
+int renameToNew(const std::string &, const std::string &);
+bool insideSource(const std::string &, const std::string &);
 bool copyFile(const std::string & srcUtf8, const std::string & dstUtf8);
 
 // Local file operations (std::filesystem). `dir` is the directory; `name`/`old`/`new` are entries.

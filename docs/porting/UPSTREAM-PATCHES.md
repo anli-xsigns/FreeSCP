@@ -311,3 +311,23 @@ section. The two new `source/` touches (plus the defs.h `_WIN32` tightening abov
   the serialized queue operation. Require a matching offset and a 350 response
   before sending RETR or STOR. Do not fall back to APPE or a new transfer after
   rejection. Ordinary transfers retain the original state machine.
+
+## FSC-321 · POSIX transfers and conflict handling
+
+- `ad2d49783` (file operations only, credentials in FSC-320). SysExtra and
+  source/core/Common.cpp treat slash as the native separator and keep literal
+  colons and backslashes. Common.cpp rejects NUL and traversal components.
+  source/core/Terminal.cpp guards skipped transfers, link traversal and line
+  breaks. source/filezilla/FtpControlSocket.cpp rejects multiline commands.
+  The fork uses transfer::Job::removeOriginal and VerifiedMove for source
+  retention instead of the reference queue.
+- `091b36963`. LocalKey and Terminal.cpp match macOS Unicode spellings.
+  The Qt bridge checks directory ancestry and link entries. Local moves use
+  exclusive rename except for changes to the spelling of the same entry.
+  The local queue publishes a new file from a temporary sibling with exclusive
+  rename. A confirmed replacement keeps QSaveFile. Unsupported exclusive
+  rename fails safely. See tests/listnames.h and the rtlcompat tests.
+- `65a554713`. The FileZilla compatibility layer looks up UTF-8 names and
+  returns modification times. FtpControlSocket.cpp splits native paths on
+  slash. tests/transfernames.py checks both FTP time directions and literal
+  SFTP names. tests/servermove.py covers failed and cancelled moves.

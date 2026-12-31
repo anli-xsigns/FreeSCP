@@ -18,6 +18,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "enginebridge.h"
 
 // A directory only this user can read, for the copies of remote files the app works on (edit, open,
 // compare, drag out): created once per run with mkdtemp (mode 0700, unpredictable name) - a fixed
@@ -30,7 +31,9 @@ inline QString privateTempDir(const QString & sub = QString())
   {
     QByteArray tmpl = QFile::encodeName(QDir::tempPath() + "/freescp-XXXXXX");
     const char * made = ::mkdtemp(tmpl.data());
-    base = (made != nullptr) ? QFile::decodeName(made) : QDir::tempPath();
+    // (never the shared directory itself: rather nowhere, and what needs it fails)
+    if (made == nullptr) return "/dev/null/freescp" + (sub.isEmpty() ? QString() : "/" + sub);
+    base = QFile::decodeName(made);
   }
   if (sub.isEmpty()) return base;
   QDir().mkpath(base + "/" + sub);
@@ -106,7 +109,7 @@ inline bool localCopyOrMove(const QString & src, const QString & dst, bool move,
   const fs::path fromN = from.lexically_normal(), toN = to.lexically_normal();
   if (fromN == toN) return fail("The source and the target are the same file.");
   // (on a case-insensitive volume "File.txt" exists when "file.txt" does: renaming to another case is fine)
-  const bool sameEntry = move && fs::equivalent(from, to, ec) && fromN.parent_path() == toN.parent_path();
+  const bool sameEntry = move && engine::sameLocalEntry(from.string(), to.string());
   ec.clear();
   if (!sameEntry && fs::exists(fs::symlink_status(to, ec))) return fail(QString("\"%1\" already exists.").arg(dst));
   if (!fs::is_directory(to.parent_path(), ec)) return fail(QString("The directory \"%1\" does not exist.").arg(QFile::decodeName(to.parent_path().c_str())));
@@ -114,11 +117,11 @@ inline bool localCopyOrMove(const QString & src, const QString & dst, bool move,
   if (isDir)
   {
     const std::string a = fromN.string() + "/", b = toN.string() + "/";
-    if (b.compare(0, a.size(), a) == 0) return fail("A directory cannot be copied or moved into itself.");
+    if (b.compare(0, a.size(), a) == 0 || engine::insideSource(from.string(), to.parent_path().string())) return fail("A directory cannot be copied or moved into itself.");
   }
   if (move)
   {
-    fs::rename(from, to, ec);
+    ec = std::error_code(engine::renameToNew(from.string(), to.string()), std::generic_category());
     if (!ec) return true;
     if (ec != std::errc::cross_device_link) return fail(QString::fromLocal8Bit(ec.message().c_str()));
     ec.clear();       // another file system: copy, then remove the original

@@ -740,7 +740,13 @@ UnicodeString __fastcall ValidLocalFileName(
   }
   else
   {
+#ifdef _WIN32
     if (wcspbrk(FileName.c_str(), L"\\/") != nullptr)
+#else
+    // Native paths only use slash as a separator. Reject embedded NULs before POSIX calls.
+    if (FileName.IsEmpty() || FileName == L"." || FileName == L".." ||
+        FileName.Pos(L"/") || wcslen(FileName.c_str()) != static_cast<size_t>(FileName.Length()))
+#endif
     {
       throw Exception(FMTLOAD(INVALID_FILENAME, (FileName)));
     }
@@ -1252,6 +1258,7 @@ UnicodeString __fastcall ApiPath(UnicodeString Path)
     Path = ExpandFileName(Path);
   }
 
+#ifdef _WIN32  // WINSCP-NATIVE-PORT: no such limit, and "\\?\" would be a directory of that name
   // Max path for directories is 12 characters shorter than max path for files
   if (Path.Length() >= MAX_PATH - 12)
   {
@@ -1261,6 +1268,7 @@ UnicodeString __fastcall ApiPath(UnicodeString Path)
     }
     Path = MakeUnicodeLargePath(Path);
   }
+#endif
   return Path;
 }
 //---------------------------------------------------------------------------

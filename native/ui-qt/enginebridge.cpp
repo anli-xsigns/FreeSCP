@@ -785,6 +785,7 @@ void forgetAnswers(TStrings *prompts) {
 
 } // namespace
 
+std::string winscp_local_key(const std::string &, bool);
 namespace engine {
 
 std::string banner()
@@ -967,19 +968,49 @@ static std::string transferTarget(const std::string &source,const std::string &d
   const auto name=settings && !settings->targetName.empty()?settings->targetName:source.substr(source.rfind('/')+1);
   return guardedChild(dir,name);
 }
+bool sameLocalEntry(const std::string & a, const std::string & b)
+{
+  struct stat x, y;
+  // (not what links point to; and two hard links are two entries of one file)
+  return ::lstat(a.c_str(), &x) == 0 && ::lstat(b.c_str(), &y) == 0 && x.st_dev == y.st_dev && x.st_ino == y.st_ino && winscp_local_key(a, true) == winscp_local_key(b, true);
+}
+int renameToNew(const std::string & from, const std::string & to)
+{
+  if (!sameLocalEntry(from, to))
+  {
+#ifdef __APPLE__
+    if (::renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0) return 0;
+#elif defined(RENAME_NOREPLACE)
+    if (::renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0) return 0;
+#else
+    return ENOTSUP;
+#endif
+    return errno;
+  }
+  return ::rename(from.c_str(), to.c_str()) == 0 ? 0 : errno;
+}
+bool insideSource(const std::string & file, const std::string & dir)
+{
+  namespace fs = std::filesystem; std::error_code ec;
+  struct stat here, target, up;
+  std::string bare = file; while (bare.size() > 1 && bare.back() == '/') bare.pop_back();
+  if (::stat(dir.c_str(), &target) != 0 || ::lstat(bare.c_str(), &here) != 0) return false;
+  if (!S_ISDIR(here.st_mode)) return false;
+  for (fs::path p = fs::canonical(dir, ec); !ec && !p.empty(); p = p.parent_path())
+  {
+    if (::stat(p.c_str(), &up) == 0 && up.st_dev == here.st_dev && up.st_ino == here.st_ino) return true;
+    if (p == p.root_path()) break;
+  }
+  return false;
+}
 bool copyFile(const std::string & srcUtf8, const std::string & dstUtf8)
 {
-  if (!writeGuard::allow(false,dstUtf8,nullptr)) return false;
+  if (!writeGuard::allow(false,dstUtf8,nullptr) ||
+      insideSource(srcUtf8, std::filesystem::path(dstUtf8).parent_path().string())) return false;
+  namespace fs = std::filesystem;
   std::error_code ec;
-  if (std::filesystem::is_directory(srcUtf8, ec))
-  {
-    // Recursive directory copy (UI selection can include folders).
-    std::filesystem::copy(srcUtf8, dstUtf8,
-      std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, ec);
-    return !ec;
-  }
-  std::filesystem::copy_file(srcUtf8, dstUtf8,
-    std::filesystem::copy_options::overwrite_existing, ec);
+  if (fs::exists(fs::symlink_status(dstUtf8, ec))) return false;
+  fs::copy(srcUtf8, dstUtf8, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
   return !ec;
 }
 
@@ -1011,18 +1042,9 @@ bool localRename(const std::string & dirUtf8, const std::string & oldUtf8, const
   // letter case on a case-insensitive volume is the same entry, and allowed.
   namespace fs = std::filesystem;
   const fs::path from = fs::path(dirUtf8) / oldUtf8, to = fs::path(dirUtf8) / newUtf8;
-  std::error_code ec;
-  const bool sameEntry = fs::equivalent(from, to, ec);
-  ec.clear();
-  if (!sameEntry && fs::exists(fs::symlink_status(to, ec)))
-  {
-    if (error) *error = "\"" + newUtf8 + "\" already exists.";
-    return false;
-  }
-  ec.clear();
-  fs::rename(from, to, ec);
-  if (ec && error) *error = ec.message();
-  return !ec;
+  const int e = renameToNew(from.string(), to.string());
+  if (e && error) *error = std::error_code(e, std::generic_category()).message();
+  return e == 0;
 }
 
 std::vector<DirEntry> listLocalDir(const std::string & utf8Path)
