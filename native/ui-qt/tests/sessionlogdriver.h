@@ -43,6 +43,38 @@
     const QDir folder(QFileInfo(writer.path()).path());
     require(folder.entryList({"session.log*"},QDir::Files).size()==3,"rotation count");
     if (phase=="restart") {
+      int handles[2]={engine::openParallelConnection(),engine::openParallelConnection()};
+      require(handles[0]>0 && handles[1]>0,"parallel sessions");
+      bool sent[2]={};
+      std::atomic<int> ready{0};
+      std::atomic<bool> resume{false};
+      std::thread uploads[2];
+      writer.failReopen=true;
+      for (int i=0;i<2;++i) {
+        engine::setProgressSinkVia(handles[i],[&,started=false](const engine::TransferProgress &) mutable {
+          if (!started) {
+            started=true;
+            ++ready;
+            while (!resume.load()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+          }
+          return false;
+        });
+        uploads[i]=std::thread([&,i]{
+          sent[i]=engine::uploadVia(handles[i],(root+"/upload"+QString::number(i)).toStdString(),"/");
+        });
+      }
+      QElapsedTimer timer; timer.start();
+      while (ready<2 && timer.elapsed()<5000) QCoreApplication::processEvents(QEventLoop::AllEvents,10);
+      const bool simultaneous=ready==2;
+      for (int i=0;i<50 && !writer.error();++i) engine::logLine("  info: progress");
+      resume=true;
+      for (auto &t:uploads) t.join();
+      engine::closeParallelConnections();
+      writer.failReopen=false;
+      require(simultaneous && sent[0] && sent[1] && writer.error() && QDir().rmdir(writer.path()),"reopen during parallel upload");
+      require(set(2,directory),"reopen after repair");
+      engine::logLine("  info: repaired");
+      require(!writer.error() && QFileInfo(writer.path()).size()>0,"writable again");
       require(set(1,directory,1),"shrink");
       require(folder.entryList({"session.log*"},QDir::Files).size()==1,"cleanup");
       QFile unrelated(folder.filePath("session.log.9"));

@@ -10,6 +10,8 @@ async def run(root):
     (root/".sync-test").touch()
     (root/"right").mkdir()
     (root/"blocked").write_bytes(b"keep")
+    for i in range(2):
+        (root/f"upload{i}").write_bytes(bytes([65+i])*262144)
     folder=root/"output/FreeSCP-Sessions"
     async with backend("sftp",root) as server:
         for phase in ("create","restart"):
@@ -25,6 +27,9 @@ async def run(root):
                 if app.returncode is None:
                     app.kill()
                     await app.wait()
+            if phase=="restart":
+                for i in range(2):
+                    assert (root/"right"/f"upload{i}").read_bytes()==(root/f"upload{i}").read_bytes()
             files=list(folder.glob("session.log*"))
             assert len(files)==(3 if phase=="create" else 1)
             for path in root.rglob("session.log*"):

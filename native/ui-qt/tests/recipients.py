@@ -1,5 +1,7 @@
 """Synthetic credential routing checks. All connections and profiles are disposable."""
 import asyncio
+import socket
+import contextlib
 from pathlib import Path
 import sys
 import tempfile
@@ -72,6 +74,33 @@ async def check(root):
             if tunnel:
                 assert observed.count(("jump", True)) >= 3, observed
             print("PASS login, reconnect and parallel connection, tunnel", tunnel, flush=True)
+        observed.clear()
+        for _ in range(30):
+            try:
+                with contextlib.ExitStack() as stack:
+                    for offset in range(3):
+                        s=stack.enter_context(socket.socket())
+                        s.bind(("127.0.0.1",base+offset if offset else 0))
+                        if not offset:
+                            base=s.getsockname()[1]
+                break
+            except (OSError,OverflowError):
+                continue
+        else:
+            raise AssertionError("no free range")
+        for i in range(3):
+            paths=[root/f"item{i}-{j}" for j in range(2)]
+            for j,path in enumerate(paths):
+                path.write_bytes(bytes([65+i*2+j])*131072)
+            await run(*cli,"pass=target-fixture",*opts,"--","pair|"+"|".join(map(str,paths)),
+                      FREESCP_TUNNEL_PORTS=f"{base}-{base+2}")
+            for path in paths:
+                assert (root/"remote"/path.name).read_bytes()==path.read_bytes()
+            for port in range(base,base+3):
+                with socket.socket() as s:
+                    s.settimeout(1)
+                    assert s.connect_ex(("127.0.0.1",port))!=0
+        print("PASS three concurrent tunnel ports, repeated shutdown, no listener",flush=True)
         observed.clear()
         key = root / "client"
         await run("ssh-keygen","-q","-t","ed25519","-N","key-fixture","-f",key)

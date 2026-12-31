@@ -331,3 +331,18 @@ section. The two new `source/` touches (plus the defs.h `_WIN32` tightening abov
   returns modification times. FtpControlSocket.cpp splits native paths on
   slash. tests/transfernames.py checks both FTP time directions and literal
   SFTP names. tests/servermove.py covers failed and cancelled moves.
+
+## FSC-322 · Concurrent transfers and log rotation
+
+- `cb8228238` and `2f54b2a88`: native WcsCompat includes PerThread after the
+  standard time declarations. test_perthread checks address, resolver and
+  time results. tests/ftppair.py checks two independent FTP roots through
+  one bridge process on macOS and both Linux architectures.
+- `75e30123a` and `d7ab4da64`: source/core/Terminal.cpp reserves automatic
+  ports during authentication. source/core/SecureShell.cpp iterates a snapshot
+  of forwarding sockets with a membership check. tests/recipients.py runs
+  simultaneous uploads with just three ports for three connections.
+- `71ea1932b`: source/core/SessionInfo.cpp checks the reopened file before
+  writing. The fork uses a separate private session writer for the Qt app.
+  tests/sessionlogs.py exercises that writer during two SFTP transfers, with a
+  test-only directory blocking the reopen, then verifies recovery and payloads.
