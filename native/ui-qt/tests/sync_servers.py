@@ -126,6 +126,10 @@ async def sftp_server(root):
 
     class Audit(asyncssh.SFTPServer):
         def rename(self, oldpath, newpath):
+            if hasattr(server, "moves"):
+                server.moves.append((oldpath,newpath))
+                if oldpath.endswith(b"/Z.jpg"):
+                    raise asyncssh.SFTPPermissionDenied("move fixture")
             if getattr(server, "trash_fixture", False):
                 server.operations.append(("rename", oldpath))
                 if oldpath.endswith(b"/denied"):

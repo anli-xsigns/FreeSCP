@@ -3351,13 +3351,13 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
     if (del && mode != 2) params |= TTerminal::spDelete;
     g_lastTransferError.clear();
     TCopyParamType cp; FillCopyParam(cp);
+    syncLocalRoot=localDir;
+    syncRemoteRoot=remoteDir;
     if (!exclusions.empty()) {
       syncMask = ToU8(cp.IncludeFileMask.Masks);
       syncMask += syncMask.find('|') == std::string::npos ? " | " : "; ";
       syncMask += exclusions;
       cp.IncludeFileMask.Masks = FromU8(syncMask);
-      syncLocalRoot=localDir;
-      syncRemoteRoot=remoteDir;
       cp.IncludeFileMask.SetRoots(FromU8(localDir),FromU8(remoteDir));
     }
     struct ResetRetry { ~ResetRetry() { winscp::retryDirection = {}; } } resetRetry;
@@ -3404,10 +3404,16 @@ std::vector<SyncItem> synchronizeCollect(const std::string & localDir, const std
           si.name = rel.empty() ? ToU8(it->GetFileName()) : rel + "/" + ToU8(it->GetFileName());
         }
         si.isDir = it->IsDirectory;
+        if (!si.isDir && (!it->RemoteFile || !it->RemoteFile->IsSymLink)) {
+          si.checklistIndex=i;
+          si.modified=SecondsOf(it->IsRemoteOnly()?it->Info2.Modification:it->Info1.Modification);
+        }
         if (it->Action == TSynchronizeChecklist::saUploadNew ||
             (it->Action == TSynchronizeChecklist::saDownloadNew && it->RemoteFile && !it->RemoteFile->IsSymLink))
           si.newFileIndex = i;
         si.size = it->IsDirectory ? 0 : it->GetSize();
+        if (!si.isDir && it->Action==TSynchronizeChecklist::saDeleteRemote) si.size=it->Info2.Size;
+        if (!si.isDir && it->Action==TSynchronizeChecklist::saDeleteLocal) si.size=it->Info1.Size;
         out.push_back(si);
       }
     // a directory that cannot be read is reported, not thrown: without this it compared as empty
@@ -3774,6 +3780,61 @@ bool syncRemoveEntry(const std::string & path, bool directory, std::string & err
     return FinishOp(&error);
   } catch (Exception & e) { error = ExceptionToU8(e); }
   catch (...) { error = "Could not remove entry"; }
+  return false;
+}
+
+bool syncMoveFile(const SyncItem &item,std::string &error)
+{
+  ENGINE_LOCK;
+  namespace fs=std::filesystem;
+  using C=TSynchronizeChecklist;
+  const bool remote=item.action==directorySync::Action::MoveRight;
+  const auto valid=[](int i){return g_checklist && i>=0 && i<g_checklist->Count;};
+  if (!valid(item.previousIndex) || !valid(item.newFileIndex) || !exclusiveRenameSupported()) return false;
+  const auto *old=g_checklist->Item[item.previousIndex], *next=g_checklist->Item[item.newFileIndex];
+  if (!old->Checked || !next->Checked || old->IsDirectory || next->IsDirectory ||
+      old->Action!=(remote?C::saDeleteRemote:C::saDeleteLocal) ||
+      next->Action!=(remote?C::saUploadNew:C::saDownloadNew)) return false;
+  try {
+    const fs::path local(syncLocalRoot), server(syncRemoteRoot);
+    const fs::path a(item.previous), b(item.name);
+    if (!local.is_absolute() || !server.is_absolute() || a.is_absolute() || b.is_absolute() ||
+        a.filename()!=b.filename() || a==b) return false;
+    for (const auto &p:{a,b}) for (const auto &part:p) if (part==".." || part==".") return false;
+    const auto from=(remote?server:local)/a, to=(remote?server:local)/b;
+    const auto localPath=local/(remote?b:a), remotePath=server/(remote?a:b);
+    if (!writeGuard::allow(remote,from.string(),&error) || !writeGuard::allow(remote,to.string(),&error)) return false;
+    const auto localRoot=fs::canonical(local);
+    for (const auto &p:{a,b})
+      if (fs::canonical(local/p.parent_path())!=(localRoot/p.parent_path()).lexically_normal() && p.has_parent_path()) return false;
+    for (const auto &p:{a,b}) {
+      auto dir=server;
+      for (const auto &sub:p.parent_path()) {
+        dir/=sub;
+        auto entry=historyEntry(FromU8(dir.string()));
+        if (!entry || entry->IsSymLink || !entry->IsDirectory) return false;
+      }
+    }
+    if (!fs::is_regular_file(fs::symlink_status(localPath))) return false;
+    TSearchRec rec;
+    if (FindFirst(FromU8(localPath.string()),faAnyFile,rec)!=0) return false;
+    const bool match=ToU8(rec.Name)==localPath.filename().string() && rec.Size==item.size && SecondsOf(rec.TimeStamp)==item.modified;
+    FindClose(rec);
+    if (!match) return false;
+    auto file=historyEntry(FromU8(remotePath.string()));
+    if (!file || file->IsDirectory || file->IsSymLink || file->Size!=item.size || SecondsOf(file->Modification)!=item.modified)
+      return false;
+    if (remote) {
+      if (!moveWithoutReplacement(from.string(),to.string(),error)) return false;
+    } else {
+      const int e=renameToNew(from.string(),to.string());
+      if (e) { error=std::error_code(e,std::generic_category()).message(); return false; }
+    }
+    g_checklist->Update(old,false,old->Action);
+    g_checklist->Update(next,false,next->Action);
+    return true;
+  } catch (Exception &e) { error=ExceptionToU8(e); }
+    catch (const std::exception &e) { error=e.what(); }
   return false;
 }
 

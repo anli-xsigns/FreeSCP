@@ -132,6 +132,27 @@ inline void run(FilePanel * left, FilePanel * right,
       rows.append(QJsonArray{model->index(i, 0).data().toString(), model->index(i, 1).data().toString()});
     result["rows"] = rows;
     require(apply->isEnabled(), "comparison did not produce an applicable plan");
+    if (action.startsWith("move-")) {
+      auto *moves=d->findChild<QComboBox *>("syncMoves");
+      require(moves && moves->count()==options["pairs"].toInt()+1,"move candidate count");
+      if (action=="move-none") { d->reject(); return; }
+      const bool cancel=action=="move-cancel";
+      for (int n=0;n<options["take"].toInt(1);++n) {
+        require(moves->isVisible() && moves->itemText(1).contains(" → "),"move paths");
+        QTimer::singleShot(0,d,[cancel]{
+          auto *box=qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+          require(box && box->defaultButton()==box->button(QMessageBox::Cancel),"explicit choice");
+          box->button(cancel?QMessageBox::Cancel:QMessageBox::Yes)->click();
+        });
+        moves->activated(1);
+        require(model->rowCount()==rows.size()-(cancel?0:n+1),"move preview size");
+      }
+      if (cancel) { d->reject(); return; }
+      if (action=="move-conflict") {
+        QFile late(source+"/neu/Bild.jpg");
+        require(late.open(QIODevice::WriteOnly|QIODevice::NewOnly) && late.write("new")==3,"late target");
+      }
+    }
     if (action == "retry-conflict") {
       require(protocol == "scp" && rows.size() == 1 &&
               rows.at(0).toArray().at(1).toString() == "payload-large", "unexpected conflict fixture");
@@ -229,6 +250,11 @@ inline void run(FilePanel * left, FilePanel * right,
       });
     }
     apply->click();
+    if (action=="move-conflict" || action=="move-error") {
+      require(!apply->isEnabled() && !model->rowCount(),"stale move after failure");
+      d->reject();
+      return;
+    }
     require(d->result() == QDialog::Accepted, "sync failed");
   });
   openDialog();

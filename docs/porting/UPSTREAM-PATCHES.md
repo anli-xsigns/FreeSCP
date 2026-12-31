@@ -346,3 +346,19 @@ section. The two new `source/` touches (plus the defs.h `_WIN32` tightening abov
   writing. The fork uses a separate private session writer for the Qt app.
   tests/sessionlogs.py exercises that writer during two SFTP transfers, with a
   test-only directory blocking the reopen, then verifies recovery and payloads.
+
+## FSC-323 · Interactive move suggestions
+
+Adapted `fda3eebcc` to the fork's immutable preview and one-shot Session.
+The interactive one-way SFTP mirror can pair individual new files with
+planned deletions when the basename, byte count and modification time match.
+This is a suggestion, not proof of equal contents. The user chooses each
+pair and explicitly confirms it. No pairing is applied by scheduled runs.
+Directory rows, unsupported backends, and groups exceeding the preview's
+4096-pair limit retain the ordinary plan.
+
+The bridge rechecks both files and parent paths, uses the existing exclusive
+SFTP or native rename, and disables both checklist entries only after success.
+An error consumes the preview. Recompare before trying any remaining actions.
+`tests/syncmoves.py` uses the actual Qt dialog with a disposable SFTP server
+and audits opens, removals and renames in both directions.

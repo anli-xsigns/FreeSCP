@@ -3,6 +3,7 @@
 #include "synclog.h"
 #include "translations.h"
 #include "syncpreviewmodel.h"
+#include "syncplanner.h"
 #include "syncdialog.h"
 #include "syncfilters.h"
 #include "directorypairsettings.h"
@@ -154,6 +155,41 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
   list->setEditTriggers(QAbstractItemView::NoEditTriggers); list->verticalHeader()->setVisible(false);
   list->horizontalHeader()->setStretchLastSection(true); list->setColumnWidth(1, 320);
   v->addWidget(list, 1);
+  auto *moves=new QComboBox(&dlg);
+  moves->setObjectName("syncMoves");
+  moves->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  moves->hide();
+  v->addWidget(moves);
+  std::vector<MovePair> choices;
+  auto showMoves=[&] {
+    moves->clear();
+    const auto snapshot=previewModel->preview();
+    if (!snapshot || fixed || local || !snapshot->mirrorDeletes || !engine::exclusiveRenameSupported()) {
+      moves->hide();
+      return;
+    }
+    choices=moveCandidates(snapshot->items);
+    moves->setVisible(!choices.empty());
+    moves->addItem(FscText::tr("Possible moves – select a pair to replace copying and deletion"));
+    for (auto pair:choices) moves->addItem(QString::fromStdString(
+      snapshot->items[pair.first].name+" → "+snapshot->items[pair.second].name));
+  };
+  QObject::connect(moves,&QComboBox::activated,&dlg,[&](int index){
+    if (index<=0 || size_t(index)>choices.size()) return;
+    const auto pair=choices[index-1];
+    const auto snapshot=previewModel->preview();
+    const auto text=moves->itemText(index);
+    moves->setCurrentIndex(0);
+    QMessageBox question(QMessageBox::Question,FscText::tr("Confirm move"),
+        FscText::tr("Move this file instead of copying and deleting? Name, size and modification time match. Contents have not been compared.")+"\n"+text,
+        QMessageBox::Yes|QMessageBox::Cancel,&dlg);
+    question.setTextFormat(Qt::PlainText);
+    question.setDefaultButton(QMessageBox::Cancel);
+    if (question.exec()!=QMessageBox::Yes || snapshot!=previewModel->preview()) return;
+    previewModel->setPreview(session->confirmMove(snapshot,pair.first,pair.second));
+    dlg.setWindowTitle(FscText::tr("Synchronize — %1 change(s)").arg(previewModel->rowCount()));
+    showMoves();
+  });
   auto * bb = new QDialogButtonBox; auto * bCompare = bb->addButton(FscText::tr("Compare"), QDialogButtonBox::ActionRole);
   auto * bReset = bb->addButton(FscText::tr("Reset sync history…"), QDialogButtonBox::ResetRole);
   bReset->setEnabled(Profile::hasHistory(key));
@@ -168,6 +204,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
     bApply->setText(FscText::tr("Synchronize"));
     bApply->setEnabled(false);
     previewModel->setPreview({});
+    moves->hide();
     dlg.setWindowTitle(FscText::tr("Synchronize"));
   };
   QObject::connect(bReset, &QPushButton::clicked, &dlg, [&] {
@@ -253,6 +290,7 @@ QString showDialog(QWidget * parent, const QString & leftPath, const QString & r
       session=std::make_unique<Session>(first,second,remote.get(),store.get(),runner);
       const auto preview = session->compare(options);
       previewModel->setPreview(preview);
+      showMoves();
       if (loaded.isEmpty()) saveOptions(key, options);
       const auto button = DialogModel::button(*preview);
       if (button == DialogModel::Button::SaveHistory) bApply->setText(FscText::tr("Save sync history"));

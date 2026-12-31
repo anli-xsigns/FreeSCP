@@ -86,7 +86,7 @@ struct Run {
     else if ((state==Skipped || state==Excluded) && result==Done && !changed) result=Skipped;
   }
   void batch(const std::vector<directorySync::SyncItem> &items,bool success,QString prefix={}) {
-    for (const auto &item:items) add(prefix+QString::fromStdString(item.name),int(item.action),success?Done:Unverified);
+    for (const auto &item:items) add(prefix+QString::fromStdString(item.previous.empty()?item.name:item.previous+" → "+item.name),int(item.action),success?Done:Unverified);
     if (!success) result=Failed;
   }
   QString save(bool retrying=false) {
@@ -159,7 +159,8 @@ inline void show(QWidget *parent,QString selected={}) {
   const QStringList sources{FscText::tr("Manual"),FscText::tr("Schedule"),FscText::tr("Watch")};
   const QStringList arrows{" → "," ← "," ↔ "};
   const QStringList actions{"—",FscText::tr("Copy")+" →",FscText::tr("Copy")+" ←",
-                             FscText::tr("Delete")+" →",FscText::tr("Delete")+" ←"};
+                             FscText::tr("Delete")+" →",FscText::tr("Delete")+" ←",
+                             FscText::tr("Move on server"),FscText::tr("Move locally")};
   auto refresh=[&] {
     runs.setRowCount(0);
     details.setRowCount(0);

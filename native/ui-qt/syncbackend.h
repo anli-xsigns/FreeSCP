@@ -3,6 +3,7 @@
 #include "syncoptions.h"
 #include "syncitem.h"
 #include <vector>
+#include <stdexcept>
 
 namespace directorySync {
 
@@ -16,6 +17,7 @@ public:
   virtual void markDeletion(int index, bool remote) = 0;
   // Optional preflight for interrupted transfers. Run before invalidating history.
   virtual std::function<void()> retryCheck() const { return {}; }
+  virtual void moveFile(const SyncItem &) { throw std::runtime_error("Moves unavailable"); }
   virtual void apply() = 0;
   virtual void release() noexcept = 0;
 

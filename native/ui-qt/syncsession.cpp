@@ -7,6 +7,7 @@
 #include "syncplanner.h"
 #include <stdexcept>
 #include <utility>
+#include <algorithm>
 
 namespace directorySync {
 namespace {
@@ -126,6 +127,22 @@ PreviewSnapshot Session::compare(const Options & options)
   return pending->preview;
 }
 
+PreviewSnapshot Session::confirmMove(const PreviewSnapshot &displayed,size_t previous,size_t next)
+{
+  if (!remote || !pending || pending->preview!=displayed || !displayed->mirrorDeletes)
+    throw std::logic_error("Compare again.");
+  const auto pairs=moveCandidates(displayed->items);
+  if (std::find(pairs.begin(),pairs.end(),MovePair{previous,next})==pairs.end())
+    throw std::logic_error("Move no longer available.");
+  auto revised=std::make_shared<Preview>(*displayed);
+  auto &item=revised->items[next];
+  item.action=item.action==Action::CopyRight?Action::MoveRight:Action::MoveLeft;
+  item.previous=revised->items[previous].name;
+  item.previousIndex=revised->items[previous].checklistIndex;
+  revised->items.erase(revised->items.begin()+previous);
+  return pending->preview=revised;
+}
+
 void Session::apply(const PreviewSnapshot & displayed)
 {
   if (!pending || pending->preview != displayed)
@@ -155,6 +172,11 @@ void Session::apply(const PreviewSnapshot & displayed)
     run("Synchronizing directories…", [&] { work->localPlan.apply(beforeChanges,cancelled); });
   } else if (!displayed->items.empty()) {
     beforeChanges();
+    for (const auto &item:displayed->items) {
+      if (item.previousIndex<0) continue;
+      if (cancelled && cancelled()) throw std::runtime_error("Cancelled");
+      remote->moveFile(item);
+    }
     remote->apply();
   }
   if (history && history->hasFolders()) {
