@@ -1,5 +1,8 @@
 #pragma once
 #include "transferjob.h"
+#include "overwrite.h"
+#include <QComboBox>
+#include <QLineEdit>
 #include "transfermetadata.h"
 #include "translations.h"
 #include <QApplication>
@@ -139,7 +142,8 @@ struct Item {
   int parent=-1;
   qint64 size=0,modified=0;
   bool skipped=false;
-  transfer::Metadata from,to;
+  transfer::Metadata from,to,shown;
+  transfer::Decision action=transfer::Decision::Ask;
 };
 struct Plan {
   Settings settings;
@@ -204,7 +208,8 @@ struct Plan {
     transfer::Metadata dest;
     if (parent<0 || rows[parent].exists) {
       dest=transfer::inspectPath(target,upload,error);
-      if (!error.empty() || dest.link || (dest.exists && dest.folder!=source.folder)) return false;
+      if (!error.empty()) return false;
+      if ((dest.link || (dest.exists && dest.folder!=source.folder)) && !cancelled) return false;
       exists=dest.exists;
       if (exists) reasons<<FscText::tr("Destination exists");
     }
@@ -214,7 +219,7 @@ struct Plan {
       rows.last().skipped=true;
       rows.last().reason=FscText::tr("Destination is up to date");
     }
-    if (source.folder) {
+    if (source.folder && !dest.link && (!dest.exists || dest.folder)) {
       QStringList children;
       if (download) {
         const auto entries=engine::listRemoteDir(path.toStdString(),&error,true);
@@ -245,8 +250,148 @@ struct Plan {
     }
     return true;
   }
-  // Read-only snapshot. No decisions or approvals are carried into preflight.
+  bool approved=false,ftp=false,requiresDecision=false;
+  QStringList roots;
+  QString base;
+  int session=0;
+  bool decide(QWidget *parent,bool move) {
+    using transfer::Decision;
+    QDialog dialog(parent);
+    dialog.setWindowTitle(FscText::tr("Resolve conflicts"));
+    dialog.resize(1100,540);
+    QVBoxLayout layout(&dialog);
+    auto *hint=new QLabel(FscText::tr("Select an action for each conflict. Skipped files stay at the source."));
+    if (move && std::any_of(rows.cbegin(),rows.cend(),[](const Item &item){return item.folder;}))
+      hint->setText(hint->text()+" "+FscText::tr("Files are moved individually. Source folders remain."));
+    hint->setWordWrap(true);
+    hint->setTextFormat(Qt::PlainText);
+    layout.addWidget(hint);
+    QTableWidget grid(0,6);
+    grid.setObjectName("conflictGrid");
+    grid.setHorizontalHeaderLabels({FscText::tr("Source"),FscText::tr("Destination"),FscText::tr("Source details"),
+      FscText::tr("Destination details"),FscText::tr("Action"),FscText::tr("New name")});
+    grid.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    layout.addWidget(&grid);
+    struct Choice {int index;QComboBox *box;QLineEdit *name;};
+    QList<Choice> choices;
+    const auto details=[](const transfer::Metadata &m) {
+      return (m.folder?FscText::tr("Folder"):QString::number(m.size)+" B")+" · "+
+          (m.wall?QDateTime::fromSecsSinceEpoch(m.wall,QTimeZone::utc()).toString("yyyy-MM-dd HH:mm:ss"):FscText::tr("Unknown"));
+    };
+    for (int i=0;i<rows.size();++i) {
+      auto &item=rows[i];
+      if (item.skipped || (!item.exists && !((upload || download) && item.to.partial))) continue;
+      const int r=grid.rowCount();
+      grid.insertRow(r);
+      item.shown=item.to;
+      const bool part=!item.exists && item.to.partial && (download || upload);
+      std::string error;
+      if (part) {
+        item.shown=transfer::inspectPath(item.target+".filepart",upload,error);
+        if (!error.empty() || !item.shown.exists) return false;
+      }
+      const QStringList cells={item.source,item.target+(part?".filepart":""),details(item.from),details(item.shown)};
+      for (int c=0;c<cells.size();++c) grid.setItem(r,c,new QTableWidgetItem(cells[c]));
+      auto *box=new QComboBox;
+      auto *name=new QLineEdit(QFileInfo(item.target).fileName());
+      name->setEnabled(false);
+      const auto option=[&](QString label,Decision action){box->addItem(label,int(action));};
+      option(FscText::tr("Choose action"),Decision::Ask);
+      option(FscText::tr("Skip"),Decision::Skip);
+      if (!part && !item.to.link && (!item.exists || item.folder==item.to.folder))
+        option(item.folder?FscText::tr("Merge folder"):FscText::tr("Overwrite"),Decision::Overwrite);
+      if (!item.folder) {
+        option(FscText::tr("Rename"),Decision::Rename);
+        transfer::Job job;
+        job.source=item.source;job.destination=item.target;job.upload=upload;job.download=download;
+        job.move=move;job.settings=settings;job.sftp=(upload || download) && engine::editorSftp();
+        job.pause->ftp=(upload || download) && ftp;
+        if ((part && transfer::verifiedPrefix(job,item.from,item.shown)) ||
+            (!part && !item.to.link && !item.to.folder && item.modified && job.ftpCandidate(item.to.size,item.size)))
+          option(FscText::tr("Resume"),Decision::Resume);
+        if (!part && item.exists && !item.to.folder && !item.to.link && !settings.verifyContent && !move &&
+            settings.mode==0 && item.size>=0 && item.to.size>=0 &&
+            item.to.size<=std::numeric_limits<qint64>::max()-item.size && (!upload || job.sftp))
+          option(FscText::tr("Append"),Decision::Append);
+      }
+      QObject::connect(box,&QComboBox::currentIndexChanged,name,[=] {
+        name->setEnabled(box->currentData().toInt()==int(Decision::Rename));
+      });
+      grid.setCellWidget(r,4,box);
+      grid.setCellWidget(r,5,name);
+      choices.append({i,box,name});
+    }
+    if (choices.isEmpty()) return false;
+    grid.resizeColumnsToContents();
+    for (int c=0;c<4;++c) grid.setColumnWidth(c,qMin(250,grid.columnWidth(c)));
+    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    auto *apply=buttons.addButton(FscText::tr("Apply selected action to matching conflicts"),QDialogButtonBox::ActionRole);
+    apply->setObjectName("groupAction");
+    QObject::connect(apply,&QPushButton::clicked,&dialog,[&]{
+      if (grid.currentRow()<0) return;
+      const auto picked=choices.at(grid.currentRow());
+      const auto action=picked.box->currentData();
+      for (const auto &c:choices) {
+        const int at=c.box->findData(action);
+        if (at>=0 && rows[c.index].folder==rows[picked.index].folder &&
+            rows[c.index].exists==rows[picked.index].exists) c.box->setCurrentIndex(at);
+      }
+    });
+    buttons.button(QDialogButtonBox::Ok)->setText(FscText::tr("Start transfer"));
+    layout.addWidget(&buttons);
+    QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    QObject::connect(&buttons,&QDialogButtonBox::accepted,&dialog,[&] {
+      auto result=rows;
+      QSet<QString> reservedNames;
+      int next=0;
+      for (int i=0;i<result.size();++i) {
+        auto &item=result[i];
+        const auto *c=next<choices.size() && choices[next].index==i?&choices[next++]:nullptr;
+        if (item.parent>=0 && result[item.parent].skipped) item.skipped=true;
+        if (item.skipped) continue;
+        if (c) {
+          item.action=Decision(c->box->currentData().toInt());
+          if (item.action==Decision::Ask) {hint->setText(FscText::tr("Choose action"));c->box->setFocus();return;}
+          if (item.action==Decision::Skip) {item.skipped=true;continue;}
+          if (item.action==Decision::Rename) {
+            const auto leaf=c->name->text();
+            const auto dest=QFileInfo(item.target).dir().filePath(leaf);
+            std::string error;
+            if (!transfer::validTargetName(leaf) || leaf.toUtf8().size()>255) {
+              hint->setText(FscText::tr("Enter a different file name without paths or wildcards."));return;
+            }
+            const auto other=transfer::inspectPath(dest,upload,error);
+            if (!error.empty() || other.exists || other.partial || assigned.contains(key(dest))) {
+              hint->setText(FscText::tr("Name collision"));return;
+            }
+            item.target=dest;
+            item.action=Decision::Ask;
+            item.shown=item.to=other;
+            item.exists=false;
+          }
+        }
+        if (reservedNames.contains(key(item.target))) {hint->setText(FscText::tr("Name collision"));return;}
+        reservedNames.insert(key(item.target));
+      }
+      QStringList append;
+      for (const auto &item:result) if (!item.skipped && item.action==Decision::Append)
+        append<<FscText::tr("Append the entire source to %1?\nExpected final size: %2 bytes.").arg(item.target).arg(item.size+item.to.size);
+      if (!append.isEmpty()) {
+        QMessageBox confirm(QMessageBox::Question,FscText::tr("Append"),append.join("\n"),QMessageBox::Yes|QMessageBox::Cancel,&dialog);
+        confirm.setTextFormat(Qt::PlainText);
+        confirm.setDefaultButton(QMessageBox::Cancel);
+        if (confirm.exec()!=QMessageBox::Yes) return;
+      }
+      rows=result;
+      dialog.accept();
+    });
+    return dialog.exec()==QDialog::Accepted;
+  }
+  // Read-only snapshot. Decisions apply only to the reviewed metadata.
   void preview(QWidget *parent,const QStringList &paths,const QString &directory,bool move) {
+    roots=paths;
+    base=directory;
+    session=(upload || download)?engine::activeSessionId():0;
     const auto title=FscText::tr("Transfer preview");
     QProgressDialog progress(title,FscText::tr("Cancel"),0,0,parent);
     progress.setWindowModality(Qt::WindowModal);
@@ -288,12 +433,15 @@ struct Plan {
     table.setColumnWidth(0,250);
     table.setColumnWidth(1,250);
     table.setColumnWidth(2,230);
+    const bool grouped=!(upload && download) && std::any_of(rows.cbegin(),rows.cend(),[&](const Item &item){
+      return !item.skipped && (item.exists || ((upload || download) && item.to.partial));
+    });
     int files=0,conflicts=0;
     qint64 bytes=0;
     for (int i=0;i<rows.size();++i) {
       if (i%128==0 && cancelled()) return;
       const auto &item=rows[i];
-      const bool conflict=item.exists || item.to.partial;
+      const bool conflict=item.exists || ((upload || download) && item.to.partial);
       QString action=item.skipped?FscText::tr("Skip"):
         conflict?(item.folder?FscText::tr("Merge folder"):FscText::tr("Review replacement")):
         item.folder?FscText::tr("Create folder"):FscText::tr("Create file");
@@ -304,8 +452,8 @@ struct Plan {
           if (item.size>=0) bytes+=item.size;
         }
         if (move) {
-          const bool retained=(download || upload || rows[item.parent<0?i:item.parent].folder) &&
-              (settings.newerOnly || settings.excludeHidden || !settings.fileMask.empty());
+          const bool retained=(item.folder && grouped) || ((download || upload || rows[item.parent<0?i:item.parent].folder) &&
+              (settings.newerOnly || settings.excludeHidden || !settings.fileMask.empty()));
           action+=" · "+(retained?FscText::tr("Keep source"):FscText::tr("Remove source on success"));
         }
       }
@@ -321,6 +469,14 @@ struct Plan {
       (failure.isEmpty()?QString():"\n"+failure));
     layout.addWidget(&table);
     QDialogButtonBox buttons(QDialogButtonBox::Close);
+    requiresDecision=(conflicts || !failure.isEmpty()) && !(upload && download);
+    if (requiresDecision && failure.isEmpty()) {
+      auto *resolve=buttons.addButton(FscText::tr("Resolve conflicts"),QDialogButtonBox::ActionRole);
+      resolve->setObjectName("resolveConflicts");
+      QObject::connect(resolve,&QPushButton::clicked,&dialog,[&] {
+        if (decide(&dialog,move)) {approved=true;dialog.accept();}
+      });
+    }
     layout.addWidget(&buttons);
     QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     dialog.exec();

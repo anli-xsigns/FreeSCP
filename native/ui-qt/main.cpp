@@ -1976,6 +1976,8 @@ int main(int argc, char ** argv)
         continue;
       }
       const bool partial = target.partial && !partialReviewed && !target.exists && (job.upload || job.download);
+      if (!target.exists && !partial && job.reviewed && (job.reviewed->target.exists || job.reviewed->target.partial))
+        return QString("failed: destination changed");
       if (!target.exists && !partial) return changed ? QString("cancelled") : QString();
       const auto source = transfer::inspectPath(job.source, job.download, error);
       if (!error.empty()) return "failed: " + u8(error);
@@ -1992,19 +1994,25 @@ int main(int argc, char ** argv)
       const bool resumable = ftpCandidate || (partial && transfer::verifiedPrefix(job, source, shown));
       if (partial && job.retries && !resumable) return QString("failed: unverified partial file");
       auto & rule = source.folder ? job.rules->folders : job.rules->files;
-      auto choice = changed || blocked ? Decision::Ask : rule;
+      const auto &review=job.reviewed;
+      const bool accepted=review && !changed && !blocked && !job.retries && !job.manualRetry &&
+        review->path==job.destination && review->source.sameAs(source) && review->target.sameAs(target) &&
+        review->shown.sameAs(shown) && review->action!=Decision::Ask;
+      if (review && !accepted) changed=true;
+      auto choice = accepted ? review->action : changed || blocked ? Decision::Ask : rule;
+      if (choice==Decision::Append && !canAppend) choice=Decision::Ask;
       if (partial) {
         if (job.retries && resumable) choice = Decision::Resume;
         else if (choice != Decision::Skip && choice != Decision::Rename &&
                  !(choice == Decision::Resume && resumable)) choice = Decision::Ask;
       } else {
-        if (choice == Decision::Resume) choice = Decision::Ask;
-        if (job.settings.newerOnly && !blocked && !changed) choice = Decision::Newer;
+        if (choice == Decision::Resume && !(accepted && ftpCandidate)) choice = Decision::Ask;
+        if (job.settings.newerOnly && !blocked && !changed && !accepted) choice = Decision::Newer;
         if (choice == Decision::Newer && !reliable) choice = Decision::Ask;
         if (!ask && !changed && !job.settings.newerOnly && choice == Decision::Ask)
           choice = blocked ? Decision::Cancel : Decision::Overwrite;
       }
-      if (ftpCandidate) choice=Decision::Ask;
+      if (ftpCandidate && !accepted) choice=Decision::Ask;
       bool apply = false;
       const bool individual = choice == Decision::Ask;
       if (individual) {
@@ -2040,7 +2048,7 @@ int main(int argc, char ** argv)
         box.setObjectName("appendConfirmation");
         box.setTextFormat(Qt::PlainText);
         box.setDefaultButton(QMessageBox::Cancel);
-        if (box.exec()!=QMessageBox::Yes) return QString("cancelled");
+        if ((!accepted || review->action!=Decision::Append) && box.exec()!=QMessageBox::Yes) return QString("cancelled");
         apply=false;
       }
       if (choice == Decision::Cancel || job.cancelled->load()) return QString("cancelled");
@@ -2450,7 +2458,8 @@ int main(int argc, char ** argv)
         }
         // Content verification temporarily owns the foreground session(s).
         auto exclusive=[](const transfer::Job &other){
-          return other.relay.move || other.settings.verifyContent || other.relay.settings.verifyContent;
+          return (other.reviewed && (other.reviewed->action==transfer::Decision::Append ||
+                 other.reviewed->action==transfer::Decision::Resume)) || other.relay.move || other.settings.verifyContent || other.relay.settings.verifyContent;
         };
         if ((!occupied.empty() && exclusive(job)) ||
             std::any_of(occupied.cbegin(),occupied.cend(),exclusive)) continue;
@@ -3213,7 +3222,7 @@ int main(int argc, char ** argv)
                     const engine::TransferSettings * overrideSettings = nullptr,
                     std::function<QString(QString)> deliver = {},
                     const QMap<QString, engine::DirEntry> * copied = nullptr, const QString & finderTarget = {},
-                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false, std::shared_ptr<QTemporaryDir> sharedFiles={}, const TabInfo *origin=nullptr, QWidget *sourceWindow=nullptr) {
+                    const transfer::ServerCopy * relay = nullptr, int boundTab = -1, bool forceConfirm=false, std::shared_ptr<QTemporaryDir> sharedFiles={}, const TabInfo *origin=nullptr, QWidget *sourceWindow=nullptr, const destinationNames::Plan *review=nullptr) {
     if (paths.isEmpty()) return;
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
@@ -3227,7 +3236,21 @@ int main(int argc, char ** argv)
     }
     QStringList sources=paths;
     QMap<QString,destinationNames::Item> mapped;
-    if (settings.namePolicy && !editor && !relay && !deliver && !move) {
+    if (review) {
+      if (!review->approved || review->roots!=paths || review->base!=directory || busy() ||
+          review->upload!=upload || review->download!=download ||
+          ((download || upload) && (review->session!=session || engine::activeSessionId()!=session))) return;
+      QList<destinationNames::Item> items;
+      sources.clear();
+      for (const auto &entry:review->rows) if (!entry.skipped) {
+        items.append(entry);
+        if (!entry.folder) {sources<<entry.source;mapped.insert(entry.source,entry);}
+      }
+      if (!review->createFolders(items)) {
+        appMessage(&window,FscText::tr("Transfer preview"),FscText::tr("Destination changed. Review the transfer again."));
+        return;
+      }
+    } else if (settings.namePolicy && !editor && !relay && !deliver && !move) {
       if (busy() || ((download || upload) && engine::activeSessionId()!=session)) return;
       destinationNames::Plan plan{settings,download,upload};
       plan.reserve(paths,directory);
@@ -3299,6 +3322,11 @@ int main(int argc, char ** argv)
       if (mapped.contains(path)) {
         auto &job=jobs.back();
         const auto entry=mapped.value(path);
+        if (review) {
+          job.reviewed=std::make_shared<transfer::ReviewedConflict>(transfer::ReviewedConflict{
+            entry.from,entry.to,entry.shown,entry.action,entry.target});
+          if (move) job.settings.namePolicy=0;
+        }
         const auto leaf=QFileInfo(dest).fileName();
         job.settings.fileNameCase=0;
         job.confirm=true;
@@ -4365,8 +4393,12 @@ int main(int argc, char ** argv)
   // WinSCP-style Copy/Move dialog: shows the count + an editable target directory. Returns the target
   // (empty = cancelled). If the user changes the target, the dest panel is navigated there first so
   // the transfer + the post-transfer refresh both target it.
+  using Review=std::shared_ptr<destinationNames::Plan>;
+  auto submitReview=[&](const Review &review,const QStringList &paths,const QString &dir,bool down,bool up,bool move,const engine::TransferSettings &options) {
+    submit(paths,dir,down,up,move,false,0,&options,{},nullptr,{},nullptr,-1,false,{},nullptr,nullptr,review.get());
+  };
   auto showCopyDialog = [&](const QString & op, FilePanel *src,FilePanel *dst,const QStringList &names,
-                            const QString & defTarget, engine::TransferSettings & selected,bool move,bool fixed=false) -> QString {
+                            const QString & defTarget, engine::TransferSettings & selected,bool move,bool fixed=false,Review *review=nullptr) -> QString {
     const int count=names.size();
     TransferChoice choice;
     choice.site = transferSite();
@@ -4406,8 +4438,13 @@ int main(int argc, char ** argv)
       if (src->isRemote() && dst->isRemote()) options={};
       QStringList paths;
       for (const auto &name:names) paths<<QDir(src->path()).filePath(name);
-      destinationNames::Plan plan{options,src->isRemote(),dst->isRemote()};
-      plan.preview(&d,paths,u8(panellogic::normalizePath(s8(dir))),move);
+      auto plan=std::make_shared<destinationNames::Plan>(destinationNames::Plan{options,src->isRemote(),dst->isRemote()});
+      plan->ftp=connOpts.protocol==engine::Protocol::Ftp;
+      plan->preview(&d,paths,u8(panellogic::normalizePath(s8(dir))),move);
+      if (plan->approved && review) {
+        *review=plan;
+        d.accept();
+      } else if (review) bb->button(QDialogButtonBox::Ok)->setEnabled(!plan->requiresDecision);
     });
     bb->button(QDialogButtonBox::Ok)->setText(op);
     lay->addWidget(bb);
@@ -4439,9 +4476,16 @@ int main(int argc, char ** argv)
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Copy"), FscText::tr("Remote-to-remote copy is not supported yet.")); return; }
     engine::TransferSettings selected;
-    QString target = showCopyDialog(FscText::tr("Copy"), active,dst,files,dst->path(),selected,false);
+    Review review;
+    QString target = showCopyDialog(FscText::tr("Copy"), active,dst,files,dst->path(),selected,false,false,&review);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
+    if (review) {
+      QStringList paths;
+      for (const auto &name:files) paths<<QDir(active->path()).filePath(name);
+      submitReview(review,paths,target,active->isRemote(),dst->isRemote(),false,selected);
+      return;
+    }
     if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
       // An explicit destination must not navigate the hidden panel.
       QStringList paths;
@@ -4465,9 +4509,16 @@ int main(int argc, char ** argv)
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Move"), FscText::tr("Remote-to-remote move is not supported yet.")); return; }
     engine::TransferSettings selected;
-    QString target = showCopyDialog(FscText::tr("Move"), active,dst,files,dst->path(),selected,true);
+    Review review;
+    QString target = showCopyDialog(FscText::tr("Move"), active,dst,files,dst->path(),selected,true,false,&review);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
+    if (review) {
+      QStringList paths;
+      for (const auto &name:files) paths<<QDir(active->path()).filePath(name);
+      submitReview(review,paths,target,active->isRemote(),dst->isRemote(),true,selected);
+      return;
+    }
     if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
       // An explicit destination must not navigate the hidden panel.
       QStringList paths;
@@ -5459,7 +5510,8 @@ int main(int argc, char ** argv)
     if (busy()) return;
     const auto session=visibleSession();
     engine::TransferSettings settings;
-    auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),src,dst,names,dest,settings,move,true);
+    Review review;
+    auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),src,dst,names,dest,settings,move,true,&review);
     if (target!=dest || session!=visibleSession() || busy() || !valid()) return;
     if (src==dst && src->isRemote()) {
       if (names.size()==1 && s3Folder(src,names.first())) {
@@ -5498,7 +5550,7 @@ int main(int argc, char ** argv)
     }
     QStringList paths;
     for (const auto &name:names) paths<<QDir(src->path()).filePath(name);
-    submit(paths,dest,src->isRemote(),dst->isRemote(),move,false,0,&settings);
+    submitReview(review,paths,dest,src->isRemote(),dst->isRemote(),move,settings);
   };
   auto doCopyOrMoveWithin = [&](bool move) {
     if (busy()) return;

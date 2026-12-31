@@ -1,6 +1,7 @@
 #pragma once
 #include "writeguard.h"
 #include "enginebridge.h"
+#include "transfermetadata.h"
 #include <QFileInfo>
 #include <QDir>
 #include <QDateTime>
@@ -65,6 +66,11 @@ inline bool transient(const QString & reason)
 }
 
 enum class Decision { Ask, Overwrite, Skip, Cancel, Rename, Newer, Resume, Append };
+struct ReviewedConflict {
+  Metadata source,target,shown;
+  Decision action=Decision::Ask;
+  QString path;
+};
 struct ConflictRules { Decision files = Decision::Ask, folders = Decision::Ask; };
 
 inline bool validTargetName(const QString & name) {
@@ -118,6 +124,7 @@ struct Job {
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;
+  std::shared_ptr<const ReviewedConflict> reviewed; // a single run, never persisted
   quint64 localTab = 0; // process-local, never restored from disk
   QByteArray editorExpected;
   bool replaceLocal = false; // only after resolving a conflict for this destination
