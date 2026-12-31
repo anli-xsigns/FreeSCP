@@ -360,6 +360,11 @@
         return line;
       };
       auto *folder=draft();
+      auto permissionAction=[](QLineEdit *edit)->QAction*{
+        for (auto *a:edit->actions()) if (a->objectName()=="folderPermissions") return a;
+        return nullptr;
+      };
+      require(bool(permissionAction(folder))==pane->isRemote(),"only capable remote draft");
       folder->setText("discard");
       view->setFocus();
       require(!pane->editingName() && !QFileInfo::exists(base+"discard"),"discard on blur");
@@ -368,6 +373,44 @@
         folder->setText(bad);
         key(folder,Qt::Key_Return);
         require(folder->hasFocus(),"correctable folder error");
+      }
+      if (pane->isRemote()) {
+        auto rights=[&](QString mode){
+          auto *action=permissionAction(folder);
+          require(action && !action->icon().isNull(),"rights action");
+          QTimer::singleShot(0,&window,[&]{
+            auto *dialog=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            require(dialog && dialog->objectName()=="folderMode","rights dialog");
+            dialog->setTextValue(mode);
+            dialog->accept();
+          });
+          action->trigger();
+          window.activateWindow();
+          QApplication::processEvents();
+          require(pane->editingName() && folder->hasFocus(),"return to draft");
+        };
+        folder->setText("invalid-mode");
+        rights("0888");
+        key(folder,Qt::Key_Return);
+        require(pane->editingName() && !QFileInfo::exists(base+"invalid-mode"),"invalid mode");
+        rights("0750");
+        key(folder,Qt::Key_Escape);
+        require(!QFileInfo::exists(base+"invalid-mode"),"cancel mode");
+        for (QString name:{"mode-ok","mode-denied"}) {
+          folder=draft();
+          folder->setText(name);
+          rights("0750");
+          key(folder,Qt::Key_Return);
+          require(!pane->editingName() && QFileInfo(base+name).isDir(),"server folder");
+          if (name=="mode-ok") require(u8(engine::remoteFileOctal(s8(name))).endsWith("750"),"displayed rights");
+        }
+        folder=draft();
+        folder->setText("mode-ok");
+        rights("0700");
+        key(folder,Qt::Key_Return);
+        require(pane->editingName(),"reject existing folder");
+        key(folder,Qt::Key_Escape);
+        folder=draft();
       }
       folder->setText("Reise");
       key(folder,Qt::Key_Return);

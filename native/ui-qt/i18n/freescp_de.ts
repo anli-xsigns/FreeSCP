@@ -10289,6 +10289,22 @@ Auswahl:
         <source>Always sort folders by name</source>
         <translation>Ordner immer nach Namen sortieren</translation>
     </message>
+    <message>
+        <source>Folder permissions</source>
+        <translation>Ordnerrechte</translation>
+    </message>
+    <message>
+        <source>Octal permissions (e.g. 0750). Leave blank for server defaults.</source>
+        <translation>Rechte in Oktalschreibweise (z. B. 0750). Für die Servervorgaben leer lassen.</translation>
+    </message>
+    <message>
+        <source>Enter permissions such as 0750 or leave the field blank.</source>
+        <translation>Rechte wie 0750 eingeben oder das Feld leer lassen.</translation>
+    </message>
+    <message>
+        <source>Folder “%1” was created. Requested permissions: %2. Reported permissions: %3.</source>
+        <translation>Ordner „%1“ wurde angelegt. Gewünschte Rechte: %2. Gemeldete Rechte: %3.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

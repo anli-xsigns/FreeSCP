@@ -2631,7 +2631,8 @@ bool resumeFtp(int session,bool upload,const std::string &source,const std::stri
   return ok;
 }
 
-bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
+bool remoteMakeDir(const std::string & nameUtf8, std::string * error,
+                   const std::string &mode,std::string *modeError)
 {
   ENGINE_LOCK;
   if (!writeGuard::allow(true,guardedRemote(nameUtf8),error)) return false;
@@ -2641,8 +2642,30 @@ bool remoteMakeDir(const std::string & nameUtf8, std::string * error)
     UnicodeString dir = UnixIncludeTrailingBackslash(g_terminal->CurrentDirectory) + FromU8(nameUtf8);
     TRemoteProperties props;   // CreateDirectory asserts non-null; empty Valid = no extra props
     g_lastTransferError.clear();
+    if (!mode.empty() && (!modeError || mode.size()!=3 ||
+        mode.find_first_not_of("01234567")!=std::string::npos || !g_terminal->IsCapable[fcModeChanging])) {
+      if (error) *error="Directory mode unavailable";
+      return false;
+    }
     g_terminal->CreateDirectory(dir, &props);
     if (!g_lastTransferError.empty()) { if (error) *error = g_lastTransferError; return false; }
+    if (mode.empty()) return true;
+    // The mkdir succeeded. Never retry it or remove the directory on chmod failure.
+    try {
+      std::unique_ptr<TRemoteFileList> owner;
+      auto *file=queuedFile(ToU8(dir),owner);
+      if (!file || !file->IsDirectory || file->IsSymLink) {
+        *modeError="Cannot verify the new directory";
+        return true;
+      }
+      props.Valid=TValidProperties()<<vpRights;
+      props.Rights.Octal=FromU8(mode);
+      props.Recursive=false;
+      props.AddXToDirectories=false;
+      g_terminal->ChangeFileProperties(dir,file,&props);
+      *modeError=g_lastTransferError;
+    } catch (Exception &e) { *modeError=ExceptionToU8(e); }
+      catch (...) { *modeError="Cannot set directory permissions"; }
     return true;
   }
   // Prefer the message the error-query captured (e.g. "Permission denied") over a bare EAbort.

@@ -822,6 +822,7 @@ public:
     if (nameField && nameField->hasFocus()) FView->setFocus(Qt::OtherFocusReason);
   }
   bool editingName() const { return nameField!=nullptr; }
+  QLineEdit *draftField() const { return nameField; }
   using FileRename=std::function<QString(QString,QString)>;
   static int stemLength(const QString &name) {
     const int dot=name.lastIndexOf('.');
@@ -1735,6 +1736,7 @@ protected:
     if (linkBar && obj==FView->viewport() && ev->type()==QEvent::MouseMove &&
         static_cast<QMouseEvent*>(ev)->buttons().testFlag(Qt::LeftButton)) return true;
     if (obj==nameField) {
+      if (ev->type()==QEvent::FocusOut && nameField->property("editingPermissions").toBool()) return false;
       if (ev->type()==QEvent::FocusOut || ev->type()==QEvent::Hide) finishName(false);
       else if (ev->type()==QEvent::KeyPress || ev->type()==QEvent::ShortcutOverride) {
         auto *key=static_cast<QKeyEvent*>(ev);

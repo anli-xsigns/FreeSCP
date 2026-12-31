@@ -4464,9 +4464,13 @@ int main(int argc, char ** argv)
     },appIcon(icon));
   };
   auto doMkdir = [&] {
-    newEntry(FscText::tr("New folder"),"newdir",[&](FilePanel *pane,QString name) -> QString {
-      std::string err;
-      const bool ok=pane->isRemote()?engine::remoteMakeDir(s8(name),&err)
+    if (busy()) return;
+    auto mode=std::make_shared<QString>();
+    newEntry(FscText::tr("New folder"),"newdir",[&,mode](FilePanel *pane,QString name) -> QString {
+      std::string err,modeError;
+      if (!mode->isEmpty() && !QRegularExpression("^(?:0)?[0-7]{3}$").match(*mode).hasMatch())
+        return FscText::tr("Enter permissions such as 0750 or leave the field blank.");
+      const bool ok=pane->isRemote()?engine::remoteMakeDir(s8(name),&err,s8(mode->right(3)),&modeError)
                                     :engine::localMakeDir(s8(pane->path()),s8(name),&err);
       logAction(pane,{},FscText::tr("Create directory"),{},QDir(pane->path()).filePath(name),ok);
       if (!ok) return FscText::tr("Error creating folder \"%1\".\n\n%2")
@@ -4474,7 +4478,38 @@ int main(int argc, char ** argv)
       pane->refresh();
       pane->selectNames({name});
       window.statusBar()->showMessage(FscText::tr("Created ") + name);
+      if (!mode->isEmpty()) {
+        const auto actual=u8(engine::remoteFileOctal(s8(name)));
+        if (!modeError.empty() || actual.right(3)!=mode->right(3)) {
+          appMessage(&window,FscText::tr("Folder permissions"),
+            FscText::tr("Folder “%1” was created. Requested permissions: %2. Reported permissions: %3.")
+              .arg(name,*mode,actual.isEmpty()?FscText::tr("Unknown"):actual)+"\n"+u8(modeError));
+        }
+      }
       return {};
+    });
+    auto *field=active->draftField();
+    if (!field || !active->isRemote() || !engine::remoteCapable(engine::Capability::ChangeMode)) return;
+    auto *action=field->addAction(appIcon("properties"),QLineEdit::TrailingPosition);
+    action->setObjectName("folderPermissions");
+    action->setText(FscText::tr("Folder permissions"));
+    QObject::connect(action,&QAction::triggered,field,[&,mode,field,action,pane=active]{
+      QPointer<QLineEdit> guard(field);
+      field->setProperty("editingPermissions",true);
+      QInputDialog dialog(&window);
+      dialog.setObjectName("folderMode");
+      dialog.setWindowTitle(FscText::tr("Folder permissions"));
+      dialog.setLabelText(FscText::tr("Octal permissions (e.g. 0750). Leave blank for server defaults."));
+      dialog.setTextValue(*mode);
+      const bool accepted=dialog.exec()==QDialog::Accepted;
+      if (!guard || pane->draftField()!=field) return;
+      field->setProperty("editingPermissions",false);
+      if (accepted) {
+        *mode=dialog.textValue().trimmed();
+        action->setToolTip(FscText::tr("Folder permissions")+" "+*mode);
+        field->setAccessibleDescription(action->toolTip());
+      }
+      field->setFocus();
     });
   };
 

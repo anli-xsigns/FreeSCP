@@ -153,6 +153,10 @@ async def sftp_server(root):
             return result
 
         def setstat(self, path, attrs):
+            if hasattr(server,"folder_modes") and attrs.permissions is not None:
+                server.folder_modes.append((os.path.basename(path),attrs.permissions & 0o777))
+                if path.endswith(b"/mode-denied"):
+                    raise asyncssh.SFTPPermissionDenied("test chmod refusal")
             if hasattr(server,"ownership") and (attrs.uid is not None or attrs.gid is not None):
                 # Virtual identities only. Never change OS accounts or fixture ownership.
                 if path.endswith(b"/exists.txt"):
