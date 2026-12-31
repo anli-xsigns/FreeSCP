@@ -1978,6 +1978,7 @@ int main(int argc, char ** argv)
       const bool partial = target.partial && !partialReviewed && !target.exists && (job.upload || job.download);
       if (!target.exists && !partial && job.reviewed && (job.reviewed->target.exists || job.reviewed->target.partial))
         return QString("failed: destination changed");
+      job.approvedTarget=target;
       if (!target.exists && !partial) return changed ? QString("cancelled") : QString();
       const auto source = transfer::inspectPath(job.source, job.download, error);
       if (!error.empty()) return "failed: " + u8(error);
@@ -2567,11 +2568,22 @@ int main(int argc, char ** argv)
           handle=0;
         }
         transferSpace::Need budget;
+        auto backup=std::make_shared<versions::Backup>(job.upload);
+        QMap<QString,transfer::Metadata> targets;
+        bool scanned=true;
         if (job.folder) {
           destinationNames::Plan tree{job.settings,job.download,job.upload};
           tree.settings.namePolicy=0;
           tree.cancelled=[&] {return job.cancelled->load();};
-          if (!tree.scan(job.source,QFileInfo(job.destination).path())) budget.complete=false;
+          scanned=tree.scan(job.source,QFileInfo(job.destination).path());
+          if (!scanned) budget.complete=false;
+          if (backup->enabled()) {
+            if (tree.rows.isEmpty() || tree.rows.first().target!=job.destination ||
+                !tree.rows.first().to.sameAs(job.approvedTarget)) scanned=false;
+            for (const auto &entry:tree.rows) if (!entry.folder && !entry.skipped &&
+                (entry.parent<0 || tree.rows.at(entry.parent).exists))
+              targets.insert(entry.target,entry.to);
+          }
           auto items=tree.required(tree.rows);
           budget.bytes=items.bytes;
           budget.complete=budget.complete && items.complete;
@@ -2630,13 +2642,15 @@ int main(int argc, char ** argv)
         if (capacity.available<0 || !capacity.complete || scratch.available<0)
           window.statusBar()->showMessage((scratch.available<0?scratch:capacity).text(),10000);
         freeSpace.insert(volume,capacity.available<0?-1:capacity.available-capacity.bytes);
-        auto backup=std::make_shared<versions::Backup>(job.upload);
         if (backup->enabled() && !job.promised && !(job.relay.to && job.download)) {
-          const bool safe=job.folder ? backup->tree(job.source,job.destination,job.download,job.settings.fileNameCase) :
-              backup->take(job.destination,job.editorExpected);
+          QString problem=job.destination;
+          if (!job.folder) targets.insert(job.destination,job.approvedTarget);
+          const bool safe=job.editor?backup->take(job.destination,job.editorExpected):
+            scanned && backup->capture(targets,job.destination,job.source,job.download,job.folder,budget.bytes,problem,job.editorExpected);
+          freeSpace.remove(volume);
           if (!safe || job.cancelled->load()) {
             if (handle) availableHandles.insert(job.session,handle);
-            finishJob(id,"failed: backup could not be verified, destination kept");
+            finishJob(id,"failed: backup could not be verified, destination kept: "+problem);
             continue;
           }
           backups.insert(id,backup);

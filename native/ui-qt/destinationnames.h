@@ -1,6 +1,7 @@
 #pragma once
 #include "transferjob.h"
 #include "transferspace.h"
+#include "fileversions.h"
 #include "overwrite.h"
 #include <QComboBox>
 #include <QLineEdit>
@@ -251,6 +252,14 @@ struct Plan {
     }
     return true;
   }
+  static bool saves(const Item &item) {
+    return item.exists && !item.skipped && !item.folder && !item.to.folder && !item.to.link;
+  }
+  transferSpace::Need versionSpace(const QList<Item> &items) const {
+    transferSpace::Need result;
+    for (const auto &item:items) if (saves(item)) result.add(item.to.size);
+    return result;
+  }
   transferSpace::Need required(const QList<Item> &items) const {
     transferSpace::Need need;
     for (const auto &item:items) {
@@ -395,6 +404,8 @@ struct Plan {
         if (confirm.exec()!=QMessageBox::Yes) return;
       }
       if (!transferSpace::fits(&dialog,required(result),base,upload?session:0)) return;
+      versions::Backup backup(upload);
+      if (backup.enabled() && !transferSpace::fits(&dialog,versionSpace(result),backup.directory(),upload?session:0)) return;
       rows=result;
       dialog.accept();
     });
@@ -437,6 +448,7 @@ struct Plan {
     summary.setTextFormat(Qt::PlainText);
     summary.setWordWrap(true);
     layout.addWidget(&summary);
+    versions::Backup backup(upload);
     QTableWidget table(rows.size(),5);
     table.setObjectName("transferPreview");
     table.setHorizontalHeaderLabels({FscText::tr("Source"),FscText::tr("Destination"),FscText::tr("Action"),
@@ -470,6 +482,7 @@ struct Plan {
           action+=" · "+(retained?FscText::tr("Keep source"):FscText::tr("Remove source on success"));
         }
       }
+      if (backup.enabled() && saves(item)) action+=" · "+FscText::tr("Back up current version");
       const QStringList cells={item.source,item.target,action,item.folder?QString():
         item.size<0?FscText::tr("Unknown"):QString::number(item.size),item.reason};
       for (int c=0;c<cells.size();++c) {
@@ -484,6 +497,10 @@ struct Plan {
     if (!failure.isEmpty()) need.complete=false;
     auto capacity=transferSpace::check(need,directory,upload?session:0);
     summary.setText(summary.text()+"\n"+capacity.text());
+    if (backup.enabled()) {
+      const auto copies=transferSpace::check(versionSpace(rows),backup.directory(),upload?session:0);
+      summary.setText(summary.text()+"\n"+FscText::tr("Version backups")+" · "+copies.text());
+    }
     layout.addWidget(&table);
     QDialogButtonBox buttons(QDialogButtonBox::Close);
     requiresDecision=(conflicts || !failure.isEmpty()) && !(upload && download);

@@ -124,6 +124,7 @@ struct Job {
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;
+  Metadata approvedTarget;
   std::shared_ptr<const ReviewedConflict> reviewed; // a single run, never persisted
   quint64 localTab = 0; // process-local, never restored from disk
   QByteArray editorExpected;

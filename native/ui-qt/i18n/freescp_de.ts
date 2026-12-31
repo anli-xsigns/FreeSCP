@@ -10661,6 +10661,14 @@ Trotzdem behalten?</translation>
         <source>Insufficient space</source>
         <translation>Zu wenig Speicherplatz</translation>
     </message>
+    <message>
+        <source>Back up current version</source>
+        <translation>Aktuelle Version sichern</translation>
+    </message>
+    <message>
+        <source>Version backups</source>
+        <translation>Versionssicherungen</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

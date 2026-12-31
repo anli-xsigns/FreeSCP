@@ -109,6 +109,44 @@
       require(editor->save(),"successful retry");
       editor->close();
       require(versions::ids(key).size()==3,"retain per path");
+      engine::TransferSettings filtered;
+      filtered.fileMask="*.txt";
+      const auto srcDir=root+"/from/batch";
+      const auto dir=remote?QString("/"):base;
+      destinationNames::Plan preview{filtered,false,remote};
+      preview.cancelled=[] {return false;};
+      require(preview.scan(srcDir,dir) && preview.versionSpace(preview.rows).bytes==8,"selected versions");
+      submit({srcDir},dir,false,remote,false,false,0,&filtered);
+      uiCmd.at("waitidle")({});
+      const auto saved=versions::ids(key);
+      require(saved.size()==4 && read(physical+"/batch/sub/match.txt")=="replacement" &&
+          read(physical+"/batch/ignore.bin")=="old-bin" && read(physical+"/batch/fresh.txt")=="create","folder versions");
+      auto prior=versions::Record::read(key,saved.last());
+      require(prior.target==base+"/batch/sub/match.txt" &&
+              versions::restore(&window,remote,prior,base+"/returned") &&
+              read(physical+"/returned")=="previous","restore folder file");
+      std::string err;
+      const auto path=base+"/blocked";
+      const auto meta=transfer::inspectPath(path,remote,err);
+      QFile altered(physical+"/blocked");
+      require(altered.open(QIODevice::Append) && altered.write("!")==1,"target change");
+      altered.close();
+      require(!versions::Backup(remote).take(path,{},&meta),"discard stale version");
+      if (remote) {
+        QFile full(root+"/.full");
+        require(full.open(QIODevice::WriteOnly),"quota");
+        full.close();
+        submit({root+"/from/blocked"},dir,false,true,true);
+        uiCmd.at("waitidle")({});
+        require(read(physical+"/blocked")=="protected!" && read(root+"/from/blocked")=="do not move" &&
+                versions::ids(key).size()==4,"backup quota protects move");
+        full.remove();
+      }
+      QSettings().setValue(key+"directory",base+"/missing");
+      submit({root+"/from/blocked"},dir,false,remote,true);
+      uiCmd.at("waitidle")({});
+      require(read(physical+"/blocked")=="protected!" && read(root+"/from/blocked")=="do not move","failed move safe");
+      qInfo()<<"PASS filtered tree, new file, changed target, restore and failed move"<<remote;
     }
     qInfo() << "PASS versions local and SFTP, retention, recovery, conflict, failure, retry and queue";
   };
