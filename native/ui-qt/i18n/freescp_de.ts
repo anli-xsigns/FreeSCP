@@ -10641,6 +10641,26 @@ Trotzdem behalten?</translation>
         <source>Files are moved individually. Source folders remain.</source>
         <translation>Dateien werden einzeln verschoben. Quellordner bleiben bestehen.</translation>
     </message>
+    <message>
+        <source>Unchecked</source>
+        <translation>Ungeprüft</translation>
+    </message>
+    <message>
+        <source>%1 · Required: %2 B · Available: %3</source>
+        <translation>%1 · Benötigt: %2 B · Verfügbar: %3</translation>
+    </message>
+    <message>
+        <source>Incomplete sizes — unchecked</source>
+        <translation>Größen unvollständig, ungeprüft</translation>
+    </message>
+    <message>
+        <source>Missing: %1 B</source>
+        <translation>Es fehlen %1 B</translation>
+    </message>
+    <message>
+        <source>Insufficient space</source>
+        <translation>Zu wenig Speicherplatz</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

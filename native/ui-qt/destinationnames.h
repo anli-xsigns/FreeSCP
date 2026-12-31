@@ -1,5 +1,6 @@
 #pragma once
 #include "transferjob.h"
+#include "transferspace.h"
 #include "overwrite.h"
 #include <QComboBox>
 #include <QLineEdit>
@@ -250,6 +251,17 @@ struct Plan {
     }
     return true;
   }
+  transferSpace::Need required(const QList<Item> &items) const {
+    transferSpace::Need need;
+    for (const auto &item:items) {
+      if (item.skipped || item.folder) continue;
+      const auto resume=item.action==transfer::Decision::Resume?item.shown.size:0;
+      const auto append=item.action==transfer::Decision::Append?item.shown.size:0;
+      need.add(item.size,resume,append,upload,ftp);
+    }
+    if (settings.mode!=0 && (upload || download)) need.complete=false;
+    return need;
+  }
   bool approved=false,ftp=false,requiresDecision=false;
   QStringList roots;
   QString base;
@@ -382,6 +394,7 @@ struct Plan {
         confirm.setDefaultButton(QMessageBox::Cancel);
         if (confirm.exec()!=QMessageBox::Yes) return;
       }
+      if (!transferSpace::fits(&dialog,required(result),base,upload?session:0)) return;
       rows=result;
       dialog.accept();
     });
@@ -467,6 +480,10 @@ struct Plan {
     }
     summary.setText(FscText::tr("%1 files · %2 known bytes · %3 conflicts").arg(files).arg(bytes).arg(conflicts)+
       (failure.isEmpty()?QString():"\n"+failure));
+    auto need=required(rows);
+    if (!failure.isEmpty()) need.complete=false;
+    auto capacity=transferSpace::check(need,directory,upload?session:0);
+    summary.setText(summary.text()+"\n"+capacity.text());
     layout.addWidget(&table);
     QDialogButtonBox buttons(QDialogButtonBox::Close);
     requiresDecision=(conflicts || !failure.isEmpty()) && !(upload && download);

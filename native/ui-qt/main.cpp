@@ -1958,7 +1958,7 @@ int main(int argc, char ** argv)
     // Nested files have no per-file prefix check. Do not let the engine
     // append to an arbitrary pre-existing partial inside a directory.
     if (job.folder) job.settings.resume = 2;
-    job.ftpOffset=0;
+    job.ftpOffset=job.verifiedOffset=0;
     job.settings.confirmedPlainPath.clear();
     const bool ask = job.confirm || job.retries || job.restored || job.manualRetry;
     bool changed = false, partialReviewed = false;
@@ -2122,6 +2122,7 @@ int main(int argc, char ** argv)
           if (!error.empty() || !resumable || !shown.sameAs(current) ||
               (individual && !transfer::verifiedPrefix(job, refreshed, current)))
             return QString("failed: partial file changed");
+          job.verifiedOffset=shown.size;
           job.settings.resume = 0;
         } else if (target.partial) job.settings.resume = 2;
         if (job.upload && !job.folder && target.plainInEncryptedSession) {
@@ -2404,8 +2405,13 @@ int main(int argc, char ** argv)
       for (const auto id : running) occupied.append(records.value(id));
       Jobs jobs;
       QList<int> handles;
+      // A synchronous dispatch wave may share one fresh probe. Debit before
+      // scheduling the next worker. Never keep results across pauses or retries.
+      QMap<QPair<int,QString>,qint64> freeSpace;
+      QSet<quint64> checkedSpace,rejectedSpace;
       const auto waiting = pendingTransfers;
       for (const auto id : waiting) {
+        if (rejectedSpace.contains(id)) continue;
         auto job = records.value(id);
         if (!job.id || job.retryAt || job.cancelled->load() || job.startAt>startClock()) continue;
         if ((job.upload || job.download) && (networkState.waiting() || engine::credentialsLocked)) {
@@ -2560,6 +2566,70 @@ int main(int argc, char ** argv)
           availableHandles.insert(job.session,handle);
           handle=0;
         }
+        transferSpace::Need budget;
+        if (job.folder) {
+          destinationNames::Plan tree{job.settings,job.download,job.upload};
+          tree.settings.namePolicy=0;
+          tree.cancelled=[&] {return job.cancelled->load();};
+          if (!tree.scan(job.source,QFileInfo(job.destination).path())) budget.complete=false;
+          auto items=tree.required(tree.rows);
+          budget.bytes=items.bytes;
+          budget.complete=budget.complete && items.complete;
+        } else {
+          budget.add(job.size,qMax(job.ftpOffset,job.verifiedOffset),job.appendSize,job.upload,job.ftpOffset>0);
+          if (job.settings.mode && (job.upload || job.download)) budget.complete=false;
+        }
+        const auto dir=QFileInfo(job.destination).path();
+        const auto volume=qMakePair(job.upload?job.session:0,dir);
+        if (prompted) freeSpace.remove(volume);
+        auto capacity=freeSpace.contains(volume) && !budget.temporary ?
+          transferSpace::Result{budget.bytes,freeSpace.value(volume),budget.complete,dir}:
+          transferSpace::check(budget,dir,volume.first);
+        if (job.batch && !checkedSpace.contains(job.batch) && capacity.available>=0 &&
+            !job.relay.to && !job.editor && !job.promised) {
+          checkedSpace.insert(job.batch);
+          auto total=budget;
+          QList<quint64> peers;
+          for (auto peer:pendingTransfers) {
+            if (peer==id) continue;
+            const auto &other=records[peer];
+            if (other.batch!=job.batch || other.folder || other.session!=job.session ||
+                other.upload!=job.upload || other.cancelled->load() || other.pause->pending() ||
+                QFileInfo(other.destination).path()!=dir) continue;
+            std::string err;
+            if (!other.included(other.source,false,other.size,other.modified,err)) continue;
+            const auto &review=other.reviewed;
+            total.add(other.size,review && review->action==transfer::Decision::Resume?review->shown.size:0,
+                      review && review->action==transfer::Decision::Append?review->shown.size:0,other.upload);
+            peers<<peer;
+          }
+          if (total.bytes>capacity.available && !peers.isEmpty()) {
+            // Unresolved conflicts can still be skipped or resumed.
+            for (auto peer:peers) {
+              const auto &other=records[peer];
+              if (other.reviewed || other.size<0) continue;
+              std::string err;
+              auto existing=transfer::inspectPath(other.destination,other.upload,err);
+              if (!err.empty() || existing.exists || existing.partial) total.bytes-=other.size;
+            }
+            if (total.bytes>capacity.available) {
+              capacity.bytes=total.bytes;
+              for (auto peer:peers) if (pendingTransfers.contains(peer)) {
+                rejectedSpace.insert(peer);
+                finishJob(peer,"failed: "+capacity.text());
+              }
+            }
+          }
+        }
+        const auto scratch=budget.temporary?transferSpace::check({budget.temporary},QDir::tempPath(),0):capacity;
+        if (capacity.shortfall() || scratch.shortfall()) {
+          if (handle) availableHandles.insert(job.session,handle);
+          completeAttempt(id,"failed: "+(capacity.shortfall()?capacity:scratch).text());
+          continue;
+        }
+        if (capacity.available<0 || !capacity.complete || scratch.available<0)
+          window.statusBar()->showMessage((scratch.available<0?scratch:capacity).text(),10000);
+        freeSpace.insert(volume,capacity.available<0?-1:capacity.available-capacity.bytes);
         auto backup=std::make_shared<versions::Backup>(job.upload);
         if (backup->enabled() && !job.promised && !(job.relay.to && job.download)) {
           const bool safe=job.folder ? backup->tree(job.source,job.destination,job.download,job.settings.fileNameCase) :
@@ -3246,6 +3316,7 @@ int main(int argc, char ** argv)
         items.append(entry);
         if (!entry.folder) {sources<<entry.source;mapped.insert(entry.source,entry);}
       }
+      if (!transferSpace::fits(&window,review->required(items),directory,upload?session:0)) return;
       if (!review->createFolders(items)) {
         appMessage(&window,FscText::tr("Transfer preview"),FscText::tr("Destination changed. Review the transfer again."));
         return;
@@ -3263,6 +3334,7 @@ int main(int argc, char ** argv)
         if (!plan.scan(path,directory)) { failure(); return; }
       if (!plan.review(sourceWindow?sourceWindow:&window,items)) return;
       if (busy() || ((download || upload) && engine::activeSessionId()!=session) ||
+          !transferSpace::fits(&window,plan.required(items),directory,upload?session:0) ||
           !plan.createFolders(items)) { failure(); return; }
       sources.clear();
       for (const auto &entry:items) if (!entry.folder) {
