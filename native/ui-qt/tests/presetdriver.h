@@ -1,3 +1,84 @@
+  uiCmd["mask-editor-test"]=[&](const QStringList &){
+    using syncTest::require;
+    const QString sample="*.txt; *.md | intern.txt; Archiv/";
+    std::vector<engine::DirEntry> files;
+    for (auto name:{"one.txt","two.md","intern.txt","third.log","Archiv","folder"}) {
+      engine::DirEntry f;
+      f.name=name;f.isDir=files.size()>=4;
+      files.push_back(f);
+    }
+    auto matches=[&](QString mask,bool colors){
+      std::vector<bool> hits;
+      if (colors) {
+        for (auto i:engine::firstMatchingMasks({mask.toStdString()},"/test",files)) hits.push_back(i==0);
+      } else require(engine::matchFileMask(mask.toStdString(),files,hits),"match mask");
+      return hits;
+    };
+    auto exercise=[&](bool colors) {
+      auto *parent=QApplication::activeModalWidget();
+      const auto name=colors?QStringLiteral("colorMask"):QStringLiteral("fileMask");
+      auto *field=parent->findChild<QLineEdit*>(name);
+      auto *button=parent->findChild<QPushButton*>(name+"Edit");
+      require(field && button,"edit button");
+      const auto expected=matches(sample,colors);
+      require(expected[0] && expected[1] && !expected[2] && !expected[3] && !expected[4],"fixture");
+      auto open=[&](int step) {
+        QTimer::singleShot(0,parent,[&,step]{
+          auto *editor=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+          if (auto *msg=qobject_cast<QMessageBox*>(editor)) {
+            require(step==3 && !msg->text().isEmpty(),"unexpected parse failure");
+            msg->accept();
+            return;
+          }
+          require(editor && editor->objectName()=="maskEditor" && step!=3,"four lists");
+          auto *in=editor->findChild<QPlainTextEdit*>("includeFiles");
+          auto *out=editor->findChild<QPlainTextEdit*>("excludeFiles");
+          auto *omit=editor->findChild<QPlainTextEdit*>("excludeDirectories");
+          auto *dirs=editor->findChild<QPlainTextEdit*>("includeDirectories");
+          auto *ok=editor->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+          require(in && out && omit && dirs,"fields");
+          if (step==0) {
+            require(in->toPlainText().isEmpty() && omit->toPlainText().isEmpty(),"empty mask");
+            in->setPlainText("*.txt\n*.md");
+            out->setPlainText("intern.txt");
+            omit->setPlainText("Archiv");
+          } else {
+            require(in->toPlainText()=="*.txt\n*.md" && out->toPlainText()=="intern.txt" &&
+                    omit->toPlainText()=="Archiv","decomposed");
+          }
+          if (step==2) {
+            in->setPlainText("bad/");
+            require(!ok->isEnabled(),"lossy change");
+            editor->reject();
+          } else {
+            require(ok->isEnabled(),"valid mask");
+            ok->click();
+          }
+        });
+        button->click();
+      };
+      field->clear();
+      open(0);
+      require(matches(field->text(),colors)==expected,"composed");
+      open(1);
+      require(matches(field->text(),colors)==expected,"reopened");
+      field->setText(sample);field->textEdited(sample);
+      open(2);
+      require(field->text()==sample,"cancel");
+      field->setText("* | * | *");open(3);
+      require(field->text()=="* | * | *","invalid unchanged");
+      field->setText(sample);field->textEdited(sample);
+      parent->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    };
+    engine::TransferSettings settings;
+    QTimer::singleShot(0,&window,[&]{exercise(false);});
+    require(showTransferSettingsDialog(&window,settings) && settings.fileMask==sample.toStdString(),"transfer accepted");
+    fileColors::Rules rules{{"*.log",1}};
+    QTimer::singleShot(0,&window,[&]{exercise(true);});
+    fileColors::edit(&window,rules);
+    require(rules[0].mask==sample,"color accepted");
+    qInfo()<<"PASS four lists, empty, actual transfer and label matches, reopen, cancel and invalid mask";
+  };
   uiCmd["preset-test"] = [&](const QStringList & args) {
     using syncTest::require;
     const auto root = qEnvironmentVariable("SYNC_ROOT");

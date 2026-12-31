@@ -1,6 +1,7 @@
 #pragma once
 #include "enginebridge.h"
 #include "filemarks.h"
+#include "editmask.h"
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QSignalBlocker>
@@ -74,6 +75,8 @@ inline void edit(QWidget *parent,Rules &saved) {
     color->addItem(QIcon(swatch),fileMarks::label(i),i);
   }
   line->addWidget(mask,1);
+  auto *editMask=maskEditor::button(mask);
+  line->addWidget(editMask);
   line->addWidget(color);
   layout->addLayout(line);
   auto *tools=new QHBoxLayout;
@@ -102,6 +105,7 @@ inline void edit(QWidget *parent,Rules &saved) {
     up->setEnabled(ok && i>0);
     down->setEnabled(ok && i+1<rules.size());
     mask->setEnabled(ok);
+    editMask->setEnabled(ok);
     color->setEnabled(ok);
     mask->setText(ok?rules[i].mask:QString());
     color->setCurrentIndex(ok?rules[i].color-1:0);

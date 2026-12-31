@@ -395,3 +395,12 @@ the name and adds a label dot. A manual label takes precedence, and clearing
 it reveals the matching rule. Selected rows retain the system selection
 palette. tests/colors.py exercises persistence, ordering, edits, invalid
 masks, folders, refresh and contrast on local and SFTP panels.
+
+## FSC-327 · File mask editor
+
+Adapted `cf98e4050` using the engine's split and compose operations.
+Transfer masks, text mode masks and color rules share the four-list
+editor. A second parse must recover the same four lists. Unrepresentable
+or overlong results cannot replace field text. Unchanged edits and Cancel
+retain the original spelling. The F5/F6 destination pattern is independent.
+See tests/maskeditor.py for both matchers and their Qt dialogs.

@@ -15,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include "editmask.h"
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -138,6 +139,9 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   modeLay->addWidget(rbText, 1, 0, 1, 2);
   modeLay->addWidget(rbAuto, 2, 0, 1, 2);
   modeLay->addWidget(maskLabel, 3, 0); modeLay->addWidget(textMask, 3, 1);
+  textMask->setObjectName("textMask");
+  auto *editTextMask=maskEditor::button(textMask);
+  modeLay->addWidget(editTextMask,3,2);
   auto * modeHint = new QLabel(FscText::tr("Text mode converts line endings between this computer (LF) and the server."));
   modeHint->setStyleSheet("color: gray;"); modeHint->setWordWrap(true);
   modeLay->addWidget(modeHint, 4, 0, 1, 2);
@@ -183,7 +187,11 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   fileMask->setPlaceholderText(FscText::tr("all files   (example:  *.html; *.css | *.bak; temp/ )"));
   auto * cbHidden = new QCheckBox(FscText::tr("E&xclude hidden files")); cbHidden->setChecked(settings.excludeHidden);
   auto * cbNewer = new QCheckBox(FscText::tr("Ne&w and updated files only")); cbNewer->setChecked(settings.newerOnly);
-  otherLay->addRow(FscText::tr("File &mask:"), fileMask);
+  fileMask->setObjectName("fileMask");
+  auto *maskRow=new QHBoxLayout;
+  maskRow->addWidget(fileMask,1);
+  maskRow->addWidget(maskEditor::button(fileMask));
+  otherLay->addRow(FscText::tr("File &mask:"),maskRow);
   otherLay->addRow(cbHidden);
   otherLay->addRow(cbNewer);
   auto * resume = new QComboBox;
@@ -192,10 +200,8 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   auto * threshold = new QSpinBox; threshold->setRange(0, 100000000); threshold->setSuffix(" KB");
   threshold->setValue((int)std::min<std::int64_t>(std::max<std::int64_t>(settings.resumeThresholdKB, 0), 100000000));
   resume->setObjectName("resume");
-  fileMask->setObjectName("fileMask");
   cbTime->setObjectName("preserveTime");
   rbAuto->setObjectName("autoMode");
-  textMask->setObjectName("textMask");
   auto * resumeRow = new QWidget; auto * resumeLay = new QHBoxLayout(resumeRow); resumeLay->setContentsMargins(0, 0, 0, 0);
   resumeLay->addWidget(resume, 1); resumeLay->addWidget(threshold);
   otherLay->addRow(FscText::tr("Transfer resume / to temporary file name for:"), resumeRow);
@@ -209,6 +215,7 @@ bool showTransferSettingsDialog(QWidget * parent, engine::TransferSettings & set
   outer->addWidget(otherBox);
 
   auto sync = [=] {
+    editTextMask->setEnabled(rbAuto->isChecked());
     textMask->setEnabled(rbAuto->isChecked()); maskLabel->setEnabled(rbAuto->isChecked());
     rights->setEnabled(cbRights->isChecked());
     threshold->setEnabled(resume->currentIndex() == 1);

@@ -10257,6 +10257,34 @@ Auswahl:
         <source>Invalid file mask.</source>
         <translation>Ungültige Dateimaske.</translation>
     </message>
+    <message>
+        <source>Include files</source>
+        <translation>Dateien einschließen</translation>
+    </message>
+    <message>
+        <source>Exclude files</source>
+        <translation>Dateien ausschließen</translation>
+    </message>
+    <message>
+        <source>Include folders</source>
+        <translation>Ordner einschließen</translation>
+    </message>
+    <message>
+        <source>Exclude folders</source>
+        <translation>Ordner ausschließen</translation>
+    </message>
+    <message>
+        <source>This mask cannot be edited here without changing it. Use the text field.</source>
+        <translation>Diese Maske lässt sich hier nicht verlustfrei bearbeiten. Bitte das Textfeld verwenden.</translation>
+    </message>
+    <message>
+        <source>Enter one mask per line. Folder names do not need a trailing slash.</source>
+        <translation>Eine Maske pro Zeile eingeben. Bei Ordnernamen ist kein abschließender Schrägstrich nötig.</translation>
+    </message>
+    <message>
+        <source>The mask is too long for the text field.</source>
+        <translation>Die Maske ist zu lang für das Textfeld.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
