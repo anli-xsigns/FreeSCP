@@ -1,10 +1,10 @@
 # FreeSCP — WinSCP fidelity roadmap
 
-Planning snapshot for `anli-xsigns/FreeSCP`. The shared planning file `Planung/PRD.md`
+Planning snapshot as of 2026-12-31 for `anli-xsigns/FreeSCP`. The shared planning file `Planung/PRD.md`
 outside this repository determines priority, dependencies and approval. Completed tasks
 have individual records in `Planung/archive/`. See [STATUS.md](STATUS.md) for technical history.
 
-## Done (for reference)
+## Historical baseline before the fork
 ✅ 5 protocols (SFTP/SCP/FTP/WebDAV/S3 + TLS) connect/list/transfer/ops · dual-pane Commander ·
 session tabs · directory tree · background queue + parallel transfers · drag&drop (panels + Finder→app)
 · edit-remote-in-any-editor (watch+reupload) · internal editor · public-key auth (OpenSSH auto-convert)
@@ -67,7 +67,8 @@ transfer reconnects and host-key pinning. The work below extends these features.
 
 ## Completed work through phase 15
 
-The planning archive contains individual completion records for FSC-001 through FSC-177.
+FSC-001 and FSC-002 established required checks and the isolated macOS build.
+The planning archive covers FSC-001–FSC-177.
 
 | Phase | Tasks | Deliverables |
 |---|---|---|
@@ -167,19 +168,19 @@ FSC-175 keeps breadcrumb names intact in both panels. Keep `/` visible and click
 to open the panel's root directory. Move ancestor names into the overflow menu and
 allow horizontal scrolling when the current name exceeds the available width.
 
-## About dialog (approved, first priority)
+## About dialog (completed)
 
 FSC-187 keeps the title FreeSCP and starts the fork version at 1.0.0. Show the fork
 version, build and source revision separately from the base version.
 
-## Login dialog (approved, immediately after FSC-187)
+## Login dialog (completed)
 
 FSC-188 moves site and folder properties to the right pane, keeps technical
 settings under Advanced and separates global management from selection actions.
 The login dialog automatically restores its size and the adjustable site list width.
-Verify every existing option and action before closing FSC-188.
 
-## Phase 16 — Automation and integration (approved)
+
+## Phase 16 — Automation and integration (completed)
 
 | ID | Scope |
 |---|---|
@@ -193,7 +194,7 @@ Verify every existing option and action before closing FSC-188.
 | FSC-185 | Linux desktop launch and file manager actions |
 | FSC-186 | Portable configuration directory |
 
-## Phase 17 — Product readiness and release checks (approved)
+## Phase 17 — Product readiness and release checks (completed)
 
 | ID | Scope |
 |---|---|
@@ -210,9 +211,9 @@ Verify every existing option and action before closing FSC-188.
 
 Only releases from anli-xsigns/FreeSCP are eligible for updates. Automated
 release checks do not authorize publication. A .NET assembly and a dedicated
-Nautilus extension remain outside the current drafts.
+Nautilus extension remain outside this scope.
 
-## Phase 18 — Usability and navigation (drafts awaiting approval)
+## Phase 18 — Usability and navigation (completed)
 
 | ID | Scope |
 |---|---|
@@ -229,17 +230,77 @@ Nautilus extension remain outside the current drafts.
 | FSC-212 | Copy or move by dropping on breadcrumb segments |
 | FSC-213 | Per-directory column and view settings |
 
+## Completed phases 19–25
+
+The following groups organize the archived work by feature. A range includes
+both endpoints. Separate entries below cover changes spanning several phases.
+
+| Phase | IDs | Delivered scope |
+|---|---|---|
+| 19 · File operations | FSC-215–FSC-218 | Undo supported actions, action history, macOS Trash and remote retention rules |
+| 19 | FSC-219–FSC-224 | Colors, local notes, protected directories, production write approval, bulk deletion review and batch property previews |
+| 20 · Transfers | FSC-225–FSC-228 | Parallel FTP and FTPS, concurrency control, optional integrity checks and scheduled bandwidth profiles |
+| 20 | FSC-229–FSC-231 | Speed graphs, queue duration estimates and individual start times |
+| 20 | FSC-232–FSC-233 | S3 prefix operations, object properties, tags and versions |
+| 21 · Server management | FSC-234–FSC-237 | Proxy-aware terminal, dashboards, server comparisons and processes |
+| 21 | FSC-238–FSC-241 | Service inspection and control, containers and live logs |
+| 21 | FSC-242–FSC-245 | Crontab, mounts, capacity comparisons and dashboard customization |
+| 22 · Deployments | FSC-246–FSC-249 | Local Git status, changes since a commit, environment profiles and deployment previews |
+| 22 | FSC-250–FSC-255 | Backups, rollback, hooks, history, multiple destinations and result checks |
+| 23 · Connections | FSC-256–FSC-258 | SMB, mounted NFS and multiple SSH jump hosts |
+| 23 | FSC-259–FSC-264 | Azure Blob, Google Cloud Storage, OneDrive, Google Drive, Dropbox and Nextcloud features. The first five used simulated services for acceptance |
+| 24 · Recovery and windows | FSC-265–FSC-270 | Unsaved edits, restored files, crash recovery, network changes, offline queue and cached listings |
+| 24 | FSC-271–FSC-274 | Independent windows, moving tabs, workspaces and display layouts |
+| 25 · Editor | FSC-275–FSC-279 | Tabs, docking, side-by-side editing, multi-file search and regular expressions |
+| 25 | FSC-280–FSC-286 | Indentation, folding, change markers, local history, restore, external formatters and structured data checks |
+
+## Cross-phase work
+
+| IDs | Delivered scope |
+|---|---|
+| FSC-189, FSC-200–FSC-201, FSC-214 | Earlier roadmap revisions for phases 16–18 |
+| FSC-287–FSC-288 | Resume after macOS LAN consent and creation actions in toolbars |
+| FSC-289–FSC-291 | Build selection and native window titles. Sidebar supports normal cold launch. Its extra window action requires a running app |
+| FSC-292–FSC-297 | Session folders on both sides, German discard action, toolbar sizing, connection fields and transfer preset selection |
+| FSC-298–FSC-301 | Drag feedback and drops on parent and child directories in either panel |
+| FSC-302–FSC-306 | Background disk usage, saved analyses, shared recursive size results, cancellation and connection-specific startup paths |
+| FSC-307–FSC-310 | History navigation, rename selection and cross-panel drop destinations and modifiers |
+| FSC-311–FSC-319 | Inline rename and creation, link targets, keyboard focus, sequential renaming and numeric sorting |
+| FSC-320–FSC-322 | Credential recipients, host keys, file name handling, link safety, concurrent connections and log rotation |
+| FSC-323–FSC-324 | Review possible SFTP moves and select individual synchronization changes |
+| FSC-325–FSC-329 | Transfer masks, color rules, mask editor, natural folder sorting and remote creation permissions |
+| FSC-330–FSC-332 | Dock job counts, public-key installation via SCP and bundled rclone |
+| FSC-333 | Optional WinSCP-compatible SFTP file encryption |
+
+## Phase 26 and outstanding work
+
+
+| ID | State | Scope |
+|---|---|---|
+| FSC-334 | In review | Reconcile this snapshot with the planning records |
+| FSC-335 | In progress | Optional reversible percent encoding of incompatible names |
+| FSC-336 | Approved | Review planned copy and move operations |
+| FSC-337 | Approved | Resolve target conflicts in batches |
+| FSC-338 | Approved | Compare required space with available capacity |
+| FSC-339 | Approved | Back up only files that will be overwritten |
+| FSC-340 | Approved | Itemized transfer reports |
+| FSC-341 | Approved | Retry failed files within directory jobs |
+| FSC-342 | Approved | Prepare and verify production updates for the fork |
+
 ## Current differences from WinSCP
-- Updates: a notice that a newer version exists (0.3.1), with a link to the releases page. No
-  in-app download or automatic install (WinSCP has both).
-- File names are transferred verbatim: no `%XX` replacement of the characters Windows forbids.
-- Transfer Settings are one global set (no presets); a file excluded by the mask shows "done".
-- Sync browsing mirror is relative + no-ops if the subdir doesn't exist (WinSCP is similar).
-- Parallel transfers gated to serial for FTP (single-connection backend).
-- SCP: "Set permissions recursively" with "Add X to directories" runs `find ... -exec chmod` (directories
-  first). WinSCP runs `chmod -R <mode>` and then fixes the top directory only, which fails as soon as
-  the mode has no x (e.g. 644).
-- S3: folders cannot be renamed, moved or duplicated (same as WinSCP); the panel says so up front.
-- The local panel shows a Type column from the file name (MIME description, or "EXT File"), not the
-  operating system's registered type names.
-- putty libs built with 4-byte wchar_t (off the SFTP path; see LEARNINGS §13) — fine in practice.
+
+- FSC-044 supplies named transfer presets and one-time overrides. FSC-121
+  previews incompatible names and collisions. Reversible encoding remains
+  open under FSC-335.
+- FSC-122 uses local system type names and standard icons. Remote metadata
+  does not require downloading files.
+- FSC-190–FSC-192 provide opt-in verified fork updates and channel selection.
+  FSC-199 tested release candidates. Production activation is a separate
+  decision. See [update requirements](UPDATES.md) and FSC-342.
+- FSC-210 offers to create missing synchronized paths and handles refusal
+  and access errors.
+- FSC-225 allows parallel FTP and FTPS transfers within connection limits.
+- FSC-232 supports S3 folder operations via object copies. Moving a prefix
+  is a sequence of copies and deletions without atomic directory rename.
+- Recursive SCP permission changes use a directory-first traversal when
+  adding execute permission to directories.
