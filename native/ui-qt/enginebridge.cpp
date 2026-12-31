@@ -165,13 +165,12 @@ public:
 struct ConnParams { engine::ConnectOptions o; bool valid = false; bool interactive = false; UnicodeString hostKey, tunnelHostKey; };
 
 // One open session = one tab. The active session's members are reached via the g_terminal/g_sessionData/
-// g_password/g_lastParams macros below, so the ~70 existing call sites are unchanged. When no session
+// g_lastParams macro below, so the ~70 existing call sites are unchanged. When no session
 // is active, AS() returns a static empty Sess (null term) so remoteConnected() is simply false.
 struct Sess {
   jumpRoute::Files chain;
   std::unique_ptr<TTerminal> term;
   std::unique_ptr<TSessionData> data;
-  UnicodeString password;
   ConnParams params;
   std::string label,home;
   std::vector<std::string> tempKeys;   // converted private keys, removed once the session is open
@@ -193,7 +192,6 @@ void DropActiveSession() {
 }
 #define g_terminal    (AS().term)
 #define g_sessionData (AS().data)
-#define g_password    (AS().password)
 #define g_lastParams  (AS().params)
 
 bool g_engineInited = false;
@@ -751,10 +749,38 @@ void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * setting
   cp.ExcludeHiddenFiles = x.excludeHidden;
 }
 
-// Is this prompt asked by the session's SSH tunnel (TTunnelUI prefixes its instructions)?
-bool IsTunnelPrompt(TSessionData * d, const UnicodeString & Instructions)
+// The terminal owns the tunnel state. Prompt text is supplied by the peer.
+struct TunnelState : TTerminal {
+  static bool opening(const TTerminal *terminal) {
+    return terminal && terminal->*(&TunnelState::FTunnelOpening);
+  }
+};
+
+bool credentialMatches(const engine::ConnectOptions &o, bool tunnel, TPromptKind kind)
 {
-  return d->Tunnel && (Instructions.Pos(FMTLOAD(TUNNEL_INSTRUCTION2, (d->TunnelHostName))) == 1);
+  if (tunnel && (!o.tunnel || o.tunnelHost.empty())) return false;
+  const bool key=!(tunnel?o.tunnelKeyFile:o.keyFile).empty();
+  return kind==(key?pkPassphrase:pkPassword);
+}
+
+bool storedAnswer(const engine::ConnectOptions &o,TTerminal *terminal,TPromptKind kind,
+                  TStrings *prompts,TStrings *results,int &attempts)
+{
+  if (!terminal || kind==pkProxyAuth) return false;
+  if (!results || !results->Count) return true;
+  const bool tunnel=TunnelState::opening(terminal);
+  if (results->Count!=1 || !prompts || prompts->Count!=1 ||
+      (reinterpret_cast<intptr_t>(prompts->Objects[0]) & pupEcho) ||
+      !credentialMatches(o,tunnel,kind) || ++attempts>3) return false;
+  const auto &value=tunnel?o.tunnelPassword:o.password;
+  if (value.empty()) return false;
+  results->Strings[0]=FromU8(value);
+  return true;
+}
+
+void forgetAnswers(TStrings *prompts) {
+  for (int i=0;prompts && i<prompts->Count;++i)
+    prompts->Objects[i]=reinterpret_cast<TObject*>(reinterpret_cast<intptr_t>(prompts->Objects[i]) & ~intptr_t(pupRemember));
 }
 
 } // namespace
@@ -816,6 +842,7 @@ bool updateHostEntry(const HostEntry &expected,const std::string &newValue)
     TGuard guard(PuttyStorageSection.get());
     std::unique_ptr<THierarchicalStorage> storage(Configuration->CreateConfigStorage());
     storage->AccessMode=smReadWrite;
+    storage->Explicit=true;
     if (!storage->OpenSubKey(Configuration->SshHostKeysSubKey,false)) return false;
     const auto name=FromU8(expected.name);
     if (expected.value.empty() || ToU8(storage->ReadStringRaw(name,UnicodeString()))!=expected.value)
@@ -1154,7 +1181,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
       Configuration->Logging = true;
       LogLine("protocol log -> " + SessionLogPath());
     }
-    self->password = FromU8(o.password);
+
 
     self->data.reset(new TSessionData(L""));
     ConfigureSessionData(self->data.get(), o, self->tempKeys,self->chain);
@@ -1167,11 +1194,12 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
 
     self->term.reset(new TTerminal(self->data.get(), Configuration));
     self->term->OnPromptUser =
-      [self](TTerminal *, TPromptKind Kind, UnicodeString Name, UnicodeString Instructions, TStrings * Prompts, TStrings * Results, bool & Result, void *)
+      [self](TTerminal *terminal, TPromptKind Kind, UnicodeString Name, UnicodeString Instructions, TStrings * Prompts, TStrings * Results, bool & Result, void *)
       {
         if (scheduledSync) { Result=false; return; }
         if (Results == nullptr) { Result = true; return; }
-        const bool forTunnel = IsTunnelPrompt(self->data.get(), Instructions);
+        forgetAnswers(Prompts);
+        const bool forTunnel = TunnelState::opening(terminal);
         LogLine("  OnPromptUser kind=" + std::to_string((int)Kind) + " prompts=" + std::to_string(Results->Count) + (forTunnel ? " (tunnel)" : ""));
         if ((workerLogin || g_promptCb) && g_connecting)   // batch prompts are marshalled to the UI
         {
@@ -1195,10 +1223,10 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
           // Remember a typed password / passphrase for the parallel-transfer connections. Anything
           // else (one-time codes, challenge answers) cannot be replayed.
           ConnectOptions & po = self->params.o;
-          if ((Kind == pkPassword || Kind == pkPassphrase) && Results->Count == 1)
+          if (terminal && credentialMatches(po,forTunnel,Kind) && Results->Count==1 && !rq.echo.front())
           {
             if (forTunnel) po.tunnelPassword = answers[0];
-            else { po.password = answers[0]; self->password = FromU8(answers[0]); }
+            else po.password = answers[0];
           }
           else self->params.interactive = true;
         }
@@ -1206,10 +1234,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
         {
           // ...and only a few times, and never to a proxy: a server that keeps rejecting it would
           // otherwise be re-answered forever (an HTTP proxy with wrong credentials looped at full speed).
-          if (Kind == pkProxyAuth || ++self->autoAnswers > 3) { Result = false; return; }
-          UnicodeString pw = forTunnel ? FromU8(self->params.o.tunnelPassword) : self->password;
-          for (int i = 0; i < Results->Count; i++) Results->Strings[i] = pw;
-          Result = true;
+          Result=storedAnswer(self->params.o,terminal,Kind,Prompts,Results,self->autoAnswers);
         }
       };
     self->term->OnQueryUser =
@@ -1848,9 +1873,11 @@ static std::unique_ptr<ParConn> openPrivateTerminal(const ConnParams & params, b
     PinVerifiedKeys(c->data.get(), params);   // the server the user verified, no other
     ParConn * cp = c.get();
     c->term.reset(new TTerminal(c->data.get(), Configuration));
-    c->term->OnPromptUser = [po, cp](TTerminal *, TPromptKind, UnicodeString, UnicodeString Instructions, TStrings *, TStrings * Results, bool & Result, void *)
-      { UnicodeString pw = FromU8(IsTunnelPrompt(cp->data.get(), Instructions) ? po.tunnelPassword : po.password);
-        if (Results) for (int i = 0; i < Results->Count; i++) Results->Strings[i] = pw; Result = true; };
+    c->term->OnPromptUser = [po,attempts=0](TTerminal *terminal,TPromptKind kind,UnicodeString,UnicodeString,
+        TStrings *prompts,TStrings *results,bool &ok,void *) mutable {
+      forgetAnswers(prompts);
+      ok=storedAnswer(po,terminal,kind,prompts,results,attempts);
+    };
     c->term->OnQueryUser = [](TObject *, const UnicodeString & Query, TStrings *, unsigned int Answers, const TQueryParams * Params, unsigned int & Answer, TQueryType Type, void *)
       { if ((Params != nullptr) && ((Params->Timeout > 0) || (Params->TimerEvent != nullptr))) Answer = AskServerQuery(Query, nullptr, Answers, Params, Type, false);
         else if (Type == qtError) { if ((Answers & qaYes) && RecoverWithYes(ToU8(Query))) Answer = qaYes; else { g_lastTransferError = ToU8(Query); Answer = (Answers & qaSkip) ? qaSkip : ((Answers & qaAbort) ? qaAbort : Answers); } }

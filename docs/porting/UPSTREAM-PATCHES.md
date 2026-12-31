@@ -3,6 +3,19 @@
 Minimal, guarded edits to source/ for the native port. Each is `#ifdef`-guarded so the
 Windows/C++Builder build is byte-identical.
 
+- **FSC-320** adapts the credential handling of `ad2d49783` to the fork's
+  private transfer terminals in `native/ui-qt/enginebridge.cpp`. Tunnel state
+  comes from the terminal. Key passphrases and login passwords stay separate.
+  The existing proxy configuration supplies its own credentials. File-operation
+  changes are tracked separately under FSC-321.
+- **source/core/SecureShell.cpp and HierarchicalStorage.cpp** adapt the host
+  key persistence fix from `bebfc65d5`. Native saves use a private temporary
+  file and replace the INI after successful write, sync and close. Host key
+  writes report errors and never retry by truncating the old file. Native
+  keyboard-interactive password reuse requires one hidden password field.
+  The Qt changes bind saved values to the original recipient and render server
+  labels as plain text. Run `tests/recipients.py`, `tests/hostkeys.py` and
+  `tests/proxyroutes.py` with the built ui-qt directory as their argument.
 - **source/core/SftpFileSystem.cpp and .h** — expose a POSIX-only watcher
   operation next to the private SFTP packet class. ExistingSftp.inc verifies
   the path and handle, opens without creation and writes by handle only.

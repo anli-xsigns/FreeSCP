@@ -461,6 +461,16 @@ int main(int argc, char ** argv)
 #endif
   if (commandLine::requested(argc,argv)) return commandLine::run(argc,argv);
   QApplication app(argc, argv);
+  // File and server names are data, including in Qt-created form labels.
+  struct PlainLabels final : QObject {
+    bool eventFilter(QObject *object,QEvent *event) override {
+      if (event->type()==QEvent::Polish || event->type()==QEvent::ParentChange)
+        if (auto *label=qobject_cast<QLabel*>(object); label && label->textFormat()==Qt::AutoText)
+          label->setTextFormat(Qt::PlainText);
+      return false;
+    }
+  } plainLabels;
+  app.installEventFilter(&plainLabels);
 #ifdef Q_OS_MACOS
   connectionLinks::Receiver incomingLinks;
 #endif
@@ -6973,6 +6983,7 @@ int main(int argc, char ** argv)
       FscText::tr("Installed channel: %1").arg(FSC_CHANNEL),
       FscText::tr("Update channel: %1").arg(releases::channels.at(releases::channel()))};
     auto *heading=new QLabel("<h2>FreeSCP</h2>");
+    heading->setTextFormat(Qt::RichText);
     heading->setAlignment(Qt::AlignCenter);
     lay->addWidget(heading);
     auto *values=new QLabel(lines.mid(1).join('\n'));
@@ -6980,12 +6991,14 @@ int main(int argc, char ** argv)
     values->setTextInteractionFlags(Qt::TextSelectableByMouse);
     lay->addWidget(values);
     auto *link=new QLabel("<a href='https://github.com/anli-xsigns/FreeSCP'>github.com/anli-xsigns/FreeSCP</a>");
+    link->setTextFormat(Qt::RichText);
     link->setOpenExternalLinks(true);
     lay->addWidget(link);
     auto *credits=new QLabel("<h3>"+FscText::tr("Contributors and license")+"</h3><b>"+
       FscText::tr("Development and maintenance")+"</b><br>anli-xsigns<br><br>"+
       FscText::tr("Original FreeSCP port: Oriol Egea")+"<br>"+
       FscText::tr("WinSCP: Martin Přikryl and the WinSCP team")+"<br>GPLv3");
+    credits->setTextFormat(Qt::RichText);
     credits->setWordWrap(true);
     credits->setMinimumWidth(355);
     lay->addWidget(credits);

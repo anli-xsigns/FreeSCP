@@ -44,7 +44,9 @@ namespace {
 
 QLabel * valueLabel(const QString & text)
 {
-  auto * l = new QLabel(text);
+  auto * l = new QLabel;
+  l->setTextFormat(Qt::PlainText);
+  l->setText(text);
   l->setTextInteractionFlags(Qt::TextSelectableByMouse);
   l->setWordWrap(true);
   return l;
@@ -408,7 +410,7 @@ bool showRemoteCopyDialog(QWidget * parent, bool move, const QStringList & names
   QDialog d(parent); d.setWindowTitle(move ? FscText::tr("Move") : FscText::tr("Duplicate"));
   auto * lay = new QVBoxLayout(&d);
   const QString what = names.size() == 1 ? QString("\"%1\"").arg(names.first()) : QString("%1 files").arg(names.size());
-  lay->addWidget(new QLabel(FscText::tr("%1 %2 to directory:").arg(move ? "Move" : "Duplicate", what)));
+  lay->addWidget(valueLabel(FscText::tr("%1 %2 to directory:").arg(move ? "Move" : "Duplicate", what)));
   auto * dirEdit = new QLineEdit(targetDir); dirEdit->setObjectName("target"); dirEdit->setMinimumWidth(400);
   lay->addWidget(dirEdit);
   auto * nameEdit = new QLineEdit(newName); nameEdit->setObjectName("name");

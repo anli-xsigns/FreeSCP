@@ -1,3 +1,37 @@
+  uiCmd["recipient-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    engine::ConnectOptions fixture;
+    fixture.host="first.invalid";
+    fixture.user="user";
+    fixture.port=22;
+    fixture.password="sample";
+    require(saveSite("Fixture",fixture),"site fixture");
+    qputenv("WINSCP_LOGIN_SELECT_SITE","Fixture");
+    for (int change:{0,1,2,0}) {
+      QTimer::singleShot(0,&window,[&] {
+        auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        require(dialog && dialog->findChild<QLineEdit*>("loginHost")->text()=="first.invalid","selected site");
+        if (change==1) dialog->findChild<QLineEdit*>("loginHost")->setText("second.invalid");
+        if (change==2) dialog->findChild<QLineEdit*>("loginKey")->setText("/fixture/key");
+        dialog->accept();
+      });
+      const auto login=showLoginDialog(&window);
+      require(login.ok && login.o.password==(change?"":"sample"),"saved credential scope");
+    }
+    qunsetenv("WINSCP_LOGIN_SELECT_SITE");
+    const QString literal="<b>literal</b>";
+    QTimer::singleShot(0,&window,[&] {
+      auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      bool found=false;
+      for (auto *label:dialog->findChildren<QLabel*>())
+        if (label->text().contains(literal)) found=label->textFormat()==Qt::PlainText && !label->openExternalLinks();
+      require(found,"literal server label");
+      dialog->reject();
+    });
+    QString dest="/",name;
+    showRemoteCopyDialog(&window,false,{literal},dest,name);
+    qInfo()<<"PASS original recipient, host and key changes, literal labels";
+  };
   uiCmd["host-test"] = [&](const QStringList &args) {
     using syncTest::require;
     require(QGuiApplication::platformName()=="offscreen","isolated clipboard");

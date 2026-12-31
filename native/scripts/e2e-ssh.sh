@@ -66,9 +66,14 @@ OUT="$(${RUN[@]+"${RUN[@]}"} "$H" 127.0.0.1 1 a b 2>&1)"; RC=$?
 { [ $RC -eq 1 ] && grep -aqi 'refused' <<<"$OUT"; } && r=ok || r=no
 check "closed port -> 'refused', exit 1" $r
 [ $r = ok ] || echo "$OUT" | tail -4
-OUT="$(env WINSCP_INI=/nonexistent-dir/x.ini ${RUN[@]+"${RUN[@]}"} "$H" "$HOST" "$PORT" "$USER_" "$PASS" 2>&1)"; RC=$?
+# A regular file cannot act as the INI parent, even when running as root.
+touch "$WORK/blocked"
+OUT="$(env WINSCP_INI="$WORK/blocked/x.ini" ${RUN[@]+"${RUN[@]}"} "$H" "$HOST" "$PORT" "$USER_" "$PASS" 2>&1)"; RC=$?
+{ [ $RC -eq 1 ] && grep -aqF '[FATAL]' <<<"$OUT" && ! grep -aq 'CONNECTED' <<<"$OUT"; } && r=ok || r=no
+check "saving a host key to an unwritable INI reports failure" $r
+OUT="$(env WINSCP_TEST_HOSTKEY_ONCE=1 WINSCP_INI="$WORK/blocked/x.ini" ${RUN[@]+"${RUN[@]}"} "$H" "$HOST" "$PORT" "$USER_" "$PASS" 2>&1)"; RC=$?
 { [ $RC -eq 0 ] && grep -aq 'CONNECTED' <<<"$OUT"; } && r=ok || r=no
-check "unwritable INI does not abort the connection" $r
+check "explicit accept-once works with an unwritable INI" $r
 
 echo "== Qt GUI ($QPA)"
 rm -rf /tmp/dlq

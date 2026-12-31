@@ -831,6 +831,7 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o,
     if (ftp) { o.ftpPingType = t; o.ftpPingInterval = kaSpin->value(); }
     else { o.pingType = t; o.pingInterval = kaSpin->value(); }
   }
+  const auto previous=o;
   o.proxyMethod = pxType->currentIndex();
   o.proxyExceptions=s8(pxExceptions->text());
   o.proxyLocalhost=pxLocal->isChecked();
@@ -847,6 +848,10 @@ bool showAdvancedDialog(QWidget * parent, engine::ConnectOptions & o,
   o.tunnelUser = s8(tnUser->text());
   o.tunnelPassword = s8(tnPass->text());
   o.tunnelKeyFile = s8(tnKey->text().trimmed());
+  if (!pxPass->isModified() && (previous.proxyMethod!=o.proxyMethod || previous.proxyHost!=o.proxyHost ||
+      previous.proxyPort!=o.proxyPort || previous.proxyUser!=o.proxyUser)) o.proxyPassword.clear();
+  if (!tnPass->isModified() && (previous.tunnelHost!=o.tunnelHost || previous.tunnelPort!=o.tunnelPort ||
+      previous.tunnelUser!=o.tunnelUser || previous.tunnelKeyFile!=o.tunnelKeyFile)) o.tunnelPassword.clear();
   o.kerberos = ticket->isChecked();
   o.forwardAgent = forwardAgent->isEnabled() && forwardAgent->isChecked();
   o.useAgent = cbAgent->isChecked();
@@ -1067,6 +1072,16 @@ bool loadSite(const QString & name, engine::ConnectOptions & o)
   return readSite(name, o, true);
 }
 
+// Only an unchanged recipient may inherit a protected value without reading it.
+static bool sameRecipient(const engine::ConnectOptions &a,const engine::ConnectOptions &b,const QString &key) {
+  if (key=="proxyPass") return a.proxyMethod==b.proxyMethod && a.proxyHost==b.proxyHost &&
+    a.proxyPort==b.proxyPort && a.proxyUser==b.proxyUser;
+  if (key=="tunnelPass") return a.tunnelHost==b.tunnelHost && a.tunnelPort==b.tunnelPort &&
+    a.tunnelUser==b.tunnelUser && a.tunnelKeyFile==b.tunnelKeyFile;
+  return key=="pass" && a.host==b.host && a.port==b.port && a.user==b.user && a.protocol==b.protocol &&
+    a.keyFile==b.keyFile && a.tls==b.tls && (a.protocol!=engine::Protocol::Ftp || a.ftpExplicitTls==b.ftpExplicitTls);
+}
+
 static bool writeSite(const QString & name, const engine::ConnectOptions & o, const QString & carryFrom,
                       const QStringList & unchanged)
 {
@@ -1080,16 +1095,19 @@ static bool writeSite(const QString & name, const engine::ConnectOptions & o, co
   auto who = [](const std::string & user, const std::string & host) {
     return host.empty() ? u8(user) : user.empty() ? u8(host) : u8(user) + "@" + u8(host);
   };
+  engine::ConnectOptions saved;
+  const bool exists=readSite(from,saved,false,false);
   auto store = [&](const char * key, const std::string & plain, const QString & whoText, QString & value) {
     // Not unlocked (master password not given / keychain refused): the form was filled without the
     // protected passwords. An empty one means "could not be read", and saving must not wipe it.
     const QString stored = s.value("sites/" + from + "/" + key).toString();
-    if (from == name && unchanged.contains(key))
+    const bool same=exists && sameRecipient(saved,o,key);
+    if (same && from == name && unchanged.contains(key))
     {
       value = stored;
       return true;
     }
-    if (!secrets::unlocked() && plain.empty() && secrets::isProtected(stored))
+    if (same && !secrets::unlocked() && plain.empty() && secrets::isProtected(stored))
     {
       if (secrets::isInKeychain(stored) && (from != name)) return false;   // cannot move an item it cannot read
       value = stored;
@@ -1905,10 +1923,13 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   };
   auto resolve = [&](engine::ConnectOptions & o, bool advancedOnly) {
     const QStringList keys = unchangedFields();
+    engine::ConnectOptions saved;
+    if (!keys.isEmpty() && !readSite(sourceSite,saved,false,false)) return false;
     secrets::askAgain();
     QSettings settings;
     auto read = [&](const QString & key, std::string & target) {
       if (!keys.contains(key)) return true;
+      if (saved.siteId!=o.siteId || !sameRecipient(saved,o,key)) { target.clear(); return true; }
       bool ok = true;
       const QString stored = settings.value("sites/" + sourceSite + "/" + key).toString();
       target = s8(secrets::fromStored(sourceSite, key, stored, &dlg, &ok));
@@ -3060,7 +3081,7 @@ bool showAuthPrompt(QWidget * parent, const engine::PromptRequest & rq, std::vec
   auto * lay = new QVBoxLayout(&d);
   if (rq.forTunnel)
   {
-    auto * tl = new QLabel(FscText::tr("<b>SSH tunnel</b>")); lay->addWidget(tl);
+    auto * tl = new QLabel(FscText::tr("<b>SSH tunnel</b>")); tl->setTextFormat(Qt::RichText); lay->addWidget(tl);
   }
   if (!rq.instructions.empty())
   {

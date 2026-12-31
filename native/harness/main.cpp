@@ -114,6 +114,9 @@ int main(int argc, char ** argv)
       [](TObject *, const UnicodeString & Query, TStrings * More, unsigned int Answers, const TQueryParams *, unsigned int & Answer, TQueryType, void *)
       { out(UnicodeString(L"[query] ") + Query);
         if (More != nullptr) for (int i = 0; i < More->Count; i++) out(UnicodeString(L"   | ") + More->Strings[i]);
+        // Exercise the explicit "accept once" choice separately from persistence.
+        if (::getenv("WINSCP_TEST_HOSTKEY_ONCE") && (Answers & qaOK) && (Answers & qaYes))
+        { Answer = qaOK; return; }
         Answer = (Answers & qaYes) ? qaYes : ((Answers & qaOK) ? qaOK : Answers); };
     Terminal->OnShowExtendedException =
       [](TTerminal *, Exception * E, void *)
