@@ -5000,8 +5000,14 @@ int main(int argc, char ** argv)
     box->setTextFormat(Qt::PlainText);
     box->show();
   };
-  for (auto *pane:{left,right}) pane->spaceMeasured=[&,pane](const QString &path,qint64 bytes) {
-    storageWarning(storage::evaluate(storageTarget(pane),path,storage::Metric::Free,bytes,QDateTime::currentDateTime(),bytes>=0));
+  for (auto *pane:{left,right}) pane->spaceMeasured=[&,pane](const QString &path,qint64 bytes,qint64 capacity,QString basis) {
+    const auto target=storageTarget(pane);
+    const auto now=QDateTime::currentDateTime();
+    storageWarning(storage::evaluate(target,path,storage::Metric::Free,bytes,now,bytes>=0));
+    auto owner=pane->history;
+    if (!owner->fixedStorageRoot.isEmpty() && owner->fixedStorageRoot!=path && !QSettings().value("storage/history",false).toBool()) return;
+    if (!owner->storageHistory.saveSpace(target,path,basis,capacity,bytes,now))
+      window.statusBar()->showMessage(FscText::tr("Could not update storage history."),6000);
   };
   std::function<void(FilePanel*,QString)> analyzeLogical;
   struct AnalysisJob {

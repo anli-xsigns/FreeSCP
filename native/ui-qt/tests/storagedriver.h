@@ -1,6 +1,53 @@
   uiCmd["storage-test"] = [&](const QStringList & args) {
     using syncTest::require;
     const storage::History history{qEnvironmentVariable("SYNC_ROOT")+"/history"};
+    if (args.first().startsWith("forecast")) {
+      constexpr qint64 g=1ll<<30;
+      const auto base=QDateTime::fromString("2026-01-01T00:00:00.000Z",Qt::ISODateWithMs);
+      const auto now=base.addDays(2);
+      if (args.first()=="forecast-seed") {
+        require(history.saveSpace("a","/data","quota",200*g,95*g,base) && history.series().isEmpty(),"off");
+        QSettings().setValue("storage/history",true);
+        for (int i=0;i<3;++i) {
+          require(history.saveSpace("same@a","/data","quota",200*g,(100-10*i)*g,base.addDays(i)),"sample");
+          require(history.saveSpace("same@b","/data","quota",200*g,100*g,base.addDays(i)),"stable");
+        }
+        storage::configure("same@a","/data",storage::Metric::Free,50*g,true);
+        return;
+      }
+      auto data=history.read(storage::spaceId("same@a","/data"));
+      auto other=history.read(storage::spaceId("same@b","/data"));
+      auto predict=[&](QJsonArray rows){return storage::trend(rows,50*g,now);};
+      require(predict(data).estimate==now.addDays(3) && predict(data).daily==-10*g &&
+          !predict(other).estimate.isValid(),"three days after restart");
+      require(storage::trend(data,80*g,now).reached && storage::trend(data,50*g,now.addDays(2)).stale,"threshold and age");
+      auto mutate=[&](int index,QString key,QJsonValue value) {
+        auto rows=data;
+        auto item=rows.at(index).toObject();
+        item[key]=value;
+        rows[index]=item;
+        return predict(rows);
+      };
+      require(!mutate(2,"capacity",300*g).estimate.isValid() && !mutate(1,"basis","device").estimate.isValid(),"capacity basis");
+      require(!mutate(1,"complete",false).estimate.isValid() && !mutate(0,"target","other").estimate.isValid(),"incomplete and foreign");
+      require(mutate(1,"time",base.addSecs(300).toString(Qt::ISODateWithMs)).estimate==now.addDays(3),"uneven intervals");
+      require(!predict({data.first(),data.first(),data.first()}).estimate.isValid(),"zero span");
+      auto gap=data.at(1).toObject();
+      gap["complete"]=false;
+      data.insert(1,gap);
+      require(predict(data).estimate==now.addDays(3),"skip missing");
+      QTimer::singleShot(0,&window,[&]{
+        auto *d=QApplication::activeModalWidget();
+        auto *series=d->findChild<QComboBox*>();
+        series->setCurrentIndex(series->findData(storage::spaceId("same@a","/data")));
+        auto *stats=d->findChild<QLabel*>("spaceTrend");
+        require(stats && stats->text().contains(now.addDays(3).toLocalTime().toString(Qt::ISODate)),"estimate shown");
+        d->close();
+      });
+      storage::timeline(&window,{},storage::Scan{},history);
+      qInfo("PASS storage forecast");
+      return;
+    }
     if (args.first()=="history") {
       const auto now=QDateTime::currentDateTime();
       require(!storage::evaluate("first","/data",storage::Metric::Free,99,now,true).isEmpty(),"rule after restart");

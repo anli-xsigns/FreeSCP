@@ -10905,6 +10905,54 @@ Trotzdem behalten?</translation>
         <source>Showing the first 50,000 rows</source>
         <translation>Die ersten 50.000 Zeilen werden angezeigt</translation>
     </message>
+    <message>
+        <source>Available space</source>
+        <translation>Verfügbarer Speicherplatz</translation>
+    </message>
+    <message>
+        <source>Capacity: %1 B</source>
+        <translation>Kapazität: %1 B</translation>
+    </message>
+    <message>
+        <source>Minimum free space in bytes</source>
+        <translation>Mindestwert für freien Speicherplatz in Byte</translation>
+    </message>
+    <message>
+        <source>No comparable measurements</source>
+        <translation>Keine vergleichbaren Messungen</translation>
+    </message>
+    <message>
+        <source>Folder size</source>
+        <translation>Ordnergröße</translation>
+    </message>
+    <message>
+        <source>%1 measurements</source>
+        <translation>%1 Messungen</translation>
+    </message>
+    <message>
+        <source>%1 B/day</source>
+        <translation>%1 B/Tag</translation>
+    </message>
+    <message>
+        <source>Threshold reached</source>
+        <translation>Schwelle erreicht</translation>
+    </message>
+    <message>
+        <source>Estimated threshold date: %1</source>
+        <translation>Schwelle voraussichtlich erreicht am %1</translation>
+    </message>
+    <message>
+        <source>No estimate</source>
+        <translation>Keine Schätzung</translation>
+    </message>
+    <message>
+        <source>Free bytes</source>
+        <translation>Freie Bytes</translation>
+    </message>
+    <message>
+        <source>Storage history also records available space and capacity for visited folders. Estimates use the average daily change since the first comparable measurement. Values older than 24 hours are marked stale.</source>
+        <translation>Der Speicherverlauf erfasst auch freien Platz und Kapazität für besuchte Ordner. Die Schätzung nutzt die durchschnittliche tägliche Änderung seit der ersten vergleichbaren Messung. Werte über 24 Stunden gelten als veraltet.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
