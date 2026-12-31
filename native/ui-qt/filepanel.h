@@ -227,7 +227,7 @@ public:
   std::function<void(const QString &)> onCommand;
   std::function<bool(const QStringList &, std::function<void()>)> onPromiseDrag, onLocalDrag;
 #ifdef FREESCP_SYNC_TEST
-  std::function<void()> testDrag;
+  std::function<void()> testDrag,testHoverRead;
 #endif
   using DropCheck=std::function<bool()>;
   std::function<void(FilePanel*,QStringList,QString,bool,DropCheck)> dropAt;
@@ -463,7 +463,7 @@ public:
       const bool same=src==this || (!src->isRemote() && !isRemote());
       if (same && dest==src->path()) return false;
       for (const auto &name:src->FDragItems) {
-        const auto *entry=src->entryNamed(name);
+        const auto *entry=src->dragEntry(name);
         if (!entry || entry->isParent || name==".." || name=="." || name.contains('/')) return false;
         if (same) {
           const auto path=QDir(src->path()).filePath(name);
@@ -925,6 +925,7 @@ public:
   }
   void setLocal()
   {
+    restoreHover();
     cancelLink();
     ++listingRequest;
     const bool changed = FRemote;
@@ -939,6 +940,7 @@ public:
   }
   void setRemote(const QString & label,QString scope={})
   {
+    restoreHover();
     cancelLink();
     ++listingRequest;
     const bool changed = !FRemote || FLabel != label;
@@ -1016,6 +1018,7 @@ public:
     if (top>=0) FView->scrollTo(FModel->index(top,0),QAbstractItemView::PositionAtTop);
   }
   void useHistory(History next) {
+    restoreHover();
     saveSelection();
     ++listingRequest;
     FCaption->invalidate();
@@ -1040,6 +1043,7 @@ public:
 
   bool navigate(const QString & pathIn,QString *problem=nullptr)
   {
+    restoreHover();
     if (FRemote && gTransferRunning.load() && !queueNavigation) return false;
     const QString path = (pathIn.size() > 1 && pathIn.startsWith('/')) ? u8(panellogic::normalizePath(s8(pathIn))) : pathIn;
     const auto request=++listingRequest;
@@ -1810,7 +1814,7 @@ protected:
     if (obj == FView->viewport())
     {
       static const char * kFmt = "application/x-winscp-files";
-      if (ev->type()==QEvent::DragLeave) clearFolderDrop();
+      if (ev->type()==QEvent::DragLeave) restoreHover();
       if (s_dragSource && s_dragSource->window()==window() &&
           (ev->type()==QEvent::DragEnter || ev->type()==QEvent::DragMove || ev->type()==QEvent::Drop)) {
         auto *drop=static_cast<QDropEvent*>(ev);
@@ -1860,6 +1864,7 @@ protected:
 #ifdef FREESCP_SYNC_TEST
           if (testDrag) {
             testDrag();
+            finishHover();
             s_dragSource = nullptr;
             FDragItems.clear();
             if (onDragging) onDragging(false);
@@ -1869,6 +1874,7 @@ protected:
           auto &nativeDrag=FRemote ? onPromiseDrag : onLocalDrag;
           if (nativeDrag) {
             auto end = [self=QPointer<FilePanel>(this)] {
+              finishHover();
               s_dragSource = nullptr;
               if (!self) return;
               self->FDragItems.clear();
@@ -1897,6 +1903,7 @@ protected:
           if (!urls.isEmpty()) mime->setUrls(urls);
           auto * drag = new QDrag(this); drag->setMimeData(mime);
           drag->exec(Qt::CopyAction | Qt::MoveAction,Qt::CopyAction);
+          finishHover();
           s_dragSource = nullptr;
           if (onDragging) onDragging(false);
           FDragItems.clear();
@@ -2051,7 +2058,69 @@ private:
   }
 
   static constexpr int CurrentDirectoryDrop=-2; // preview without highlighting a row
+  static inline QPointer<FilePanel> hoverOwner;
+  std::vector<engine::DirEntry> hoverOriginal;
+  QString hoverPath;
+  quint64 hoverTicket=0;
+  const engine::DirEntry *dragEntry(const QString &name) const {
+    if (hoverPath.isEmpty()) return entryNamed(name);
+    for (const auto &item:hoverOriginal) if (u8(item.name)==name) return &item;
+    return nullptr;
+  }
+  void restoreHover() {
+    clearFolderDrop();
+    if (hoverOwner==this) hoverOwner=nullptr;
+    if (hoverPath.isEmpty()) return;
+    hoverPath.clear();
+    FAll=std::move(hoverOriginal);
+    FCaption->setPath(FPath);
+    applyFilters();
+    restoreSelection();
+  }
+  static void finishHover() {
+    if (hoverOwner) hoverOwner->restoreHover();
+  }
+  void watchFolder(QString dir,int row) {
+    if (!QSettings().value("drag/openFolders",true).toBool()) return;
+    if (hoverOwner!=this) finishHover();
+    hoverOwner=this;
+    const auto token=++hoverTicket;
+    const QPointer<FilePanel> src=s_dragSource;
+    auto current=[this,src,token,row,session=spaceSession] {
+      return src && src==s_dragSource && hoverOwner==this && hoverTicket==token &&
+        isVisible() && src->isVisible() && !gTransferRunning.load() && row==folderHover &&
+        dragRows==rowRevision && dragListing==listingRequest && session==spaceSession &&
+        src->dragStartVersion==src->listingRequest;
+    };
+    QTimer::singleShot(700,Qt::PreciseTimer,this,[this,current,dir] {
+      if (!current() || engine::insideEngine() || !FCaption->dropFolder(dir,false,false)) return;
+      std::string error;
+      if (!FRemote && (!QFileInfo(dir).isDir() || QFileInfo(dir).isSymLink() || !QDir(dir).isReadable())) return;
+      auto listing=FRemote?(sessionList?sessionList(dir,&error):engine::listRemoteDir(s8(dir),&error,true)):
+        engine::listLocalDir(s8(dir));
+#ifdef FREESCP_SYNC_TEST
+      if (testHoverRead) testHoverRead();
+#endif
+      if (!error.empty() || !current()) return;
+      // Give pending leave, drop and cancellation events priority over a late listing.
+      QTimer::singleShot(0,this,[this,current,dir,listing=std::move(listing)]() mutable {
+        if (!current()) return;
+        if (hoverPath.isEmpty()) {
+          saveSelection();
+          hoverOriginal=std::move(FAll);
+        }
+        hoverPath=dir;
+        FAll=std::move(listing);
+        FCaption->setPath(dir);
+        applyFilters();
+        FView->scrollToTop();
+        dragRows=rowRevision;
+        folderHover=CurrentDirectoryDrop;
+      });
+    });
+  }
   void clearFolderDrop() {
+    ++hoverTicket;
     if (folderHover==-1) return;
     const int row=folderHover;
     folderHover=-1;
@@ -2076,7 +2145,8 @@ private:
       return true;
     }
     const auto *entry=row>=0 && row<int(FEntries.size()) ? &FEntries[row] : nullptr;
-    const bool current=s_dragSource!=this && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink));
+    const bool current=(commit && !hoverPath.isEmpty() && folderHover==CurrentDirectoryDrop) ||
+      ((s_dragSource!=this || !hoverPath.isEmpty()) && (!entry || (!entry->isDir && !entry->isParent && !entry->isLink)));
     if (!entry && !current) {
       clearFolderDrop();
       return false;
@@ -2085,11 +2155,16 @@ private:
     const auto name=entry ? u8(entry->name) : QString();
     const bool folder=entry && entry->isDir && !entry->isLink && !name.isEmpty() &&
                       name!="." && name!=".." && !name.contains('/');
-    const auto dest=current ? FPath : entry->isParent ? u8(engine::parentDir(s8(FPath))) :
-                    folder ? QDir(FPath).filePath(name) : QString();
+    const auto base=hoverPath.isEmpty()?FPath:hoverPath;
+    const auto dest=current ? base : entry->isParent ? u8(engine::parentDir(s8(base))) :
+                    folder ? QDir(base).filePath(name) : QString();
     const int hover=current ? CurrentDirectoryDrop : row;
-    if (dest.isEmpty() || (!current && dest==FPath) || action==Qt::IgnoreAction ||
-        (commit && folderHover!=hover) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
+    if (commit && !hoverPath.isEmpty() && folderHover==hover) {
+      restoreHover();
+      folderHover=CurrentDirectoryDrop;
+    }
+    if (dest.isEmpty() || (!current && dest==base) || action==Qt::IgnoreAction ||
+        (commit && folderHover!=hover && !(base!=FPath && folderHover==CurrentDirectoryDrop)) || !FCaption->dropFolder(dest,action==Qt::MoveAction,commit)) {
       clearFolderDrop();
       event->ignore();
     } else {
@@ -2100,6 +2175,7 @@ private:
         if (folderHover!=hover) {
           clearFolderDrop();
           folderHover=hover;
+          if (folder && !current) watchFolder(dest,row);
           // AppKit runs a nested tracking loop during a native drag.
           if (!current) FView->viewport()->repaint(0,FView->rowViewportPosition(row),FView->viewport()->width(),FView->rowHeight(row));
         }

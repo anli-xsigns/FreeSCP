@@ -7455,6 +7455,9 @@ int main(int argc, char ** argv)
     cbSession->setObjectName("restoreSession");
     cbSession->setChecked(workspace::restoreEnabled());
     envLay->addWidget(cbSession);
+    auto *hoverFolders=new QCheckBox(FscText::tr("Open folders after hovering for 700 ms while dragging"));
+    hoverFolders->setChecked(QSettings().value("drag/openFolders",true).toBool());
+    envLay->addWidget(hoverFolders);
     auto * cbUpd = new QCheckBox(FscText::tr("Check for new &versions at startup")); cbUpd->setChecked(updates::enabled());
     cbUpd->setObjectName("updateCheck");
     auto *channel=new QComboBox;
@@ -7816,6 +7819,7 @@ int main(int argc, char ** argv)
     gConfirmOverwrite = cbOvr->isChecked(); gAltColors = cbAlt->isChecked();
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());
+    QSettings().setValue("drag/openFolders",hoverFolders->isChecked());
     updates::setEnabled(cbUpd->isChecked());
     updates::setAutomatic(autoInstall->isChecked());
     QSettings().setValue("updates/channel",channel->currentText());

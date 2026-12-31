@@ -28,6 +28,11 @@ async def run(root):
         for folder in pair:
             for sub in ("Inbox", "bundle", "sent", "Other"):
                 (folder / sub).mkdir(parents=True)
+            (folder/"Inbox/Deep").mkdir()
+            (folder/"Inbox/Deep/marker").touch()
+            if folder==pair[0]:
+                for name in ("hover1","hover2"):
+                    (folder/name).write_text(name)
             for name in ("single", "bundle/nested", "mixed", "file", "sent/nested", "excluded",
                          "conflict", "cancel", "Inbox/conflict"):
                 (folder / name).write_text(folder.name + name)
@@ -88,6 +93,10 @@ async def run(root):
             assert (dst / "Inbox/conflict").read_text() == dst.name + "Inbox/conflict"
             assert (src / "cancel").exists() and not (dst / "Inbox/cancel").exists()
             assert not any((dst / "Other").iterdir())
+        for item in ("hover1","hover2"):
+            assert not (pair[0]/item).exists()
+            for folder in pair:
+                assert (folder/"Inbox/Deep"/item).read_text()==item
         assert (pair[1] / "blank").read_text() == "blank"
     print("PASS local both ways, upload and download, blank space, conflicts and stale rows")
     assert (root / "local/child/alias").samefile(root / "local/alias")

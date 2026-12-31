@@ -10745,6 +10745,10 @@ Trotzdem behalten?</translation>
         <source>Check the original connection and paths. Moves remove the source after success.</source>
         <translation>Prüfe die ursprüngliche Verbindung und die Pfade. Beim Verschieben wird die Quelle nach Erfolg entfernt.</translation>
     </message>
+    <message>
+        <source>Open folders after hovering for 700 ms while dragging</source>
+        <translation>Ordner beim Ziehen nach 700 ms Verweilen öffnen</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
