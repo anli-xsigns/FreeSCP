@@ -3205,6 +3205,12 @@ int main(int argc, char ** argv)
     const auto settings = overrideSettings ? *overrideSettings :
       profileTransfers(!editor && (upload || download) ? transferSite() : QString());
     if ((download || upload) && !editor) session = origin ? origin->sessionId : boundTab >= 0 ? tabSessions[boundTab].sessionId : visibleSession();
+    QMap<QString,QString> renamed;
+    if (!settings.targetName.empty() &&
+        !destinationNames::resolve(paths,directory,u8(settings.targetName),!upload && !download,renamed)) {
+      appMessage(&window,FscText::tr("Target name"),FscText::tr("Choose valid, distinct destination names that do not replace a source."));
+      return;
+    }
     QStringList sources=paths;
     QMap<QString,destinationNames::Item> mapped;
     if (settings.namePolicy && !editor && !relay && !deliver && !move) {
@@ -3232,9 +3238,9 @@ int main(int argc, char ** argv)
     quint64 undoGroup=0;
     for (const auto & path : sources) {
       const QFileInfo file(path);
-      auto name = file.fileName();
+      auto name = renamed.value(path,file.fileName());
       if (name.isEmpty() || name == "." || name == "..") continue;
-      if ((download || upload) && !editor && !relay) {
+      if ((download || upload) && !editor && !relay && !renamed.contains(path)) {
         if (settings.fileNameCase == 1) name = name.toUpper();
         if (settings.fileNameCase == 2) name = name.toLower();
       }
@@ -3249,6 +3255,13 @@ int main(int argc, char ** argv)
       jobs.push_back({id, session, path, dest, op, download, upload, move, editor, forceConfirm || gConfirmOverwrite, settings});
       bool folder = false;
       qint64 size = -1;
+      if (!renamed.isEmpty()) {
+        auto &job=jobs.back();
+        job.settings.targetName.clear();
+        job.settings.fileNameCase=0;
+        if (!mapped.contains(path) && name!=file.fileName()) job.settings.targetName=name.toStdString();
+        job.confirm=true;
+      }
       jobs.back().pasted = copied != nullptr;
       if (download && copied) {
         const auto e = copied->value(path);
@@ -4352,6 +4365,15 @@ int main(int argc, char ** argv)
     }
     auto * edit = new QLineEdit(defTarget); edit->setReadOnly(fixed); edit->setMinimumWidth(380); edit->selectAll();
     lay->addWidget(edit);
+    auto *pattern=new QLineEdit(&d);
+    pattern->setObjectName("targetPattern");
+    pattern->setPlaceholderText(FscText::tr("Leave blank to keep the original names"));
+    if (!fixed) {
+      auto *label=new QLabel(FscText::tr("Target name or pattern (e.g. *.bak)"),&d);
+      label->setBuddy(pattern);
+      lay->addWidget(label);
+      lay->addWidget(pattern);
+    } else pattern->hide();
     choice.addControls(&d, lay);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     bb->addButton(handbook::button(&d,"transfer"),QDialogButtonBox::HelpRole);
@@ -4367,6 +4389,7 @@ int main(int argc, char ** argv)
       return {};
     }
     selected = choice.settings;
+    if (!fixed) selected.targetName=pattern->text().toStdString();
     return edit->text();
   };
   // A directory as typed in a dialog -> the path the panel will show for it: relative to the panel's

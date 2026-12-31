@@ -11,10 +11,58 @@
 #include <QRegularExpression>
 #include <QVBoxLayout>
 #include <QLabel>
+#include <sys/stat.h>
+#include <set>
 
 namespace destinationNames {
 using Settings=engine::TransferSettings;
 inline QString key(QString path) {return path.normalized(QString::NormalizationForm_C).toCaseFolded();}
+// A star in the stem retains the original stem. A star after the last
+// dot retains the extension. Expansion happens once, before creating jobs.
+inline QString expand(const QString &pattern,const QString &original) {
+  if (pattern.isEmpty() || pattern=="*" || pattern=="*.*") return original;
+  const auto dot=original.lastIndexOf('.');
+  const auto split=pattern.lastIndexOf('.');
+  const auto stem=dot>0?original.left(dot):original;
+  const auto extension=dot>0?original.mid(dot+1):QString();
+  auto name=split>0?pattern.left(split):pattern;
+  name.replace('*',stem);
+  if (split>0) {
+    auto suffix=pattern.mid(split+1);
+    if (suffix.isEmpty()) return {};
+    suffix.replace('*',extension);
+    if (!suffix.isEmpty()) name+='.'+suffix;
+  }
+  return name;
+}
+
+inline bool resolve(const QStringList &paths,const QString &dir,const QString &pattern,
+                    bool local,QMap<QString,QString> &names) {
+  QSet<QString> used,sources;
+  std::set<std::pair<dev_t,ino_t>> identities;
+  if (local) for (const auto &src:paths) {
+    sources.insert(key(QDir::cleanPath(src)));
+    struct stat info;
+    if (!::stat(QFile::encodeName(src).constData(),&info)) identities.emplace(info.st_dev,info.st_ino);
+  }
+  for (const auto &path:paths) {
+    const auto leaf=expand(pattern,QFileInfo(path).fileName());
+    if (!transfer::validTargetName(leaf) || leaf.toUtf8().size()>255) return false;
+    const auto target=QDir::cleanPath(QDir(dir).filePath(leaf));
+    const auto id=key(target);
+    if (used.contains(id) || sources.contains(id)) return false;
+    if (local) {
+      struct stat info;
+      if (!::stat(QFile::encodeName(target).constData(),&info) && identities.count({info.st_dev,info.st_ino}))
+        return false;
+      for (auto parent=QFileInfo(id).path();parent!="/" && parent!=".";parent=QFileInfo(parent).path())
+        if (sources.contains(parent)) return false;
+    }
+    used.insert(id);
+    names.insert(path,leaf);
+  }
+  return true;
+}
 inline QString convert(QString name,const Settings &settings,QStringList &reasons) {
   const bool windows=settings.namePolicy==1;
   const auto replacement=settings.nameReplacement?'-':'_';
@@ -72,7 +120,7 @@ struct Plan {
     filter.download=download;
     if (!filter.included(path,source.folder,source.size,download && stamp?stamp+25569LL*86400LL:stamp,error)) return error.empty();
     QStringList reasons;
-    const auto proposed=convert(original,settings,reasons);
+    const auto proposed=convert(parent<0?expand(QString::fromStdString(settings.targetName),original):original,settings,reasons);
     QString name=proposed;
     const auto taken=[&](const QString &candidate) {
       const auto pathKey=key(QDir(directory).filePath(candidate));

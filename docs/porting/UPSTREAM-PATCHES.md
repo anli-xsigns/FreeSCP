@@ -374,3 +374,14 @@ out-of-scope rows before they reach the move planner. Local comparisons skip
 unselected subtrees during both scans. A partial run cannot establish a full
 history baseline. A prior baseline is invalidated before changes.
 See tests/syncselection.py and tests/syncmoves.py for isolated SFTP checks.
+
+## FSC-325 · F5/F6 destination names
+
+Adapted `1f99aea42` to the fork's shared submit path. The directory keeps
+its existing meaning. A separate optional field takes a literal name or a
+star pattern. The stem and extension are expanded before queue creation
+(`*.bak` keeps the stem, `*.*` keeps the name). Reject invalid, duplicated and
+self-replacing destinations as a batch. The existing transfer settings,
+queue serialization, conflict handling and bridge already support a literal
+targetName per item. The pattern is never saved to a preset.
+See tests/targetmask.py for the offscreen dialogs and local/SFTP checks.
