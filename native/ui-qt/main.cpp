@@ -4365,7 +4365,9 @@ int main(int argc, char ** argv)
   // WinSCP-style Copy/Move dialog: shows the count + an editable target directory. Returns the target
   // (empty = cancelled). If the user changes the target, the dest panel is navigated there first so
   // the transfer + the post-transfer refresh both target it.
-  auto showCopyDialog = [&](const QString & op, int count, const QString & defTarget, engine::TransferSettings & selected,bool fixed=false) -> QString {
+  auto showCopyDialog = [&](const QString & op, FilePanel *src,FilePanel *dst,const QStringList &names,
+                            const QString & defTarget, engine::TransferSettings & selected,bool move,bool fixed=false) -> QString {
+    const int count=names.size();
     TransferChoice choice;
     choice.site = transferSite();
     QDialog d(&window); d.setWindowTitle(op);
@@ -4392,6 +4394,21 @@ int main(int argc, char ** argv)
     choice.addControls(&d, lay);
     auto * bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     bb->addButton(handbook::button(&d,"transfer"),QDialogButtonBox::HelpRole);
+    auto *preview=bb->addButton(FscText::tr("Transfer preview"),QDialogButtonBox::ActionRole);
+    preview->setObjectName("previewTransfer");
+    QObject::connect(preview,&QPushButton::clicked,&d,[&] {
+      if (busy()) { QMessageBox::information(&d,op,FscText::tr("Wait for the current operation to finish.")); return; }
+      auto dir=edit->text().trimmed();
+      if (dir.isEmpty()) return;
+      if (!dir.startsWith('/')) dir=QDir(dst->path()).filePath(dir);
+      auto options=choice.settings;
+      if (!fixed) options.targetName=pattern->text().toStdString();
+      if (src->isRemote() && dst->isRemote()) options={};
+      QStringList paths;
+      for (const auto &name:names) paths<<QDir(src->path()).filePath(name);
+      destinationNames::Plan plan{options,src->isRemote(),dst->isRemote()};
+      plan.preview(&d,paths,u8(panellogic::normalizePath(s8(dir))),move);
+    });
     bb->button(QDialogButtonBox::Ok)->setText(op);
     lay->addWidget(bb);
     QObject::connect(bb, &QDialogButtonBox::accepted, &d, &QDialog::accept);
@@ -4422,7 +4439,7 @@ int main(int argc, char ** argv)
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Copy"), FscText::tr("Remote-to-remote copy is not supported yet.")); return; }
     engine::TransferSettings selected;
-    QString target = showCopyDialog(FscText::tr("Copy"), files.size(), dst->path(), selected);
+    QString target = showCopyDialog(FscText::tr("Copy"), active,dst,files,dst->path(),selected,false);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
     if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
@@ -4448,7 +4465,7 @@ int main(int argc, char ** argv)
     if (active->isRemote() && dst->isRemote())
     { appMessage(&window, FscText::tr("Move"), FscText::tr("Remote-to-remote move is not supported yet.")); return; }
     engine::TransferSettings selected;
-    QString target = showCopyDialog(FscText::tr("Move"), files.size(), dst->path(), selected);
+    QString target = showCopyDialog(FscText::tr("Move"), active,dst,files,dst->path(),selected,true);
     if (target.isEmpty()) return;
     target = resolveTarget(dst, target);
     if (explorer->isChecked() || (gTransferRunning.load() && dst->isRemote() && target!=dst->path())) {
@@ -5442,7 +5459,7 @@ int main(int argc, char ** argv)
     if (busy()) return;
     const auto session=visibleSession();
     engine::TransferSettings settings;
-    auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),names.size(),dest,settings,true);
+    auto target=showCopyDialog(move?FscText::tr("Move"):FscText::tr("Copy"),src,dst,names,dest,settings,move,true);
     if (target!=dest || session!=visibleSession() || busy() || !valid()) return;
     if (src==dst && src->isRemote()) {
       if (names.size()==1 && s3Folder(src,names.first())) {

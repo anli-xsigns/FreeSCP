@@ -111,7 +111,7 @@
         d->reject();
       });
       engine::TransferSettings chosen;
-      require(showCopyDialog(FscText::tr("Copy"),1,target,chosen).isEmpty(),"cancel");
+      require(showCopyDialog(FscText::tr("Copy"),left,right,{"example"},target,chosen,false).isEmpty(),"cancel");
       const auto key="transferProfiles/"+site+"/selection";
       for (QString selection:{QString("custom"),first}) {
         QSettings().setValue(key,selection);
@@ -197,7 +197,7 @@
         if (speed) require(d->findChild<QLabel *>("effectiveSettings")->text().contains(QString::number(speed)), "effective limit");
         if (mode == "cancel") d->reject(); else d->accept();
       });
-      const auto path = showCopyDialog(mode == "once" ? "Move" : "Copy", 2, target, selected);
+      const auto path = showCopyDialog(mode == "once" ? "Move" : "Copy",left,right,{"one","two"},target,selected,mode=="once");
       require(path == (mode == "cancel" ? QString() : target), "copy choices");
       return selected;
     };

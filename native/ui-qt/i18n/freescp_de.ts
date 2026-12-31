@@ -10561,6 +10561,50 @@ Trotzdem behalten?</translation>
         <source>Percent encoding</source>
         <translation>Prozentkodierung</translation>
     </message>
+    <message>
+        <source>Transfer preview</source>
+        <translation>Übertragungsvorschau</translation>
+    </message>
+    <message>
+        <source>Wait for the current operation to finish.</source>
+        <translation>Bitte warte, bis der laufende Vorgang beendet ist.</translation>
+    </message>
+    <message>
+        <source>Excluded by filter</source>
+        <translation>Durch Filter ausgeschlossen</translation>
+    </message>
+    <message>
+        <source>Destination is up to date</source>
+        <translation>Ziel ist aktuell</translation>
+    </message>
+    <message>
+        <source>Incomplete preview. Cannot read or safely map this path: %1</source>
+        <translation>Vorschau unvollständig. Dieser Pfad lässt sich nicht lesen oder sicher zuordnen: %1</translation>
+    </message>
+    <message>
+        <source>Merge folder</source>
+        <translation>Ordner zusammenführen</translation>
+    </message>
+    <message>
+        <source>Review replacement</source>
+        <translation>Ersetzen prüfen</translation>
+    </message>
+    <message>
+        <source>Create folder</source>
+        <translation>Ordner anlegen</translation>
+    </message>
+    <message>
+        <source>Keep source</source>
+        <translation>Quelle behalten</translation>
+    </message>
+    <message>
+        <source>Remove source on success</source>
+        <translation>Quelle bei Erfolg entfernen</translation>
+    </message>
+    <message>
+        <source>%1 files · %2 known bytes · %3 conflicts</source>
+        <translation>%1 Dateien · %2 bekannte Bytes · %3 Konflikte</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

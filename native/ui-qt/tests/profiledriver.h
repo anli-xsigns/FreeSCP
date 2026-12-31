@@ -74,7 +74,7 @@
         }
         d->accept();
       });
-      require(!showCopyDialog("Copy", 1, root, selected).isEmpty(), "confirmed choice");
+      require(!showCopyDialog("Copy",left,right,{"example"},root,selected,false).isEmpty(), "confirmed choice");
       return selected.speedLimitKB;
     };
     require(selection(0) == global && profileTransfers(b).speedLimitKB == 83, "override");
