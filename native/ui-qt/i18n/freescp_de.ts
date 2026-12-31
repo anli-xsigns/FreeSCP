@@ -10761,6 +10761,18 @@ Trotzdem behalten?</translation>
         <source>Fit visible columns to contents</source>
         <translation>Sichtbare Spalten an Inhalt anpassen</translation>
     </message>
+    <message>
+        <source>Preview sidebar</source>
+        <translation>Vorschau in der Seitenleiste</translation>
+    </message>
+    <message>
+        <source>Preview cancelled</source>
+        <translation>Vorschau abgebrochen</translation>
+    </message>
+    <message>
+        <source>Loading preview…</source>
+        <translation>Vorschau wird geladen…</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

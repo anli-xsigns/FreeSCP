@@ -170,6 +170,7 @@
 #include "diffview.h"
 #include "panelcompare.h"
 #include "filepanel.h"
+#include "previewdock.h"
 #include "storagelimits.h"
 #include "storagereports.h"
 #include "storagemap.h"
@@ -6042,6 +6043,18 @@ int main(int argc, char ** argv)
                            QDir(active->path()).filePath(files.first()));
     viewer.exec();
   };
+  auto *previewDock=new PreviewDock(&window,[&]{return active;},visibleSession,tabBar);
+  for (auto *pane : {left,right}) {
+    const auto activate=pane->onActivated;
+    pane->onActivated=[&,activate,pane] {
+      const bool changed=active!=pane;
+      activate();
+      if (changed) previewDock->schedule();
+    };
+    auto refresh=[&,pane]{if (pane==active) previewDock->schedule();};
+    QObject::connect(pane->view()->selectionModel(),&QItemSelectionModel::selectionChanged,previewDock,refresh);
+    QObject::connect(pane->view()->model(),&QAbstractItemModel::modelReset,previewDock,refresh);
+  }
   auto doPreview = [&] {
     if (busy()) return;
     auto *pane = active;
@@ -8331,6 +8344,7 @@ int main(int argc, char ** argv)
     });
     mFiles->addAction(FscText::tr("Follow remote log…"),followLog);
     mFiles->addAction(FscText::tr("Preview"), doPreview);
+    mFiles->addAction(previewDock->toggleViewAction());
     mFiles->addAction(appIcon("open"), FscText::tr("&Open\tF3"), doOpen);
     auto * once=mFiles->addMenu(FscText::tr("Open with…"));
     once->setObjectName("openWith");
