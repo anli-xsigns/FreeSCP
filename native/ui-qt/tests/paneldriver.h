@@ -1612,7 +1612,7 @@
       const int n = pane->isRemote() ? 7 : 6;
       header->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      require(popup && popup->actions().size()==n+5,"columns");
+      require(popup && popup->actions().size()==n+6,"columns");
       auto actions = popup->actions();
       require(!actions[0]->isEnabled() && actions[0]->isChecked(),"name fixed");
       require(actions[index]->isChecked()!=hidden && header->isSectionHidden(index)==hidden,"column state");
@@ -1687,7 +1687,9 @@
     if (args.first()=="restart") {
       left->view()->horizontalHeader()->customContextMenuRequested(QPoint(10,10));
       auto * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-      popup->actions().last()->trigger();
+      auto *restore=popup->findChild<QAction*>("restoreColumns");
+      require(restore,"restore columns");
+      restore->trigger();
       popup->close();
       menu(left,1,false,false);
       menu(right,4,true,false);
