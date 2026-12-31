@@ -1146,10 +1146,11 @@ int main(int argc, char ** argv)
   bool queuePaused = false;
 #ifdef Q_OS_MACOS
   bool showDock=QSettings().value("menu/dockProgress",true).toBool();
+  bool dockAll=QSettings().value("menu/dockAll",false).toBool();
   auto refreshDock=[&] {
     int active=0;
     for (auto id:std::as_const(running)) if (!parked.contains(id)) ++active;
-    dockProgress::display(showDock && !totals.empty(),active,totals.percent(),
+    dockProgress::display(showDock && !totals.empty(),dockAll ? totals.openCount() : active,totals.percent(),
                           queuePaused || (!active && !parked.isEmpty()));
   };
   macMenu::Status menuBarStatus;
@@ -7248,6 +7249,13 @@ int main(int argc, char ** argv)
     dockOption->setObjectName("macDockProgress");
     dockOption->setChecked(showDock);
     envLay->addWidget(dockOption);
+    auto *dockCount=new QComboBox;
+    dockCount->setObjectName("dockCount");
+    dockCount->addItems({FscText::tr("Running jobs only"),FscText::tr("All open jobs")});
+    dockCount->setCurrentIndex(dockAll ? 1 : 0);
+    dockCount->setEnabled(showDock);
+    QObject::connect(dockOption,&QCheckBox::toggled,dockCount,&QWidget::setEnabled);
+    envLay->addWidget(dockCount);
     auto *finderIcons=new QCheckBox(FscText::tr("Show individual Finder icons for local files"));
     finderIcons->setObjectName("finderIcons");
     auto *thumbnails=new QCheckBox(FscText::tr("Show local PNG and JPEG thumbnails"));
@@ -7546,6 +7554,8 @@ int main(int argc, char ** argv)
     QSettings().setValue("menu/stayRunning",stay->isChecked());
     menuBarStatus.enable(showMenu->isChecked());
     showDock=dockOption->isChecked();
+    dockAll=dockCount->currentIndex()==1;
+    QSettings().setValue("menu/dockAll",dockAll);
     QSettings().setValue("menu/dockProgress",showDock);
     QSettings().setValue("panel/finderIcons",finderIcons->isChecked());
     QSettings().setValue("panel/thumbnails",thumbnails->isChecked());

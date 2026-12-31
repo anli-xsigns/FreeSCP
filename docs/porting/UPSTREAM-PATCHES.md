@@ -422,3 +422,11 @@ octal mode. Validate before creating. Apply non-recursively only after
 successful creation and separate chmod failures from creation failures.
 Refresh and report observed rights. tests/listnames.py checks actual SFTP
 modes, cancellation, invalid input, conflicts and a denied chmod.
+
+## FSC-330 · Optional Dock count for all open jobs
+
+Adapt the count from `e0a61795d` to the existing FSC-127 tile. Use the
+live queue samples for the optional total, independent of retained history.
+Keep the active count as default and use it for pause detection in both
+modes. No new notification. The macOS dock-test driver checks both counts,
+tile rendering, queue removal and persistence in an isolated guest.
