@@ -659,6 +659,9 @@ public:
 
     auto * hh = FView->horizontalHeader();
     hh->setContextMenuPolicy(Qt::CustomContextMenu);
+    // Replace Qt's sampled resize with a bounded measurement of all filtered rows.
+    QObject::disconnect(hh,&QHeaderView::sectionHandleDoubleClicked,FView,nullptr);
+    connect(hh,&QHeaderView::sectionHandleDoubleClicked,this,[this](int col){fitColumn(col);});
     connect(hh,&QHeaderView::customContextMenuRequested,this,[this,hh](QPoint pos) {
       auto * menu = new QMenu(hh);
       menu->setAttribute(Qt::WA_DeleteOnClose);
@@ -692,7 +695,10 @@ public:
       menu->addAction(FscText::tr("Restore default columns"),this,[this] {
         for (auto column : FColumns) QSettings().remove(columnKey(column));
         applyVisibility();
-      });
+      })->setObjectName("restoreColumns");
+      menu->addAction(FscText::tr("Fit visible columns to contents"),this,[this,hh] {
+        for (int i=0;i<hh->count();++i) if (!hh->isSectionHidden(i)) fitColumn(i);
+      })->setObjectName("fitColumns");
       menu->popup(hh->viewport()->mapToGlobal(pos));
     });
     hh->setSectionsClickable(true);
@@ -2217,6 +2223,34 @@ private:
     switch (c) { case ColName: return 180; case ColSize: return 72; case ColType: return 118;
                  case ColChanged: return qMax(132, panelTimeWidth()); case ColRights: return 80; case ColOwner: return 66; case ColGroup: return 60; case ColUsage: return 178; case ColGit: return 210; }
     return 80;
+  }
+  void fitColumn(int col) {
+    auto *header=FView->horizontalHeader();
+    if (FConfiguring || col<0 || col>=int(FColumns.size()) || header->isSectionHidden(col)) return;
+    const auto kind=FColumns[col];
+    const auto label=FModel->headerData(col,Qt::Horizontal).toString();
+    const int heading=qMax(header->sectionSizeHint(col),header->fontMetrics().horizontalAdvance(label)+24);
+    const int limit=qMin(header->maximumSectionSize(),qMax(heading,FView->viewport()->width()*7/10));
+    int width=heading;
+    const auto fm=FView->fontMetrics();
+    for (int row=0;row<int(FEntries.size()) && width<limit;++row) {
+      const auto &entry=FEntries[row];
+      int extra=12;
+      QString value;
+      if (kind==ColName) {
+        value=u8(entry.name);
+        extra+=FView->iconSize().width()+6;
+        const auto path=QDir(FPath).filePath(value);
+        if (marks.contains(path) || (row<int(ruleColors.size()) && ruleColors[row])) extra+=16;
+        if (notes.contains(path)) extra+=16;
+      } else {
+        const auto index=FModel->index(row,col);
+        value=index.data().toString();
+        if (!index.data(Qt::DecorationRole).isNull()) extra+=FView->iconSize().width()+6;
+      }
+      width=qMax(width,fm.horizontalAdvance(value)+extra);
+    }
+    header->resizeSection(col,qMin(width,limit));
   }
   // WinSCP's default columns: local = Name, Size, Type, Changed; remote = Name, Size, Changed, Rights, Owner, Group.
   void configureColumns()

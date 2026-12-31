@@ -1,3 +1,61 @@
+  uiCmd["fit-test"] = [&](const QStringList &) {
+    using syncTest::require;
+    const QString name=QString(55,QChar(0x754c))+".txt";
+    const auto root=qEnvironmentVariable("SYNC_ROOT");
+    QFile f(QDir(root).filePath(name));
+    require(f.open(QIODevice::WriteOnly),"local fixture");
+    f.close();
+    require(left->navigate(root),"local folder");
+    auto *local=left->view()->horizontalHeader();
+    local->resizeSection(0,80);
+    local->sectionHandleDoubleClicked(0);
+    require(local->sectionSize(0)>100,"local Unicode name");
+    std::vector<engine::DirEntry> source(20001);
+    for(int i=0;i<20000;++i) source[i].name="item-"+std::to_string(i)+".bin";
+    source.back().name="zzz"+name.toStdString();
+    int requests=0;
+    right->sessionList=[&](const QString &path,std::string*) {
+      ++requests;
+      return path=="/bulk"?source:std::vector<engine::DirEntry>{};
+    };
+    right->setRemote("Synthetic");
+    auto *view=right->view();
+    auto *h=view->horizontalHeader();
+    right->navigate("/empty");
+    h->sectionHandleDoubleClicked(0);
+    require(h->sectionSize(0)>=h->sectionSizeHint(0),"empty heading");
+    require(right->navigate("/bulk"),"bulk");
+    const int before=requests;
+    h->resizeSection(1,155);
+    h->sectionHandleDoubleClicked(0);
+    const int bound=view->viewport()->width()*7/10;
+    require(h->sectionSize(0)==bound && h->sectionSize(1)==155,"bounded single resize");
+    right->setFilter("*.bin");
+    right->selectNames({"item-2.bin"});
+    h->hideSection(2);
+    h->moveSection(1,0);
+    auto sort=h->sortIndicatorSection();
+    h->customContextMenuRequested(QPoint(10,10));
+    auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    auto *action=popup?popup->findChild<QAction*>("fitColumns"):nullptr;
+    require(action,"fit menu");
+    action->trigger();
+    popup->close();
+    const int fitted=h->sectionSize(0);
+    require(fitted<bound && h->sectionSize(1)!=155 && h->isSectionHidden(2) &&
+            h->visualIndex(1)==0 && sort==h->sortIndicatorSection() &&
+            right->selectedItems().contains("item-2.bin"),"filtered menu preserves state");
+    auto font=view->font();
+    font.setPixelSize(22);
+    view->setFont(font);
+    h->sectionHandleDoubleClicked(0);
+    require(h->sectionSize(0)>fitted,"font");
+    h->resizeSection(0,234);
+    require(h->sectionSize(0)==234 && requests==before,"manual and no refetch");
+    right->sessionList={};
+    right->setLocal();
+    qInfo("PASS fit");
+  };
   uiCmd["load-test"] = [&](const QStringList &args) {
     using syncTest::require;
     const int cycles=args.first().toInt();

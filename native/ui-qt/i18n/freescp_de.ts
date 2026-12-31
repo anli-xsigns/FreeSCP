@@ -10757,6 +10757,10 @@ Trotzdem behalten?</translation>
         <source>Preview unavailable</source>
         <translation>Vorschau nicht verfügbar</translation>
     </message>
+    <message>
+        <source>Fit visible columns to contents</source>
+        <translation>Sichtbare Spalten an Inhalt anpassen</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
