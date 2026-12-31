@@ -1,5 +1,6 @@
 #pragma once
 #include "writeguard.h"
+#include "transferspace.h"
 #include "editguard.h"
 #include <QCheckBox>
 #include <QLabel>
@@ -80,13 +81,14 @@ public:
     if (!key.isEmpty()) dir=QSettings().value(key+"directory").toString();
   }
   bool enabled() const {return !dir.isEmpty();}
-  bool take(QString path,QByteArray expected={}) {
+  QString directory() const {return dir;}
+  bool take(QString path,QByteArray expected={},const transfer::Metadata *approved=nullptr) {
     if (key.isEmpty()) return false;
     if (!enabled()) return true;
     path=QDir::cleanPath(path);
     std::string error;
     auto meta=transfer::inspectPath(path,remote,error);
-    if (!error.empty() || meta.link || meta.folder) return false;
+    if (!error.empty() || meta.link || meta.folder || (approved && !meta.sameAs(*approved))) return false;
     if (!meta.exists) return expected.isEmpty() || expected=="missing";
     if (!remote && !QFileInfo(path).isFile()) return false;
     if (!safeDir(dir,remote) || !safeDir(QFileInfo(path).path(),remote)) return false;
@@ -128,33 +130,34 @@ public:
     captured<<r;
     return true;
   }
-  bool tree(QString source,QString target,bool fromServer,int changeCase) {
+  bool capture(const QMap<QString,transfer::Metadata> &targets,const QString &destination,
+               const QString &source,bool fromServer,bool folder,qint64 writing,QString &problem,QByteArray expected={}) {
     if (!enabled()) return true;
-    if (target==dir || dir.startsWith(target+"/") ||
-        (remote==fromServer && (source==dir || dir.startsWith(source+"/")))) return false;
-    std::string error;
-    const auto dst=transfer::inspectPath(target,remote,error);
-    if (!error.empty() || dst.link) return false;
-    if (!dst.exists) return true;
-    if (!dst.folder) return take(target);
-    const auto src=transfer::inspectPath(source,fromServer,error);
-    if (!error.empty() || !src.folder || src.link) return false;
-    QStringList names;
-    if (fromServer) {
-      for (const auto &e : engine::listRemoteDir(source.toStdString(),&error,true)) {
-        if (e.isParent) continue;
-        if (e.isLink) return false;
-        names << QString::fromStdString(e.name);
-      }
-      if (!error.empty()) return false;
-    } else {
-      if (!QFileInfo(source).isReadable()) return false;
-      names=QDir(source).entryList(QDir::AllEntries|QDir::Hidden|QDir::System|QDir::NoDotAndDotDot);
+    if (folder && (destination==dir || dir.startsWith(destination+"/") ||
+        (remote==fromServer && (source==dir || dir.startsWith(source+"/"))))) return false;
+    transferSpace::Need need;
+    for (const auto &meta:targets) if (meta.exists) {
+      need.add(meta.size);
+      if (remote) need.temporary=qMax(need.temporary,meta.size);
     }
-    for (const auto &name : names) {
-      if (name.isEmpty() || name=="." || name==".." || name.contains('/')) return false;
-      const auto leaf=changeCase==1 ? name.toUpper() : changeCase==2 ? name.toLower() : name;
-      if (!tree(QDir(source).filePath(name),QDir(target).filePath(leaf),fromServer,changeCase)) return false;
+    if (need.bytes || !need.complete) {
+      const auto parent=QFileInfo(destination).path();
+      if (remote || QStorageInfo(dir).device()==QStorageInfo(parent).device()) need.add(writing);
+      const auto space=transferSpace::check(need,dir,remote?engine::activeSessionId():0);
+      if (space.shortfall()) {problem=space.text();return false;}
+      if (need.temporary) {
+        const auto local=transferSpace::check({need.temporary},QDir::tempPath(),0);
+        if (local.shortfall()) {problem=local.text();return false;}
+      }
+    }
+    for (auto it=targets.cbegin();it!=targets.cend();++it) {
+      problem=it.key();
+      if (!take(it.key(),expected,&it.value())) return false;
+    }
+    // A later sibling can take time to save. Revalidate the whole set.
+    for (const auto &r:captured) {
+      problem=r.target;
+      if (editguard::version(r.target,remote)!=r.hash) return false;
     }
     return true;
   }
