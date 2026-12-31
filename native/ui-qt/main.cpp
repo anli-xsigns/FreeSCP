@@ -6063,6 +6063,7 @@ int main(int argc, char ** argv)
     storageComparison->raise();
   };
   QPointer<serverSearch::Dialog> serverFinder;
+  std::function<void(int)> showSearchLine;
   auto openServerSearch=[&] {
     if (serverFinder) {serverFinder->raise();return;}
     QList<serverSearch::Target> sources;
@@ -6078,7 +6079,7 @@ int main(int argc, char ** argv)
       window.statusBar()->showMessage(FscText::tr("Background connection unavailable."),6000);
       return;
     }
-    serverFinder=new serverSearch::Dialog(&window,sources,[&](int id,QString path) {
+    serverFinder=new serverSearch::Dialog(&window,sources,[&](int id,QString path,int line) {
       if (engine::credentialsLocked || busy()) return false;
       for (int i=0;i<int(tabSessions.size());++i) {
         const auto &tab=tabSessions[i];
@@ -6091,7 +6092,9 @@ int main(int argc, char ** argv)
         right->selectNames({name});
         if (!right->selectedItems().contains(name)) return false;
         right->view()->setFocus();
+        right->onActivated();
         window.raise();
+        if (line>0) showSearchLine(line);
         return true;
       }
       return false;
@@ -6417,7 +6420,7 @@ int main(int argc, char ** argv)
   static QList<QPointer<EditorWindow>> editors;      // open editor windows (the scripted checks address the last one)
   auto *editorTabs=new EditorTabs(&window);
   editorTabs->selected=[](EditorWindow *ed){drafts::Session::last=ed;};
-  auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={},QString created={}) {
+  auto editFile = [&](bool forceInternal,std::optional<drafts::Record> recovery={},QString created={},int line=0) {
     if (busy()) return;
     bool fromDraft=recovery && recovery->when.isValid();
     QStringList sel = !created.isEmpty()?QStringList{created}:recovery?QStringList{QFileInfo(recovery->path).fileName()}:active->selectedFiles();
@@ -6451,6 +6454,7 @@ int main(int argc, char ** argv)
     }
     if (auto *open=editorTabs->find(identity)) {
       editorTabs->activate(open);
+      if (line>0) open->goToLine(line);
       return;
     }
     QString localPath;
@@ -6608,7 +6612,9 @@ int main(int argc, char ** argv)
     if (!recovery) remember();
     editors.append(ed);
     editorTabs->append(ed,identity,path,origin);
+    if (line>0) ed->goToLine(line);
   };
+  showSearchLine=[&](int line){editFile(true,{},{},line);};
   auto configureSearch=[&](documentSearch::Review &dialog) {
     dialog.jump=[&,id=visibleSession()](const documentSearch::Source &source,int offset){
       auto *ed=source.editor.data();

@@ -30,6 +30,69 @@
     d.paths[a]->setText("/scope");
     d.paths[b]->setText("/scope");
     row(0)->setCheckState(0,Qt::Checked);
+    if (args.first()=="contents") {
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      row(1)->setCheckState(0,Qt::Checked);
+      d.mask->setText("*.txt");
+      d.filters.text->setText("Grüße");
+      d.filters.limit->setText("1");
+      auto confirm=[&](bool yes) {
+        QTimer::singleShot(0,&d,[yes]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          syncTest::require(box,"content consent");
+          box->button(yes?QMessageBox::Yes:QMessageBox::Cancel)->click();
+        });
+        d.begin();
+      };
+      confirm(false);
+      require(!d.running() && d.workers().isEmpty(),"refusal");
+      QFile marker(root+"/allowed");
+      require(marker.open(QIODevice::WriteOnly),"allow");
+      marker.close();
+      confirm(true);
+      wait();
+      int hits=0,binary=0,large=0,failed=0;
+      QSet<int> seen;
+      QTreeWidgetItem *last=nullptr;
+      for (int i=0;i<d.results->topLevelItemCount();++i) {
+        auto *item=d.results->topLevelItem(i);
+        auto line=item->text(2).toInt();
+        if (line) {
+          require(item->text(1)=="/scope/match.txt" && (line==2 || line==3) &&
+                  item->text(3).size()<=160 && item->text(3).contains("Grüße"),"excerpt");
+          seen.insert(item->data(0,Qt::UserRole).toInt());
+          if (line==3) last=item;
+          ++hits;
+        } else {
+          binary+=item->text(3)==FscText::tr("Binary or invalid UTF-8");
+          large+=item->text(3)==FscText::tr("Too large");
+          failed+=item->text(3)==FscText::tr("Unreadable");
+        }
+      }
+      qInfo()<<"counts"<<hits<<binary<<large<<failed;
+      require(hits==4 && seen.size()==2 && binary==2 && large==2 && failed==1,"two servers and skips");
+      require(last && d.focusHit(last) && visibleSession()==last->data(0,Qt::UserRole).toInt(),"line jump");
+      auto *editor=editorTabs->current();
+      auto *text=editor?editor->findChild<QPlainTextEdit*>():nullptr;
+      require(text && text->textCursor().blockNumber()==2 && editor->close(),"line in editor");
+      d.paths[b]->setText("/cancel");
+      d.filters.limit->setText("9");
+      row(0)->setCheckState(0,Qt::Unchecked);
+      QTimer cancelRead;
+      QObject::connect(&cancelRead,&QTimer::timeout,&d,[&] {
+        if (QFile::exists(root+"/streaming")) {
+          d.stopAll();
+          cancelRead.stop();
+        }
+      });
+      cancelRead.start(1);
+      confirm(true);
+      wait();
+      require(!cancelRead.isActive() && d.workers().first()->stop && !d.results->topLevelItemCount(),"content cancellation");
+      d.close();
+      qInfo("PASS server contents");
+      return;
+    }
     d.mask->setText("sub");
     d.filters.kind->setCurrentIndex(2);
     row(0)->setCheckState(0,Qt::Checked);
