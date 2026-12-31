@@ -11,6 +11,7 @@
 #include "transfernotifications.h"
 #include <QTemporaryDir>
 #include "hostkeys.h"
+#include "installkey.h"
 #include <QScopeGuard>
 #include <cstdlib>
 #include <cstdio>
@@ -8136,6 +8137,16 @@ int main(int argc, char ** argv)
     mTabs->addAction(appIcon("info"),FscText::tr("My crontab"),openCron);
     mTabs->addAction(appIcon("info"),FscText::tr("Server file systems"),openMounts);
     mTabs->addAction(appIcon("info"),FscText::tr("Docker containers"),openContainers);
+    auto *installPublic=mTabs->addAction(FscText::tr("Install public key"),[&] {
+      const int session=engine::activeSessionId();
+      const auto path=QFileDialog::getOpenFileName(&window,FscText::tr("Install public key"),{},FscText::tr("Public keys (*.pub)"));
+      if (path.isEmpty()) return;
+      const auto message=installKey::install(&window,session,path);
+      if (!message.isEmpty()) QMessageBox::information(&window,FscText::tr("Install public key"),message);
+    });
+    QObject::connect(mTabs,&QMenu::aboutToShow,&window,[installPublic] {
+      installPublic->setEnabled(engine::commandAvailable(engine::activeSessionId()));
+    });
     mTabs->addAction(appIcon("info"), FscText::tr("Server/Protocol &Information\tCtrl+I"), doSessionInfo);
     mTabs->addSeparator();
     auto * quitAction = mTabs->addAction(appIcon("quit"), FscText::tr("&Quit"), doQuit);
@@ -9437,6 +9448,7 @@ int main(int argc, char ** argv)
 #include "tests/existingdriver.h"
 #include "tests/scheduledriver.h"
 #include "tests/commanddriver.h"
+#include "tests/installkeydriver.h"
 #include "tests/workflowdriver.h"
 #include "tests/ftprestartdriver.h"
 #include "tests/externaloptionsdriver.h"
