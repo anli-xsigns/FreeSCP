@@ -88,6 +88,29 @@ struct ServerCopy {
   engine::TransferSettings settings;
 };
 
+struct FileReport {
+  struct Entry {
+    QString target;
+    Metadata from;
+    qint64 bytes=0;
+    int attempts=0;
+    QString outcome="Pending";
+  };
+  QMap<QString,Entry> entries;
+  bool incomplete=false;
+  void event(QString path,qint64 bytes) {
+    auto it=entries.find(QDir::cleanPath(path));
+    if (it==entries.end() || it->outcome=="Skipped") return;
+    if (bytes<0) {
+      ++it->attempts;
+      it->outcome="Failed";
+      it->bytes=0;
+    } else {
+      it->outcome="Success";
+      it->bytes=bytes;
+    }
+  }
+};
 struct Job {
   quint64 id = 0;
   int session = 0;
@@ -124,6 +147,7 @@ struct Job {
   std::shared_ptr<ConflictRules> rules = std::make_shared<ConflictRules>();
   quint64 batch = 0;
   int conflictNumber = 0;
+  std::shared_ptr<FileReport> report;
   Metadata approvedTarget;
   std::shared_ptr<const ReviewedConflict> reviewed; // a single run, never persisted
   quint64 localTab = 0; // process-local, never restored from disk
@@ -248,7 +272,15 @@ struct Job {
               continue;
             }
           }
-          if (!copy(path, to / path.lexically_relative(from))) return false;
+          const auto name=QString::fromStdString(path.string());
+          const auto start=historyBytes->load();
+          if (report) report->event(name,-1);
+          const auto ok=copy(path, to / path.lexically_relative(from));
+          if (report && report->entries.contains(name)) {
+            report->entries[name].bytes=historyBytes->load()-start;
+            if (ok) report->event(name,historyBytes->load()-start);
+          }
+          if (!ok) return false;
         }
       return true;
     } catch (const fs::filesystem_error & e) {
@@ -331,13 +363,17 @@ struct Job {
     const auto src = source.toStdString();
     const auto dir = QFileInfo(destination).path().toStdString();
     std::string error;
+    auto options=settings;
+    if (report) options.reportFile=[log=report](const std::string &path,std::int64_t bytes) {
+      log->event(QString::fromStdString(path),bytes);
+    };
     bool ok;
     if (download)
-      ok = handle ? engine::downloadVia(handle, src, dir, &error, &settings)
-                  : engine::downloadFromRemote(src, dir, &error, false, &settings);
+      ok = handle ? engine::downloadVia(handle, src, dir, &error, &options)
+                  : engine::downloadFromRemote(src, dir, &error, false, &options);
     else if (upload)
-      ok = handle ? engine::uploadVia(handle, src, dir, &error, &settings)
-                  : engine::uploadToRemote(src, dir, &error, editor, &settings);
+      ok = handle ? engine::uploadVia(handle, src, dir, &error, &options)
+                  : engine::uploadToRemote(src, dir, &error, editor, &options);
     else ok = copyLocal(checkpoint, error);
     if (cancel.load()) return "cancelled";
     if (!ok) return "failed: " + QString::fromStdString(error.empty() ? "copy unsuccessful" : error);

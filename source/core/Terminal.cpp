@@ -7881,6 +7881,9 @@ void __fastcall TTerminal::SourceRobust(
     bool ChildError = false;
     try
     {
+#ifndef _WIN32
+      if (CopyParam->ReportFile) CopyParam->ReportFile(FileName, -1);
+#endif
       Source(FileName, SearchRec, TargetDir, CopyParam, Params, OperationProgress, Flags, Action, ChildError);
     }
     catch (Exception & E)
@@ -8205,6 +8208,9 @@ void __fastcall TTerminal::Source(
 
     LogFileDone(OperationProgress, AbsolutePath(TargetDir + DestFileName, true), Action);
     OperationProgress->Succeeded();
+#ifndef _WIN32
+    if (CopyParam->ReportFile) CopyParam->ReportFile(FileName, OperationProgress->TransferredSize);
+#endif
   }
 
   Handle.Release();
@@ -8497,6 +8503,9 @@ void __fastcall TTerminal::SinkRobust(
         // The file may not exist anymore and the download attempt might overwrite the (only) local copy.
         if (!Sunk)
         {
+#ifndef _WIN32
+          if (CopyParam->ReportFile) CopyParam->ReportFile(FileName, -1);
+#endif
           Sink(FileName, File, TargetDir, CopyParam, Params, OperationProgress, Flags, Action);
           Sunk = true;
         }
@@ -8696,6 +8705,9 @@ void __fastcall TTerminal::Sink(
 
     LogFileDone(OperationProgress, LogFileName, Action);
     OperationProgress->Succeeded();
+#ifndef _WIN32
+    if (CopyParam->ReportFile) CopyParam->ReportFile(FileName, OperationProgress->TransferredSize);
+#endif
   }
 }
 //---------------------------------------------------------------------------

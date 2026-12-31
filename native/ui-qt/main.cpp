@@ -2577,6 +2577,19 @@ int main(int argc, char ** argv)
           tree.cancelled=[&] {return job.cancelled->load();};
           scanned=tree.scan(job.source,QFileInfo(job.destination).path());
           if (!scanned) budget.complete=false;
+          if (history.enabled()) {
+            if (!job.report) job.report=std::make_shared<transfer::FileReport>();
+            records[id].report=job.report;
+            job.report->incomplete=!scanned;
+            for (const auto &item:tree.rows) {
+              if (item.folder && !item.skipped) continue;
+              auto &entry=job.report->entries[item.source];
+              entry.target=item.target;
+              entry.from=item.from;
+              if (item.skipped) entry.outcome="Skipped";
+              else if (!entry.attempts) entry.outcome="Pending";
+            }
+          }
           if (backup->enabled()) {
             if (tree.rows.isEmpty() || tree.rows.first().target!=job.destination ||
                 !tree.rows.first().to.sameAs(job.approvedTarget)) scanned=false;
@@ -2739,6 +2752,11 @@ int main(int argc, char ** argv)
           const auto priorBytes = job.historyBytes->load();
           auto progress = [&, id = job.id, checkpoint](const engine::TransferProgress & tp) {
             job.historyBytes->store(priorBytes + tp.operationBytes);
+            if (job.report && !tp.file.empty()) {
+              auto &entries=job.report->entries;
+              auto it=entries.find(QDir::cleanPath(QString::fromStdString(tp.file)));
+              if (it!=entries.end() && it->outcome=="Failed") it->bytes=tp.transferred;
+            }
             const int percent = tp.total > 0 ? int(tp.transferred * 100 / tp.total) : 0;
             const auto bytes = tp.transferred;
             const auto networkBytes=tp.operationBytes;
@@ -3148,6 +3166,7 @@ int main(int argc, char ** argv)
       job.conflictNumber = 0;
       job.manualRetry = true;
       job.started = 0;
+      job.report.reset();
       job.historyAttempts = 0;
       job.historyBytes = std::make_shared<std::atomic<qint64>>(0);
       job.id = ++nextJob;  // never accept late samples from the previous attempt

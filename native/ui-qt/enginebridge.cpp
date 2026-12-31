@@ -762,6 +762,9 @@ void FillCopyParam(TCopyParamType & cp, const engine::TransferSettings * setting
   {
     try { cp.Rights.Octal = FromU8(x.rightsOctal); } catch (...) { cp.PreserveRights = false; }
   }
+  if (x.reportFile) cp.ReportFile=[sink=x.reportFile](const UnicodeString &file,__int64 bytes) {
+    sink(ToU8(file),bytes);
+  };
   cp.FileNameCase = (x.fileNameCase == 1) ? ncUpperCase : (x.fileNameCase == 2) ? ncLowerCase : ncNoChange;
   if (!x.targetName.empty()) {
     cp.FileMask = FromU8(x.targetName);

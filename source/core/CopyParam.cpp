@@ -564,6 +564,7 @@ void __fastcall TCopyParamType::Assign(const TCopyParamType * Source)
   COPY(FileMask);
 #ifndef _WIN32
   LiteralTarget = Source->LiteralTarget;
+  ReportFile = Source->ReportFile;
 #endif
   COPY(IncludeFileMask);
   COPY(TransferSkipList);

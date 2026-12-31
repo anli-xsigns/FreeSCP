@@ -1,6 +1,9 @@
 //---------------------------------------------------------------------------
 #ifndef CopyParamH
 #define CopyParamH
+#ifndef _WIN32
+#include <functional>
+#endif
 
 #include "FileMasks.h"
 #include "FileBuffer.h"
@@ -89,6 +92,7 @@ private:
 public:
 #ifndef _WIN32
   bool LiteralTarget = false;
+  std::function<void(const UnicodeString &, __int64)> ReportFile;
 #endif
   __fastcall TCopyParamType();
   __fastcall TCopyParamType(const TCopyParamType & Source);
