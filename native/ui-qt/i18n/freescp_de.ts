@@ -10833,6 +10833,54 @@ Trotzdem behalten?</translation>
         <source>Remove template “%1”?</source>
         <translation>Vorlage „%1“ entfernen?</translation>
     </message>
+    <message>
+        <source>Show in file list</source>
+        <translation>In Dateiliste anzeigen</translation>
+    </message>
+    <message>
+        <source>%1 folders, %2 matches, %3 errors</source>
+        <translation>%1 Ordner, %2 Treffer, %3 Fehler</translation>
+    </message>
+    <message>
+        <source>%1 of %2 servers</source>
+        <translation>%1 von %2 Servern</translation>
+    </message>
+    <message>
+        <source>Partial results</source>
+        <translation>Teilergebnisse</translation>
+    </message>
+    <message>
+        <source>Showing the first 50,000 matches</source>
+        <translation>Die ersten 50.000 Treffer werden angezeigt</translation>
+    </message>
+    <message>
+        <source>Session or search result no longer available.</source>
+        <translation>Sitzung oder Suchergebnis nicht mehr verfügbar.</translation>
+    </message>
+    <message>
+        <source>Check the file mask, size limits and dates.</source>
+        <translation>Prüfe Dateimaske, Größen und Datumsangaben.</translation>
+    </message>
+    <message>
+        <source>Enter an absolute start folder.</source>
+        <translation>Gib einen absoluten Pfad als Startordner an.</translation>
+    </message>
+    <message>
+        <source>Select at least one server.</source>
+        <translation>Wähle mindestens einen Server aus.</translation>
+    </message>
+    <message>
+        <source>Search across servers</source>
+        <translation>Auf mehreren Servern suchen</translation>
+    </message>
+    <message>
+        <source>Start folder</source>
+        <translation>Startordner</translation>
+    </message>
+    <message>
+        <source>Cannot list folder: %1</source>
+        <translation>Ordner kann nicht gelesen werden: %1</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
