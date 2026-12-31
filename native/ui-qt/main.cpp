@@ -1959,6 +1959,7 @@ int main(int argc, char ** argv)
     // append to an arbitrary pre-existing partial inside a directory.
     if (job.folder) job.settings.resume = 2;
     job.ftpOffset=0;
+    job.settings.confirmedPlainPath.clear();
     const bool ask = job.confirm || job.retries || job.restored || job.manualRetry;
     bool changed = false, partialReviewed = false;
     for (;;) {
@@ -2115,6 +2116,14 @@ int main(int argc, char ** argv)
             return QString("failed: partial file changed");
           job.settings.resume = 0;
         } else if (target.partial) job.settings.resume = 2;
+        if (job.upload && !job.folder && target.plainInEncryptedSession) {
+          prompted=true;
+          if (QMessageBox::question(parentWindow,FscText::tr("File encryption"),
+                FscText::tr("This existing file will remain unencrypted. Overwrite it?")+ "\n"+job.destination,
+                QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
+            return QString("cancelled");
+          job.settings.confirmedPlainPath=s8(job.destination);
+        }
         job.replaceLocal = target.exists && !job.download && !job.upload;
         if (apply) rule = choice;
         // A deliberate per-file choice supersedes a coarse engine time filter.
@@ -9452,6 +9461,7 @@ int main(int argc, char ** argv)
 #include "tests/commanddriver.h"
 #include "tests/installkeydriver.h"
 #include "tests/rclonedriver.h"
+#include "tests/fileencryptiondriver.h"
 #include "tests/workflowdriver.h"
 #include "tests/ftprestartdriver.h"
 #include "tests/externaloptionsdriver.h"

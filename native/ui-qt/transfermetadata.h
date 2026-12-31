@@ -15,8 +15,9 @@ struct Metadata {
   qint64 size = -1, wall = 0;
   bool partial = false;
   qint64 changed = 0;
+  bool plainInEncryptedSession=false;
   bool sameAs(const Metadata & other) const {
-    return std::tie(exists, folder, link, precise, size, wall, partial, changed) ==
+    return plainInEncryptedSession==other.plainInEncryptedSession && std::tie(exists, folder, link, precise, size, wall, partial, changed) ==
            std::tie(other.exists, other.folder, other.link, other.precise, other.size, other.wall, other.partial, other.changed);
   }
   bool comparable() const {
@@ -55,6 +56,7 @@ inline Metadata inspectPath(const QString & path, bool remote, std::string & err
       if (name != info.fileName()) continue;
       if (details) *details=entry;
       result.exists = true;
+      result.plainInEncryptedSession=entry.plainInEncryptedSession;
       result.folder = entry.isDir;
       result.link = entry.isLink;
       result.precise = entry.mtimeHasSeconds && entry.mtimeSecs;

@@ -8,6 +8,9 @@
 #include "Terminal.h"
 #include "SecureShell.h"
 #include "Cryptography.h"
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <WideStrUtils.hpp>
 //---------------------------------------------------------------------------
 #define FILE_OPERATION_LOOP_TERMINAL FTerminal
@@ -3594,6 +3597,7 @@ void __fastcall TSFTPFileSystem::ReadDirectory(TRemoteFileList * FileList)
           TRemoteFile * File = AFile.get();
           if (FTerminal->IsValidFile(File) && FileList->AddFile(AFile.release()))
           {
+#ifdef _WIN32 // the whole listing at once, below
             if (FTerminal->IsEncryptingFiles() && // optimization
                 IsRealFile(File->FileName))
             {
@@ -3605,6 +3609,7 @@ void __fastcall TSFTPFileSystem::ReadDirectory(TRemoteFileList * FileList)
               }
               File->FileName = FileName;
             }
+#endif
             if (FTerminal->Configuration->ActualLogProtocol >= 1)
             {
               FTerminal->LogEvent(FORMAT(L"Read file '%s' from listing", (File->FileName)));
@@ -3657,6 +3662,13 @@ void __fastcall TSFTPFileSystem::ReadDirectory(TRemoteFileList * FileList)
       }
     }
     while (!isEOF);
+
+#ifndef _WIN32
+    if (FTerminal->IsEncryptingFiles())
+    {
+      FTerminal->DecryptFileList(FileList, Directory);
+    }
+#endif
 
     if (Total == 0)
     {
@@ -4632,6 +4644,18 @@ void __fastcall TSFTPFileSystem::Source(
   TUploadSessionAction & Action, bool & ChildError)
 {
   UnicodeString DestFullName = LocalCanonify(TargetDir + DestFileName);
+#ifndef _WIN32
+  if (FTerminal->IsEncryptingFiles() && !FTerminal->IsFileEncrypted(DestFullName, true))
+  {
+    TSuspendFileOperationProgress Suspend(OperationProgress);
+    if (FTerminal->QueryUser(UnicodeString(L"This existing file will remain unencrypted. Overwrite it?\n") + DestFullName, NULL,
+          qaYes | qaAbort, NULL, qtWarning) != qaYes)
+    {
+      OperationProgress->SetCancelAtLeast(csCancel);
+      Abort();
+    }
+  }
+#endif
   UnicodeString DestPartialFullName;
   bool ResumeAllowed;
   bool ResumeTransfer = false;
@@ -5596,6 +5620,19 @@ void __fastcall TSFTPFileSystem::Sink(
 
     Action.Destination(ExpandUNCFileName(DestFullName));
 
+#ifndef _WIN32
+    const bool StageEncrypted = FTerminal->IsEncryptingFiles() && (CopyParam->OnTransferOut == NULL);
+    if (StageEncrypted)
+    {
+      if (LocalHandle || (OverwriteMode != omOverwrite)) Abort();
+      UTF8String Pattern(TargetDir + L".freescp-download-XXXXXX");
+      int Temp = ::mkstemp(const_cast<char *>(Pattern.c_str()));
+      THROWOSIFFALSE(Temp >= 0);
+      ::close(Temp);
+      LocalFileName = UnicodeString(Pattern);
+      DeleteLocalFile = true;
+    }
+#endif
     if (CopyParam->OnTransferOut == NULL)
     {
       // if not already opened (resume, append...), create new empty file
@@ -5806,6 +5843,10 @@ void __fastcall TSFTPFileSystem::Sink(
         FILE_OPERATION_LOOP_END(FMTLOAD(RENAME_AFTER_RESUME_ERROR, (ExtractFileName(DestPartialFullName), DestFileName)));
       }
 
+#ifndef _WIN32
+      if (StageEncrypted)
+        THROWOSIFFALSE(::rename(UTF8String(LocalFileName).c_str(), UTF8String(DestFullName).c_str()) == 0);
+#endif
       DeleteLocalFile = false;
 
       FTerminal->UpdateTargetAttrs(DestFullName, File, CopyParam, Attrs);

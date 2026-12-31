@@ -42,6 +42,7 @@ struct DirEntry
   std::string ownerName;  // remote: owner alone (name, or numeric id when the server gives no name)
   std::string groupName;  // remote: group alone
   bool isLink = false;    // a symbolic link (local or remote)
+  bool plainInEncryptedSession=false;
   std::string linkTarget; // where it points, when known
 };
 
@@ -97,11 +98,15 @@ struct Jump {
   int port=22;
   bool agent=false;
 };
+std::string generateFileKey();
+bool validFileKey(const std::string &key);
 struct ConnectOptions
 {
   std::string host; int port = 22;
   std::string user, password;
   Protocol protocol = Protocol::Sftp;
+  bool encryptFiles=false, storeFileKey=false;
+  std::string fileKey; // memory only
   std::string s3Region="us-east-1", s3Token; // transient token, never saved
   bool s3Virtual=false;
   bool tls = false;               // WebDAV/S3: HTTPS. FTP: TLS (see ftpExplicitTls)
@@ -309,6 +314,7 @@ bool masterVerify(const std::string & masterPassword, const std::string & verifi
 // Apply to every upload, download and synchronization started after they are set.
 struct TransferSettings
 {
+  std::string confirmedPlainPath; // per transfer, never persist
   int mode = 0;                    // 0 = binary, 1 = text (convert line endings), 2 = automatic: text for
                                    //     files matching textMask, binary for the rest
   std::string textMask;            // "*.txt; *.html; ..." - empty = the engine's default list
