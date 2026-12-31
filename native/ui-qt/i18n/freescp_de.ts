@@ -10305,6 +10305,14 @@ Auswahl:
         <source>Folder “%1” was created. Requested permissions: %2. Reported permissions: %3.</source>
         <translation>Ordner „%1“ wurde angelegt. Gewünschte Rechte: %2. Gemeldete Rechte: %3.</translation>
     </message>
+    <message>
+        <source>Running jobs only</source>
+        <translation>Nur laufende Aufträge</translation>
+    </message>
+    <message>
+        <source>All open jobs</source>
+        <translation>Alle offenen Aufträge</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

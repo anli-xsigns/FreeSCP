@@ -10,7 +10,7 @@
     totals.update(42,50,20);
     showTotals();
     if (args.first()=="restart") {
-      require(!showDock,"preference after restart");
+      require(dockAll && !showDock,"preference after restart");
       require(dockImage(badge).isNull(),"no overlay after restart");
       require(badge.isEmpty(),"no counter after restart");
       running.clear();
@@ -39,7 +39,31 @@
     const auto unknown=dockImage(badge);
     require(!summary->text().contains('%') && unknown!=image && unknown.pixelColor(20,109).value()<110,
             "indeterminate");
-    for (auto id:{41,42,43}) totals.remove(id);
+    totals.add(44,100);
+    parked.insert(42);
+    refreshDock();
+    require(!dockAll && dockImage(badge)==unknown && badge=="1","default running only");
+    QTimer::singleShot(0,&window,[&] {
+      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      require(d,"count preferences");
+      d->findChild<QComboBox*>("dockCount")->setCurrentIndex(1);
+      d->accept();
+    });
+    showPreferences();
+    require(dockAll && dockImage(badge)==unknown && badge=="4","running, parked, two waiting");
+    parked.insert(41);
+    refreshDock();
+    require(dockImage(badge)!=unknown && badge=="4","all paused");
+    parked.clear();
+    refreshDock();
+    require(dockImage(badge)==unknown && badge=="4","all resumed");
+    int leftOpen=4;
+    for (auto id:{43,42,41,44}) { // cancel, fail, finish, cancel
+      running.remove(id);
+      totals.remove(id);
+      showTotals();
+      if (--leftOpen) require(!dockImage(badge).isNull() && badge==QString::number(leftOpen),"terminal rows excluded");
+    }
     running.clear();
     showTotals();
     require(dockImage(badge).isNull() && badge.isEmpty(),"clear");

@@ -18,6 +18,7 @@ class Totals {
 public:
   qint64 remaining = 0, rate = 0;
   int unknown = 0;
+  int openCount() const { return samples.size(); }
   bool empty() const { return samples.isEmpty(); }
   int percent() const {
     if (unknown || knownSize<=0) return -1;
