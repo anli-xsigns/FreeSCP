@@ -17,7 +17,7 @@
       auto *target=dst->view();
       auto *area=target->viewport();
       const auto from=src->path(),to=dst->path();
-      const auto dest=change=="blank" || folder=="conflict" ? to : folder.isEmpty()?QFileInfo(to).path():QDir(to).filePath(folder);
+      auto dest=change=="blank" || folder=="conflict" ? to : folder.isEmpty()?QFileInfo(to).path():QDir(to).filePath(folder);
       int row=0;
       if (!folder.isEmpty()) {
         while (row<int(dst->entries().size()) && u8(dst->entries()[row].name)!=folder) ++row;
@@ -75,6 +75,34 @@
           if (reject) { require(!over.isAccepted(),"invalid target"); continue; }
           require(over.isAccepted() && over.dropAction()==expected,"full parent width");
         }
+        if (change.startsWith("hover")) {
+          const auto wait=[&](int ms) {uiCmd.at("wait")({QString::number(ms)});};
+          auto point=[&](QString child){
+            int n=0;
+            while (n<int(dst->entries().size()) && u8(dst->entries()[n].name)!=child) ++n;
+            require(n<int(dst->entries().size()),"hover child");
+            QDragMoveEvent over(QPoint(4,target->rowViewportPosition(n)+4),actions,&mime,Qt::LeftButton,flags);
+            QApplication::sendEvent(area,&over);
+            require(over.isAccepted() && over.dropAction()==expected,"hover action");
+          };
+          wait(480);
+          require(!dst->contains("Deep"),"not before threshold");
+          point("Other");
+          wait(300);
+          require(dst->contains("Inbox"),"new target gets full delay");
+          point("Inbox");
+          wait(820);
+          if (change=="hoverOff" || change=="hoverLate") {
+            require(dst->contains("Inbox"),"disabled or stale listing");
+            return;
+          }
+          require(dst->contains("Deep") && nextJob==prior,"first level without submission");
+          point("Deep");
+          wait(820);
+          require(dst->contains("marker") && nextJob==prior,"second level without submission");
+          if (change=="hoverEsc") return;
+          dest+="/Deep";
+        }
         if (change=="refresh") dst->refresh();
         if (change=="sort") dst->changeSort(0,true);
         QDropEvent release(QPointF(area->width()-2,y),actions,&mime,Qt::LeftButton,flags);
@@ -88,6 +116,10 @@
       QApplication::sendEvent(port,&drag);
       src->testDrag={};
       require(dragged,"drag started");
+      if (change.startsWith("hover") && change!="hover") {
+        require(dst->contains("Inbox") && src->path()==from && nextJob==prior,"restore after drag ended");
+        return;
+      }
       QTimer reply;
       QObject::connect(&reply,&QTimer::timeout,&window,[&] {
         auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -143,6 +175,21 @@
         drop(src,dst,{"conflict"},true,false,false,"Inbox");
         dst->setFilter({});
       }
+      QSettings().setValue("drag/openFolders",false);
+      drop(left,right,{"cancel"},false,false,false,"Inbox","hoverOff");
+      QSettings().setValue("drag/openFolders",true);
+      drop(left,left,{"hover1","hover2"},false,false,false,"Inbox","hoverEsc");
+      if (right->isRemote()) {
+        right->testHoverRead=[&] {
+          QDragLeaveEvent leave;
+          QApplication::sendEvent(right->view()->viewport(),&leave);
+        };
+        drop(left,right,{"cancel"},false,false,false,"Inbox","hoverLate");
+        right->testHoverRead={};
+      }
+      drop(left,left,{"hover1","hover2"},false,false,false,"Inbox","hover");
+      drop(left,right,{"hover1","hover2"},true,false,false,"Inbox","hover");
+      qInfo()<<"PASS timed folder drop, restore, two levels and multiple items";
       drop(left,right,{"blank"},false,false,false,{},"blank");
       qInfo()<<"PASS both directions"<<right->isRemote();
     };
