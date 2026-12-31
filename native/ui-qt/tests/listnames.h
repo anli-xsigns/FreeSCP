@@ -1,6 +1,43 @@
   uiCmd["list-names"]=[&](const QStringList &) {
     using syncTest::require;
     const auto root=qEnvironmentVariable("SYNC_ROOT");
+    {
+      const auto dir=root+"/operations";
+      require(QDir().mkpath(dir+"/tree/sub"),"source tree");
+      QString error;
+      std::string reason;
+      auto read=[](QString path){QFile f(path);return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();};
+      auto write=[&](QString path,QByteArray data){
+        QFile f(path);require(f.open(QIODevice::WriteOnly|QIODevice::NewOnly) && f.write(data)==data.size(),"fixture");
+      };
+      for (QString name:QStringList{"a:x.txt","b:x.txt","a\\x.txt"}) {
+        auto p=dir+"/"+name;
+        write(p,name.toUtf8());
+        require(localCopyOrMove(p,p+".copy",false,&error) &&
+                localCopyOrMove(p+".copy",p+".moved",true,&error) &&
+                read(p+".moved")==name.toUtf8() && read(p)==name.toUtf8(),"distinct copy and move");
+      }
+      require(QFile::link(dir+"/tree/sub",dir+"/alias") &&
+              !localCopyOrMove(dir+"/tree",dir+"/alias/nested",false,&error) &&
+              !QFileInfo::exists(dir+"/tree/sub/nested"),"recursive alias");
+      require(QFile::link(dir+"/a:x.txt",dir+"/link") &&
+              !engine::localRename(dir.toStdString(),"link","a:x.txt",&reason) &&
+              QFileInfo(dir+"/link").isSymLink() && read(dir+"/a:x.txt")=="a:x.txt","link over target");
+      require(engine::localRename(dir.toStdString(),"a:x.txt","A:x.txt",&reason) &&
+              read(dir+"/A:x.txt")=="a:x.txt","case change");
+      transfer::Job race;
+      race.source=dir+"/b:x.txt";
+      race.destination=dir+"/race";
+      int checks=0;
+      require(!race.copyLocal([&]{
+        if (++checks==3) write(race.destination,"new");
+        return false;
+      },reason) && read(race.destination)=="new" && read(race.source)=="b:x.txt","late file during queued copy");
+      require(!QFileInfo::exists(dir+"/late"),"preflight");
+      write(dir+"/late","late");
+      require(engine::renameToNew((dir+"/b:x.txt").toStdString(),(dir+"/late").toStdString())==EEXIST &&
+              read(dir+"/late")=="late" && read(dir+"/b:x.txt")=="b:x.txt","late conflict");
+    }
     engine::ConnectOptions o;
     o.host="127.0.0.1";
     o.user="test";

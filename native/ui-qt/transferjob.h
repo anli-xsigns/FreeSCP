@@ -14,6 +14,7 @@
 #include <thread>
 #include <chrono>
 #include <QSaveFile>
+#include <QTemporaryFile>
 #include <QCryptographicHash>
 #include <QTemporaryDir>
 #include <filesystem>
@@ -119,9 +120,11 @@ struct Job {
   int conflictNumber = 0;
   quint64 localTab = 0; // process-local, never restored from disk
   QByteArray editorExpected;
+  bool replaceLocal = false; // only after resolving a conflict for this destination
   bool conflicts(const Job & other) const {
     auto overlaps = [](const QString & path, const QString & otherPath) {
-      const auto a = QDir::cleanPath(path).toCaseFolded(), b = QDir::cleanPath(otherPath).toCaseFolded();
+      const auto a = QDir::cleanPath(path).normalized(QString::NormalizationForm_D).toCaseFolded(),
+                 b = QDir::cleanPath(otherPath).normalized(QString::NormalizationForm_D).toCaseFolded();
       return a == b || a == b + ".filepart" || b == a + ".filepart" ||
              a.startsWith(b + "/") || b.startsWith(a + "/");
     };
@@ -169,20 +172,26 @@ struct Job {
     using Clock = std::chrono::steady_clock;
     auto tick = Clock::now();
     double credit = 0;
+    if (engine::insideSource(from.string(), to.parent_path().string())) return false;
     auto copy = [&](const fs::path & src, const fs::path & dst) {
+      const bool replace = replaceLocal && (dst == to || folder);
+      const auto status = fs::symlink_status(dst);
+      if (fs::is_symlink(status) || (!replace && fs::exists(status))) return false;
       if (checkpoint() || !writeGuard::allow(false,dst.string(),&error)) return false;
       if (fs::is_symlink(src)) {
         fs::copy_symlink(src, dst);
         return true;
       }
       if (fs::is_directory(src)) {
-        fs::create_directory(dst, src);
-        return true;
+        return fs::create_directory(dst, src) || (replace && fs::is_directory(fs::symlink_status(dst)));
       }
       if (!fs::is_regular_file(src)) return false;
       QFile input(QString::fromStdString(src.string()));
-      QSaveFile output(QString::fromStdString(dst.string()));
-      if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) return false;
+      const auto name = QString::fromStdString(dst.string());
+      QSaveFile existing(name);
+      QTemporaryFile fresh(QFileInfo(name).path()+"/.freescp-XXXXXX");
+      QFileDevice &output = replace ? static_cast<QFileDevice &>(existing) : static_cast<QFileDevice &>(fresh);
+      if (!input.open(QIODevice::ReadOnly) || !(replace ? existing.open(QIODevice::WriteOnly) : fresh.open())) return false;
       if (!output.setPermissions(input.permissions())) return false;
       QByteArray block(256 * 1024, 0);
       for (;;) {
@@ -202,7 +211,19 @@ struct Job {
         }
         const auto n = input.read(block.data(), amount);
         if (n < 0 || output.write(block.constData(), n) != n) return false;
-        if (!n) return !checkpoint() && output.commit();
+        if (!n) {
+          if (checkpoint()) return false;
+          if (replace) return existing.commit();
+          // Publish only if the name is still free, even after a long copy.
+          if (!fresh.flush()) return false;
+          const auto temp = fresh.fileName();
+          fresh.close();
+          if (fresh.error()!=QFileDevice::NoError) return false;
+          const int result = engine::renameToNew(temp.toStdString(), dst.string());
+          if (result) { error=std::error_code(result,std::generic_category()).message(); return false; }
+          fresh.setAutoRemove(false);
+          return true;
+        }
         *historyBytes += n;
       }
     };

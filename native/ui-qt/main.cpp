@@ -1900,6 +1900,7 @@ int main(int argc, char ** argv)
   // separate consent from the final comparison.
   std::function<QWidget*(const transfer::Job&)> dialogOwner=[&](const transfer::Job&){return &window;};
   auto checkOverwrite = [&](transfer::Job & job, bool & prompted, bool exclusive) {
+    job.replaceLocal = false;
     auto *parentWindow=dialogOwner(job);
     using transfer::Decision;
     if (job.editor) {
@@ -2110,6 +2111,7 @@ int main(int argc, char ** argv)
             return QString("failed: partial file changed");
           job.settings.resume = 0;
         } else if (target.partial) job.settings.resume = 2;
+        job.replaceLocal = target.exists && !job.download && !job.upload;
         if (apply) rule = choice;
         // A deliberate per-file choice supersedes a coarse engine time filter.
         if (!job.folder && !job.move) job.settings.newerOnly = false;

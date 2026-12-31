@@ -32,6 +32,7 @@ private:
   int FValue = 0;
 };
 
+std::string winscp_local_key(const std::string & name, bool foldCase);
 int main()
 {
   // --- UnicodeString: 1-based indexing, Length, SubString, Pos, concat ---
@@ -42,6 +43,11 @@ int main()
   assert(s.SubString(2, 3) == UnicodeString(L"ell"));
   assert(s.Pos(L"llo") == 3);
   assert(s.Pos(L"xyz") == 0);
+#ifdef __APPLE__
+  assert(winscp_local_key("caf\xC3\xA9.bin", false) == winscp_local_key("cafe\xCC\x81.bin", false));
+  assert(winscp_local_key("\xC3\x84" "b", true) == winscp_local_key("\xC3\xA4" "B", true) && winscp_local_key("\xC3\x84", false) != winscp_local_key("\xC3\xA4", false));
+#endif
+  assert(winscp_local_key("a.txt", true) == winscp_local_key("A.txt", true) && winscp_local_key("a.txt", false) != winscp_local_key("A.txt", false) && winscp_local_key("\xFF", true) == "\xFF");
 
   UnicodeString joined = s + L", " + UnicodeString(L"world");
   assert(joined == UnicodeString(L"Hello, world"));
