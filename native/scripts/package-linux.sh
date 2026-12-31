@@ -51,6 +51,8 @@ rm -rf "$APPDIR" "$OUT"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/plugins/platforms" \
          "$APPDIR/usr/plugins/imageformats"
 cp "$BIN" "$APPDIR/usr/bin/winscp-qt"
+python3 "$NATIVE/scripts/get-rclone.py" "$APPDIR/usr/bin/rclone"
+cp "$NATIVE/rclone/COPYING.rclone" "$APPDIR/usr/"
 
 # Qt platform plugin (xcb) + image plugins, and their lib closures.
 cp "$QTPLUGINS/platforms/libqxcb.so" "$APPDIR/usr/plugins/platforms/"

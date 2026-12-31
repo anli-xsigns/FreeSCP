@@ -442,3 +442,28 @@ Append without replacing existing lines. This does not serialize unrelated
 writers ignoring advisory locks. No password changes or key generation.
 Run tests/installkey.py against test_sync_ui with Docker and OpenSSH for
 the disposable Alpine sshd fixture and both login checks.
+
+## FSC-332 · Cloud storage via rclone
+
+Port the native filesystem, private Unix socket daemon and dynamic provider form
+from `993caaf63` and `3251c3057`. Keep existing protocol numbers and native
+credentials separate. Native-only hooks in SessionData and Terminal leave Windows
+unchanged. The app uses its bundled executable, no PATH fallback. FreeSCP stores
+the remote name, while rclone owns and refreshes its own configuration. Protect
+that file separately. Password obscuring alone is reversible. Provider labels
+and help come from rclone. An existing rclone remote can be selected or a new
+one created. Editing and removal of external configurations stay with rclone.
+
+Ship rclone v1.76.1 from https://downloads.rclone.org/v1.76.1/ with the MIT
+notice in native/rclone/COPYING.rclone. See rclonerelease.h for all four ZIP
+SHA-256 values. The offline macOS inputs include both original ZIPs under
+rclone-cache. get-rclone.py verifies them before unpacking, adjusts the Mach-O
+deployment marker and combines them. The local signer signs the helper before
+the outer app. Linux packages use their own architecture.
+
+Run native/scripts/e2e-rclone.py with the build directory. It checks a loopback
+WebDAV target, original profile persistence, provider changes and simulated
+OAuth completion and cancellation. No live OAuth provider is exercised.
+Stage case-only renames even on WebDAV backends that fail to advertise case
+insensitivity. Check the destination again before the second move. Recovery
+after failure is best effort on backends without atomic renames.

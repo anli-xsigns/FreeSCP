@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include "hostkeys.h"
 #include "installkey.h"
+#include "cloudstorage.h"
 #include <QScopeGuard>
 #include <cstdlib>
 #include <cstdio>
@@ -462,6 +463,7 @@ int main(int argc, char ** argv)
 #endif
   if (commandLine::requested(argc,argv)) return commandLine::run(argc,argv);
   QApplication app(argc, argv);
+  cloudstorage::setup();
   // File and server names are data, including in Qt-created form labels.
   struct PlainLabels final : QObject {
     bool eventFilter(QObject *object,QEvent *event) override {
@@ -9449,6 +9451,7 @@ int main(int argc, char ** argv)
 #include "tests/scheduledriver.h"
 #include "tests/commanddriver.h"
 #include "tests/installkeydriver.h"
+#include "tests/rclonedriver.h"
 #include "tests/workflowdriver.h"
 #include "tests/ftprestartdriver.h"
 #include "tests/externaloptionsdriver.h"

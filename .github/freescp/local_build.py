@@ -214,6 +214,12 @@ def sign(app, identity):
                 set(command("/usr/bin/lipo", "-archs", binary).split()) == set(archs.split()),
                 "Unexpected share extension")
         command(*options, "--entitlements", ROOT / "native/ui-qt/share/share.entitlements", plugin)
+    helper = app / "Contents/MacOS/rclone"
+    if os.path.lexists(helper):
+        require(helper.resolve(strict=True) == helper.absolute() and helper.is_file() and
+                set(command("/usr/bin/lipo", "-archs", helper).split()) == set(archs.split()),
+                "Unexpected rclone helper")
+        command(*options, helper)
     for library in sorted((app / "Contents/PlugIns").rglob("*.dylib")):
         command(*options, library)
     for framework in sorted((app / "Contents/Frameworks").glob("*.framework")):

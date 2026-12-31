@@ -46,8 +46,10 @@ std::string arg(const std::vector<std::string> & a, size_t i, const std::string 
 
 } // namespace
 
+#include "../../rclone/rclonedaemon.h"
 int main(int argc, char ** argv)
 {
+  if (const auto *helper=std::getenv("FREESCP_RCLONE")) rclone::setProgram(helper);
   std::map<std::string, std::string> opt;
   std::vector<std::string> commands;
   bool inCommands = false;
@@ -66,7 +68,7 @@ int main(int argc, char ** argv)
   o.user = opt["user"]; o.password = opt["pass"]; o.keyFile = opt["key"];
   const std::string proto = opt.count("proto") ? opt["proto"] : "sftp";
   o.protocol = proto == "scp" ? engine::Protocol::Scp : proto == "ftp" ? engine::Protocol::Ftp
-             : proto == "dav" ? engine::Protocol::WebDav : proto == "s3" ? engine::Protocol::S3 : engine::Protocol::Sftp;
+             : proto == "rclone" ? engine::Protocol::Rclone : proto == "dav" ? engine::Protocol::WebDav : proto == "s3" ? engine::Protocol::S3 : engine::Protocol::Sftp;
   o.port = opt.count("port") ? std::atoi(opt["port"].c_str()) : 22;
   if (opt.count("region")) o.s3Region=opt["region"];
   if (auto token=std::getenv("TEST_S3_TOKEN")) o.s3Token=token;

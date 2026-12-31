@@ -37,6 +37,9 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir native/build-linux --output-on-failure
 
+      - name: Exercise pinned rclone on loopback WebDAV
+        run: python3 native/scripts/e2e-rclone.py native/build-linux
+
       - name: Check simultaneous FTP destinations
         run: /usr/bin/python3 native/ui-qt/tests/ftppair.py native/build-linux/ui-qt/freescp-bridge-cli
 

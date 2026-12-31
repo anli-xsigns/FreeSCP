@@ -39,6 +39,8 @@ rm -rf "$DIST"; mkdir -p "$DIST"
 cp -R "$BUILD/ui-qt/winscp-qt.app" "$DIST/FreeSCP.app"
 rm -f "$DIST/FreeSCP.app"/Contents/MacOS/*.tmp "$DIST/FreeSCP.app"/Contents/MacOS/*.ini 2>/dev/null || true
 "$QT_PREFIX/bin/macdeployqt" "$DIST/FreeSCP.app" -no-strip
+RCLONE_CACHE="$DEPS/rclone-cache" python3 "$NATIVE/scripts/get-rclone.py" "$DIST/FreeSCP.app/Contents/MacOS/rclone" osx-arm64 osx-amd64
+cp "$NATIVE/rclone/COPYING.rclone" "$DIST/FreeSCP.app/Contents/Resources/"
 cp "$BUILD/harness/winscp-harness" "$DIST/winscp-harness"
 
 echo "==> checks"
