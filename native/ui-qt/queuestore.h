@@ -8,6 +8,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
+#include <QRegularExpression>
 
 namespace transfer {
 template<class Endpoint>
@@ -39,12 +40,20 @@ inline QJsonArray encode(const Job & j)
   }
   if (j.deferred) row.append(QJsonObject{{"offline",j.earliest},{"sha256",QString::fromLatin1(j.sourceHash)}});
   if (j.startAt) row.append(QJsonArray{j.startAt,j.scheduleId,j.backgroundStart,j.scheduledHold});
+  if (!j.reportOrigin.isEmpty()) row.append(QJsonObject{{"report",j.reportOrigin},{"change",j.sourceChange}});
   return row;
 }
 
 inline bool decode(const QJsonArray & original, Job & j)
 {
   auto a=original;
+  if (a.size()>27 && a.last().toObject().contains("report")) {
+    const auto info=a.takeAt(a.size()-1).toObject();
+    j.reportOrigin=info["report"].toString();
+    if (!QRegularExpression("^[0-9]{10,16}-[a-f0-9-]{36}$").match(j.reportOrigin).hasMatch()) return false;
+    j.sourceChange=info["change"].toInteger();
+    j.manualRetry=true;
+  }
   if (a.size()>27 && a.last().isArray()) {
     const auto when=a.takeAt(a.size()-1).toArray();
     if (when.size()!=4) return false;

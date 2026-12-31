@@ -92,7 +92,7 @@ struct FileReport {
   struct Entry {
     QString target;
     Metadata from;
-    qint64 bytes=0;
+    qint64 bytes=0,stamp=0;
     int attempts=0;
     QString outcome="Pending";
   };
@@ -148,6 +148,8 @@ struct Job {
   quint64 batch = 0;
   int conflictNumber = 0;
   std::shared_ptr<FileReport> report;
+  QString reportOrigin;
+  qint64 sourceChange=0;
   Metadata approvedTarget;
   std::shared_ptr<const ReviewedConflict> reviewed; // a single run, never persisted
   quint64 localTab = 0; // process-local, never restored from disk

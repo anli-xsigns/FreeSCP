@@ -10725,6 +10725,26 @@ Trotzdem behalten?</translation>
         <source>Destination unavailable</source>
         <translation>Ziel nicht verfügbar</translation>
     </message>
+    <message>
+        <source>Retry transfers</source>
+        <translation>Übertragungen wiederholen</translation>
+    </message>
+    <message>
+        <source>Retry selected failures</source>
+        <translation>Ausgewählte Fehler wiederholen</translation>
+    </message>
+    <message>
+        <source>Retry all failures</source>
+        <translation>Alle Fehler wiederholen</translation>
+    </message>
+    <message>
+        <source>%1 queued. Check selection, original connection and unchanged sources.</source>
+        <translation>%1 eingereiht. Prüfe Auswahl, ursprüngliche Verbindung und unveränderte Quellen.</translation>
+    </message>
+    <message>
+        <source>Check the original connection and paths. Moves remove the source after success.</source>
+        <translation>Prüfe die ursprüngliche Verbindung und die Pfade. Beim Verschieben wird die Quelle nach Erfolg entfernt.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
