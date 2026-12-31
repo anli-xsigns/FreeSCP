@@ -101,7 +101,7 @@ struct Job {
   int retries = 0;
   qint64 retryAt = 0, firstFailure = 0, modified = 0;
   bool sftp = false;
-  qint64 ftpOffset=0;
+  qint64 ftpOffset=0,verifiedOffset=0;
   QByteArray appendExpected;
   qint64 appendSize=0;
   QString site, endpoint, server;
