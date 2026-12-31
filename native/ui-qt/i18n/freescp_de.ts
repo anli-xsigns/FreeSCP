@@ -10773,6 +10773,18 @@ Trotzdem behalten?</translation>
         <source>Loading preview…</source>
         <translation>Vorschau wird geladen…</translation>
     </message>
+    <message>
+        <source>Calculate folder sizes while browsing</source>
+        <translation>Ordnergrößen beim Navigieren berechnen</translation>
+    </message>
+    <message>
+        <source>Calculate folder sizes for this connection while browsing</source>
+        <translation>Ordnergrößen beim Navigieren für diese Verbindung berechnen</translation>
+    </message>
+    <message>
+        <source>Calculate local folder sizes while browsing</source>
+        <translation>Lokale Ordnergrößen beim Navigieren berechnen</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

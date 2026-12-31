@@ -874,15 +874,25 @@ public:
   }
   bool isRemote() const { return FRemote; }
   // Size (bytes) of a listed entry by name, for the transfer queue; 0 if unknown/dir.
-  const storage::Node *folderMeasurement(const QString &name) const {
+  const storage::Node *folderMeasurement(const QString &name,bool *disk=nullptr) const {
+    const auto path=storage::child(FPath,name);
     const auto &nodes=history->analysis.entries;
-    auto it=nodes.constFind(storage::child(FPath,name));
+    auto it=nodes.constFind(path);
+    const auto &sizes=history->browse.entries;
+    auto value=sizes.constFind(path);
+    if (value!=sizes.cend() && value->folder && value->complete && !value->stale &&
+        (it==nodes.cend() || it->historical || it->stale || !it->complete || value->measured>it->measured)) {
+      if (disk) *disk=false;
+      return &value.value();
+    }
+    if (disk) *disk=history->analysis.blocks;
     return it!=nodes.cend() && it->folder && (it->complete || it->partialValue || it->historical)
         ? &it.value() : nullptr;
   }
   qint64 directoryBytes(const QString &name,bool display=false) const {
-    if (auto node=folderMeasurement(name)) {
-      if (display || (!history->analysis.blocks && !node->historical && node->complete && !node->stale))
+    bool disk=false;
+    if (auto node=folderMeasurement(name,&disk)) {
+      if (display || (!disk && !node->historical && node->complete && !node->stale))
         return node->total;
       return -1;
     }
@@ -980,7 +990,8 @@ public:
   void editPath() { FCaption->startEdit(); }
 
   struct Navigation {
-    storage::Scan analysis;
+    storage::Scan analysis, browse;
+    std::shared_ptr<storage::Progress> browsing;
     QString origin;
     bool preferBlocks=false;
     QString fixedStorageRoot;
@@ -997,6 +1008,7 @@ public:
     int index = -1;
     quint64 revision = 0;
   };
+  std::function<void()> onBrowse;
   using History = std::shared_ptr<Navigation>;
   History history = std::make_shared<Navigation>();
   QString selectionKey() const {
@@ -1035,6 +1047,7 @@ public:
     saveSelection();
     ++listingRequest;
     FCaption->invalidate();
+    if (history->browsing) history->browsing->cancel();
     history = next;
     ++history->revision;
     updateNavButtons();
@@ -1120,6 +1133,7 @@ public:
     }
     if (storage::under(scan.root,path) && (scan.entries.value(scan.root).historical ||
         !history->storageHistory.enabledTarget.isEmpty())) revealUsage();
+    if (listError.empty()) history->browse.verify(path,entries);
     if (listError.empty()) history->analysis.verify(path,entries);
     else history->analysis.invalidate(path);
     if (FAll.size()>=10000 && entries.size()<FAll.size()/4) {
@@ -1398,8 +1412,8 @@ public:
         const auto name=u8(e.name);
         const auto bytes=e.isDir ? (e.isParent || e.isLink ? -1 : directoryBytes(name,true)) : qint64(e.size);
         it=new QStandardItem(bytes>=0 ? u8(engine::formatSize(bytes)) : QString());
-        if (e.isDir && bytes>=0) if (auto node=folderMeasurement(name)) {
-          const bool disk=history->analysis.blocks;
+        bool disk=false;
+        if (e.isDir && bytes>=0) if (auto node=folderMeasurement(name,&disk)) {
           const bool warning=node->stale || !node->complete;
           auto info=(disk?FscText::tr("Disk usage"):FscText::tr("File size"))+" · "+node->measured.toString(Qt::ISODate);
           if (node->historical) info=FscText::tr("Earlier session")+" · "+info;
@@ -2371,6 +2385,7 @@ private:
     for (const auto & e : FEntries) { if (e.isParent) continue; if (e.isDir) ++FDirs; else ++FFiles; }
     hits->setText(FscText::tr("Matches: %1").arg(FFiles+FDirs));
     renderEntries();
+    if (onBrowse) onBrowse();
   }
 
   //--- recent directories (per local side / per remote session label; persisted) ---

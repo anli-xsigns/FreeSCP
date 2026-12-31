@@ -122,6 +122,74 @@
         if (model->index(i,0).data().toString()==name) return model->index(i,1);
       return QModelIndex();
     };
+    if (args.first()=="browse") {
+      auto wait=[&]{pumpUntil([&]{return analyses.isEmpty();});};
+      auto settle=[] {
+        QEventLoop loop;
+        QTimer::singleShot(750,&loop,&QEventLoop::quit);
+        loop.exec();
+      };
+      for (auto *pane:{left,right}) {
+        const auto base=(pane==left?qEnvironmentVariable("SYNC_ROOT")+"/local":QString())+"/sizes";
+        require(pane->navigate(base) && !browseEnabled(pane),"browse default");
+        auto owner=pane->history;
+        setBrowse(pane,true);
+        require(browseEnabled(pane) && !browseEnabled(pane==left?right:left),"separate preference");
+        pumpUntil([&]{return pane->sizeOf("one")==31 && pane->sizeOf("three")==9;});
+        wait();
+        require(owner->browse.listings==5 && !owner->measurement,"browse subtrees");
+        require(pane->navigate(base+"/one") && pane->sizeOf("deep")==30,"child cached");
+        require(pane->navigate(base),"browse return");
+        settle();
+        require(analyses.isEmpty() && pane->sizeOf("two")==7,"reuse on return");
+        owner->browse.invalidate(base+"/two");
+        require(pane->navigate(base),"stale refresh");
+        pumpUntil([&]{return owner->browse.reusable(base+"/two",false);});
+        require(owner->browse.listings==1,"refresh stale only");
+        setBrowse(pane,false);
+      }
+      auto owner=right->history;
+      owner->fixedStorageRoot="/stop";
+      require(right->navigate("/partial"),"partial");
+      setBrowse(right,true);
+      pumpUntil([&]{return owner->browse.entries.contains("/partial/denied") && !owner->browsing;});
+      require(!right->hasDirSize("denied"),"permission denied is not zero");
+      require(right->navigate("/stop"),"slow fixture");
+      pumpUntil([&]{return owner->browsing && owner->browsing->path()=="/stop/slow";});
+      auto job=owner->browsing;
+      setBrowse(right,false);
+      require(job->stop,"disable cancels");
+      wait();
+      setBrowse(right,true);
+      pumpUntil([&]{return owner->browsing && owner->browsing->path()=="/stop/slow";});
+      job=owner->browsing;
+      for (auto *button:window.findChildren<QPushButton*>("cancelStorage"))
+        if (button->isVisible()) button->click();
+      require(job->stop,"cancel button");
+      wait();
+      settle();
+      require(!owner->browsing && analyses.isEmpty(),"no restart after cancellation");
+      require(right->navigate("/stop"),"new request");
+      pumpUntil([&]{return owner->browsing && owner->browsing->path()=="/stop/slow";});
+      job=owner->browsing;
+      require(right->navigate("/sizes"),"navigate during measurement");
+      require(job->stop,"old path cancelled");
+      wait();
+      setBrowse(right,false);
+      require(!owner->browsing && !owner->measurement,"disable");
+      analyzeStorage(right,"/stop",ScanMode::Automatic);
+      auto full=owner->measurement;
+      require(full && right->navigate("/sizes"),"independent scan");
+      setBrowse(right,true);
+      pumpUntil([&]{return !owner->measurement && !owner->browsing && right->sizeOf("one")==31;});
+      require(!full->stop && owner->analysis.root=="/stop" && owner->fixedStorageRoot=="/stop","independent result retained");
+      require(right->navigate("/stop"),"covered");
+      settle();
+      require(analyses.isEmpty() && !owner->browsing,"full result reused");
+      setBrowse(right,false);
+      qInfo("PASS browsing");
+      return;
+    }
     if (args.first()=="sizes") {
       for (auto *pane:{left,right}) {
         const QString base=(pane==left?qEnvironmentVariable("SYNC_ROOT")+"/local":QString())+"/sizes";

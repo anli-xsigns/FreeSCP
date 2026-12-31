@@ -1786,9 +1786,15 @@ int main(int argc, char ** argv)
       if (path.isEmpty()) return;
       QSet<storage::Scan*> scans;
       for (auto &tab:tabSessions) {
-        if (!session) scans.insert(&tab.localHistory->analysis);
+        if (!session) {
+          scans.insert(&tab.localHistory->analysis);
+          scans.insert(&tab.localHistory->browse);
+        }
         if ((!session && tab.session<0) || (session && tab.sessionId==session))
+        {
           scans.insert(&tab.otherHistory->analysis);
+          scans.insert(&tab.otherHistory->browse);
+        }
       }
       for (auto *pane:{left,right})
         if ((!session && !pane->isRemote()) || (session && pane->isRemote() &&
@@ -5002,14 +5008,16 @@ int main(int argc, char ** argv)
     std::future<storage::Scan> task;
   };
   QList<std::shared_ptr<AnalysisJob>> analyses;
-  enum class ScanMode { Refresh, Analyze, Sizes, Automatic, OnOpen, Details };
+  enum class ScanMode { Browse, Refresh, Analyze, Sizes, Automatic, OnOpen, Details };
   auto analyzeStorage = [&](FilePanel *pane,QString root,ScanMode mode=ScanMode::Refresh,QStringList folders={}) {
+    const bool browse=mode==ScanMode::Browse;
     const bool onOpen=mode==ScanMode::OnOpen;
     if (!onOpen && busy()) return;
     const bool remote=pane->isRemote();
     const auto owner=pane->history;
-    auto &current=owner->analysis;
-    const bool sizes=mode==ScanMode::Sizes;
+    auto &current=browse?owner->browse:owner->analysis;
+    auto &measurement=browse?owner->browsing:owner->measurement;
+    const bool sizes=browse || mode==ScanMode::Sizes;
     const bool reuse=sizes || mode==ScanMode::Analyze;
     const bool details=sizes || mode==ScanMode::Details;
     const bool automatic=onOpen || mode==ScanMode::Automatic;
@@ -5018,7 +5026,7 @@ int main(int argc, char ** argv)
                       engine::remoteCapable(engine::Capability::AnyCommand);
     const auto unit=blocks?FscText::tr("Disk usage"):FscText::tr("File size");
     const auto title=FscText::tr("Analyze storage usage");
-    if (reuse && !owner->measurement) {
+    if (reuse && !measurement) {
       auto ready=[&](const QString &path){return current.reusable(path,blocks);};
       if (sizes ? std::all_of(folders.cbegin(),folders.cend(),ready) : ready(root)) {
         if (!sizes) {
@@ -5038,22 +5046,33 @@ int main(int argc, char ** argv)
                                    QMessageBox::Cancel)==QMessageBox::Yes;
     };
     const auto ref=storageTarget(pane);
-    const auto session=remote?visibleSession():0;
+    const auto session=remote?(pane->spaceSession?pane->spaceSession:visibleSession()):0;
     if (!sizes && !automatic && !confirm(!blocks)) return;
-    if (owner!=pane->history || (remote && session!=visibleSession())) return;
+    if (owner!=pane->history || (remote && session!=(pane->spaceSession?pane->spaceSession:visibleSession()))) return;
     const auto probe=remote?engine::storageProbe(session):engine::StorageProbe{};
     if (remote && !probe) {
       window.statusBar()->showMessage(FscText::tr("Background connection unavailable.")+" · "+root,6000);
       return;
     }
-    if (owner->measurement) owner->measurement->cancel();
+    if (!browse && owner->browsing &&
+        (storage::under(root,pane->path()) || storage::under(pane->path(),root))) owner->browsing->cancel();
+    if (measurement) measurement->cancel();
     auto job=std::make_shared<AnalysisJob>();
     job->target=ref;
     job->root=root;
-    const auto restored=onOpen ? current : storage::Scan{};
+    const auto restored=(onOpen || browse) ? current : storage::Scan{};
     const auto progress=job->progress;
-    owner->measurement=progress;
-    const auto cache=reuse && !current.running && !current.blocks && !blocks ? current : storage::Scan{};
+    measurement=progress;
+    auto cache=reuse && !current.running && !current.blocks && !blocks ? current : storage::Scan{};
+    if (reuse && !blocks) {
+      const auto &other=browse?owner->analysis:owner->browse;
+      if (!other.blocks && !other.running && !other.cancelled && !other.entries.isEmpty()) {
+        if (cache.cancelled) cache={};
+        for (auto it=other.entries.cbegin();it!=other.entries.cend();++it)
+          if (storage::under(root,it.key()) && (!cache.entries.contains(it.key()) ||
+              cache.entries.value(it.key()).measured<it->measured)) cache.entries.insert(it.key(),it.value());
+      }
+    }
     const auto previous=current.blocks==blocks ? current.entries : QMap<QString,storage::Node>{};
     if (!partial) {
       current={};
@@ -5062,6 +5081,12 @@ int main(int argc, char ** argv)
       current.retainPrevious(previous);
       current.selection=sizes;
       if (sizes && cache.root==root) current.entries=cache.entries;
+      if (browse) {
+        // Keep complete subtrees when changing directories. Bound retained
+        // results to one session and discard older trees under memory pressure.
+        if (previous.size()<=100000) current.entries=previous;
+        current.root="/";
+      }
     }
     current.running=true;
     current.measured=QDateTime::currentDateTime();
@@ -5103,14 +5128,16 @@ int main(int argc, char ** argv)
     auto *timer=new QTimer(strip);
     QObject::connect(timer,&QTimer::timeout,strip,[&,job,progress,strip,timer,pane,owner,count,
                     root,revision,blocks,partial,ref,previous,title,unit,automatic,remote,session,
-                    elapsed,label,target,sizes,folders,onOpen,restored] {
-      auto &current=owner->analysis;
-      const bool ours=owner->measurement==progress;
+                    elapsed,label,target,sizes,folders,onOpen,restored,browse] {
+      auto &current=browse?owner->browse:owner->analysis;
+      auto &measurement=browse?owner->browsing:owner->measurement;
+      const bool ours=measurement==progress;
+      if (browse && (pane->history!=owner || pane->path()!=root || storageTarget(pane)!=ref)) progress->cancel();
       const bool changed=current.revision!=revision;
       if ((!ours || changed || engine::credentialsLocked) && !progress->stop) progress->cancel();
       const bool visible=owner==pane->history;
       auto batch=progress->take();
-      if (ours && !changed && !batch.isEmpty()) {
+      if (ours && !changed && !progress->stop && !batch.isEmpty()) {
         for (const auto &n:batch) current.peak=qMax(current.peak,n.total);
         current.entries.insert(batch);
         if (visible) pane->updateUsage();
@@ -5134,8 +5161,13 @@ int main(int argc, char ** argv)
       analyses.removeOne(job);
       auto result=job->task.get();
       if (!ours) return;
-      owner->measurement.reset();
+      measurement.reset();
       current.running=false;
+      if (browse && progress->stop) {
+        current=changed ? storage::Scan{} : restored;
+        if (visible) pane->updateUsage();
+        return;
+      }
       if (onOpen && !changed && (progress->stop || !storage::complete(result))) {
         // Discard provisional values as a unit. The last successful measurement
         // keeps both its original timestamp and its earlier-session markers.
@@ -5207,6 +5239,68 @@ int main(int argc, char ** argv)
           " · "+unit+" · "+root+" · "+current.measured.toString(Qt::ISODate));
     });
     timer->start(70);
+  };
+  // Folder browsing never replaces the configured analysis or its progress.
+  auto browseKey=[&](FilePanel *pane) {
+    const auto ref=storageTarget(pane);
+    return ref.isEmpty()?QString():QString("storage/browse/")+
+        QCryptographicHash::hash(ref.toUtf8(),QCryptographicHash::Sha256).toHex();
+  };
+  auto browseEnabled=[&](FilePanel *pane) {
+    const auto key=browseKey(pane);
+    return !key.isEmpty() && QSettings().value(key,false).toBool();
+  };
+  for (auto *pane:{left,right}) {
+    auto *timer=new QTimer(pane);
+    timer->setSingleShot(true);
+    pane->onBrowse=[&,timer,pane] {
+      timer->stop();
+      if (pane->history->browsing) pane->history->browsing->cancel();
+      if (browseEnabled(pane)) timer->start(450);
+    };
+    QObject::connect(timer,&QTimer::timeout,pane,[&,timer,pane] {
+      const auto owner=pane->history;
+      const auto root=pane->path();
+      if (root.isEmpty() || root!=owner->lastListed || !browseEnabled(pane) ||
+          engine::credentialsLocked || !pane->isVisible()) return;
+      const auto target=storageTarget(pane);
+      if (gTransferRunning.load() || engine::insideEngine() || owner->browsing || owner->measurement) {
+        timer->start(500);
+        return;
+      }
+      for (const auto &job:analyses)
+        if (job->target==target && (storage::under(job->root,root) || storage::under(root,job->root))) {
+          timer->start(500);
+          return;
+        }
+      auto *view=pane->view();
+      int first=qMax(0,view->rowAt(0)),last=view->rowAt(view->viewport()->height()-1);
+      QStringList visible,remaining;
+      const auto &rows=pane->entries();
+      auto *other=pane==left?right:left;
+      const bool shared=other->history!=owner && storageTarget(other)==target && other->path()==root;
+      if (shared && other->history->browse.entries.contains(root) && !other->history->browsing &&
+          owner->browse.root.isEmpty()) {
+        owner->browse=other->history->browse;
+        pane->updateUsage();
+      }
+      for (int i=0;i<int(rows.size());++i) {
+        const auto &e=rows[i];
+        if (!e.isDir || e.isLink || e.isParent) continue;
+        const auto path=storage::child(root,u8(e.name));
+        if (owner->analysis.reusable(path,false) || owner->browse.reusable(path,false)) continue;
+        (i>=first && (last<0 || i<=last)?visible:remaining).append(path);
+      }
+      visible.append(remaining);
+      if (!visible.isEmpty()) analyzeStorage(pane,root,ScanMode::Browse,visible);
+    });
+    pane->onBrowse();
+  }
+  auto setBrowse=[&](FilePanel *pane,bool on) {
+    const auto key=browseKey(pane);
+    if (key.isEmpty()) return;
+    QSettings().setValue(key,on);
+    for (auto *p:{left,right}) if (browseKey(p)==key) p->onBrowse();
   };
   std::function<QDateTime()> storageClock=[] { return QDateTime::currentDateTime(); };
   refreshOpenedStorage=[&](const engine::ConnectOptions &o) {
@@ -8387,6 +8481,17 @@ int main(int argc, char ** argv)
     bothPanels << mFiles->addAction(FscText::tr("Compare file contents (SHA-256)…"),[&]{ doChecksum(true); });
     bothPanels << mFiles->addAction(appIcon("compare"), FscText::tr("Compare F&iles\tCtrl+Shift+D"), [&]{ doCompareFiles(); });
     mFiles->addAction(FscText::tr("Analyze storage usage…"),[&] { analyzeStorage(active,active->path(),ScanMode::Analyze); });
+    auto *browseAction=mFiles->addAction(FscText::tr("Calculate folder sizes while browsing"));
+    browseAction->setCheckable(true);
+    QObject::connect(mFiles,&QMenu::aboutToShow,&window,[&,browseAction] {
+      const auto session=active->spaceSession?active->spaceSession:visibleSession();
+      browseAction->setEnabled(!browseKey(active).isEmpty() &&
+          (!active->isRemote() || bool(engine::storageProbe(session))));
+      browseAction->setChecked(browseEnabled(active));
+      browseAction->setText(active->isRemote()?FscText::tr("Calculate folder sizes for this connection while browsing"):
+                                               FscText::tr("Calculate local folder sizes while browsing"));
+    });
+    QObject::connect(browseAction,&QAction::triggered,&window,[&](bool on){setBrowse(active,on);});
     mFiles->addAction(FscText::tr("Storage thresholds…"),[&] {
       if (!busy()) storage::settings(&window,storageTarget(active),active->path());
     });
