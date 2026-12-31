@@ -142,6 +142,18 @@ async def run(root, protocol):
             visits=[path for op,path in server.operations if op=="list"]
             assert b"/stop/zzz" not in visits and visits.count(b"/sizes/three")==1, visits
             print("PASS server confirms reuse and no next folder after cancellation")
+            server.operations.clear()
+            env.update(WINSCP_UITEST="storage-test|browse")
+            app=await asyncio.create_subprocess_exec(sys.argv[1],env=env)
+            try:
+                assert await asyncio.wait_for(app.wait(),60)==0
+            finally:
+                if app.returncode is None:
+                    app.kill()
+                    await app.wait()
+            visits=[path for op,path in server.operations if op=="list"]
+            assert visits.count(b"/sizes/one/deep")==1 and visits.count(b"/sizes/two")==2, visits
+            print("PASS automatic sizes, cache reuse and independent analysis")
 
 
 for mode in sys.argv[2:] or ["sftp", "scp"]:
