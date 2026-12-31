@@ -3380,6 +3380,12 @@ void __fastcall TSessionData::SetFSProtocol(TFSProtocol value)
 //---------------------------------------------------------------------
 UnicodeString __fastcall TSessionData::GetFSProtocolStr()
 {
+#ifndef _WIN32  // WINSCP-NATIVE-PORT: cloud storage through rclone
+  if (FSProtocol == fsRclone)
+  {
+    return L"rclone";
+  }
+#endif
   DebugAssert(FSProtocol >= 0 && static_cast<int>(FSProtocol) < FSPROTOCOL_COUNT);
   return FSProtocolNames[FSProtocol];
 }
@@ -3515,6 +3521,9 @@ bool __fastcall TSessionData::IsSecure()
   bool Result;
   switch (FSProtocol)
   {
+#ifndef _WIN32  // WINSCP-NATIVE-PORT: cloud storage through rclone
+    case fsRclone:
+#endif
     case fsSCPonly:
     case fsSFTP:
     case fsSFTPonly:
@@ -3539,6 +3548,12 @@ UnicodeString __fastcall TSessionData::GetProtocolUrl(bool HttpForWebDAV)
   UnicodeString Url;
   switch (FSProtocol)
   {
+#ifndef _WIN32  // WINSCP-NATIVE-PORT: cloud storage through rclone
+    case fsRclone:
+      Url = L"rclone";
+      break;
+#endif
+
     case fsSCPonly:
       Url = ScpProtocol;
       break;
@@ -5983,6 +5998,12 @@ int __fastcall DefaultPort(TFSProtocol FSProtocol, TFtps Ftps)
   int Result;
   switch (FSProtocol)
   {
+#ifndef _WIN32  // WINSCP-NATIVE-PORT: rclone has a configuration, not a server with a port
+    case fsRclone:
+      Result = 0;
+      break;
+#endif
+
     case fsFTP:
       if (Ftps == ftpsImplicit)
       {

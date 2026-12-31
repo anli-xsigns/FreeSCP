@@ -5,6 +5,8 @@
 //---------------------------------------------------------------------------
 #include "jumproute.h"
 #include "enginebridge.h"
+#include "rclonefs.h"
+#include "../rclone/rclonedaemon.h"
 #include "writeguard.h"
 
 #include <vcl.h>              // ported RTL + platform layer (rtlcompat): UnicodeString,
@@ -479,6 +481,7 @@ void GuiPump()
 void EnsureEngineInited()
 {
   if (g_engineInited) return;
+  registerRcloneFileSystem([](const char *s){ return std::string(s); });
   ApplicationLog = new TApplicationLog();          // AppLog macro derefs this unguarded
   Configuration = new BridgeConfiguration();
   // Keep the engine's INI (cached host keys, ...) in the per-user config directory. Left to itself
@@ -591,6 +594,7 @@ void ConfigureSessionData(TSessionData * d, const engine::ConnectOptions & o, st
     case Protocol::Scp:    d->FSProtocol = fsSCPonly; break;
     case Protocol::WebDav: d->FSProtocol = fsWebDAV;
                            d->Ftps = o.tls ? ftpsImplicit : ftpsNone; break;
+    case Protocol::Rclone: d->FSProtocol = fsRclone; d->PortNumber = 0; break;
     case Protocol::S3:     d->FSProtocol = fsS3;
                            d->Ftps = o.tls ? ftpsImplicit : ftpsNone;
                            if (!engine::validS3Options(o))
@@ -1198,7 +1202,7 @@ static ConnectResult prepareSession(const ConnectOptions & requested, PendingSes
     pending.session = std::make_unique<Sess>();
     auto * self = pending.session.get();
     self->id = g_nextSessionId++;
-    self->label = o.user + "@" + o.host;
+    self->label = o.protocol==Protocol::Rclone ? o.host : o.user + "@" + o.host;
     self->params.o = o;
     // Optional full SSH/SFTP protocol log (heavy — every packet). Off by default; set
     // WINSCP_SESSIONLOG=1 to capture <log dir>/freescp-session.log for diagnosing protocol issues.
@@ -2529,6 +2533,7 @@ bool shutdown(int timeoutMs)
   }
   g_active = -1;
   g_engineMutex.unlock();
+  rclone::Daemon::shutdown();
   LogLine("shutdown: sessions closed");
   return true;
 }

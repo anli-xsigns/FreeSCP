@@ -89,7 +89,7 @@ struct ConnectResult
 };
 
 // File-transfer protocol for a remote session.
-enum class Protocol { Sftp = 0, Scp = 1, WebDav = 2, S3 = 3, Ftp = 4 };
+enum class Protocol { Sftp = 0, Scp = 1, WebDav = 2, S3 = 3, Ftp = 4, Rclone = 5 };
 
 // Everything the Login dialog can configure for one connection.
 struct Jump {

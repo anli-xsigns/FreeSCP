@@ -10353,6 +10353,154 @@ Fingerabdruck: %4</translation>
         <source>Installation could not be confirmed. Check the session, file and permissions.</source>
         <translation>Installation nicht bestätigt. Prüfen Sie Sitzung, Datei und Berechtigungen.</translation>
     </message>
+    <message>
+        <source>Cloud storage</source>
+        <translation>Cloud-Speicher</translation>
+    </message>
+    <message>
+        <source>Open the page again</source>
+        <translation>Seite erneut öffnen</translation>
+    </message>
+    <message>
+        <source>rclone, which FreeSCP uses for cloud storage, is not there.</source>
+        <translation>rclone für den Cloud-Speicher fehlt.</translation>
+    </message>
+    <message>
+        <source>Starting rclone…</source>
+        <translation>rclone wird gestartet…</translation>
+    </message>
+    <message>
+        <source>The password is not correct.</source>
+        <translation>Das Passwort ist falsch.</translation>
+    </message>
+    <message>
+        <source>Password of rclone's configuration</source>
+        <translation>Passwort der rclone-Konfiguration</translation>
+    </message>
+    <message>
+        <source>The password is not correct. Password:</source>
+        <translation>Falsches Passwort. Passwort:</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>Passwort:</translation>
+    </message>
+    <message>
+        <source>Please enter: %1</source>
+        <translation>Bitte eingeben: %1</translation>
+    </message>
+    <message>
+        <source>Google wants an identifier of your own.</source>
+        <translation>Google fordert eine eigene Kennung an.</translation>
+    </message>
+    <message>
+        <source>Use your own client ID if the shared one is unavailable. The rclone guide explains how to create one.</source>
+        <translation>Falls die gemeinsame Client-ID nicht verfügbar ist, verwenden Sie eine eigene. Die rclone-Anleitung erklärt die Einrichtung.</translation>
+    </message>
+    <message>
+        <source>Show the Guide</source>
+        <translation>Anleitung anzeigen</translation>
+    </message>
+    <message>
+        <source>Use the Shared One</source>
+        <translation>Gemeinsame ID verwenden</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Speichern…</translation>
+    </message>
+    <message>
+        <source>Your browser opens: sign in there and allow the access. This goes on by itself afterwards.</source>
+        <translation>Melden Sie sich im Browser an und erlauben Sie den Zugriff. Danach geht es automatisch weiter.</translation>
+    </message>
+    <message>
+        <source>Setting up %1…</source>
+        <translation>%1 wird eingerichtet…</translation>
+    </message>
+    <message>
+        <source>rclone asks without end.</source>
+        <translation>rclone stellt zu viele Rückfragen.</translation>
+    </message>
+    <message>
+        <source>Reading the configuration…</source>
+        <translation>Konfiguration wird gelesen…</translation>
+    </message>
+    <message>
+        <source>rclone does not know this type of storage: %1</source>
+        <translation>Unbekannter rclone-Speichertyp: %1</translation>
+    </message>
+    <message>
+        <source>New cloud storage</source>
+        <translation>Neuer Cloud-Speicher</translation>
+    </message>
+    <message>
+        <source>Cloud storage %1</source>
+        <translation>Cloud-Speicher %1</translation>
+    </message>
+    <message>
+        <source>&amp;Name in FreeSCP and rclone:</source>
+        <translation>&amp;Name in FreeSCP und rclone:</translation>
+    </message>
+    <message>
+        <source>Show &amp;advanced settings</source>
+        <translation>&amp;Erweiterte Einstellungen anzeigen</translation>
+    </message>
+    <message>
+        <source>You sign in with your browser. FreeSCP does not get to see your password.</source>
+        <translation>Sie melden sich im Browser an. FreeSCP erhält Ihr Passwort nicht.</translation>
+    </message>
+    <message>
+        <source>Google Drive needs a client ID of your own, which is free: %1</source>
+        <translation>Google Drive benötigt eine eigene kostenlose Client-ID: %1</translation>
+    </message>
+    <message>
+        <source>how to get it</source>
+        <translation>Anleitung</translation>
+    </message>
+    <message>
+        <source>&amp;Connect</source>
+        <translation>&amp;Verbinden</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Speichern</translation>
+    </message>
+    <message>
+        <source>The name can have letters, digits, spaces and - _ . + @, and begins with a letter or digit.</source>
+        <translation>Beginnen Sie mit einem Buchstaben oder einer Ziffer. Erlaubt sind Buchstaben, Ziffern, Leerzeichen und - _ . + @.</translation>
+    </message>
+    <message>
+        <source>There is a storage with this name already.</source>
+        <translation>Ein Speicher mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Trying to read %1…</source>
+        <translation>%1 wird geprüft…</translation>
+    </message>
+    <message>
+        <source>The storage cannot be read:
+
+%1
+
+Keep it all the same?</source>
+        <translation>Der Speicher lässt sich nicht lesen.
+
+%1
+
+Trotzdem behalten?</translation>
+    </message>
+    <message>
+        <source>Cloud storage (rclone)</source>
+        <translation>Cloud-Speicher (rclone)</translation>
+    </message>
+    <message>
+        <source>Bundled rclone is missing or cannot be started.</source>
+        <translation>Das mitgelieferte rclone fehlt oder lässt sich nicht starten.</translation>
+    </message>
+    <message>
+        <source>Cannot read the rclone configuration.</source>
+        <translation>Die rclone-Konfiguration lässt sich nicht lesen.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

@@ -17,6 +17,7 @@
 #include "translations.h"
 #include "shortcuts.h"
 #include "logindialog.h"
+#include "cloudstorage.h"
 #include "folderstyle.h"
 #include "smartfolders.h"
 #include "sitesearch.h"
@@ -91,10 +92,10 @@ constexpr int kFavorites = 3;
 
 // Protocol <-> combo index (the index is also what saved sites store as "protocol").
 const engine::Protocol kProtocols[] = { engine::Protocol::Sftp, engine::Protocol::Scp, engine::Protocol::Ftp,
-                                        engine::Protocol::WebDav, engine::Protocol::S3 };
+                                        engine::Protocol::WebDav, engine::Protocol::S3, engine::Protocol::Rclone };
 int protocolIndex(engine::Protocol p)
 {
-  for (int i = 0; i < 5; ++i) if (kProtocols[i] == p) return i;
+  for (int i = 0; i < 6; ++i) if (kProtocols[i] == p) return i;
   return 0;
 }
 bool isSsh(engine::Protocol p) { return p == engine::Protocol::Sftp || p == engine::Protocol::Scp; }
@@ -105,6 +106,7 @@ int defaultPort(engine::Protocol p, bool tls, bool ftpExplicit)
   {
     case engine::Protocol::Ftp:    return (tls && !ftpExplicit) ? 990 : 21;
     case engine::Protocol::WebDav: return tls ? 443 : 80;
+    case engine::Protocol::Rclone: return 0;
     case engine::Protocol::S3:     return tls ? 443 : 80;
     default:                       return 22;
   }
@@ -876,6 +878,7 @@ QString protocolName(engine::Protocol p)
     case engine::Protocol::Scp:    return "SCP";
     case engine::Protocol::Ftp:    return "FTP";
     case engine::Protocol::WebDav: return "WebDAV";
+    case engine::Protocol::Rclone: return "rclone";
     case engine::Protocol::S3:     return "S3";
     default:                       return "SFTP";
   }
@@ -960,7 +963,7 @@ static bool readSite(const QString & name, engine::ConnectOptions & o, bool with
   }
   o.siteId = s8(id);
   o.tabColor = s8(tabColor::valid(s.value("tabColor").toString()));
-  o.protocol = kProtocols[qBound(0, s.value("protocol", 0).toInt(), 4)];
+  o.protocol = kProtocols[qBound(0, s.value("protocol", 0).toInt(), 5)];
   o.host = s8(s.value("host").toString());
   o.port = s.value("port", 22).toInt();
   o.user = s8(s.value("user").toString());
@@ -1736,6 +1739,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   proto->setObjectName("loginProtocol");
   proto->addItem("SFTP"); proto->addItem("SCP"); proto->addItem("FTP");
   proto->addItem("WebDAV"); proto->addItem("Amazon S3");
+  proto->addItem(FscText::tr("Cloud storage (rclone)"));
   auto * enc = new QComboBox;
   enc->setObjectName("loginEncryption");
   auto * encLabel = new QLabel(FscText::tr("Encryption:"));
@@ -1772,6 +1776,43 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   grid->addWidget(caption(FscText::tr("&Password:"), pass), 6, 1, 1, 2);
   grid->addWidget(user, 7, 0);
   grid->addWidget(pass, 7, 1, 1, 2);
+  auto *cloudRow=new QWidget;
+  auto *cloudLayout=new QVBoxLayout(cloudRow);
+  cloudLayout->setContentsMargins(0,0,0,0);
+  auto *cloud=new QComboBox;
+  cloud->setObjectName("cloud");
+  auto *createCloud=new QPushButton(FscText::tr("New cloud storage"));
+  createCloud->setAutoDefault(false);
+  createCloud->setObjectName("cloudNew");
+  auto *cloudNote=new QLabel;
+  cloudNote->setWordWrap(true);
+  cloudNote->setTextFormat(Qt::PlainText);
+  cloudLayout->addWidget(cloud);
+  cloudLayout->addWidget(createCloud);
+  cloudLayout->addWidget(cloudNote);
+  QList<QWidget*> nativeFields;
+  for (int r : {3,4,6,7}) for (int c : {0,2})
+    nativeFields.append(grid->itemAtPosition(r,c)->widget());
+  grid->addWidget(cloudRow,3,0,5,3);
+  auto loadCloud=[&](const QString &selected) {
+    QSignalBlocker block(cloud);
+    cloud->clear();
+    QList<cloudstorage::Storage> all;
+    QString error;
+    const bool ready=cloudstorage::available();
+    createCloud->setEnabled(ready);
+    if (ready && cloudstorage::list(&dlg,all,&error))
+      for (const auto &entry:all) cloud->addItem(entry.name+" ("+entry.type+")",entry.name);
+    cloudNote->setText(!ready ? FscText::tr("Bundled rclone is missing or cannot be started.") :
+      error.isEmpty() ? QString() : FscText::tr("Cannot read the rclone configuration."));
+    cloud->setCurrentIndex(cloud->findData(selected));
+    host->setText(selected);
+  };
+  QObject::connect(cloud,&QComboBox::activated,&dlg,[&]{host->setText(cloud->currentData().toString());});
+  QObject::connect(createCloud,&QPushButton::clicked,&dlg,[&]{
+    const auto name=cloudstorage::add(&dlg);
+    if (!name.isEmpty()) loadCloud(name);
+  });
   grid->setRowMinimumHeight(8, 8);
   keyLabel->setText(FscText::tr("Private &key:")); keyLabel->setBuddy(keyEdit);
   grid->addWidget(keyLabel, 9, 0, 1, 3);
@@ -1821,7 +1862,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   grid->setColumnStretch(0, 3); grid->setColumnStretch(1, 2); grid->setColumnStretch(2, 1);
 
 
-  auto currentProtocol = [&]() { return kProtocols[qBound(0, proto->currentIndex(), 4)]; };
+  auto currentProtocol = [&]() { return kProtocols[qBound(0, proto->currentIndex(), 5)]; };
   // The form's encryption choice as (tls, ftpExplicit).
   auto currentTls = [&]() { return enc->currentIndex() > 0; };
   auto currentFtpExplicit = [&]() { return enc->currentIndex() != 2; };
@@ -1831,6 +1872,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     advSummary->setText(sum.isEmpty() ? FscText::tr("Direct connection") : sum);
   };
 
+  bool leftCloud=false;
   bool loading = false;   // true while the form is being filled programmatically: no default-port side effects
   // Rebuild the Encryption choices for a protocol; key file applies to SSH protocols only.
   auto applyProtocol = [&](engine::Protocol pr, bool tls, bool ftpExplicit) {
@@ -1841,7 +1883,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     else if (!isSsh(pr)) enc->addItem(FscText::tr("TLS/SSL"));
     enc->setCurrentIndex(!tls ? 0 : (pr == engine::Protocol::Ftp && !ftpExplicit) ? 2 : 1);
     enc->blockSignals(false);
-    encLabel->setVisible(!isSsh(pr)); enc->setVisible(!isSsh(pr));
+    const bool remoteCloud=pr==engine::Protocol::Rclone;
+    for (auto *widget:nativeFields) widget->setVisible(!remoteCloud);
+    cloudRow->setVisible(remoteCloud);
+    advBtn->setVisible(!remoteCloud);
+    encLabel->setVisible(!remoteCloud && !isSsh(pr)); enc->setVisible(!remoteCloud && !isSsh(pr));
     const bool s3=pr==engine::Protocol::S3;
     s3Box->setVisible(s3);
     hostLabel->setText(s3 ? FscText::tr("S3 endpoint") : FscText::tr("&Host name:"));
@@ -1851,6 +1897,12 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   QObject::connect(proto, &QComboBox::currentIndexChanged, &dlg, [&](int) {
     engine::Protocol pr = currentProtocol();
     const bool tls = (pr == engine::Protocol::S3);        // S3 is HTTPS unless told otherwise (as in WinSCP)
+    if (!loading && (pr==engine::Protocol::Rclone || !cloudRow->isHidden())) {
+      leftCloud=true;
+      host->clear(); user->clear(); pass->clear(); pass->setModified(true); keyEdit->clear();
+      adv=engine::ConnectOptions{};
+      if (pr==engine::Protocol::Rclone) loadCloud({});
+    }
     applyProtocol(pr, tls, true);
     if (!loading) port->setValue(defaultPort(pr, tls, true));
     refreshSummary();
@@ -1867,9 +1919,11 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   // form <-> options
   auto setForm = [&](const engine::ConnectOptions & o) {
     loading = true;
+    leftCloud=false;
     proto->setCurrentIndex(protocolIndex(o.protocol));
     applyProtocol(o.protocol, o.tls, o.ftpExplicitTls);
     host->setText(u8(o.host));
+    if (o.protocol==engine::Protocol::Rclone) loadCloud(u8(o.host));
     port->setValue(o.port > 0 ? o.port : defaultPort(o.protocol, o.tls, o.ftpExplicitTls));
     user->setText(u8(o.user));
     pass->setText(u8(o.password));
@@ -1887,6 +1941,17 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
     o.tabColor = s8(color->currentData().toString());
     o.protocol = currentProtocol();
     o.host = s8(host->text().trimmed());
+    if (o.protocol==engine::Protocol::Rclone) {
+      engine::ConnectOptions clean;
+      clean.protocol=o.protocol;
+      clean.host=o.host;
+      clean.port=0;
+      clean.tabColor=o.tabColor;
+      clean.siteId=o.siteId;
+      clean.localDir=o.localDir;
+      clean.remoteDir=o.remoteDir;
+      return clean;
+    }
     o.port = port->value();
     o.user = s8(user->text());
     o.password = s8(pass->text());
@@ -1914,7 +1979,7 @@ LoginParams showLoginDialog(QWidget * parent, const engine::ConnectOptions * pre
   bool advancedEdited = false;
   auto unchangedFields = [&] {
     QStringList keys;
-    if (!sourceSite.isEmpty())
+    if (!sourceSite.isEmpty() && currentProtocol()!=engine::Protocol::Rclone && !leftCloud)
     {
       if (!pass->isModified()) keys << "pass";
       if (!advancedEdited) keys << "proxyPass" << "tunnelPass";

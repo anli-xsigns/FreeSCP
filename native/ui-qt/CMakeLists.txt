@@ -14,7 +14,7 @@ set(CMAKE_AUTOMOC ON)
 # winscpcore_flags). Exposes a clean std-only header to the Qt code. It now pulls the SSH-side
 # engine headers (Terminal/SecureShell -> PuTTY), so it needs the putty include set + WINSCP
 # define and the genprops shadow headers (like the winscpcore_ssh group).
-add_library(enginebridge STATIC enginebridge.cpp)
+add_library(enginebridge STATIC enginebridge.cpp rclonefs.cpp ../rclone/rclonedaemon.cpp)
 add_dependencies(enginebridge winscpcore_genheaders)
 target_link_libraries(enginebridge PRIVATE winscpcore_flags)
 target_compile_definitions(enginebridge PRIVATE WINSCP)
@@ -63,7 +63,7 @@ endif()
 string(TIMESTAMP FREESCP_DATE "%Y-%m-%d" UTC)
 configure_file(buildinfo.h.in buildinfo.h @ONLY)
 include_directories("${CMAKE_CURRENT_BINARY_DIR}")
-add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
+add_executable(winscp-qt MACOSX_BUNDLE main.cpp updatecheck.cpp cloudstorage.cpp logindialog.cpp transferdialog.cpp finddialog.cpp diffview.cpp
   syncdialog.cpp syncadapters.cpp
   webhooks.cpp clisync.cpp clitransfer.cpp icons.cpp propsdialog.cpp keepuptodate.cpp editor.cpp secrets.cpp keychain.cpp resources.qrc ${WINSCP_ICNS})
 target_compile_definitions(winscp-qt PRIVATE FREESCP_VERSION="${FREESCP_VERSION}")
@@ -227,6 +227,10 @@ set_tests_properties(preview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 add_library(synccore STATIC syncsession.cpp syncoptions.cpp localsync.cpp historyadapters.cpp)
 target_link_libraries(synccore PUBLIC Qt6::Core syncplanner synchistory)
+find_package(Threads REQUIRED)
+add_executable(test_rclone ../rclone/tests/rclone_test.cpp ../rclone/rclonedaemon.cpp)
+target_link_libraries(test_rclone PRIVATE Threads::Threads)
+add_test(NAME rclone COMMAND test_rclone)
 add_executable(test_localsync tests/localsync_test.cpp)
 target_link_libraries(test_localsync PRIVATE synccore)
 add_test(NAME localsync COMMAND test_localsync)
@@ -285,6 +289,11 @@ if(FREESCP_SYNC_TESTS)
   get_target_property(sync_sources winscp-qt SOURCES)
   list(REMOVE_ITEM sync_sources "${WINSCP_ICNS}")
   add_executable(test_sync_ui ${sync_sources})
+  if(APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64;x86_64")
+    add_test(NAME rclone_bundle COMMAND ${CMAKE_COMMAND} -E env
+      "RCLONE=${CMAKE_BINARY_DIR}/dist/FreeSCP.app/Contents/MacOS/rclone"
+      "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/e2e-rclone.py" "${CMAKE_BINARY_DIR}")
+  endif()
   target_compile_definitions(test_sync_ui PRIVATE FREESCP_VERSION="${FREESCP_VERSION}" FREESCP_SYNC_TEST)
   target_link_libraries(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
   target_link_options(test_sync_ui PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
@@ -351,14 +360,14 @@ endif()
 
 # Exercise the real Manage menu against a temporary settings profile.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  add_executable(test_linuxsecret tests/linuxsecret.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp
+  add_executable(test_linuxsecret tests/linuxsecret.cpp cloudstorage.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp
     syncadapters.cpp icons.cpp secrets.cpp keychain.cpp)
   target_compile_definitions(test_linuxsecret PRIVATE FREESCP_SECRET_SITE_TEST)
   target_link_libraries(test_linuxsecret PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
   target_link_options(test_linuxsecret PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
 endif()
 
-add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
+add_executable(test_site_rename EXCLUDE_FROM_ALL tests/site_rename.cpp cloudstorage.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
   icons.cpp secrets.cpp keychain.cpp)
 target_link_libraries(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_LIBRARIES>)
 target_link_options(test_site_rename PRIVATE $<TARGET_PROPERTY:winscp-qt,LINK_OPTIONS>)
@@ -383,7 +392,7 @@ endif()
 option(FREESCP_DELETE_TESTS "Build the isolated Qt site deletion test" OFF)
 if(FREESCP_DELETE_TESTS)
   find_package(Qt6 REQUIRED COMPONENTS Test)
-  add_executable(test_site_delete tests/site_delete.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
+  add_executable(test_site_delete tests/site_delete.cpp cloudstorage.cpp logindialog.cpp transferdialog.cpp syncdialog.cpp syncadapters.cpp
     icons.cpp secrets.cpp)
   target_compile_definitions(test_site_delete PRIVATE FREESCP_SITE_TEST)
   target_sources(test_site_delete PRIVATE resources.qrc)
