@@ -133,6 +133,39 @@
             hint.contains("#"+QString::number(tabSessions[tabs[target]].sessionId)) &&
             !hint.contains("test@") && nextJob==prior,"visible safe drop preview");
         }
+        if (mode.startsWith("hover")) {
+          auto wait=[&](int ms){uiCmd.at("wait")({QString::number(ms)});};
+          wait(410);
+          QDragMoveEvent change(tabBar->tabRect(tabs[2]).center(),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+          QApplication::sendEvent(tabBar,&change);
+          require(change.isAccepted(),"intermediate tab");
+          wait(360);
+          QApplication::sendEvent(tabBar,&move);
+          wait(420);
+          require(curTab==tabs[0] && nextJob==prior,"no early switch");
+          wait(440);
+          if (mode=="hoverOff") {require(curTab==tabs[0],"disabled");return;}
+          require(curTab==tabs[1] && right->path()=="/received" && prior==nextJob,"hover switch");
+          if (mode=="hoverEsc") return;
+          auto *area=right->view()->viewport();
+          int index=0;
+          while (index<int(right->entries().size()) && u8(right->entries()[index].name)!="deep") ++index;
+          require(index<int(right->entries().size()),"target folder visible");
+          const QPoint where(5,right->view()->rowViewportPosition(index)+4);
+          QDragEnterEvent folder(where,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+          QApplication::sendEvent(area,&folder);
+          QDragMoveEvent over(where,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+          QApplication::sendEvent(area,&over);
+          require(over.isAccepted() && QToolTip::text().contains("/received/deep"),"subfolder preview");
+          wait(810);
+          require(right->contains("marker") && nextJob==prior,"folder activated");
+          if (mode=="hoverLost") tabSessions[tabs[1]].lost=true;
+          QDropEvent nested(QPointF(where),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+          QApplication::sendEvent(area,&nested);
+          require(nested.isAccepted()==(mode=="hoverOK"),"activated drop");
+          tabSessions[tabs[1]].lost=false;
+          return;
+        }
         if (mode=="stale") tabBar->setTabData(tabs[target],QStringList{"/other"});
         QDropEvent drop(QPointF(pos), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(tabBar, &drop);
@@ -148,20 +181,22 @@
       panel->testDrag = {};
       require(triggered, "file drag");
       bool dialog = false;
-      if (target && mode!="stale") QTimer::singleShot(0, &window, [&] {
+      require(curTab==tabs[0],"return to original tab");
+      const bool confirmation=target && mode!="stale" && (!mode.startsWith("hover") || mode=="hoverOK");
+      if (confirmation) QTimer::singleShot(0, &window, [&] {
         auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         require(d && d->objectName() == "serverCopy", "drop confirmation");
         dialog = true;
         auto * list = d->findChild<QComboBox *>("targetServer");
         auto * path = d->findChild<QLineEdit *>("targetDirectory");
-        require(list->count() == 1 && list->currentData() == tabs[1] && path->text() == "/received", "exact tab path");
+        require(list->count() == 1 && list->currentData() == tabs[1] && path->text() == (mode=="hoverOK"?"/received/deep":"/received"), "exact tab path");
         if (mode == "escape") {
           QKeyEvent key(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
           QApplication::sendEvent(d,&key);
         } else {
           if (mode == "lost") tabSessions[tabs[1]].lost = true;
           if (mode=="drift") tabBar->setTabData(tabs[target],QStringList{"/other"});
-          path->setText("/other");
+          if (mode!="hoverOK") path->setText("/other");
           d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
           tabSessions[tabs[1]].lost = false;
           if (mode=="drift") tabBar->setTabData(tabs[target],saved);
@@ -169,11 +204,18 @@
       });
       QApplication::processEvents();
       for (int i=0;i<int(oldOrder.size());++i) require(oldOrder[i].identity==tabSessions[i].identity,"stable order");
-      require(dialog == (target && mode!="stale") && nextJob == prior + (mode == "ok" ? names.size() : 0), "single drop");
-      if (mode != "ok") require(panel->selectedItems().size() == names.size(), "retain selection");
+      require(dialog == confirmation && nextJob == prior + ((mode == "ok" || mode=="hoverOK") ? names.size() : 0), "single drop");
+      if (mode != "ok" && mode!="hoverOK") require(panel->selectedItems().size() == names.size(), "retain selection");
       drain();
     };
     drag(right, {"data"}, 0, "invalid");
+    QSettings().setValue("drag/openTabs",false);
+    drag(right,{"data"},1,"hoverOff");
+    QSettings().setValue("drag/openTabs",true);
+    drag(right,{"data"},1,"hoverEsc");
+    drag(right,{"data"},1,"hoverLost");
+    drag(right,{"data"},1,"hoverOK");
+    qInfo()<<"PASS hover switch, threshold reset, loss, escape and nested target";
     drag(right, {"data"}, 1, "escape");
     drag(right, {"data"}, 1, "stale");
     drag(left, {"local.bin"}, 1, "drift");

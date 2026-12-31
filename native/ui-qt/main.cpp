@@ -691,7 +691,10 @@ int main(int argc, char ** argv)
       }
     } hovered;
     std::function<void(Destination,FilePanel *,QStringList)> dropFiles;
+    std::function<void(Destination)> activateDrop;
+    quint64 hoverEpoch=0,originIdentity=0;
     void clearHint() {
+      ++hoverEpoch;
       if (hovered.session) QToolTip::hideText();
       hovered={};
     }
@@ -705,7 +708,7 @@ int main(int argc, char ** argv)
     }
     bool eligible(int i) const {
       return FilePanel::s_dragSource && !FilePanel::s_dragSource->sessionList && i >= 0 && i < int(metadata.size()) && i != currentIndex() &&
-             metadata[i].session >= 0 && metadata[i].sessionId && !metadata[i].lost &&
+             metadata[i].identity!=originIdentity && metadata[i].session >= 0 && metadata[i].sessionId && !metadata[i].lost &&
              FilePanel::s_dragSource->dragCurrent() && !gTransferRunning.load() &&
              folder(i).startsWith('/') && folder(i)==QDir::cleanPath(folder(i)) &&
              !folder(i).contains("://") && !folder(i).contains(QRegularExpression("[\\r\\n]"));
@@ -722,7 +725,18 @@ int main(int argc, char ** argv)
       }
       const auto &tab=metadata[i];
       const auto path=folder(i);
-      hovered={tab.sessionId,tab.identity,path};
+      if (!hovered.matches(tab,path)) {
+        const auto epoch=++hoverEpoch;
+        hovered={tab.sessionId,tab.identity,path};
+        if (activateDrop && QSettings().value("drag/openTabs",true).toBool()) {
+          QTimer::singleShot(700,Qt::PreciseTimer,this,[this,epoch,i] {
+            if (epoch!=hoverEpoch || !eligible(i) || !hovered.matches(metadata[i],folder(i))) return;
+            const auto target=hovered;
+            clearHint();
+            activateDrop(target);
+          });
+        }
+      }
       const auto text=FscText::tr("Copy")+" → "+endpointLabel(tab)+"\n"+path;
       QToolTip::showText(mapToGlobal(point),Qt::convertFromPlainText(text),this,tabRect(i),30000);
       event->setDropAction(Qt::CopyAction);
@@ -846,7 +860,7 @@ int main(int argc, char ** argv)
   tabBar->setFocusPolicy(Qt::StrongFocus);
   tabBar->setMovable(true);
   tabBar->setAcceptDrops(true);
-  left->onDragging = right->onDragging = [tabBar](bool active) { if (!active) tabBar->clearHint();tabBar->update(); };
+
   // Only the presentation order changes. A local tab has no engine session.
   auto & tabSessions = tabBar->metadata;
   QHash<quint64, transfer::Job> records;
@@ -7010,7 +7024,92 @@ int main(int argc, char ** argv)
   auto serverCopy = [&] {
     if (right->isRemote() && active == right) copyToServer(right, right->selectedItems(), 0);
   };
+  struct HoverTransfer {
+    QPointer<FilePanel> source;
+    quint64 identity=0;
+    int session=0;
+    QString from,destination;
+    QStringList names;
+    SessionTabs::Destination target;
+    bool switched=false;
+  } hoverTransfer;
+  auto originIndex=[&](const HoverTransfer &drag) {
+    for (int i=0;i<int(tabSessions.size());++i)
+      if (tabSessions[i].identity==drag.identity && tabSessions[i].sessionId==drag.session &&
+          (!drag.session || sessionTab(drag.session)==i)) return i;
+    return -1;
+  };
+  tabBar->activateDrop=[&](SessionTabs::Destination hit) {
+    auto &drag=hoverTransfer;
+    const auto i=sessionTab(hit.session);
+    if (!drag.source || drag.source!=FilePanel::s_dragSource || i<0 ||
+        !hit.matches(tabSessions[i],tabBar->folder(i)) || originIndex(drag)<0 ||
+        !drag.source->dragCurrent() || drag.identity==hit.identity || busy()) return;
+    drag.switched=true;
+    drag.target=hit;
+    auto route=[&](QString dest,bool move,bool commit) {
+      auto &state=hoverTransfer;
+      const auto index=sessionTab(state.target.session);
+      if (move || index<0 || curTab!=index || index==originIndex(state) || originIndex(state)<0 ||
+          !state.source || state.source!=FilePanel::s_dragSource || !state.source->dragCurrent() ||
+          !state.target.matches(tabSessions[index],right->path()) || !right->isRemote() ||
+          !dest.startsWith('/') || dest.contains("://") || !state.destination.isEmpty()) return false;
+      if (commit) {
+        if (!right->accessibleFolder(dest) || sessionTab(state.target.session)!=index ||
+            originIndex(state)<0 || !state.switched || visibleSession()!=state.target.session) return false;
+        state.destination=dest;
+      }
+      return true;
+    };
+    left->tabDrop=[](QString,bool,bool){return false;};
+    right->tabDrop=route;
+    tabBar->setCurrentIndex(i);
+    if (curTab==i && drag.source && drag.source==FilePanel::s_dragSource)
+      drag.source->continueDrag(drag.names);
+  };
+  left->onDragging=right->onDragging=[&](bool active) {
+    tabBar->clearHint();
+    tabBar->update();
+    if (active) {
+      hoverTransfer={};
+      auto *panel=FilePanel::s_dragSource;
+      if (curTab>=0 && curTab<int(tabSessions.size()) && panel && !panel->sessionList) {
+        hoverTransfer.source=panel;
+        hoverTransfer.identity=tabSessions[curTab].identity;
+        hoverTransfer.session=visibleSession();
+        hoverTransfer.from=panel->path();
+        hoverTransfer.names=panel->dragItems();
+        tabBar->originIdentity=hoverTransfer.identity;
+      }
+      return;
+    }
+    tabBar->originIdentity=0;
+    left->tabDrop={};
+    right->tabDrop={};
+    auto drag=hoverTransfer;
+    hoverTransfer={};
+    if (!drag.switched) return;
+    const int index=originIndex(drag);
+    if (index<0 || !drag.source) return;
+    tabBar->setCurrentIndex(index);
+    if (curTab!=index || drag.source->path()!=drag.from) return;
+    drag.source->selectNames(drag.names);
+    if (drag.destination.isEmpty()) return;
+    QTimer::singleShot(0,&window,[&,drag]{
+      auto valid=[&,drag] {
+        const int i=sessionTab(drag.target.session);
+        return i>=0 && drag.source && curTab>=0 && originIndex(drag)==curTab &&
+            drag.source->path()==drag.from && drag.target.matches(tabSessions[i],tabBar->folder(i));
+      };
+      if (valid()) copyToServer(drag.source,drag.names,drag.target.session,0,drag.destination,false,valid);
+    });
+  };
   tabBar->dropFiles = [&](SessionTabs::Destination target, FilePanel * panel, QStringList names) {
+    if (hoverTransfer.switched) {
+      hoverTransfer.target=target;
+      hoverTransfer.destination=target.path;
+      return;
+    }
     const auto source = visibleSession();
     const auto directory = panel->path();
     QTimer::singleShot(0, &window, [&, source, directory, target, panel, names] {
@@ -7493,6 +7592,9 @@ int main(int argc, char ** argv)
     auto *hoverFolders=new QCheckBox(FscText::tr("Open folders after hovering for 700 ms while dragging"));
     hoverFolders->setChecked(QSettings().value("drag/openFolders",true).toBool());
     envLay->addWidget(hoverFolders);
+    auto *hoverTabs=new QCheckBox(FscText::tr("Activate tabs after hovering for 700 ms while dragging"));
+    hoverTabs->setChecked(QSettings().value("drag/openTabs",true).toBool());
+    envLay->addWidget(hoverTabs);
     auto * cbUpd = new QCheckBox(FscText::tr("Check for new &versions at startup")); cbUpd->setChecked(updates::enabled());
     cbUpd->setObjectName("updateCheck");
     auto *channel=new QComboBox;
@@ -7855,6 +7957,7 @@ int main(int argc, char ** argv)
     gCompareByTime = cbCmpTime->isChecked(); gCompareBySize = cbCmpSize->isChecked();
     workspace::setRestoreEnabled(cbSession->isChecked());
     QSettings().setValue("drag/openFolders",hoverFolders->isChecked());
+    QSettings().setValue("drag/openTabs",hoverTabs->isChecked());
     updates::setEnabled(cbUpd->isChecked());
     updates::setAutomatic(autoInstall->isChecked());
     QSettings().setValue("updates/channel",channel->currentText());

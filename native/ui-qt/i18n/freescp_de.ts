@@ -10749,6 +10749,10 @@ Trotzdem behalten?</translation>
         <source>Open folders after hovering for 700 ms while dragging</source>
         <translation>Ordner beim Ziehen nach 700 ms Verweilen öffnen</translation>
     </message>
+    <message>
+        <source>Activate tabs after hovering for 700 ms while dragging</source>
+        <translation>Tabs beim Ziehen nach 700 ms Verweilen aktivieren</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
