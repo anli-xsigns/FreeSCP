@@ -119,7 +119,16 @@
       require(owner->analysis.root.isEmpty() && analyses.isEmpty(),"other profile excluded");
       acceptScan(root);
       wait();
-      require(store.series().size()==1,"manual scan in other profile not stored");
+      require(store.series().contains(key),"original series");
+      for (const auto &series:store.series()) {
+        const auto list=store.read(series);
+        require(!list.isEmpty(),"read saved series");
+        for (auto v:list) {
+          const auto point=v.toObject();
+          require(point["target"]==target && (series==key || point["free"].isDouble()),
+                  "no history for other profile");
+        }
+      }
     } else if (phase=="success" || phase=="cancel" || phase=="error" || phase=="close") {
       require(analyses.size()==1 && owner->measurement && analyses.first()->root==root && !gTransferRunning &&
               right->path()==start && owner->analysis.entries.value(start).historical &&

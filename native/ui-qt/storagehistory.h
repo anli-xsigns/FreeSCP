@@ -12,6 +12,8 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUuid>
+#include <QLineEdit>
+#include <cmath>
 
 namespace storage {
 inline QString seriesId(const QString &target,const QString &root,bool blocks) {
@@ -32,6 +34,9 @@ inline QJsonObject snapshot(const QString &target,const Scan &s) {
           {"time",s.measured.toUTC().toString(Qt::ISODateWithMs)},{"entries",entries}};
 }
 
+inline QString spaceId(const QString &target,const QString &root) {
+  return QCryptographicHash::hash("free:"+seriesId(target,root,false).toLatin1(),QCryptographicHash::Sha256).toHex();
+}
 struct History {
   QString dir=portable::state(QStandardPaths::AppLocalDataLocation)+"/storage-history-v1";
   // The opt-in belongs to one remote site and endpoint, never the local pane.
@@ -54,8 +59,10 @@ struct History {
     if (!doc.isArray() || file.error()!=QFile::NoError) return {};
     for (const auto &value:doc.array()) {
       const auto item=value.toObject();
-      if (seriesId(item["target"].toString(),item["root"].toString(),item["blocks"].toBool())!=id ||
-          !item["entries"].isArray()) return {};
+      auto target=item["target"].toString(),root=item["root"].toString();
+      if (item["free"].isDouble()) {
+        if (spaceId(target,root)!=id) return {};
+      } else if (seriesId(target,root,item["blocks"].toBool())!=id || !item["entries"].isArray()) return {};
     }
     if (ok) *ok=true;
     return doc.array();
@@ -117,6 +124,21 @@ struct History {
     return file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner|QFile::WriteOwner) &&
            file.write(data)==data.size() && file.commit();
   }
+  bool saveSpace(QString target,QString root,QString basis,qint64 capacity,qint64 free,QDateTime time) const {
+    if (target.isEmpty() || root.isEmpty() || basis.isEmpty() || !enabled(target) ||
+        capacity<=0 || free<0 || free>capacity || !time.isValid()) return true;
+    auto id=spaceId(target,root);
+    bool ok=false;
+    auto list=read(id,&ok);
+    if (!ok) return false;
+    QJsonObject item{{"target",target},{"root",root},{"basis",basis},{"capacity",capacity},{"free",free},
+                     {"time",time.toUTC().toString(Qt::ISODateWithMs)},{"complete",true}};
+    if (!list.isEmpty() && list.first()==item) return true;
+    list.prepend(item);
+    const auto limit=qBound(1,QSettings().value("storage/limit",10).toInt(),100);
+    while (list.size()>limit) list.removeLast();
+    return write(id,list);
+  }
   bool save(const QString &target,const Scan &s) const {
     QSettings prefs;
     if (!enabled(target) || target.isEmpty() || s.root.isEmpty()) return true;
@@ -133,7 +155,8 @@ struct History {
 };
 
 inline QString describe(const QJsonObject &item) {
-  return item["target"].toString()+" · "+item["root"].toString()+" · "+unit(item["blocks"].toBool());
+  return item["target"].toString()+" · "+item["root"].toString()+" · "+
+      (item.contains("free")?FscText::tr("Available space"):unit(item["blocks"].toBool()));
 }
 struct Change {
   QString path,state,percent;
@@ -231,6 +254,54 @@ inline void compareHistory(QWidget *parent,const QJsonArray &list,int selected) 
   dialog.resize(800,520);
   dialog.exec();
 }
+struct Trend {
+  QMap<QDateTime,qint64> values;
+  bool space=false,reached=false,stale=false;
+  double daily=0;
+  QDateTime estimate;
+};
+inline Trend trend(const QJsonArray &list,qint64 limit,const QDateTime &now) {
+  Trend t;
+  if (list.isEmpty()) return t;
+  const auto ref=list.first().toObject();
+  t.space=ref.contains("free");
+  for (auto entry:list) {
+    const auto row=entry.toObject();
+    if (row["target"]!=ref["target"] || row["root"]!=ref["root"] || row["blocks"]!=ref["blocks"] ||
+        row["origin"]!=ref["origin"] || t.space!=row.contains("free")) continue;
+    if (t.space && (row["basis"]!=ref["basis"] || row["capacity"]!=ref["capacity"])) break;
+    auto time=QDateTime::fromString(row["time"].toString(),Qt::ISODateWithMs);
+    if (!row["complete"].toBool() || !time.isValid() || time>now || t.values.contains(time)) continue;
+    qint64 value=-1;
+    if (t.space) {
+      value=row["free"].toInteger(-1);
+      if (row["basis"].toString().isEmpty() || row["capacity"].toInteger()<=0 ||
+          value>row["capacity"].toInteger()) continue;
+    } else {
+      for (auto part:row["entries"].toArray()) {
+        const auto node=part.toObject();
+        if (node["path"]==row["root"] && node["folder"].toBool() && node["complete"].toBool()) {
+          value=node["total"].toInteger(-1);
+          break;
+        }
+      }
+    }
+    if (value>=0) t.values.insert(time,value);
+  }
+  if (t.values.isEmpty()) return t;
+  const auto latest=t.values.lastKey();
+  t.stale=latest.secsTo(now)>86400;
+  t.reached=t.space && limit>=0 && t.values.last()<=limit;
+  if (t.values.size()<2) return t;
+  const auto span=t.values.firstKey().msecsTo(latest);
+  t.daily=double(t.values.last()-t.values.first())*86400000./span;
+  if (t.space && !t.reached && limit>=0 && t.values.size()>=3 && t.daily<0) {
+    const double seconds=86400.*double(t.values.last()-limit)/-t.daily;
+    if (seconds>0 && seconds<9e15) t.estimate=latest.addSecs(qint64(std::ceil(seconds)));
+  }
+  return t;
+}
+
 inline void timeline(QWidget *parent,const QString &target,const Scan &current,const History &history={})
 {
   QSettings prefs;
@@ -240,6 +311,9 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
   auto *hint=new QLabel(FscText::tr("Store future measurements locally with target reference, full paths, sizes, measurement type, time and completeness. Oldest snapshots are removed per series on save."));
   hint->setWordWrap(true);
   layout.addWidget(hint);
+  auto *spaceHint=new QLabel(FscText::tr("Storage history also records available space and capacity for visited folders. Estimates use the average daily change since the first comparable measurement. Values older than 24 hours are marked stale."));
+  spaceHint->setWordWrap(true);
+  layout.addWidget(spaceHint);
   QCheckBox enabled(FscText::tr("Save storage history"));
   enabled.setChecked(prefs.value("storage/history",false).toBool());
   layout.addWidget(&enabled);
@@ -278,6 +352,24 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
   QJsonArray list;
   auto render=[&] {
     const int index=times.currentIndex();
+    const auto head=list.isEmpty()?QJsonObject{}:list.first().toObject();
+    entries.setHorizontalHeaderLabels(head.contains("free")?
+        QStringList{FscText::tr("Time"),FscText::tr("Free bytes"),FscText::tr("Capacity")}:
+        QStringList{FscText::tr("Path"),FscText::tr("Bytes"),FscText::tr("Status")});
+    if (head.contains("free")) {
+      compare->setEnabled(false);
+      clear->setEnabled(index>=0);
+      remove->setEnabled(index>=0);
+      entries.setRowCount(list.size());
+      if (index>=0) entries.selectRow(index);
+      for (int i=0;i<list.size();++i) {
+        const auto v=list.at(i).toObject();
+        entries.setItem(i,0,new QTableWidgetItem(v["time"].toString()));
+        entries.setItem(i,1,new QTableWidgetItem(QString::number(v["free"].toInteger())));
+        entries.setItem(i,2,new QTableWidgetItem(FscText::tr("Capacity: %1 B").arg(v["capacity"].toInteger())));
+      }
+      return;
+    }
     const auto rows=index<0?QJsonArray():list.at(index).toObject()["entries"].toArray();
     entries.setRowCount(rows.size());
     for (int i=0;i<rows.size();++i) {
@@ -290,10 +382,43 @@ inline void timeline(QWidget *parent,const QString &target,const Scan &current,c
     clear->setEnabled(index>=0);
     remove->setEnabled(index>=0);
   };
+  QLineEdit threshold;
+  threshold.setPlaceholderText(FscText::tr("Minimum free space in bytes"));
+  threshold.setAccessibleName(threshold.placeholderText());
+  QLabel stats;
+  stats.setObjectName("spaceTrend");
+  stats.setTextFormat(Qt::PlainText);
+  stats.setWordWrap(true);
+  layout.insertWidget(layout.count()-1,&threshold);
+  layout.insertWidget(layout.count()-1,&stats);
+  auto updateTrend=[&] {
+    bool ok=false;
+    const auto minimum=threshold.text().toLongLong(&ok);
+    const auto t=trend(list,ok?minimum:-1,QDateTime::currentDateTimeUtc());
+    threshold.setVisible(t.space);
+    if (t.values.isEmpty()) {stats.setText(FscText::tr("No comparable measurements"));return;}
+    const auto date=[](QDateTime time){return time.toLocalTime().toString(Qt::ISODate);};
+    QStringList text{t.space?FscText::tr("Available space"):FscText::tr("Folder size"),
+      FscText::tr("%1 measurements").arg(t.values.size()),date(t.values.firstKey())+" – "+date(t.values.lastKey())};
+    if (t.stale) text.append(FscText::tr("Stale"));
+    if (t.values.size()>=2) text.append(FscText::tr("%1 B/day").arg(QLocale().toString(t.daily,'f',1)));
+    if (t.space) {
+      text.append(threshold.placeholderText()+" "+(ok && minimum>=0?QString::number(minimum):QStringLiteral("—")));
+      if (t.reached) text.append(FscText::tr("Threshold reached"));
+      else if (t.estimate.isValid()) text.append(FscText::tr("Estimated threshold date: %1").arg(date(t.estimate)));
+      else text.append(FscText::tr("No estimate"));
+    }
+    stats.setText(text.join(" · "));
+  };
+  QObject::connect(&threshold,&QLineEdit::textChanged,&dialog,updateTrend);
   auto load=[&] {
     QSignalBlocker block(times);
     times.clear();
     list=history.read(series.currentData().toString());
+    const auto head=list.isEmpty()?QJsonObject{}:list.first().toObject();
+    auto rule=prefs.value("storage/thresholds/"+seriesId(head["target"].toString(),head["root"].toString(),false)+"/2").toMap();
+    threshold.setText(rule.value("enabled").toBool()?rule.value("limit").toString():QString());
+    updateTrend();
     for (const auto &v:list) {
       auto item=v.toObject();
       times.addItem(item["time"].toString()+" · "+(item["complete"].toBool()?FscText::tr("Measured"):FscText::tr("Incomplete")));

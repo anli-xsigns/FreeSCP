@@ -198,7 +198,7 @@ public:
   std::function<bool(const QString &)> cutItem;
   void markCutItems() { FModel->refreshColumn(0); }
   std::function<std::vector<engine::DirEntry>(const QString &, std::string *)> sessionList;
-  std::function<void(const QString &,qint64)> spaceMeasured;
+  std::function<void(const QString &,qint64,qint64,QString)> spaceMeasured;
   // A tab handoff reuses the listing session. Defer the separate free-space
   // connection until an ordinary refresh or navigation.
   inline static bool movingTab=false;
@@ -2450,22 +2450,27 @@ private:
     QTimer::singleShot(id ? 450 : 0,this,[this,generation,id,path,unavailable] {
       if (generation!=spaceGeneration) return;
       auto probe = id ? engine::spaceProbe(id,s8(path)) : engine::SpaceProbe();
-      if (id && !probe) { if (spaceMeasured) spaceMeasured(path,-1); return; }
+      if (id && !probe) { if (spaceMeasured) spaceMeasured(path,-1,0,{}); return; }
       auto available=std::make_shared<qint64>(-1);
-      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable,available] {
+      struct Capacity { qint64 bytes=0; QString basis; };
+      auto capacity=std::make_shared<Capacity>();
+      auto task = std::make_shared<std::packaged_task<QString()>>([probe,path,unavailable,available,capacity] {
         qint64 free = -1, total = 0;
         if (probe) {
           engine::SpaceInfo info;
           if (!probe(info)) return unavailable;
+          capacity->basis=info.totalForUser>0?"quota":"device";
           free = info.unusedForUser;
           total = info.totalForUser > 0 ? info.totalForUser : info.total;
         } else {
           QStorageInfo disk(path);
           if (!disk.isValid() || !disk.isReady()) return unavailable;
+          capacity->basis=QCryptographicHash::hash(disk.device()+'\0'+disk.rootPath().toUtf8(),QCryptographicHash::Sha256).toHex();
           free = disk.bytesAvailable();
           total = disk.bytesTotal();
         }
         if (free < 0) return unavailable;
+        capacity->bytes=total;
         *available=free;
         const auto amount = u8(engine::formatSize(free));
         return total > 0 ? FscText::tr("%1 free of %2").arg(amount,u8(engine::formatSize(total))) :
@@ -2474,13 +2479,13 @@ private:
       auto result = task->get_future().share();
       if (!spaceWorkers().tryStart([task] { (*task)(); })) return;
       auto * poll = new QTimer(this);
-      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,available,path,attempts=0]() mutable {
+      connect(poll,&QTimer::timeout,this,[this,generation,poll,result,available,capacity,path,attempts=0]() mutable {
         if (generation==spaceGeneration && ++attempts<100) {
           if (result.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
           try { FSpace->setText(result.get()); } catch (...) {}
-          if (spaceMeasured) spaceMeasured(path,*available);
+          if (spaceMeasured) spaceMeasured(path,*available,capacity->bytes,capacity->basis);
         } else if (generation==spaceGeneration && spaceMeasured) {
-          spaceMeasured(path,-1);
+          spaceMeasured(path,-1,0,{});
         }
         poll->stop();
         poll->deleteLater();
