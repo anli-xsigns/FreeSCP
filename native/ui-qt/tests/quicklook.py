@@ -36,6 +36,8 @@ async def run(root):
     (root/"local").mkdir()
     (root/"local/red.png").write_bytes(image(bytes([255,0,0])))
     (root/"local/blue.png").write_bytes(image(bytes([0,0,255])))
+    (root/"local/green.png").write_bytes(image(bytes([0,255,0])))
+    (root/"local/cyan.png").write_bytes(image(bytes([0,255,255])))
     async with AsyncExitStack() as stack:
         servers=[]
         for i in range(2):
@@ -43,6 +45,8 @@ async def run(root):
             (directory/"right").mkdir(parents=True)
             (directory/".sync-test").touch()
             (directory/"right/same.pdf").write_bytes(pdf(b"0 1 0" if i else b"0 0 1"))
+            for name,color in (("a",b"1 0 0"),("b",b"0 1 0"),("c",b"0 0 1"),("never",b"1 0 0")):
+                (directory/"right"/(name+".pdf")).write_bytes(pdf(color))
             (directory/"right/large.txt").write_bytes(b"z"*3000000)
             servers.append(await stack.enter_async_context(backend("sftp",directory)))
         env=dict(PATH="/usr/bin:/bin",HOME=str(root),CFFIXED_USER_HOME=str(root),TMPDIR=str(root),
@@ -57,6 +61,7 @@ async def run(root):
                 app.kill()
                 await app.wait()
         for s in servers:
+            assert ("open",b"/never.pdf") not in s.operations
             assert ("open",b"/same.pdf") in s.operations
             assert not any(op in ("upload","remove") for op,path in s.operations)
         assert not list(root.glob("freescp-preview-*"))

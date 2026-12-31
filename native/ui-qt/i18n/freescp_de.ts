@@ -10753,6 +10753,10 @@ Trotzdem behalten?</translation>
         <source>Activate tabs after hovering for 700 ms while dragging</source>
         <translation>Tabs beim Ziehen nach 700 ms Verweilen aktivieren</translation>
     </message>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Vorschau nicht verfügbar</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
