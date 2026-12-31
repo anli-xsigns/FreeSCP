@@ -7,6 +7,15 @@
 class QWidget;
 
 namespace updates {
+inline bool safeToInstall(int exitCode,bool clean,bool idle) {
+  return exitCode==0 && clean && idle;
+}
+inline bool eligibleInstall(bool portable,bool approved,bool userInstall) {
+  return !portable && approved && userInstall;
+}
+inline bool permitted(bool automaticRequest,bool checksEnabled,bool optedIn) {
+  return !automaticRequest || (checksEnabled && optedIn);
+}
 #ifdef FREESCP_SYNC_TEST
 void fixtureCatalog(QJsonArray entries);
 #endif

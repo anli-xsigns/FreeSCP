@@ -9920,6 +9920,6 @@ int main(int argc, char ** argv)
     { fflush(nullptr); std::_Exit(rc); }
   if (!FilePanel::spaceWorkers().waitForDone(3000)) { fflush(nullptr); std::_Exit(rc); }
   if (!engine::shutdown(3000)) { fflush(nullptr); std::_Exit(rc); }
-  if (!rc && safeUpdateExit && openJobs().isEmpty()) updates::applyOnExit();
+  if (updates::safeToInstall(rc,safeUpdateExit,openJobs().isEmpty())) updates::applyOnExit();
   return rc;
 }
