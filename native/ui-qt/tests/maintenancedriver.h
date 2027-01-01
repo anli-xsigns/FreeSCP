@@ -1,0 +1,71 @@
+  uiCmd["maintenance-test"]=[&](const QStringList &args){
+    using syncTest::require;
+    const bool seed=args.first()=="seed";
+    engine::ConnectOptions o;
+    o.host="127.0.0.1";
+    o.port=qEnvironmentVariableIntValue("SYNC_PORT");
+    o.user="test";
+    o.protocol=engine::Protocol::Sftp;
+    if (seed) require(saveSite("Maintenance",o),"save");
+    require(loadSite("Maintenance",o),"load");
+    o.password=qgetenv("SYNC_PASSWORD").toStdString();
+    require(connectWith(o),"connect");
+    const auto now=QDateTime(QDate(2026,12,30),QTime(10,0),Qt::UTC).toSecsSinceEpoch();
+    auto go=[] {return false;};
+    if (seed) {
+      maintenance::Job j{QUuid::createUuid().toString(QUuid::WithoutBraces),transferSite(),
+        transfer::endpointId(tabSessions[tabBar->currentIndex()].endpoint),"/home/test/folder","Maintenance",maintenance::Archive};
+      scheduled::Plan p;
+      p.mode=1;
+      p.enabled=true;
+      p.zone="UTC";
+      p.time=QTime(10,0);
+      p.due=now;
+      p.binding=j.binding(p);
+      require(!p.binding.isEmpty(),"bound");
+      QString detail;
+      require(maintenance::execute(j,now,true,detail,go).isEmpty() && detail==j.archive(now),"preview");
+      auto space=j;
+      space.action=maintenance::Space;
+      require(maintenance::execute(space,now,true,detail,go).isEmpty() && !detail.isEmpty(),"space");
+      require(maintenance::arm(j,p),"arm");
+      p.zone="Europe/Berlin";
+      p.time=QTime(2,30);
+      const auto gap=p.next(QDateTime(QDate(2026,3,29),QTime(0,0),Qt::UTC).toSecsSinceEpoch());
+      require(gap && QDateTime::fromSecsSinceEpoch(gap,QTimeZone(p.zone)).time()!=p.time,"DST gap");
+      p.binding=j.binding(p);
+      p.due=gap;
+      require(p.save(j.id),"save gap");
+      QSettings().setValue(scheduleAgent::key(j.id),p.binding);
+      require(maintenance::tick(gap,scheduler.resolve,go)==1 && scheduled::Plan::load(j.id).due>gap,"skip gap");
+      p.zone="UTC";
+      p.time=QTime(10,0);
+      p.due=now;
+      p.binding=j.binding(p);
+      require(maintenance::arm(j,p),"restore");
+      qInfo()<<"PASS maintenance preview and DST";
+      return;
+    }
+    require(maintenance::list().size()==1,"restart");
+    auto j=maintenance::list().first();
+    auto p=scheduled::Plan::load(j.id);
+    auto state=[&]{return scheduled::Plan::load(j.id);};
+    QLockFile lock(scheduled::lockName());
+    require(lock.tryLock() && maintenance::tick(now,scheduler.resolve,go)==0,"parallel");
+    lock.unlock();
+    require(maintenance::tick(now,scheduler.resolve,go,[&]{return now+60;})==1 && state().due>now+60,"missed");
+    require(p.save(j.id) && production::set(j.site,true) && maintenance::tick(now,scheduler.resolve,go)==1 &&
+        !state().enabled && production::set(j.site,false),"production");
+    require(maintenance::tick(now,scheduler.resolve,go)==0,"paused");
+    auto changed=[&](const directorySync::NamedPair &pair,int i,serverSync::Remote &remote) {
+      if (!scheduler.resolve(pair,i,remote)) return false;
+      remote.identity.clear();
+      return true;
+    };
+    require(p.save(j.id) && maintenance::tick(now,changed,go)==1 && !state().enabled,"changed identity");
+    require(p.save(j.id) && maintenance::tick(now,scheduler.resolve,[]{return true;})==1 && !state().enabled,"cancel");
+    require(p.save(j.id) && maintenance::tick(now,scheduler.resolve,go)==1,"run");
+    qInfo()<<state().status;
+    require(state().enabled && state().due==now+86400 && !maintenance::tick(now,scheduler.resolve,go),"exactly once");
+    qInfo()<<"PASS maintenance restart, lock, cancellation, identity, production, missed and archive";
+  };

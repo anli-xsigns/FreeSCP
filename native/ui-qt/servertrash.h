@@ -192,7 +192,7 @@ public:
     }
     return result;
   }
-  int cleanDue(QDateTime now,QWidget *parent=nullptr) {
+  int cleanDue(QDateTime now,QWidget *parent=nullptr,std::function<bool()> cancel={}) {
     const auto days=retentionDays();
     const auto group=QUuid::createUuid().toString(QUuid::WithoutBraces);
     QSettings db;
@@ -207,7 +207,7 @@ public:
       return 0;
     }
     for (const auto &item:candidates) {
-      if (retentionDays()!=days) break;
+      if ((cancel && cancel()) || retentionDays()!=days) break;
       const auto dir=item.receipt[1];
       auto status=FscText::tr("Skipped");
       if (item.digest.size()==32 && item.bytes>=0 && folder(dir)) {
@@ -216,7 +216,7 @@ public:
             db.value(store()+item.id).toStringList()==item.receipt) {
           bool ok=true;
           for (const auto &entry:proof.entries) {
-            if (retentionDays()!=days || !folder(QFileInfo(entry.path).path()) ||
+            if ((cancel && cancel()) || retentionDays()!=days || !folder(QFileInfo(entry.path).path()) ||
                 !engine::removeSftpEntry(session,entry.path.toStdString(),entry.folder)) {
               ok=false;
               break;

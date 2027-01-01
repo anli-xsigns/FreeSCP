@@ -11,6 +11,7 @@
 #include "scheduledjob.h"
 #include "bandwidth.h"
 #include "production.h"
+#include "maintenance.h"
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <unistd.h>
@@ -328,6 +329,7 @@ Result tickSchedules()
   engine::setPromptCallback([](const auto &,auto &){return false;});
   scheduler.tick();
   runScheduledCopy(scheduler.clock());
+  count+=maintenance::tick(scheduler.clock(),resolveSide,[]{return stop!=0;},scheduler.clock);
   if (!engine::shutdown(3000)) return {Failed,"failed",{}};
   return {Ok,"checked",{{"slots",count}}};
 }
