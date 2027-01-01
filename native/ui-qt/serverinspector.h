@@ -58,7 +58,7 @@ protected:
         const auto item=selected();
         const bool running=item.state=="active" || item.state=="running";
         button->setEnabled(refresh->isEnabled() && !item.name.empty() &&
-          (running?op!=Action::Start:op==Action::Start));
+          (item.state=="mixed" || (running?op!=Action::Start:op==Action::Start)));
       };
       connect(table,&QTreeWidget::currentItemChanged,button,update);
       connect(refresh,&QPushButton::clicked,button,update);
@@ -192,6 +192,7 @@ public:
       unknown=lines.empty();
       const auto result=lines.empty()?std::string():lines.front();
       outcome->setText(operation+" · "+(result=="verified"?FscText::tr("Action verified."):
+        result=="partial"?FscText::tr("Only some containers changed. Check the refreshed states."):
         result=="blocked"?FscText::tr("Action blocked. Check the session and write access."):
         result=="changed"?FscText::tr("The target changed. No action was taken."):
         result=="failed"?FscText::tr("Action failed. Check permissions and state."):uncertain()));
@@ -343,12 +344,18 @@ public:
 
 class Containers final:public Inspector {
 public:
+  QCheckBox *compose=new QCheckBox(FscText::tr("Apply to Compose service"));
   QCheckBox *stopped=new QCheckBox(FscText::tr("Show stopped containers"));
   QLineEdit *name;
   Containers(QWidget *parent,std::function<Target()> current)
     :Inspector(parent,current,engine::ResourceView::Containers,FscText::tr("Docker containers"),
         {FscText::tr("Name"),FscText::tr("Container ID"),FscText::tr("Image"),
-         FscText::tr("State"),FscText::tr("Uptime / status"),FscText::tr("Ports")}) {
+         FscText::tr("State"),FscText::tr("Uptime / status"),FscText::tr("Ports"),FscText::tr("Compose project / service")}) {
+    filters->addWidget(compose);
+    connect(compose,&QCheckBox::toggled,this,[this](bool on) {
+      table->sortItems(on?6:0,Qt::AscendingOrder);
+      if (on) stopped->setChecked(true);
+    });
     name=search(FscText::tr("Filter by name, ID or image"));
     filters->addWidget(stopped);
     connect(stopped,&QCheckBox::toggled,this,[this]{filter();});
@@ -377,12 +384,31 @@ public:
       if (!row || row->isHidden()) return engine::ServerItem{};
       auto state=row->text(3);
       if (state!="running" && state!="created" && state!="exited") return engine::ServerItem{};
-      return engine::ServerItem{row->text(0).toStdString(),state.toStdString(),row->toolTip(1).toStdString()};
+      if (!compose->isChecked())
+        return engine::ServerItem{row->text(0).toStdString(),state.toStdString(),row->toolTip(1).toStdString()};
+      const auto group=row->text(6);
+      if (group.isEmpty()) return engine::ServerItem{};
+      engine::ServerItem service{group.toStdString(),state.toStdString(),{}};
+      service.project=group.section('/',0,0).toStdString();
+      service.service=group.section('/',1,1).toStdString();
+      bool running=false,off=false;
+      for (int i=0;i<table->topLevelItemCount();++i) {
+        auto *member=table->topLevelItem(i);
+        if (member->text(6)!=group) continue;
+        auto status=member->text(3);
+        if (status=="running") running=true;
+        else if (status=="exited" || status=="created") off=true;
+        else return engine::ServerItem{};
+        service.members.push_back({member->text(0).toStdString(),status.toStdString(),member->toolTip(1).toStdString()});
+        service.identity+=(member->text(0)+" · "+status+" · "+member->toolTip(1)+"\n").toStdString();
+      }
+      if (running && off) service.state="mixed";
+      return service;
     });
   }
   bool matches(QTreeWidgetItem *item) override {
     if (!stopped->isChecked() && (item->text(3)=="exited" || item->text(3)=="created" || item->text(3)=="dead")) return false;
-    return (item->text(0)+" "+item->toolTip(1)+" "+item->text(2)).contains(name->text(),Qt::CaseInsensitive);
+    return (item->text(0)+" "+item->toolTip(1)+" "+item->text(2)+" "+item->text(6)).contains(name->text(),Qt::CaseInsensitive);
   }
   QString populate(const Lines &lines) override {
     if (lines.empty() || lines.back()!="FSC_END")
@@ -391,11 +417,14 @@ public:
     for (const auto &line:lines) {
       if (line=="FSC_END") continue;
       auto fields=QString::fromStdString(line).split('|');
-      if (fields.size()!=6 || !id.match(fields[0]).hasMatch()) {
+      if (fields.size()!=8 || !id.match(fields[0]).hasMatch()) {
         table->clear();
         return FscText::tr("Partial list. Check permissions and output limits.");
       }
-      auto *row=new QTreeWidgetItem(table,{fields[1],fields[0].left(12),fields[2],fields[3],fields[4],fields[5]});
+      static const QRegularExpression label("^[a-zA-Z0-9_.-]{1,255}$");
+      const auto group=label.match(fields[6]).hasMatch() && label.match(fields[7]).hasMatch()?
+          fields[6]+"/"+fields[7]:QString();
+      auto *row=new QTreeWidgetItem(table,{fields[1],fields[0].left(12),fields[2],fields[3],fields[4],fields[5],group});
       row->setToolTip(1,fields[0]);
     }
     return FscText::tr("Containers: %1").arg(table->topLevelItemCount());

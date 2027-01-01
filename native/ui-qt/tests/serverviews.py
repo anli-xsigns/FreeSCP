@@ -27,6 +27,13 @@ async def run(root,phase):
                                                  "grep -vE 'level=(info|warning)' /tmp/docker.log | head -15; exit 1",timeout=120)
                         if result.exit_status:
                             raise RuntimeError(result.stdout[-2400:])
+                        for container in ("svc-a","svc-b"):
+                            print("Preparing Compose fixture",index,container,flush=True)
+                            await control.run("docker run --stop-timeout 1 --network none --name "+container+
+                                " --label com.docker.compose.project=sample --label com.docker.compose.service=web "
+                                "-d fixture:local /bin/busybox sh -c 'echo compose-ready; exec /bin/busybox sleep 2400'",
+                                check=True,timeout=180)
+                        print("Compose fixtures ready",index,flush=True)
                 servers.append(SimpleNamespace(port=port,password=token))
                 continue
             server=await stack.enter_async_context(backend(protocol,folder))
@@ -58,18 +65,28 @@ echo '  42   web S 80.1 200 httpd'
                 response=asyncio.create_task(proc.communicate())
                 if phase in ("services","containers"):
                     port,token=servers[0].port,servers[0].password
-                    for _ in range(3000 if phase=="containers" else 500):
+                    for _ in range(6500 if phase=="containers" else 500):
                         if response.done(): break
                         if (root/"change").exists():
                             import asyncssh
                             async with asyncssh.connect("127.0.0.1",port,username="root",password=token,
                                     known_hosts=None,agent_path=None,client_keys=[],login_timeout=10) as control:
-                                cmd="docker rename twin original && docker rename parked twin" if phase=="containers" else "systemctl stop fixture-worker.service"
+                                cmd="docker rename svc-a changed-a" if phase=="containers" else "systemctl stop fixture-worker.service"
                                 await control.run(cmd,check=True,timeout=15)
                             (root/"changed").touch()
+                            if phase=="containers":
+                                for _ in range(1800):
+                                    if response.done(): break
+                                    if (root/"swap").exists():
+                                        async with asyncssh.connect("127.0.0.1",port,username="root",password=token,
+                                                known_hosts=None,agent_path=None,client_keys=[],login_timeout=15) as ctl:
+                                            await ctl.run("docker rename twin original && docker rename parked twin",check=True,timeout=40)
+                                        (root/"swapped").touch()
+                                        break
+                                    await asyncio.sleep(.1)
                             break
                         await asyncio.sleep(.1)
-                out,_=await asyncio.wait_for(response,300 if phase=="containers" else 165)
+                out,_=await asyncio.wait_for(response,650 if phase=="containers" else 165)
             finally:
                 if proc.returncode is None:
                     proc.kill()
