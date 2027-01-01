@@ -217,6 +217,7 @@
 #include "serversync.h"
 #include "syncschedule.h"
 #include "automationdialog.h"
+#include "maintenancedialog.h"
 #include "syncalerts.h"
 #include "serveralerts.h"
 #include "eventsounds.h"
@@ -5389,7 +5390,8 @@ int main(int argc, char ** argv)
     const auto now=QDateTime::currentDateTimeUtc();
     if (!session || !productionSite().isEmpty() || nextCleanup.value(session)>now) return;
     auto trash=serverTrash();
-    if (!trash.retentionDays()) return;
+    if (!trash.retentionDays() || maintenance::ownsTrash(transferSite(),
+        transfer::endpointId(tabSessions[tabBar->currentIndex()].endpoint))) return;
     nextCleanup.insert(session,now.addSecs(3600));
     if (trash.cleanDue(now) && visibleSession()==session) {
       right->history->analysis={};
@@ -8675,6 +8677,20 @@ int main(int argc, char ** argv)
       });
     });
     mCommands->addAction(FscText::tr("Synchronization log"),[&] { syncLog::show(&window); });
+    mCommands->addAction(FscText::tr("Server maintenance"),[&]{
+      if (busy() || attempt) return;
+      const auto session=visibleSession();
+      maintenance::Job seed;
+      seed.site=transferSite();
+      if (session && right->isRemote() && !workspace::profileName(seed.site).isEmpty()) {
+        const auto &e=tabSessions[tabBar->currentIndex()].endpoint;
+        seed.profile=workspace::profileName(seed.site)+" · "+QString::fromStdString(e.host);
+        seed.endpoint=transfer::endpointId(e);
+        seed.path=right->path();
+      }
+      maintenance::configure(&window,seed,[&]{return session && visibleSession()==session && !busy() &&
+        !attempt && !engine::credentialsLocked && transferSite()==seed.site && !seed.profile.isEmpty();});
+    });
     mCommands->addAction(FscText::tr("Synchronization schedules"),[&] {
       if (!busy() && !attempt) scheduled::configure(&window,scheduler);
     });
@@ -10084,6 +10100,7 @@ int main(int argc, char ** argv)
 #include "tests/syncfilterdriver.h"
 #include "tests/existingdriver.h"
 #include "tests/scheduledriver.h"
+#include "tests/maintenancedriver.h"
 #include "tests/commanddriver.h"
 #include "tests/installkeydriver.h"
 #include "tests/rclonedriver.h"

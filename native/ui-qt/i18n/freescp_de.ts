@@ -11049,6 +11049,86 @@ Trotzdem behalten?</translation>
         <source>Only some containers changed. Check the refreshed states.</source>
         <translation>Nur ein Teil der Container wurde geändert. Prüfe die aktualisierten Zustände.</translation>
     </message>
+    <message>
+        <source>Archive folder</source>
+        <translation>Ordner archivieren</translation>
+    </message>
+    <message>
+        <source>Check free space</source>
+        <translation>Freien Speicherplatz prüfen</translation>
+    </message>
+    <message>
+        <source>Check the path, access rights and server capabilities.</source>
+        <translation>Pfad, Zugriffsrechte und Serverfunktionen prüfen.</translation>
+    </message>
+    <message>
+        <source>Retention policy changed.</source>
+        <translation>Aufbewahrungsregel geändert.</translation>
+    </message>
+    <message>
+        <source>Candidates after %1 days: %2</source>
+        <translation>Nach %1 Tagen zur Bereinigung vorgesehen: %2</translation>
+    </message>
+    <message>
+        <source>Cleanup incomplete. Review permissions and retained entries.</source>
+        <translation>Bereinigung unvollständig. Rechte und verbliebene Einträge prüfen.</translation>
+    </message>
+    <message>
+        <source>Target already exists.</source>
+        <translation>Ziel existiert bereits.</translation>
+    </message>
+    <message>
+        <source>Locked or cancelled. Check the connection and resume manually.</source>
+        <translation>Gesperrt oder abgebrochen. Verbindung prüfen und manuell fortsetzen.</translation>
+    </message>
+    <message>
+        <source>Cancelled. Check the last operation before resuming.</source>
+        <translation>Abgebrochen. Vor dem Fortsetzen den letzten Vorgang prüfen.</translation>
+    </message>
+    <message>
+        <source>Server maintenance</source>
+        <translation>Serverwartung</translation>
+    </message>
+    <message>
+        <source>Remove schedule</source>
+        <translation>Zeitplan entfernen</translation>
+    </message>
+    <message>
+        <source>Remove this schedule? Existing trash retention rules will apply independently again.</source>
+        <translation>Zeitplan entfernen? Bestehende Aufbewahrungsregeln des Papierkorbs gelten dann wieder unabhängig.</translation>
+    </message>
+    <message>
+        <source>Busy</source>
+        <translation>Beschäftigt</translation>
+    </message>
+    <message>
+        <source>Use task management to pause, resume or cancel. New schedules require a saved SFTP connection and unattended access. Missed runs are skipped.</source>
+        <translation>Zum Pausieren, Fortsetzen oder Abbrechen die Aufgabenverwaltung verwenden. Neue Zeitpläne benötigen eine gespeicherte SFTP-Verbindung mit unbeaufsichtigtem Zugriff. Verpasste Läufe werden übersprungen.</translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation>Probelauf</translation>
+    </message>
+    <message>
+        <source>Enable daily schedule…</source>
+        <translation>Täglichen Zeitplan aktivieren…</translation>
+    </message>
+    <message>
+        <source>Enable retention first. Only one trash schedule per connection is allowed.</source>
+        <translation>Zuerst die Aufbewahrungsregel aktivieren. Pro Verbindung ist ein Papierkorb-Zeitplan möglich.</translation>
+    </message>
+    <message>
+        <source>Check the saved SFTP profile, host key, path and production lock.</source>
+        <translation>Gespeichertes SFTP-Profil, Hostschlüssel, Pfad und Produktionssperre prüfen.</translation>
+    </message>
+    <message>
+        <source>Enable the local background service and run this task daily, even when FreeSCP is closed?</source>
+        <translation>Lokalen Hintergrunddienst aktivieren und diese Aufgabe täglich ausführen, auch wenn FreeSCP geschlossen ist?</translation>
+    </message>
+    <message>
+        <source>Could not enable the schedule.</source>
+        <translation>Zeitplan konnte nicht aktiviert werden.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

@@ -38,6 +38,14 @@
       require(trash.cleanDue(before.addDays(30).addSecs(-1))==0,"not a full 30 days");
       auto due=trash.due(30,after);
       require(due.size()==7,"preview");
+      maintenance::Job j{QUuid::createUuid().toString(QUuid::WithoutBraces),transferSite(),
+        transfer::endpointId(tabSessions[tabBar->currentIndex()].endpoint),trash.path(),"Trash",maintenance::Trash,30};
+      QString detail;
+      require(maintenance::execute(j,after.toSecsSinceEpoch()+1,true,detail,[]{return false;}).isEmpty()
+        && detail.contains(normal) && QFile::exists(root+normal),"maintenance retention preview");
+      j.days=29;
+      require(!maintenance::execute(j,after.toSecsSinceEpoch()+1,false,detail,[]{return false;}).isEmpty()
+        && QFile::exists(root+normal),"changed policy");
       for (const auto &item:due) if (item.id==normal) {
         require(item.bytes==6 && item.digest.size()==32,"known size and evidence");
         auto boundary=QDateTime::fromString(item.receipt[2],Qt::ISODateWithMs).addSecs(30*86400);

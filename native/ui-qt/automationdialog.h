@@ -1,6 +1,7 @@
 #pragma once
 #include "handbook.h"
 #include "syncschedule.h"
+#include "maintenance.h"
 #include <QTimer>
 #include <QProcess>
 #include <QPlainTextEdit>
@@ -9,7 +10,7 @@ namespace automation {
 inline QString label(const QString &s) {
   static const QMap<QString,QString> names{
     {"app",FscText::tr("Application")},{"cli",FscText::tr("Command line")},
-    {"service",FscText::tr("Background service")},{"schedule",FscText::tr("Schedule")},
+    {"service",FscText::tr("Background service")},{"schedule",FscText::tr("Schedule")},{"maintenance",FscText::tr("Server maintenance")},
     {"sync",FscText::tr("Synchronize")},{"upload",FscText::tr("Upload")},
     {"download",FscText::tr("Download")},{"workflow",FscText::tr("Project workflows")},
     {"completed",FscText::tr("Completed")},{"changed",FscText::tr("Changed")},
@@ -142,13 +143,13 @@ inline void show(QWidget *parent,std::function<void(QString)> workflow) {
     pause.setText(row["status"]=="enabled"?FscText::tr("Pause"):FscText::tr("Resume"));
     pause.setEnabled(plan);
     stop.setEnabled(running);
-    retry.setEnabled(!row.isEmpty() && !running && row["ref"]!="[…]" &&
+    retry.setEnabled(row["kind"]!="maintenance" && !row.isEmpty() && !running && row["ref"]!="[…]" &&
                      row["from"]!="[…]" && row["to"]!="[…]");
     logs.setEnabled(!row["logs"].toArray().isEmpty());
     QStringList text;
     if (!row.isEmpty()) {
       text<<safe(row["profile"].toString())+"   "+label(row["status"].toString());
-      if (plan) text<<safe(row["detail"].toString());
+      if (plan || row["kind"]=="maintenance") text<<safe(row["detail"].toString());
       const auto delivery=QSettings().value("webhook/results/"+row["id"].toString()).toString();
       if (!delivery.isEmpty()) text<<(delivery=="sent"?FscText::tr("Delivered"):FscText::tr("Webhook delivery failed"));
       if (row.contains("from")) text<<safe(row["from"].toString())+" → "+safe(row["to"].toString())
@@ -162,6 +163,12 @@ inline void show(QWidget *parent,std::function<void(QString)> workflow) {
     QSignalBlocker block(&table);
     table.setRowCount(0);
     auto rows=runs();
+    for (const auto &job:maintenance::list()) {
+      const auto plan=scheduled::Plan::load(job.id);
+      rows.prepend(QJsonObject{{"id","plan/"+job.id},{"ref",job.id},{"source","plan"},{"kind","maintenance"},
+        {"profile",safe(job.description())},{"status",plan.enabled?"enabled":"paused"},
+        {"detail",plan.time.toString()+" "+QString::fromUtf8(plan.zone)+" · "+safe(plan.status)},{"due",plan.enabled?plan.due:0}});
+    }
     for (const auto &pair:directorySync::namedPairs()) {
       const auto plan=scheduled::Plan::load(pair.id);
       if (plan.binding.isEmpty()) continue;
