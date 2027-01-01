@@ -2449,6 +2449,8 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
         "df -Pk | awk 'NR>1 && NF>=6 {print \"FS\",$2,$4,substr($0,index($0,$6))}'; "
         "} 2>/dev/null; :";
       auto query=view==ResourceView::Load?loadQuery:systemQuery;
+      if (view==ResourceView::OsVersion)
+        query="LC_ALL=C; export LC_ALL; { awk '/^PRETTY_NAME=/{print;exit}' /etc/os-release; uname -sr && echo FSC_END; } 2>/dev/null; :";
       if (view==ResourceView::CronCount)
         query="entries=$(LC_ALL=C crontab -l 2>/dev/null) && printf '%s\\n' \"$entries\" | "
           "awk '!/^[[:space:]]*(#|$|[a-zA-Z_][a-zA-Z_0-9]*[[:space:]]*=)/ {n++} END {print n+0}'; unset entries; :";

@@ -9,7 +9,7 @@
       o.password=qgetenv("TEST_PASS").split(',')[i].toStdString();
       o.user=args.first()=="logs" || ((i==0 && args.first()=="actions") || (i<2 && args.first()=="containers"))?"root":"test";
       if ((o.user=="root" || args.first()=="cron") && i==0) o.siteId="test-admin";
-      o.protocol=i==2?engine::Protocol::Sftp:engine::Protocol::Scp;
+      o.protocol=i==2 || args.first()=="config"?engine::Protocol::Sftp:engine::Protocol::Scp;
       require(connectWith(o),"comparison endpoint");
       ids<<visibleSession();
       tabBar->setTabText(tabBar->currentIndex(),"Same");
@@ -25,6 +25,77 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="config") {
+      using namespace serverConfig;
+      const auto root=qEnvironmentVariable("SYNC_ROOT");
+      QFile ready(root+"/ready");
+      require(ready.open(QIODevice::WriteOnly),"ready");
+      ready.close();
+      waitFor([&]{return QFileInfo::exists(root+"/down");},"offline fixture");
+      std::atomic<bool> stop{false};
+      QList<serverConfig::Target> targets;
+      for (auto id:ids) for (auto source:serverSources()) if (source.id==id)
+        targets.append(serverConfig::target(source,true,true,stop));
+      require(targets.size()==3 && targets[0].name!=targets[1].name,"same names");
+      const QString base="/home/test/";
+      QStringList paths;
+      for (auto name:{"equal","changed","absent","locked","hidden","link","binary","blocked/file"}) paths<<base+name;
+      require(!allowed("/tmp/id_rsa") && !allowed("/tmp/key.pem") && !allowed("/.ssh/config") &&
+              !allowed("/some/../config") && !allowed("/tmp/host.key"),"reject private and ambiguous paths");
+      auto future=std::async(std::launch::async,[&]{return serverConfig::run(targets,paths,true,true,stop);});
+      waitFor([&]{return future.wait_for(std::chrono::seconds(0))==std::future_status::ready;},"read snapshots");
+      const auto rows=future.get();
+      auto find=[&](int i,QString item){
+        for (auto row:rows) if (row.server==targets[i].name && row.item.endsWith(item)) return row;
+        qInfo()<<"missing row"<<item;
+        require(false,"comparison row");
+        return serverConfig::Row{};
+      };
+      for (auto row:rows) require(!row.details.contains("markerZ") && !row.details.contains("PRIVATE KEY"),"redaction");
+      auto delta=find(1,base+"changed");
+      require(delta.state==Different && delta.details.contains("- 1  port=10") &&
+        delta.details.contains("+ 1  port=11") && delta.details.contains("••••"),"line numbers and secrets");
+      require(find(1,base+"equal").state==Same && find(1,base+"absent").state==Missing,"missing and equal");
+      for (auto name:{"locked","hidden","link","binary","blocked/file"})
+        require(find(1,base+name).state==Unreadable,"unreadable");
+      require(find(2,base+"equal").state==Offline,"offline");
+      require(find(1,FscText::tr("Operating system")).state==Different,"OS");
+      require(find(1,"sample.service").state==Different,"service");
+      engine::interruptStorage(stop);
+      require(serverConfig::run(targets,paths,true,true,stop).isEmpty(),"cancelled");
+      require(multiline({"password: |","  markerZ"}),"multi-line secret");
+      QTimer interact;
+      int stage=0;
+      QObject::connect(&interact,&QTimer::timeout,[&]{
+        auto *dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dlg) return;
+        auto *input=dlg->findChild<QPlainTextEdit*>("configPaths");
+        if (!input) return;
+        if (!stage) {
+          input->setPlainText(base+"changed");
+          dlg->findChild<QListWidget*>()->item(1)->setCheckState(Qt::Checked);
+          ++stage;
+          for (auto *b:dlg->findChildren<QPushButton*>()) if (b->text()==FscText::tr("Compare")) b->click();
+        } else {
+          auto *tree=dlg->findChild<QTreeWidget*>();
+          if (!tree->topLevelItemCount()) return;
+          auto *detail=dlg->findChild<QPlainTextEdit*>("configDetails");
+          auto text=detail->toPlainText();
+          require(text.contains(targets[0].name) && text.contains(targets[1].name) &&
+            text.contains(base+"changed") && text.contains("••••") && !text.contains("markerZ"),"UI reference and masking");
+          input->clear();
+          require(detail->toPlainText().isEmpty() && !tree->topLevelItemCount(),"clear stale results");
+          ++stage;
+          dlg->reject();
+        }
+      });
+      interact.start(40);
+      serverConfig::show(&window,serverSources(),ids[0]);
+      interact.stop();
+      require(stage==2,"comparison dialog");
+      qInfo()<<"PASS config duplicate labels, states, masked differences, OS, services, cancellation";
+      return;
+    }
     if (args.first()=="alerts") {
       using namespace serverAlerts;
       selectSession(0);
