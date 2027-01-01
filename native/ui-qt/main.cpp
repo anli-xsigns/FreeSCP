@@ -181,6 +181,7 @@
 #include "servercompare.h"
 #include "serversearch.h"
 #include "serverinspector.h"
+#include "serverconfig.h"
 #include "usercron.h"
 #include "mounts.h"
 #include "gittransfer.h"
@@ -8698,6 +8699,13 @@ int main(int argc, char ** argv)
     bothPanels << mCommands->addAction(appIcon("upload"), FscText::tr("&Keep Remote Directory up to Date\xE2\x80\xA6\tCtrl+U"), doKeepUpToDate);
     actSync->setText(FscText::tr("Synchronize &Browsing")); actSync->setIconText(FscText::tr("Sync browsing"));
     mCommands->addAction(actSync);
+    mCommands->addAction(FscText::tr("Compare server configurations"),[&]{
+      if (busy() || attempt || engine::credentialsLocked) return;
+      QList<serverResources::Source> sources;
+      for (auto s:serverSources()) for (const auto &tab:tabSessions)
+        if (tab.sessionId==s.id && tab.endpoint.protocol==engine::Protocol::Sftp) sources.append(s);
+      serverConfig::show(&window,sources,visibleSession());
+    });
     mCommands->addAction(appIcon("find"),FscText::tr("Search across servers"),openServerSearch);
     mCommands->addAction(appIcon("find"), FscText::tr("&Find Files\xE2\x80\xA6\tCtrl+Alt+F"), [&]{ doFind(QString()); });
     mCommands->addSeparator();

@@ -2,7 +2,7 @@
 import asyncio,os,sys,tempfile
 from pathlib import Path
 from contextlib import AsyncExitStack
-from sync_servers import backend,docker
+from sync_servers import backend,docker,scp_server
 
 async def run(root,phase):
     (root/".sync-test").touch()
@@ -36,6 +36,29 @@ async def run(root,phase):
                         print("Compose fixtures ready",index,flush=True)
                 servers.append(SimpleNamespace(port=port,password=token))
                 continue
+            if phase=="config":
+                server=await stack.enter_async_context(scp_server(folder,sftp=True))
+                right=folder/"right"
+                (right/"equal").write_text("same\n")
+                (right/"changed").write_text(f"port=1{index}\npassword=markerZ{index}\nAPI_TOKEN: markerZ{index}\n")
+                (right/"hidden").write_text("-----BEGIN RSA PRIVATE KEY-----\nmarkerZ\n")
+                (right/"binary").write_bytes(b"a\0b")
+                (right/"link").symlink_to("equal")
+                (right/"locked").write_text("content")
+                (right/"blocked").mkdir()
+                (right/"blocked"/"file").write_text("content")
+                if not index: (right/"absent").write_text("exists")
+                server.before()
+                state="inactive dead" if index else "active running"
+                docker("exec","-i",server.container,"sh","-c","cat >/usr/local/bin/systemctl; chmod 755 /usr/local/bin/systemctl",
+                       data=f'#!/bin/sh\ncase "$*" in *list-units*) echo "sample.service loaded {state} Sample";; *) echo "sample.service enabled";; esac\n'.encode())
+                docker("exec",server.container,"sh","-c",f"echo PRETTY_NAME=Fixture{index} >/etc/os-release")
+                if index==1: docker("exec",server.container,"chmod","000","/home/test/locked","/home/test/blocked")
+                server.snapshot=lambda cid=server.container: docker("exec",cid,"sh","-c",
+                    "cd /home/test && find . -type f -exec sha256sum {} + | sort; find . -exec stat -c '%n %a %Y' {} + | sort")
+                server.initial=server.snapshot()
+                servers.append(server)
+                continue
             server=await stack.enter_async_context(backend(protocol,folder))
             if protocol=="scp":
                 server.before()
@@ -63,6 +86,13 @@ echo '  42   web S 80.1 200 httpd'
             proc=await asyncio.create_subprocess_exec(sys.argv[1],env=env,stdout=-1,stderr=-2)
             try:
                 response=asyncio.create_task(proc.communicate())
+                if phase=="config":
+                    for _ in range(400):
+                        if response.done() or (root/"ready").is_file(): break
+                        await asyncio.sleep(.05)
+                    if not response.done():
+                        docker("exec",servers[2].container,"sh","-c",'kill "$(cat /var/run/sshd.pid)"')
+                        (root/"down").touch()
                 if phase in ("services","containers"):
                     port,token=servers[0].port,servers[0].password
                     for _ in range(6500 if phase=="containers" else 500):
@@ -96,6 +126,11 @@ echo '  42   web S 80.1 200 httpd'
                         known_hosts=None,agent_path=None,client_keys=[],login_timeout=15) as control:
                     result=await control.run("docker ps -a; grep -E 'level=error|level=warning' /tmp/docker.log | tail -6",timeout=25)
                     print(result.stdout[-1900:])
+            if phase=="config":
+                assert b"markerZ" not in out
+                assert all(s.initial==s.snapshot() for s in servers)
+                assert not any(b"markerZ" in f.read_bytes() for f in root.rglob("*")
+                               if f.is_file() and "right" not in f.parts)
             assert not any(s.password.encode() in out for s in servers)
             print(out.decode()[-2400:])
             assert proc.returncode==0 and b"PASS" in out

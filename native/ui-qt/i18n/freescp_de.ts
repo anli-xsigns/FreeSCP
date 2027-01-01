@@ -11129,6 +11129,54 @@ Trotzdem behalten?</translation>
         <source>Could not enable the schedule.</source>
         <translation>Zeitplan konnte nicht aktiviert werden.</translation>
     </message>
+    <message>
+        <source>Identical</source>
+        <translation>Identisch</translation>
+    </message>
+    <message>
+        <source>Missing</source>
+        <translation>Fehlend</translation>
+    </message>
+    <message>
+        <source>Unreachable</source>
+        <translation>Nicht erreichbar</translation>
+    </message>
+    <message>
+        <source>Readable</source>
+        <translation>Lesbar</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>Dienste</translation>
+    </message>
+    <message>
+        <source>Compare server configurations</source>
+        <translation>Serverkonfigurationen vergleichen</translation>
+    </message>
+    <message>
+        <source>Reference server</source>
+        <translation>Referenzserver</translation>
+    </message>
+    <message>
+        <source>Comparison servers</source>
+        <translation>Vergleichsserver</translation>
+    </message>
+    <message>
+        <source>One absolute path per line. Up to 16 nonempty UTF-8 files, 256 KiB each. No links or private keys.</source>
+        <translation>Ein absoluter Pfad pro Zeile. Bis zu 16 nicht leere UTF-8-Dateien mit je maximal 256 KiB. Keine Links oder privaten Schlüssel.</translation>
+    </message>
+    <message>
+        <source>Path or feature</source>
+        <translation>Pfad oder Merkmal</translation>
+    </message>
+    <message>
+        <source>Select two or more SFTP sessions and at least one file or feature.</source>
+        <translation>Mindestens zwei SFTP-Sitzungen und mindestens eine Datei oder ein Merkmal auswählen.</translation>
+    </message>
+    <message>
+        <source>Comparing…</source>
+        <translation>Vergleich läuft…</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
