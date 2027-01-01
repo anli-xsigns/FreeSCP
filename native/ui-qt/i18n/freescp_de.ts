@@ -10953,6 +10953,90 @@ Trotzdem behalten?</translation>
         <source>Storage history also records available space and capacity for visited folders. Estimates use the average daily change since the first comparable measurement. Values older than 24 hours are marked stale.</source>
         <translation>Der Speicherverlauf erfasst auch freien Platz und Kapazität für besuchte Ordner. Die Schätzung nutzt die durchschnittliche tägliche Änderung seit der ersten vergleichbaren Messung. Werte über 24 Stunden gelten als veraltet.</translation>
     </message>
+    <message>
+        <source>Free space on / ≤ </source>
+        <translation>Freier Speicher auf / ≤ </translation>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation>Aktiv</translation>
+    </message>
+    <message>
+        <source>Server warning</source>
+        <translation>Serverwarnung</translation>
+    </message>
+    <message>
+        <source>Recovered</source>
+        <translation>Entwarnung</translation>
+    </message>
+    <message>
+        <source>Notify on recovery</source>
+        <translation>Bei Erholung benachrichtigen</translation>
+    </message>
+    <message>
+        <source>Start monitoring</source>
+        <translation>Überwachung starten</translation>
+    </message>
+    <message>
+        <source>Monitoring every 10 seconds</source>
+        <translation>Überwachung alle 10 Sekunden</translation>
+    </message>
+    <message>
+        <source>Desktop notification failed.</source>
+        <translation>Desktop-Benachrichtigung fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>Monitoring stopped</source>
+        <translation>Überwachung angehalten</translation>
+    </message>
+    <message>
+        <source>Enter a service name ending in .service</source>
+        <translation>Gib einen Dienstnamen mit der Endung .service ein.</translation>
+    </message>
+    <message>
+        <source>Enable a rule first.</source>
+        <translation>Aktiviere zuerst eine Regel.</translation>
+    </message>
+    <message>
+        <source>Server alerts</source>
+        <translation>Serverwarnungen</translation>
+    </message>
+    <message>
+        <source>Free space on /</source>
+        <translation>Freier Speicher auf /</translation>
+    </message>
+    <message>
+        <source>System service</source>
+        <translation>Systemdienst</translation>
+    </message>
+    <message>
+        <source>In this window</source>
+        <translation>In diesem Fenster</translation>
+    </message>
+    <message>
+        <source>Condition</source>
+        <translation>Bedingung</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Schwelle</translation>
+    </message>
+    <message>
+        <source>Minimum duration</source>
+        <translation>Mindestdauer</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Kanal</translation>
+    </message>
+    <message>
+        <source>This rule already exists.</source>
+        <translation>Diese Regel ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>High CPU or RAM, low free space, inactive or failed service. Editing or closing stops monitoring.</source>
+        <translation>Hohe CPU- oder RAM-Auslastung, wenig freier Speicher oder ausgefallener Dienst. Änderungen und Schließen beenden die Überwachung.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>
