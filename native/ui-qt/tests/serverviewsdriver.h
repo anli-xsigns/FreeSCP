@@ -25,6 +25,73 @@
         if (tabSessions[i].sessionId==ids[index]) tabBar->setCurrentIndex(i);
       require(visibleSession()==ids[index],"selected session");
     };
+    if (args.first()=="alerts") {
+      using namespace serverAlerts;
+      selectSession(0);
+      openAlerts();
+      auto *a=monitors[ids[0]].data();
+      require(a && a->rules.isEmpty(),"off by default");
+      QStringList received;
+      auto local=[&](QString text,Done done){received<<text;done(false);};
+      a->deliver=local;
+      Rule memory{Memory,0,0,{},true,true,true};
+      a->change(-1,memory);
+      a->begin();
+      waitFor([&]{return received.size()==1;},"live isolated load");
+      require(a->log->toPlainText().contains(FscText::tr("Desktop notification failed.")) &&
+              !received.first().contains("test@") && !received.first().contains(qgetenv("TEST_PASS").split(',').first()),"channel failure and privacy");
+      a->halt();
+      Monitor restored(&window,ids[0],tabSessions[tabBar->currentIndex()].siteId+"@"+
+          transfer::endpointId(tabSessions[tabBar->currentIndex()].endpoint),"isolated",[]{return false;});
+      require(restored.rules.size()==1 && restored.rules.first().encode()==memory.encode(),"saved rule");
+      selectSession(1);
+      openAlerts();
+      auto *b=monitors[ids[1]].data();
+      require(b && b->rules.isEmpty(),"same title separate rules");
+      b->deliver=local;
+      const auto t=QDateTime::fromSecsSinceEpoch(1700000000);
+      memory.threshold=80; memory.seconds=20;
+      b->change(-1,memory);
+      auto load=[&](int seconds,int free) {
+        b->acceptSample(View::Load,{"MEM 100 "+std::to_string(free)},t.addSecs(seconds),t.addSecs(seconds));
+      };
+      load(0,1);load(10,60);load(20,5);load(30,5);
+      require(received.size()==1,"short spike");
+      load(40,10);load(50,10);
+      require(received.size()==2,"exactly one warning");
+      b->acceptSample(View::Load,{},t.addSecs(60),t.addSecs(60));
+      b->acceptSample(View::Load,{"MEM 100 95"},t.addSecs(70),t.addSecs(110));
+      require(received.size()==2 && b->states.first().warned,"no stale recovery");
+      load(120,50);load(130,50);load(140,0);load(160,1);
+      require(received.size()==4,"recovery once and next incident");
+      memory.enabled=false;
+      b->change(0,memory);
+      load(180,0);load(200,0);
+      require(received.size()==4,"disabled");
+      b->change(0,{Service,0,0,"fixture.service",true,true,true});
+      auto service=[&](int elapsed,std::string state) {
+        auto at=t.addSecs(elapsed);
+        b->acceptSample(View::Services,{"fixture.service loaded "+state+" dead private-description","FSC_UNITS","FSC_END"},at,at);
+      };
+      service(0,"failed");service(1,"inactive");service(2,"reloading");
+      b->acceptSample(View::Services,{"FSC_UNITS","FSC_END"},t.addSecs(3),t.addSecs(3));
+      require(received.size()==5 && !received.last().contains("private"),"known service incident");
+      service(4,"active");
+      require(received.size()==6 && received.last().contains("fixture.service"),"service recovery");
+      b->change(0,{Free,5,0,{},true,false,true});
+      b->acceptSample(View::Mounts,{R"({"filesystems":[{"target":"/","fstype":"ext4","maj:min":"1:0"}]})","FSC_MOUNTS",
+         R"({"filesystems":[{"target":"/","fstype":"ext4","maj:min":"1:0","size":100,"avail":5}]})","FSC_END"},t,t);
+      require(received.size()==7,"minimum free");
+      b->change(0,{Cpu,80,0,{},true,false,true});
+      b->acceptSample(View::Load,{"TICKS 100 50"},t,t);
+      b->acceptSample(View::Load,{"TICKS 200 55"},t.addSecs(10),t.addSecs(10));
+      require(received.size()==8,"CPU delta");
+      b->change(0,{},true);
+      require(b->rules.isEmpty(),"delete rule");
+      b->close();a->close();
+      qInfo("PASS server alerts, isolated measurement and local receiver");
+      return;
+    }
     if (args.first()=="layout") {
       Target selected{ids[0],"test-layout-a","a@one"};
       const QString other="test-layout-b";

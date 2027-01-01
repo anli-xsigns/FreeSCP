@@ -218,6 +218,7 @@
 #include "syncschedule.h"
 #include "automationdialog.h"
 #include "syncalerts.h"
+#include "serveralerts.h"
 #include "eventsounds.h"
 #include "customcommands.h"
 #include "workflows.h"
@@ -5939,6 +5940,28 @@ int main(int argc, char ** argv)
     const auto &e=tab.endpoint;
     return serverResources::Target{tab.sessionId,tab.siteId,u8(e.user)+"@"+u8(e.host)+":"+QString::number(e.port)};
   };
+  QMap<int,QPointer<serverAlerts::Monitor>> monitors;
+  auto openAlerts=[&] {
+    const auto target=dashboardTarget();
+    if (!target.id) {
+      window.statusBar()->showMessage(FscText::tr("Background connection unavailable."),6000);
+      return;
+    }
+    const auto &tab=tabSessions[tabBar->currentIndex()];
+    auto &monitor=monitors[target.id];
+    if (!monitor) {
+      auto host=u8(tab.endpoint.host);
+      if (!QRegularExpression("^[a-zA-Z0-9._:-]+$").match(host).hasMatch()) host=FscText::tr("Server");
+      monitor=new serverAlerts::Monitor(&window,target.id,tab.siteId+"@"+transfer::endpointId(tab.endpoint),
+        host+":"+QString::number(tab.endpoint.port),[&,id=target.id]{
+          return !engine::credentialsLocked && std::any_of(tabSessions.begin(),tabSessions.end(),
+              [id](const auto &t){return t.sessionId==id && t.session>=0 && !t.lost;});
+        });
+      monitor->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    monitor->show();
+    monitor->raise();
+  };
   auto openDashboard=[&] {
     if (!dashboard) {
       dashboard=new serverResources::Dashboard(&window,dashboardTarget);
@@ -8743,6 +8766,7 @@ int main(int argc, char ** argv)
     });
     mTabs->addSeparator();
     mTabs->addAction(appIcon("info"),FscText::tr("Server dashboard"),openDashboard);
+    mTabs->addAction(FscText::tr("Server alerts"),openAlerts);
     mTabs->addAction(appIcon("info"),FscText::tr("Compare servers"),openComparison);
     mTabs->addAction(appIcon("info"),FscText::tr("Compare storage"),openStorageComparison);
     mTabs->addAction(appIcon("info"),FscText::tr("Server processes"),openProcesses);

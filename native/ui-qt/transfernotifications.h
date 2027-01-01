@@ -48,6 +48,7 @@ public:
 enum class Permission { Unavailable, Undecided, Denied, Quiet, Allowed };
 void install(std::function<void()> open,std::function<void(QString)> sync);
 void postSync(QString id,QString title,QString body);
+void postServer(QString title,QString body,std::function<void(bool)> done);
 void permission(bool request, std::function<void(Permission)> reply);
 void post(const Summary & result);
 bool checkRequest();

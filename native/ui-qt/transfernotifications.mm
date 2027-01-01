@@ -82,6 +82,17 @@ static UNNotificationRequest * syncRequest(QString id,QString title,QString body
   return [UNNotificationRequest requestWithIdentifier:key content:content trigger:nil];
 }
 
+void postServer(QString title,QString body,std::function<void(bool)> done) {
+  if (!center()) { done(false);return; }
+  auto *content=[UNMutableNotificationContent new];
+  content.title=title.toNSString();
+  content.body=body.toNSString();
+  auto *request=[UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil];
+  [center() addNotificationRequest:request withCompletionHandler:^(NSError *error) {
+    dispatch_async(dispatch_get_main_queue(), ^{done(error==nil);});
+  }];
+}
+
 void postSync(QString id,QString title,QString body) {
   auto *request=syncRequest(id,title,body);
   [center() addNotificationRequest:request withCompletionHandler:nil];
