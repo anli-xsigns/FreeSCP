@@ -2230,7 +2230,17 @@ static ResourceProbe changeRemote(bool container,int sessionId,ServerItem item,S
   using Result=std::vector<std::string>;
   const auto &name=item.name;
   if (action!=ServerAction::Start && action!=ServerAction::Stop && action!=ServerAction::Restart) return {};
-  if (container) {
+  if (container && !item.members.empty()) {
+    const auto valid=[](const std::string &s){
+      return !s.empty() && s.size()<=255 &&
+          s.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")==std::string::npos;
+    };
+    if (!valid(item.project) || !valid(item.service)) return {};
+    for (const auto &member:item.members)
+      if (!valid(member.name) || member.identity.size()!=64 ||
+          member.identity.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+          (member.state!="running" && member.state!="exited" && member.state!="created")) return {};
+  } else if (container) {
     if (item.identity.size()!=64 || item.identity.find_first_not_of("0123456789abcdef")!=std::string::npos ||
         name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=std::string::npos ||
         (action==ServerAction::Start ? item.state!="exited" && item.state!="created" : item.state!="running")) return {};
@@ -2258,13 +2268,49 @@ static ResourceProbe changeRemote(bool container,int sessionId,ServerItem item,S
         Result result;
         connection->term->AnyCommand(FromU8(cmd),[&](const UnicodeString &value,TCaptureOutputType type) {
           if (cancel()) throw Exception(UnicodeString(L"Cancelled"));
-          if (type==cotOutput && value.Length()<2048 && result.size()<32) result.push_back(ToU8(value));
+          if (type==cotOutput && value.Length()<2048 && result.size()<(container?8192u:32u)) result.push_back(ToU8(value));
         });
         return result;
       };
       const auto verb=action==ServerAction::Start?"start":action==ServerAction::Stop?"stop":"restart";
       if (container) {
         const std::string docker="LC_ALL=C docker --host unix:///var/run/docker.sock container ";
+        if (!item.members.empty()) {
+          // Project and service labels identify the set, but only immutable
+          // IDs from the confirmed set may be passed to a lifecycle command.
+          auto actual=run(docker+"ls --all --no-trunc --filter 'label=com.docker.compose.project="+item.project+
+              "' --filter 'label=com.docker.compose.service="+item.service+
+              "' --format '{{.ID}}|{{.Names}}|{{.State}}' 2>/dev/null && echo FSC_END; :");
+          if (actual.empty() || actual.back()!="FSC_END") return {"blocked"};
+          actual.pop_back();
+          Result expected;
+          for (const auto &m:item.members) expected.push_back(m.identity+"|"+m.name+"|"+m.state);
+          std::sort(actual.begin(),actual.end());
+          std::sort(expected.begin(),expected.end());
+          if (expected!=actual) return {"changed"};
+          int verified=0,failed=0;
+          for (const auto &m:item.members) {
+            if ((action==ServerAction::Start)==(m.state=="running")) continue;
+            if (!allowed()) return verified?Result{"partial"}:Result{"blocked"};
+            auto inspect=[&](const std::string &state) -> std::string {
+              auto lines=run(docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.StartedAt}}' "+
+                             m.identity+" 2>/dev/null; :");
+              auto prefix=m.identity+"|/"+m.name+"|"+state+"|";
+              if (lines.size()!=1 || lines.front().compare(0,prefix.size(),prefix)!=0) return {};
+              return lines.front().substr(prefix.size());
+            };
+            const auto before=inspect(m.state);
+            if (before.empty() || !allowed()) return verified?Result{"partial"}:Result{"changed"};
+            auto reply=run(docker+verb+" "+m.identity+" >/dev/null 2>&1 && echo FSC_OK || echo FSC_FAILED");
+            if (reply==Result{"FSC_FAILED"}) {++failed;continue;}
+            if (reply!=Result{"FSC_OK"} || cancel()) return {};
+            auto after=inspect(action==ServerAction::Stop?"exited":"running");
+            if (after.empty() || (action==ServerAction::Restart && after==before)) return {};
+            ++verified;
+          }
+          if (!verified) return {"failed"};
+          return {failed?"partial":"verified"};
+        }
         auto inspect=[&](const std::string &state) -> std::string {
           auto lines=run(docker+"inspect --format '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.StartedAt}}' "+
                          item.identity+" 2>/dev/null; :");
@@ -2412,7 +2458,8 @@ ResourceProbe readServer(int sessionId,ResourceView view,const std::function<boo
           "timeout -k 1 6 findmnt --list --json --bytes --output TARGET,FSTYPE,MAJ:MIN,SIZE,USED,AVAIL 2>/dev/null && echo FSC_END; :";
       if (view==ResourceView::Containers)
         query="LC_ALL=C docker --host unix:///var/run/docker.sock container ls --all --no-trunc "
-          "--format '{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}' 2>/dev/null && echo FSC_END; :";
+          "--format '{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}|"
+          "{{.Label \"com.docker.compose.project\"}}|{{.Label \"com.docker.compose.service\"}}' 2>/dev/null && echo FSC_END; :";
       if (view==ResourceView::Services)
         query="LC_ALL=C; export LC_ALL; { "
           "systemctl --no-pager --no-ask-password --all --plain --full --no-legend "

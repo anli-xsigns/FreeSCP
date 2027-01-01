@@ -11037,6 +11037,18 @@ Trotzdem behalten?</translation>
         <source>High CPU or RAM, low free space, inactive or failed service. Editing or closing stops monitoring.</source>
         <translation>Hohe CPU- oder RAM-Auslastung, wenig freier Speicher oder ausgefallener Dienst. Änderungen und Schließen beenden die Überwachung.</translation>
     </message>
+    <message>
+        <source>Apply to Compose service</source>
+        <translation>Auf Compose-Dienst anwenden</translation>
+    </message>
+    <message>
+        <source>Compose project / service</source>
+        <translation>Compose-Projekt / Dienst</translation>
+    </message>
+    <message>
+        <source>Only some containers changed. Check the refreshed states.</source>
+        <translation>Nur ein Teil der Container wurde geändert. Prüfe die aktualisierten Zustände.</translation>
+    </message>
 </context>
 <context>
     <name>localGit::Transfer</name>

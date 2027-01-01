@@ -391,9 +391,54 @@
              findRow("twin")->text(3)==(button=="serverStop"?"exited":"running"),"container result");
       };
       require(production::set("test-admin",true),"production");
+      auto serviceAction=[&](QString button,QString mode) {
+        view.compose->setChecked(true);
+        table->setCurrentItem(findRow("svc-a"));
+        auto *b=view.findChild<QPushButton*>(button);
+        waitFor([&]{return b->isEnabled();},"enabled service action");
+        if (mode!="locked") QTimer::singleShot(0,&view,[&]{
+          auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+          require(box && box->text().contains("sample/web") && box->text().contains("svc-a") &&
+                  box->text().contains("svc-b") && box->text().contains("@127.0.0.1:") &&
+                  !box->text().contains("twin"),"service confirmation");
+          box->button(mode=="cancel"?QMessageBox::Cancel:QMessageBox::Ok)->click();
+        });
+        b->click();
+        ready();
+        qInfo()<<"compose"<<mode<<outcome->text();
+        if (mode=="ok") {
+          auto state=button=="serverStop"?"exited":"running";
+          require(outcome->text().contains("verified") && findRow("svc-a")->text(3)==state &&
+              findRow("svc-b")->text(3)==state && findRow("twin")->text(3)=="running","both replicas only");
+        }
+        view.compose->setChecked(false);
+      };
+      const auto firstWeb=findRow("svc-a")->toolTip(1);
+      require(findRow("svc-a")->text(6)=="sample/web" && findRow("twin")->text(6).isEmpty(),"compose labels");
+      serviceAction("serverStop","locked");
+      require(outcome->text().contains("locked"),"service lock");
       action("serverStop","locked");
       require(outcome->text().contains("locked"),"production locked");
       production::grant("test-admin",ids[0],10);
+      serviceAction("serverStop","cancel");
+      serviceAction("serverStop","ok");
+      selectSession(1);
+      view.sync();view.refresh->click();ready();
+      require(findRow("svc-a")->toolTip(1)!=firstWeb && findRow("svc-a")->text(6)=="sample/web" &&
+              findRow("svc-a")->text(3)=="running","other Compose project untouched");
+      selectSession(0);
+      view.sync();view.refresh->click();ready();
+      serviceAction("serverStart","ok");
+      serviceAction("serverRestart","ok");
+      table->setCurrentItem(findRow("svc-a"));
+      QTimer::singleShot(0,&view,[&]{
+        auto *v=dynamic_cast<liveLog::Viewer*>(QApplication::activeModalWidget());
+        require(v,"compose container logs");
+        waitFor([&]{return v->output->toPlainText().contains("compose-ready") || !v->pause->isEnabled();},"service log");
+        require(v->output->toPlainText().contains("compose-ready"),"log text");
+        v->reject();
+      });
+      view.findChild<QPushButton*>("containerLogs")->click();
       action("serverStop","cancel");
       action("serverStop","ok");
       auto switchTo=[&](int i){selectSession(i);view.sync();view.refresh->click();ready();};
@@ -412,6 +457,11 @@
       QFile signal(home+"/change");
       require(signal.open(QIODevice::WriteOnly),"fixture change");
       waitFor([&]{return QFileInfo::exists(home+"/changed");},"external rename");
+      serviceAction("serverStop","changed");
+      require(findRow("changed-a")->text(3)=="running" && findRow("svc-b")->text(3)=="running","no action after change");
+      QFile swap(home+"/swap");
+      require(swap.open(QIODevice::WriteOnly),"fixture swap");
+      waitFor([&]{return QFileInfo::exists(home+"/swapped");},"external swap");
       action("serverStop","changed");
       require(outcome->text().contains("target changed") && findRow("original")->text(3)=="running" &&
               findRow("twin")->toolTip(1)==other && findRow("twin")->text(3)=="created","replacement untouched");

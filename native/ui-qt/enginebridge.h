@@ -473,6 +473,8 @@ ResourceProbe deploymentCommand(int sessionId,const std::string &directory,
 enum class ServerAction { Start, Stop, Restart };
 struct ServerItem {
   std::string name,state,identity;
+  std::string project,service;
+  std::vector<ServerItem> members;
 };
 LogProbe containerLogProbe(int sessionId,ServerItem item);
 ResourceProbe userCron(int sessionId,std::string expected,std::string encoded,const std::function<bool()> &cancel);
